@@ -336,12 +336,16 @@ pub fn mock_rate(game: Game) -> f64 {
     }
 }
 
+pub const DEFAULT_MOCK_ITEMS: usize = 28;
+
 /// Deterministic mock provider.
 #[derive(Debug, Clone)]
 pub struct MockProvider {
     seed: u64,
     /// `--mock-divine-rate` override, in chaos per divine.
     divine_rate: Option<f64>,
+    /// `--mock-items`; the catalogue repeats with `#N` suffixes above 28.
+    item_count: usize,
 }
 
 impl MockProvider {
@@ -349,12 +353,25 @@ impl MockProvider {
         Self {
             seed,
             divine_rate: None,
+            item_count: DEFAULT_MOCK_ITEMS,
         }
     }
 
     /// Same as [`MockProvider::new`], optionally overriding the chaos-per-divine rate.
     pub fn with_rate(seed: u64, divine_rate: Option<f64>) -> Self {
-        Self { seed, divine_rate }
+        Self {
+            seed,
+            divine_rate,
+            item_count: DEFAULT_MOCK_ITEMS,
+        }
+    }
+
+    pub fn with_options(seed: u64, divine_rate: Option<f64>, item_count: usize) -> Self {
+        Self {
+            seed,
+            divine_rate,
+            item_count: item_count.max(1),
+        }
     }
 
     fn rate(&self, game: Game) -> f64 {
@@ -364,10 +381,15 @@ impl MockProvider {
     fn build_items(&self, request: &LoadRequest, clock: &dyn Clock) -> Vec<StashItem> {
         let rate = self.rate(request.game);
         let hour = clock.now().div_euclid(3_600_000) as u64;
-        CATALOGUE
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| {
+        (0..self.item_count)
+            .map(|index| {
+                let entry = &CATALOGUE[index % CATALOGUE.len()];
+                let copy = index / CATALOGUE.len();
+                let name = if copy == 0 {
+                    entry.name.to_owned()
+                } else {
+                    format!("{} #{}", entry.name, copy + 1)
+                };
                 let quantity = quantity_for(self.seed, index as u64, entry);
                 let unit_price_chaos = if entry.one_chaos {
                     1.0
@@ -377,7 +399,7 @@ impl MockProvider {
                     entry.divine_value * rate * drift(self.seed, index as u64, hour)
                 };
                 StashItem {
-                    name: entry.name.to_owned(),
+                    name,
                     tab: entry.tab.to_owned(),
                     category: entry.category.to_owned(),
                     quantity,
@@ -605,6 +627,19 @@ mod tests {
                 .unwrap();
             assert_eq!(divine.unit_price_chaos, 394.0);
         }
+    }
+
+    #[test]
+    fn item_count_override_repeats_the_catalogue_with_unique_names() {
+        let clock = FakeClock::new(1_800_000_000_000);
+        let data = MockProvider::with_options(1337, Some(394.0), 5_000)
+            .load_stash(&request(Game::Poe2), &clock)
+            .unwrap();
+        assert_eq!(data.items.len(), 5_000);
+        let names: std::collections::BTreeSet<&str> =
+            data.items.iter().map(|item| item.name.as_str()).collect();
+        assert_eq!(names.len(), 5_000, "names must stay unique");
+        assert!(data.tabs.iter().all(|tab| tab.item_count > 0));
     }
 
     #[test]

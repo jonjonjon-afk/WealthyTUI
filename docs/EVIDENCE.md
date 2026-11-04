@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M4).
+Last updated: 2026-11-04 (end of M4.1).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -39,6 +39,11 @@ Last updated: 2026-11-04 (end of M4).
 | M4-G4 | Breakdown 11/12/13 + sum tolerance + labels | four breakdown tests | `cargo test` | pass; 1e-9 chaos tolerance | 2026-11-04 |
 | M4-G5 | Synthetic mock tabs + sort ties | `tab_names_are_synthetic_not_real_account_names`, `equal_sort_keys_break_ties_by_name_ascending` | `cargo test` | pass | 2026-11-04 |
 | M4-G6 | Six non-default 110×100 snapshots | `non_default_state_snapshots` | `cargo test --test ui` | pass | 2026-11-04 |
+| M4.1-G1 | Snapshot drill-in from SQLite, read-only, back to live | `selecting_a_snapshot_loads_it_directly_from_sqlite`, `snapshot_view_renders_read_only_with_a_back_button`, `snapshot_view_uses_historical_items_and_disables_sync` | `cargo test`; `make e2e` | pass; tmux drill/back captures | 2026-11-04 |
+| M4.1-G2 | Real before/after/diff captures (checkbox, search, filters) | `M4.1-e2e-*.before/after/diff` | `make e2e` | pass | 2026-11-04 |
+| M4.1-G3 | Robustness (focus, boundaries, right/middle, resize, modal, chart note) | named tests in `docs/evidence/M4.1.md` §C | `cargo test` | pass | 2026-11-04 |
+| M4.1-G4 | `--mock-items 5000` measured | `five_thousand_items_sort_and_one_frame_render` | `cargo test --test performance -- --nocapture` | sort 2.32 ms, frame 15.19 ms | 2026-11-04 |
+| M4.1-G5 | Fixture review + privacy | fixture tests listed in `M4.1.md` §D | `cargo test` | pass | 2026-11-04 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -59,5 +64,7 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M2.1.md`, `docs/evidence/M2-demo-30d.txt`, `docs/evidence/M2-rate-394.txt`,
 `docs/evidence/M3.md`, `docs/evidence/M3-check.txt`, `docs/evidence/M3-e2e.txt`,
 `docs/evidence/M3-screen.txt`, `docs/evidence/M3-tmux-*.txt`, `docs/evidence/M4.md`,
-`docs/evidence/M4-check.txt`, `docs/evidence/M4-e2e.txt`, `docs/evidence/M4-e2e-*.txt`, `tests/snapshots/`,
+`docs/evidence/M4-check.txt`, `docs/evidence/M4-e2e.txt`, `docs/evidence/M4-e2e-*.txt`,
+`docs/evidence/M4.1.md`, `docs/evidence/M4.1-check.txt`, `docs/evidence/M4.1-e2e.txt`,
+`docs/evidence/M4.1-e2e-*.txt`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

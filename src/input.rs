@@ -36,6 +36,11 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
+    if state.is_historical() && matches!(key.code, KeyCode::Esc | KeyCode::Char('l')) {
+        crate::app::update(state, Action::ExitSnapshot);
+        return false;
+    }
+
     if state.search_focused {
         let action = match key.code {
             KeyCode::Esc | KeyCode::Enter => Some(Action::BlurSearch),
@@ -244,6 +249,72 @@ mod tests {
             handle_key(&mut state, key(KeyCode::Esc)),
             "second Esc quits"
         );
+    }
+
+    #[test]
+    fn search_focus_captures_q_s_and_digits_without_actions() {
+        let mut state = state();
+        let range = state.range;
+        let message = state.status_message.clone();
+        handle_key(&mut state, key(KeyCode::Char('/')));
+        for character in "qs12".chars() {
+            assert!(!handle_key(&mut state, key(KeyCode::Char(character))));
+        }
+        assert_eq!(state.search, "qs12");
+        assert_eq!(state.range, range);
+        assert_eq!(state.status_message, message);
+        assert!(state.search_focused);
+    }
+
+    #[test]
+    fn zero_based_boundaries_first_last_and_one_outside() {
+        let mut state = state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(0, 0, 110, 100),
+            Action::SetRange(crate::aggregate::Range::OneDay),
+        );
+        for (column, row, expected) in [
+            (0, 0, true),
+            (109, 99, true),
+            (110, 99, false),
+            (109, 100, false),
+        ] {
+            state.range = crate::aggregate::Range::SevenDays;
+            let mouse = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            };
+            handle_mouse(&mut state, mouse, &hits);
+            let changed = state.range == crate::aggregate::Range::OneDay;
+            assert_eq!(changed, expected, "cell ({column},{row})");
+        }
+    }
+
+    #[test]
+    fn right_and_middle_clicks_are_ignored() {
+        let mut state = state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(1, 1, 5, 1),
+            Action::SetRange(crate::aggregate::Range::OneDay),
+        );
+        for button in [MouseButton::Right, MouseButton::Middle] {
+            let mouse = MouseEvent {
+                kind: MouseEventKind::Down(button),
+                column: 2,
+                row: 1,
+                modifiers: KeyModifiers::NONE,
+            };
+            handle_mouse(&mut state, mouse, &hits);
+            assert_eq!(
+                state.range,
+                crate::aggregate::Range::SevenDays,
+                "{button:?}"
+            );
+        }
     }
 
     #[test]

@@ -26,6 +26,10 @@ pub struct Cli {
     #[arg(long, default_value_t = 1337)]
     pub seed: u64,
 
+    /// Number of mock items (catalogue repeats with unique names above 28).
+    #[arg(long, default_value_t = 28, value_parser = parse_mock_items)]
+    pub mock_items: usize,
+
     /// Override the mock chaos-per-divine rate (e.g. 394 to see both formatting branches).
     #[arg(long, value_name = "CHAOS", value_parser = parse_divine_rate)]
     pub mock_divine_rate: Option<f64>,
@@ -88,6 +92,17 @@ impl From<SourceArg> for Source {
     }
 }
 
+fn parse_mock_items(value: &str) -> Result<usize, String> {
+    let count: usize = value
+        .trim()
+        .parse()
+        .map_err(|_| "expected a whole number of items".to_owned())?;
+    if !(1..=100_000).contains(&count) {
+        return Err("--mock-items must be between 1 and 100000".to_owned());
+    }
+    Ok(count)
+}
+
 fn parse_divine_rate(value: &str) -> Result<f64, String> {
     let rate: f64 = value
         .trim()
@@ -135,6 +150,7 @@ mod tests {
         assert_eq!(cli.game, GameArg::Poe2);
         assert_eq!(cli.source, SourceArg::Mock);
         assert_eq!(cli.seed, 1337);
+        assert_eq!(cli.mock_items, 28);
         assert!(!cli.dump);
         assert_eq!(Game::from(cli.game), Game::Poe2);
     }
@@ -191,6 +207,8 @@ mod tests {
         assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "0"]).is_err());
         assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "-4"]).is_err());
         assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "NaN"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--mock-items", "0"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--mock-items", "5000"]).is_ok());
         assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "0d"]).is_err());
         assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "366d"]).is_err());
         assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "soon"]).is_err());

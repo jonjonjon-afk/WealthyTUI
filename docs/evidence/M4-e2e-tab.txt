@@ -4,13 +4,13 @@
 │Synced 1 min ago                                 ││Skill Gems                                               │
 │5.6d │                                           ││                                                         │
 │     │                                           ││                                                         │
-│     │                      ⢰ ⡀  ⡀  ⢀   ⢀⣀⣀⢀⣀⡀⡇ ⣆││                                                         │
-│     │   ⡄ ⡄        ⣀⣶⣸⣿  ⡇ ⢸⣰⡇⢰ ⣇ ⢸⣿⢰ ⡀⢸⣿⣿⡏⣿⡇⡇⢀⣿││                                                         │
-│     │⢠ ⢀⣿⣇⣧⢰ ⡄⡆ ⢰⡇⡆⣿⣿⣿⣿⢀⢀⡇ ⣼⣿⢷⢸⣦⡿⡇⣸⣿⣾⢠⣇⡿⢿⣿⡇⣿⣧⡇⢸⣿││                                                         │
-│     │⢸ ⣸⣿⢹⣿⢸ ⣷⣇ ⢸⣷⣿⢻⣿⠉⣿⣾⡾⣿⢧⡿⣿⢸⣼⣿ ⢻⣿⣿⡇⣿⢸⡇⢸⣿⡇⠿⣿⣷⣸⠇││                                                         │
-│     │⢸⣿⣿⣿⢸⠏⡾⣶⢿⢸⢻⣸⣿⣿⢸⡟ ⣿⡟⠃⣿⠈⠁⡿⠘⣿⣿ ⢸⠛⠟⡇⢻⢸ ⢸⣿⡇  ⠉⠛ ││                                                         │
-│     │⢸⣿⢹⢹⢸ ⡇⡿   ⠛⢿ ⢸⡇ ⢹  ⣿  ⠁ ⠃⠏    ⠇⠈⠸  ⠻⠇     ││                                                         │
-│     │⠃⠏⠈⢸          ⠸  ⠈  ⠉                      ││                                                         │
+│     │                      ⢰ ⡀ ⢀⡀  ⣀   ⢀⢀⢀⢀⢀ ⡇ ⣆││                                                         │
+│     │   ⡄ ⡄        ⡀⡆⣸⡇  ⡇ ⢸⢰⡇⢰⢸⣇ ⣿⣿⣶ ⡀⢸⣸⢸⡏⣾⣆⡇⢀⣿││                                                         │
+│     │⢠ ⢀⣿⡇⣧⢰ ⣴⡆ ⢰⡇⡆⡇⡇⣿⡇⢀⢠⡇⢠⣼⢸⣷⢸⣾⢿⡇⣿⣿⣿⢰⡇⡿⣿⣼⡇⡿⣿⡇⢸⡇││                                                         │
+│     │⢸⢀⣸⣿⢹⢿⢸ ⣿⣇ ⢸⣿⣿⡇⣿⠈⣇⣾⡾⣿⢼⡏⣿⣿⢸⣿⠘⣿⣿⣿⡟⣾⣿ ⢿⣿⠇⠇⡏⣷⡾ ││                                                         │
+│     │⢸⢸⣿⣿⢸⢸⣾⢰⢿⣿⢻⣿⣿⡏⢱⡟ ⣿⡟⠁⣿⠈⠁⡏⠛⣾⣿ ⣿⠛⢿⡇⢿⢹ ⢸⣿   ⠉⠃ ││                                                         │
+│     │⡞⡿⣿⣿⢸⢸⣿⡼   ⠃⢿ ⢸⠁ ⢹  ⣿  ⠁ ⠻⠏   ⠸⠇⠈⠸  ⠻      ││                                                         │
+│     │⠃⠇⠉⣿          ⠸  ⠈  ⠁                      ││                                                         │
 │     │                                           ││                                                         │
 │5d   │                                           ││                                                         │
 │     └───────────────────────────────────────────││                                                         │
@@ -19,13 +19,13 @@
  All     Misc Stash     Currency Stash     Fragment Stash     Map Stash    ▸Gem Stash    Unique Stash
  Delirium Stash     Essence Stash
 [Tabs]  Snapshots
-[ / Search… ] [Filters]                                                             Synced 1 min ago  [⟳ Sync]
+[ / Search… ] [Filters]                                                                               [⟳ Sync]
 ┌ Items 3 ───────────────────────────────────────────────────────────────────────────────────────────────────┐
-│[x] Name▲                                                             Tab        Qty     Price     Total    │
+│[x]   Name▲                                                           Tab        Qty     Price     Total    │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]▸Thunderstorm - 20/0                                               Gem Stash        2        1d      2.1d│
-│[x] Uncut Skill Gem (Level 19)                                        Gem Stash        5      5.8c        3d│
-│[x] Uncut Support Gem (Level 18)                                      Gem Stash        4      0.9c      3.6c│
+│[x]  ▸Thunderstorm - 20/0                                             Gem Stash        2        1d      2.1d│
+│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      5.8c        3d│
+│[x]   Uncut Support Gem (Level 18)                                    Gem Stash        4      0.9c      3.6c│
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
@@ -97,4 +97,4 @@
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · mock · poe2 · Forbidden Rites · db /home/wps/Projects/wealthy/target/e2e/tmux-m4.sqlite3 · q quit
+stash-tui · source=mock · game=poe2 · league=Forbidden Rites · db /home/wps/Projects/wealthy/target/e2e/tmux-…

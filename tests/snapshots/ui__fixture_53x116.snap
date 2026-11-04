@@ -4,51 +4,51 @@ expression: screen
 ---
 ┌ Wealth ───────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        │
-│15.4d  0.0066d/h  ·  all tabs                      │
+│15.4d  0.0067d/h  ·  all tabs                      │
 │Synced 2 min ago                                   │
 │15.7d│                                           ⣀⣀│
 │     │                              ⢀⣀⣀⣀⠤⠤⠤⠒⠒⠒⠉⠉⠉  │
 │     │              ⢀⣀⣀⡠⠤⠤⠤⠤⠔⠒⠒⠒⠒⠊⠉⠉⠁              │
 │     │  ⣀⣀⣀⠤⠤⠤⠔⠒⠒⠊⠉⠉⠁                              │
-│13.9d│⠉⠉                                           │
+│14d  │⠉⠉                                           │
 │     └─────────────────────────────────────────────│
 │Jan 08                                       Jan 15│
 └───────────────────────────────────────────────────┘
 ┌ Breakdown ────────────────────────────────────────┐
 │[Divines]  Percentage                              │
-│11.6d            2.5d             212c             │
+│11.7d            2.5d             212c             │
 │Currency         Skill Gems       Div. Cards       │
-│                                                   │
 │205c             100c                              │
 │Scarabs          Maps                              │
 │                                                   │
 │                                                   │
+│                                                   │
 └───────────────────────────────────────────────────┘
-▸All    dump     $$$     FRAGS     MAP               
- DIVINATION     GEM     Uniq     DELI     ESS        
+▸All    Misc Stash     Currency Stash                
+ Fragment Stash     Map Stash     Divination Stash   
+ Gem Stash     Unique Stash     Delirium Stash       
+ Essence Stash                                       
 [Tabs]  Snapshots                                    
 [ / Search… ] [Filters]                              
-                           Synced 2 min ago  [⟳ Sync]
+                                             [⟳ Sync]
 ┌ Items 15 ─────────────────────────────────────────┐
-│[x] Name              Tab    Qty    Price   Total▼ │
+│[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│
-│[x]▸Divine Orb        $$$         8    394c      8d│
-│[x] Chaos Orb         $$$       617      1c    1.6d│
-│[x] Thunderstorm - 2… GEM         1    394c    394c│
-│[x] Wand Attacks dea… dump        1    394c    394c│
-│[x] Rogue's Marker    $$$    48,213  0.006c    289c│
-│[x] Vivid Crystallis… $$$     1,356    0.2c    271c│
-│[x] The Journalist    DIVIN…      1    212c    212c│
-│[x] Harvest Scarab o… FRAGS       1    137c    137c│
-│[x] Less Duration Su… GEM         1    103c    103c│
-│[x] The Coward's Tri… MAP         1    100c    100c│
-│[x] Scroll of Wisdom  $$$       433    0.2c     87c│
-│[x] Prismatic Cataly… $$$         1     84c     84c│
-│[x] Automation - 1/23 GEM         1     77c     77c│
-│[x] Chromatic Orb     $$$        16    4.3c     69c│
-│[x] Scarab of Wisp    FRAGS       2     34c     68c│
-│                                                   │
-│                                                   │
+│[x]  ▸Divine Orb      Curre…      8    394c      8d│
+│[x]   Chaos Orb       Curre…    617      1c    1.6d│
+│[x]   Thunderstorm -… Gem S…      1    394c    394c│
+│[x]   Wand Attacks d… Misc …      1    394c    394c│
+│[x]   Rogue's Marker  Curre… 48,213 0.0063c    306c│
+│[x]   Vivid Crystall… Curre…  1,356    0.2c    267c│
+│[x]   The Journalist  Divin…      1    212c    212c│
+│[x]   Harvest Scarab… Fragm…      1    137c    137c│
+│[x]   Less Duration … Gem S…      1    103c    103c│
+│[x]   Scroll of Wisd… Curre…    433    0.2c    100c│
+│[x]   The Coward's T… Map S…      1    100c    100c│
+│[x]   Prismatic Cata… Curre…      1     84c     84c│
+│[x]   Automation - 1… Gem S…      1     77c     77c│
+│[x]   Chromatic Orb   Curre…     16    4.2c     68c│
+│[x]   Scarab of Wisp  Fragm…      2     34c     68c│
 │                                                   │
 │                                                   │
 │                                                   │
@@ -117,4 +117,4 @@ expression: screen
 │                                                   │
 │                                                   │
 └───────────────────────────────────────────────────┘
-stash-tui · poe1 · poe1 · Allflame · db /tmp/stash-t…
+stash-tui · source=poe1 · game=poe1 · league=Allflam…

@@ -29,38 +29,38 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                                    
 [ / Search… ] [Filters]                              
-                           Synced 2 min ago  [⟳ Sync]
+                                             [⟳ Sync]
 ┌ Items 28 ─────────────────────────────────────────┐
-│[x] Name              Tab    Qty    Price   Total▼ │
+│[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│
-│[x]▸Breach Splinter   Fragm…  3,557    1.2c   10.4d│
-│[x] Divine Orb        Curre…      7    394c      7d│
-│[x] Simulacrum Splin… Fragm…    230    7.6c    4.4d│
-│[x] Perfect Essence … Essen…      4    345c    3.5d│
-│[x] Uncut Skill Gem … Gem S…      5    236c      3d│
-│[x] Greater Essence … Essen…     14     78c    2.8d│
-│[x] Liquid Emotion (… Delir…     25     44c    2.8d│
-│[x] Liquid Emotion (… Delir…     69     16c    2.7d│
-│[x] Artificer's Orb   Curre…    103    7.9c    2.1d│
-│[x] Thunderstorm - 2… Gem S…      2    382c    1.9d│
-│[x] Orb of Annulment  Curre…     15     49c    1.9d│
-│[x] Essence of the B… Essen…     61     12c    1.8d│
-│[x] Chaos Orb         Curre…    720      1c    1.8d│
-│[x] Harvest Scarab o… Fragm…      4    142c    1.4d│
-│[x] Waystone (Tier 1… Map S…     28     19c    1.4d│
-│[x] Regal Orb         Curre…    308    1.5c    1.2d│
-│[x] Exalted Orb       Curre…    833    0.6c    1.2d│
-│[x] Prismatic Cataly… Misc …      5     81c      1d│
-│[x] Precursor Tablet… Map S…      3    119c    357c│
-│[x] Expedition Logbo… Fragm…      4     60c    242c│
-│[x] The Journalist    Misc …      1    221c    221c│
-│[x] Morior Invictus   Uniqu…      1    201c    201c│
-│[x] Rogue's Marker    Misc … 27,544 0.0059c    163c│
-│[x] Scroll of Wisdom  Misc …    688    0.2c    140c│
-│[x] Uncut Support Ge… Gem S…      4     35c    139c│
-│[x] Chromatic Orb     Misc …     19    4.2c     81c│
-│[x] The Three Dragons Uniqu…      2    7.8c     16c│
-│[x] Widowhail         Uniqu…      4    0.6c    2.4c│
+│[x]  ▸Breach Splinter Fragm…  3,557    1.2c   10.4d│
+│[x]   Divine Orb      Curre…      7    394c      7d│
+│[x]   Simulacrum Spl… Fragm…    230    7.6c    4.4d│
+│[x]   Perfect Essenc… Essen…      4    345c    3.5d│
+│[x]   Uncut Skill Ge… Gem S…      5    236c      3d│
+│[x]   Greater Essenc… Essen…     14     78c    2.8d│
+│[x]   Liquid Emotion… Delir…     25     44c    2.8d│
+│[x]   Liquid Emotion… Delir…     69     16c    2.7d│
+│[x]   Artificer's Orb Curre…    103    7.9c    2.1d│
+│[x]   Thunderstorm -… Gem S…      2    382c    1.9d│
+│[x]   Orb of Annulme… Curre…     15     49c    1.9d│
+│[x]   Essence of the… Essen…     61     12c    1.8d│
+│[x]   Chaos Orb       Curre…    720      1c    1.8d│
+│[x]   Harvest Scarab… Fragm…      4    142c    1.4d│
+│[x]   Waystone (Tier… Map S…     28     19c    1.4d│
+│[x]   Regal Orb       Curre…    308    1.5c    1.2d│
+│[x]   Exalted Orb     Curre…    833    0.6c    1.2d│
+│[x]   Prismatic Cata… Misc …      5     81c      1d│
+│[x]   Precursor Tabl… Map S…      3    119c    357c│
+│[x]   Expedition Log… Fragm…      4     60c    242c│
+│[x]   The Journalist  Misc …      1    221c    221c│
+│[x]   Morior Invictus Uniqu…      1    201c    201c│
+│[x]   Rogue's Marker  Misc … 27,544 0.0059c    163c│
+│[x]   Scroll of Wisd… Misc …    688    0.2c    140c│
+│[x]   Uncut Support … Gem S…      4     35c    139c│
+│[x]   Chromatic Orb   Misc …     19    4.2c     81c│
+│[x]   The Three Drag… Uniqu…      2    7.8c     16c│
+│[x]   Widowhail       Uniqu…      4    0.6c    2.4c│
 │                                                   │
 │                                                   │
 │                                                   │
@@ -117,4 +117,4 @@ expression: screen
 │                                                   │
 │                                                   │
 └───────────────────────────────────────────────────┘
-stash-tui · mock · poe2 · Forbidden Rites · db /tmp/…
+stash-tui · source=mock · game=poe2 · league=Forbidd…

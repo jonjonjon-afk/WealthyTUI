@@ -577,6 +577,35 @@ mod tests {
     }
 
     #[test]
+    fn one_decimal_rounding_does_not_reorder_cells() {
+        // 1.24d and 1.21d both render as "1.2d" at one decimal. Ordering uses exact values,
+        // never the rounded display.
+        let items = vec![
+            StashItem {
+                name: "A".to_owned(),
+                tab: "tab".to_owned(),
+                category: "A".to_owned(),
+                quantity: 1,
+                unit_price_chaos: 1.24,
+                icon_url: None,
+            },
+            StashItem {
+                name: "B".to_owned(),
+                tab: "tab".to_owned(),
+                category: "B".to_owned(),
+                quantity: 1,
+                unit_price_chaos: 1.21,
+                icon_url: None,
+            },
+        ];
+        let slices = breakdown(&items, 1.0);
+        assert_eq!(slices[0].category, "A");
+        assert_eq!(slices[1].category, "B");
+        assert_eq!(money::format_value(1.24, 1.0), "1.2d");
+        assert_eq!(money::format_value(1.21, 1.0), "1.2d");
+    }
+
+    #[test]
     fn breakdown_of_nothing_is_empty_and_shares_are_finite() {
         assert!(breakdown(&[], 394.0).is_empty());
         let zero = vec![StashItem {

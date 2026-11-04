@@ -97,10 +97,11 @@ pub fn for_source(
     source: crate::model::Source,
     seed: u64,
     mock_divine_rate: Option<f64>,
+    mock_items: usize,
 ) -> Result<ProviderSet, ProviderError> {
     match source {
         crate::model::Source::Mock => {
-            let provider = MockProvider::with_rate(seed, mock_divine_rate);
+            let provider = MockProvider::with_options(seed, mock_divine_rate, mock_items);
             Ok(ProviderSet {
                 stash: Box::new(provider.clone()),
                 prices: Box::new(provider),
@@ -127,7 +128,7 @@ mod tests {
 
     #[test]
     fn unimplemented_sources_fail_with_a_clear_message() {
-        let error = for_source(Source::Live, 1, None).unwrap_err();
+        let error = for_source(Source::Live, 1, None, 28).unwrap_err();
         let message = error.to_string();
         assert!(message.contains("source live"), "{message}");
         assert!(message.contains("Milestone 6"), "{message}");

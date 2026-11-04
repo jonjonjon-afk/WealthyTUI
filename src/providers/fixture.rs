@@ -24,106 +24,106 @@ struct Row {
 const ROWS: &[Row] = &[
     Row {
         name: "Divine Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         quantity: 8,
         unit_price_chaos: 394.0,
     },
     Row {
         name: "Chaos Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         quantity: 617,
         unit_price_chaos: 1.0,
     },
     Row {
         name: "Thunderstorm - 20/0",
-        tab: "GEM",
+        tab: "Gem Stash",
         category: "Skill Gems",
         quantity: 1,
         unit_price_chaos: 394.0,
     },
     Row {
         name: "Rogue's Marker",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         quantity: 48_213,
-        unit_price_chaos: 0.006,
+        unit_price_chaos: 306.0 / 48_213.0,
     },
     Row {
-        name: "Vivid Crystallised Life",
-        tab: "$$$",
+        name: "Vivid Crystallised Lifeforce",
+        tab: "Currency Stash",
         category: "Currency",
         quantity: 1_356,
-        unit_price_chaos: 0.2,
+        unit_price_chaos: 267.0 / 1_356.0,
     },
     Row {
         name: "The Journalist",
-        tab: "DIVINATION",
+        tab: "Divination Stash",
         category: "Divination Cards",
         quantity: 1,
         unit_price_chaos: 212.0,
     },
     Row {
         name: "Harvest Scarab of Doubling",
-        tab: "FRAGS",
+        tab: "Fragment Stash",
         category: "Scarabs",
         quantity: 1,
         unit_price_chaos: 137.0,
     },
     Row {
         name: "Scroll of Wisdom",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         quantity: 433,
-        unit_price_chaos: 0.2,
+        unit_price_chaos: 100.0 / 433.0,
     },
     Row {
         name: "Prismatic Catalyst",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         quantity: 1,
         unit_price_chaos: 84.0,
     },
     Row {
         name: "Chromatic Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         quantity: 16,
-        unit_price_chaos: 4.3,
+        unit_price_chaos: 68.0 / 16.0,
     },
     // Extra rows readable in the screenshot, kept to fill the table and exercise truncation.
     Row {
         name: "Wand Attacks deal 12% increased Damage",
-        tab: "dump",
+        tab: "Misc Stash",
         category: "Skill Gems",
         quantity: 1,
         unit_price_chaos: 394.0,
     },
     Row {
         name: "Less Duration Support",
-        tab: "GEM",
+        tab: "Gem Stash",
         category: "Skill Gems",
         quantity: 1,
         unit_price_chaos: 103.0,
     },
     Row {
         name: "The Coward's Trial",
-        tab: "MAP",
+        tab: "Map Stash",
         category: "Maps",
         quantity: 1,
         unit_price_chaos: 100.0,
     },
     Row {
-        name: "Automation - 1/23",
-        tab: "GEM",
+        name: "Automation - 1/23 corrupted",
+        tab: "Gem Stash",
         category: "Skill Gems",
         quantity: 1,
         unit_price_chaos: 77.0,
     },
     Row {
         name: "Scarab of Wisp",
-        tab: "FRAGS",
+        tab: "Fragment Stash",
         category: "Scarabs",
         quantity: 2,
         unit_price_chaos: 34.0,
@@ -132,15 +132,15 @@ const ROWS: &[Row] = &[
 
 /// Tab order, names and approximate colours from the screenshot.
 const TABS: &[(&str, &str)] = &[
-    ("dump", "#6b7280"),
-    ("$$$", "#c9a227"),
-    ("FRAGS", "#7c3aed"),
-    ("MAP", "#b45309"),
-    ("DIVINATION", "#b91c1c"),
-    ("GEM", "#15803d"),
-    ("Uniq", "#2563eb"),
-    ("DELI", "#0f766e"),
-    ("ESS", "#7e22ce"),
+    ("Misc Stash", "#6b7280"),
+    ("Currency Stash", "#c9a227"),
+    ("Fragment Stash", "#7c3aed"),
+    ("Map Stash", "#b45309"),
+    ("Divination Stash", "#b91c1c"),
+    ("Gem Stash", "#15803d"),
+    ("Unique Stash", "#2563eb"),
+    ("Delirium Stash", "#0f766e"),
+    ("Essence Stash", "#7e22ce"),
 ];
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -272,6 +272,65 @@ mod tests {
                 .map(|item| item.total_chaos())
                 .sum();
             assert!((tab.total_chaos - expected).abs() < 1e-9, "{}", tab.name);
+        }
+    }
+
+    #[test]
+    fn reviewed_totals_are_reproduced_exactly() {
+        let clock = FakeClock::new(1_800_000_000_000);
+        let data = Poe1FixtureProvider::new()
+            .load_stash(&request(Game::Poe1), &clock)
+            .unwrap();
+        let total = |name: &str| {
+            let item = data.items.iter().find(|item| item.name == name).unwrap();
+            crate::money::format_value(item.total_chaos(), 394.0)
+        };
+        assert_eq!(total("Rogue's Marker"), "306c");
+        assert_eq!(total("Scroll of Wisdom"), "100c");
+        assert_eq!(total("Vivid Crystallised Lifeforce"), "267c");
+        assert_eq!(total("Chromatic Orb"), "68c");
+    }
+
+    #[test]
+    fn fixture_names_are_complete_without_ellipses() {
+        let clock = FakeClock::new(1_800_000_000_000);
+        let data = Poe1FixtureProvider::new()
+            .load_stash(&request(Game::Poe1), &clock)
+            .unwrap();
+        assert!(data.items.iter().all(|item| !item.name.contains('…')));
+        assert!(
+            data.items
+                .iter()
+                .any(|item| item.name == "Vivid Crystallised Lifeforce")
+        );
+        assert!(
+            data.items
+                .iter()
+                .any(|item| item.name == "Automation - 1/23 corrupted")
+        );
+    }
+
+    #[test]
+    fn committed_fixture_uses_synthetic_tab_names() {
+        let clock = FakeClock::new(1_800_000_000_000);
+        let data = Poe1FixtureProvider::new()
+            .load_stash(&request(Game::Poe1), &clock)
+            .unwrap();
+        for forbidden in [
+            "dump",
+            "$$$",
+            "FRAGS",
+            "MAP",
+            "GEM",
+            "Uniq",
+            "DELI",
+            "ESS",
+            "DIVINATION",
+        ] {
+            assert!(
+                !data.tabs.iter().any(|tab| tab.name == forbidden),
+                "{forbidden}"
+            );
         }
     }
 

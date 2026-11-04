@@ -316,6 +316,34 @@ fn non_default_state_snapshots() {
         "last good data must remain: {screen}"
     );
     insta::assert_snapshot!("state_error_110x100", screen);
+
+    let mut drill = base.clone();
+    drill.show_snapshot(stash_tui::model::Snapshot {
+        id: Some(99),
+        taken_at: NOW - 86_400_000,
+        game: Game::Poe2,
+        league: "Forbidden Rites".to_owned(),
+        divine_rate_chaos: RATE,
+        items: vec![stash_tui::model::StashItem {
+            name: "Historical Only".to_owned(),
+            tab: "Historical Stash".to_owned(),
+            category: "Currency".to_owned(),
+            quantity: 1,
+            unit_price_chaos: 394.0,
+            icon_url: None,
+        }],
+        tabs: vec![stash_tui::model::StashTab {
+            id: "historical".to_owned(),
+            name: "Historical Stash".to_owned(),
+            colour: Some("#6b7280".to_owned()),
+            position: 0,
+            item_count: 1,
+            total_chaos: 394.0,
+        }],
+    });
+    let (screen, _) = render(&drill, 110, 100);
+    assert!(screen.contains("VIEWING SNAPSHOT"), "{screen}");
+    insta::assert_snapshot!("state_snapshot_view_110x100", screen);
 }
 
 fn action_rect(hits: &HitRegistry<Action>, action: &Action) -> ratatui::layout::Rect {
@@ -416,7 +444,7 @@ fn mouse_clicks_reach_every_control() {
     let (_, hits) = render(&state, 110, 100);
     let snapshot_id = state.series().last().unwrap().id;
     click_action(&mut state, &hits, &Action::SelectSnapshot(snapshot_id));
-    assert_eq!(state.selected_snapshot, Some(snapshot_id));
+    assert_eq!(state.pending_snapshot, Some(snapshot_id));
 }
 
 #[test]
@@ -430,6 +458,125 @@ fn snapshot_rows_can_be_selected_with_keys() {
     stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
     assert!(state.selected_snapshot.is_some());
     assert_ne!(state.selected_snapshot, first);
+}
+
+#[test]
+fn snapshot_view_renders_read_only_with_a_back_button() {
+    use stash_tui::model::{Snapshot, StashItem, StashTab};
+    let mut state = state_for(Source::Mock);
+    state.show_snapshot(Snapshot {
+        id: Some(99),
+        taken_at: NOW - 86_400_000,
+        game: Game::Poe2,
+        league: "Forbidden Rites".to_owned(),
+        divine_rate_chaos: RATE,
+        items: vec![StashItem {
+            name: "Historical Only".to_owned(),
+            tab: "Historical Stash".to_owned(),
+            category: "Currency".to_owned(),
+            quantity: 1,
+            unit_price_chaos: 394.0,
+            icon_url: None,
+        }],
+        tabs: vec![StashTab {
+            id: "historical".to_owned(),
+            name: "Historical Stash".to_owned(),
+            colour: None,
+            position: 0,
+            item_count: 1,
+            total_chaos: 394.0,
+        }],
+    });
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("VIEWING SNAPSHOT"), "{screen}");
+    assert!(screen.contains("[Sync disabled]"), "{screen}");
+    assert!(screen.contains("Historical Only"), "{screen}");
+    click_action(&mut state, &hits, &Action::ExitSnapshot);
+    assert!(!state.is_historical());
+}
+
+#[test]
+fn selecting_a_snapshot_loads_it_directly_from_sqlite() {
+    use stash_tui::model::{Snapshot, StashItem, StashTab};
+    use stash_tui::store::Store;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("details.sqlite3");
+    let mut store = Store::open(&db).unwrap();
+    let snapshot = Snapshot {
+        id: None,
+        taken_at: NOW - 3_600_000,
+        game: Game::Poe2,
+        league: "Forbidden Rites".to_owned(),
+        divine_rate_chaos: RATE,
+        items: vec![StashItem {
+            name: "Historical Only".to_owned(),
+            tab: "Historical Stash".to_owned(),
+            category: "Currency".to_owned(),
+            quantity: 3,
+            unit_price_chaos: 10.0,
+            icon_url: None,
+        }],
+        tabs: vec![StashTab {
+            id: "historical".to_owned(),
+            name: "Historical Stash".to_owned(),
+            colour: None,
+            position: 0,
+            item_count: 1,
+            total_chaos: 30.0,
+        }],
+    };
+    let id = store.save_snapshot(&snapshot).unwrap();
+    let mut state = state_for(Source::Mock);
+    stash_tui::app::update(&mut state, Action::SelectSnapshot(id));
+    stash_tui::tui::load_pending_snapshot(&mut state, &store);
+    assert!(state.is_historical());
+    assert_eq!(state.visible_items()[0].name, "Historical Only");
+    assert_eq!(state.view_rate(), RATE);
+    assert!(state.summary().is_none());
+}
+
+#[test]
+fn chart_exclusion_note_and_single_synced_line() {
+    let mut state = state_for(Source::Mock);
+    let first = state.visible_items()[0].name.clone();
+    state.excluded.insert(first);
+    let (screen, _) = render(&state, 110, 100);
+    assert!(
+        screen.contains("chart: all rows (row exclusions ignored)"),
+        "{screen}"
+    );
+    assert_eq!(
+        screen.matches("Synced ").count(),
+        1,
+        "no duplicate synced label"
+    );
+    assert!(screen.contains("source=mock"), "{screen}");
+    assert!(screen.contains("game=poe2"), "{screen}");
+}
+
+#[test]
+fn padded_checkbox_and_row_cursor_are_visible() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    state.row_cursor = 1;
+    let (screen, hits) = render(&state, 110, 100);
+    let name = state.visible_items()[1].name.clone();
+    assert!(
+        screen
+            .lines()
+            .any(|line| line.contains('▸') && line.contains(&name)),
+        "row cursor marker missing for {name}"
+    );
+    let rect = action_rect(&hits, &Action::ToggleRow(name.clone()));
+    assert!(rect.width >= 5, "checkbox hit rect should be padded");
+    let mouse = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: rect.x + rect.width - 1,
+        row: rect.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    assert!(state.is_excluded(&name));
 }
 
 #[test]

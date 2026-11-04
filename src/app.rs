@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::aggregate::{self, CategorySlice, Range, RangeSummary, summarize};
-use crate::model::{Game, PriceData, SnapshotPoint, StashData, StashItem, StashTab, Timestamp};
+use crate::model::{
+    Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartMode {
@@ -169,6 +171,7 @@ pub enum Action {
     CycleFilterTab(i32),
     ClearFilters,
     SelectSnapshot(i64),
+    ExitSnapshot,
 }
 
 /// Static metadata that comes from the sync/store rather than from the stash itself.
@@ -204,6 +207,8 @@ pub struct AppState {
     pub scroll: usize,
     pub row_cursor: usize,
     pub selected_snapshot: Option<i64>,
+    pub pending_snapshot: Option<i64>,
+    pub historical: Option<Snapshot>,
     pub status_error: Option<String>,
     pub status_message: Option<String>,
     pub source: String,
@@ -253,6 +258,8 @@ impl AppState {
             scroll: 0,
             row_cursor: 0,
             selected_snapshot: None,
+            pending_snapshot: None,
+            historical: None,
             status_error: None,
             status_message: None,
             source: meta.source,
@@ -271,8 +278,66 @@ impl AppState {
         self.filters.tab.as_deref().or(self.selected_tab.as_deref())
     }
 
+    pub fn is_historical(&self) -> bool {
+        self.historical.is_some()
+    }
+
+    pub fn view_items(&self) -> &[StashItem] {
+        match &self.historical {
+            Some(snapshot) => &snapshot.items,
+            None => &self.data.items,
+        }
+    }
+
+    pub fn view_tabs(&self) -> &[StashTab] {
+        match &self.historical {
+            Some(snapshot) => &snapshot.tabs,
+            None => &self.data.tabs,
+        }
+    }
+
+    pub fn view_rate(&self) -> f64 {
+        match &self.historical {
+            Some(snapshot) => snapshot.divine_rate_chaos,
+            None => self.prices.chaos_per_divine,
+        }
+    }
+
+    pub fn sync_enabled(&self) -> bool {
+        !self.is_historical()
+    }
+
+    /// Show a snapshot loaded from SQLite. The live data stays untouched for the way back.
+    pub fn show_snapshot(&mut self, snapshot: Snapshot) {
+        self.selected_snapshot = snapshot.id;
+        self.historical = Some(snapshot);
+        self.view = ViewMode::Tabs;
+        self.selected_tab = None;
+        self.search.clear();
+        self.search_focused = false;
+        self.filters.clear();
+        self.filters_open = false;
+        self.excluded.clear();
+        self.scroll = 0;
+        self.row_cursor = 0;
+        self.status_message = None;
+        self.status_error = None;
+    }
+
+    pub fn exit_snapshot(&mut self) {
+        self.historical = None;
+        self.selected_snapshot = None;
+        self.selected_tab = None;
+        self.scroll = 0;
+        self.row_cursor = 0;
+        self.status_message = Some("Back to live data".to_owned());
+    }
+
     /// Points used by the chart and range summary for the current tab selection.
     pub fn series(&self) -> &[SnapshotPoint] {
+        if self.is_historical() {
+            return &[];
+        }
         match self.active_tab() {
             Some(tab) => self
                 .history
@@ -285,6 +350,9 @@ impl AppState {
     }
 
     pub fn summary(&self) -> Option<&RangeSummary> {
+        if self.is_historical() {
+            return None;
+        }
         let summaries = match self.active_tab() {
             Some(tab) => self.tab_summaries.get(tab).unwrap_or(&self.summaries),
             None => &self.summaries,
@@ -297,8 +365,7 @@ impl AppState {
         let search = self.search.to_lowercase();
         let tab = self.active_tab();
         let mut items: Vec<&StashItem> = self
-            .data
-            .items
+            .view_items()
             .iter()
             .filter(|item| match tab {
                 Some(tab) => item.tab == tab,
@@ -332,13 +399,12 @@ impl AppState {
     }
 
     pub fn tabs(&self) -> &[StashTab] {
-        &self.data.tabs
+        self.view_tabs()
     }
 
     pub fn categories(&self) -> Vec<String> {
         let mut categories: Vec<String> = self
-            .data
-            .items
+            .view_items()
             .iter()
             .map(|item| item.category.clone())
             .collect::<BTreeSet<_>>()
@@ -355,7 +421,7 @@ impl AppState {
             .filter(|item| !self.excluded.contains(&item.name))
             .cloned()
             .collect();
-        aggregate::breakdown(&items, self.prices.chaos_per_divine)
+        aggregate::breakdown(&items, self.view_rate())
     }
 
     pub fn visible_total_chaos(&self) -> f64 {
@@ -367,11 +433,32 @@ impl AppState {
     }
 
     pub fn visible_total_divines(&self) -> Option<f64> {
-        crate::money::to_divines(self.visible_total_chaos(), self.prices.chaos_per_divine)
+        crate::money::to_divines(self.visible_total_chaos(), self.view_rate())
     }
 
     pub fn is_excluded(&self, name: &str) -> bool {
         self.excluded.contains(name)
+    }
+
+    /// Clamp scroll/cursor after a resize or a filter change. `capacity` is the number of visible
+    /// table rows.
+    pub fn clamp_viewport(&mut self, capacity: usize) {
+        let len = self.visible_items().len();
+        if len == 0 {
+            self.scroll = 0;
+            self.row_cursor = 0;
+            return;
+        }
+        let capacity = capacity.max(1);
+        let max_scroll = len.saturating_sub(capacity);
+        self.scroll = self.scroll.min(max_scroll);
+        self.row_cursor = self.row_cursor.min(len - 1);
+        if self.row_cursor < self.scroll {
+            self.scroll = self.row_cursor;
+        } else if self.row_cursor >= self.scroll + capacity {
+            self.scroll = self.row_cursor + 1 - capacity;
+        }
+        self.scroll = self.scroll.min(max_scroll);
     }
 
     /// True when the current totals are narrowed by search/exclusions/filters (history is not).
@@ -572,13 +659,16 @@ pub fn update(state: &mut AppState, action: Action) {
             state.scroll = 0;
         }
         Action::SelectSnapshot(id) => {
-            state.selected_snapshot = Some(id);
-            state.status_message = Some(format!(
-                "Snapshot {id} selected (read-only view lands with the store drill-in)"
-            ));
+            state.pending_snapshot = Some(id);
+            state.status_message = Some(format!("Loading snapshot {id}…"));
         }
+        Action::ExitSnapshot => state.exit_snapshot(),
         Action::Sync => {
-            state.status_message = Some("Sync arrives in Milestone 5".to_owned());
+            if state.is_historical() {
+                state.status_message = Some("Sync is disabled while viewing a snapshot".to_owned());
+            } else {
+                state.status_message = Some("Sync arrives in Milestone 5".to_owned());
+            }
         }
     }
 }
@@ -699,6 +789,62 @@ mod tests {
         assert_eq!(state.visible_items().len(), 2);
         state.filters.tab = Some("Misc Stash".to_owned());
         assert_eq!(state.visible_items().len(), 0);
+    }
+
+    #[test]
+    fn shrink_while_scrolled_clamps_scroll_and_cursor() {
+        let mut state = state();
+        state.scroll = 100;
+        state.row_cursor = 100;
+        state.clamp_viewport(2);
+        let len = state.visible_items().len();
+        assert!(state.scroll <= len.saturating_sub(2));
+        assert!(state.row_cursor < len);
+        assert!(state.row_cursor >= state.scroll);
+        assert!(state.row_cursor < state.scroll + 2);
+    }
+
+    #[test]
+    fn snapshot_view_uses_historical_items_and_disables_sync() {
+        let mut state = state();
+        let snapshot = Snapshot {
+            id: Some(99),
+            taken_at: 1_700_000_000_000,
+            game: Game::Poe1,
+            league: "Allflame".to_owned(),
+            divine_rate_chaos: 100.0,
+            items: vec![item("Historical Orb", "Historical Stash", 2, 50.0)],
+            tabs: vec![StashTab {
+                id: "historical".to_owned(),
+                name: "Historical Stash".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 1,
+                total_chaos: 100.0,
+            }],
+        };
+        state.show_snapshot(snapshot);
+        assert!(state.is_historical());
+        assert_eq!(state.view_rate(), 100.0);
+        assert_eq!(state.visible_items()[0].name, "Historical Orb");
+        assert_eq!(state.tabs()[0].name, "Historical Stash");
+        assert_eq!(state.visible_total_chaos(), 100.0);
+        assert_eq!(state.visible_total_divines(), Some(1.0));
+        assert!(state.summary().is_none());
+        assert!(!state.sync_enabled());
+
+        update(&mut state, Action::Sync);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("disabled")
+        );
+
+        update(&mut state, Action::ExitSnapshot);
+        assert!(!state.is_historical());
+        assert_eq!(state.visible_items()[0].name, "Divine Orb");
     }
 
     #[test]

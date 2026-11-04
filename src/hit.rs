@@ -83,6 +83,28 @@ mod tests {
     }
 
     #[test]
+    fn first_and_last_cells_are_inside_and_one_past_is_outside() {
+        let mut hits = HitRegistry::new();
+        hits.push(Rect::new(0, 0, 10, 5), "area");
+        assert_eq!(hits.find(0, 0), Some(&"area"), "first cell");
+        assert_eq!(hits.find(9, 4), Some(&"area"), "last cell");
+        assert_eq!(hits.find(10, 4), None, "one column past");
+        assert_eq!(hits.find(9, 5), None, "one row past");
+        assert_eq!(hits.find(10, 5), None, "one cell diagonally past");
+    }
+
+    #[test]
+    fn a_modal_control_wins_over_the_full_screen_background() {
+        let mut hits = HitRegistry::new();
+        hits.push(Rect::new(0, 0, 80, 24), "close");
+        hits.push(Rect::new(30, 10, 10, 1), "inside");
+        assert_eq!(hits.find(35, 10), Some(&"inside"));
+        assert_eq!(hits.find(5, 5), Some(&"close"));
+        assert_eq!(hits.find(29, 10), Some(&"close"));
+        assert_eq!(hits.find(40, 10), Some(&"close"));
+    }
+
+    #[test]
     fn overlapping_rectangles_use_the_topmost() {
         let mut hits = HitRegistry::new();
         hits.push(Rect::new(0, 0, 10, 10), "background");

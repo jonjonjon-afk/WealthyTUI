@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 4 complete, waiting for approval before M5).
+Last updated: 2026-11-04 (Milestone 4.1 complete, waiting for approval before M5).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -15,12 +15,13 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M2 Storage and aggregation | done (`919a0ee`) | `docs/evidence/M2.md` |
 | M2.1 Range anchor / min span / v2 totals | done (`8bbe5fc`) | `docs/evidence/M2.1.md` |
 | M3 Static UI | done | `docs/evidence/M3.md`, snapshots, tmux captures |
-| M4 Interaction | **done, awaiting approval** | `docs/evidence/M4.md`, mouse e2e captures |
+| M4 Interaction | done | `docs/evidence/M4.md`, mouse e2e captures |
+| M4.1 Drill-in and review fixes | **done, awaiting approval** | `docs/evidence/M4.1.md` |
 | M5 Sync and error handling | not started | — |
 | M6 Real providers | not started (fixtures deferred to the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **124 tests**, 0 failed. `make e2e` green, including real SGR mouse clicks in tmux.
+`make check` green: **142 tests**, 0 failed. `make e2e` green, including real SGR mouse clicks and before/after diffs in tmux.
 
 ---
 
@@ -85,22 +86,45 @@ Selection-aware wealth: the big number/breakdown/table follow tab, search, filte
 exclusions. d/h and the chart use per-tab history from `snapshot_tabs`; when an arbitrary filter is
 active the UI marks the d/h as `filtered` because history is not stored per category/search.
 
-Known M4 limitation: selecting a snapshot highlights it and shows a read-only status message, but the
-table still shows the current stash. Historical item drill-in needs background/store plumbing and is
-deferred.
+## M4.1 — drill-in and review fixes (done)
+
+- **Snapshot drill-in** from SQLite: selecting a row loads that snapshot's items/tabs/rate and shows
+  the read-only banner, historical wealth/breakdown/table/chips, `[Sync disabled]`, and
+  `[◀ Live]` + `Esc`/`l` to return.
+- Real tmux before/after captures and unified diffs for checkbox, search, filters open/close and
+  drill-in/back.
+- Robustness: search captures `q/s/digits`, 0-based hit boundaries, right/middle ignored, resize
+  clamps scroll/cursor, modal topmost, chart-ignores-exclusions note, `--mock-items 5000`
+  (**sort 2.32 ms, one 110×100 frame 15.19 ms** in the debug test).
+- Fixture review: exact 306c/100c/267c/68c totals, full names, padded hit rects, visible row cursor,
+  single Synced label, labelled status bar, packed 2-line cells, one-decimal exact ordering.
+- Privacy: fixture tab names are now synthetic; only the gitignored screenshot keeps the real names.
 
 ---
 
 ## M5 plan (next)
 
-- Background sync task + channel; spinner; 60 s `/stash` read throttle; 5 min real-sync POST throttle;
-  auto-sync off (min 5 min); exponential backoff on 429/5xx; no auth retries.
-- Wire the Sync button and `s` key to the real task; on failure keep the last good data and show the
-  typed error in the status bar.
-- All fault kinds (`auth|ratelimit|timeout|malformed|partial`) and degraded states.
-- Snapshot drill-in: load a selected snapshot's items (store → view) without blocking.
-- Optional: make the filter minimum unit switch between chaos/divines if needed (currently chaos,
-  labelled).
+- `SyncError` enum: `AuthExpired`, `RateLimited{retry_after}`, `Timeout`, `Server(status)`,
+  `Malformed(reason)`, `Empty`, `PartialTabs{ok,failed}`, `Unavailable`, `ThrottledLocal{wait}`.
+  AuthExpired on **both** HTTP 401 and redirect to `/login`. One readable status line each; no raw
+  bodies/cookies/secrets in UI or logs.
+- **Integrity**: failed/empty/partial syncs must not make a wealth dip.
+  - failure/empty: write no snapshot, keep the last good data;
+  - partial: carry forward failed tabs from the previous snapshot, mark them stale, show
+    `11/12 tabs synced (Gem Stash stale)`;
+  - suspicious (zero items after many, or >90 % total drop): do not write, show
+    "suspicious sync result ignored".
+  Test each on a FakeClock timeline; d/h and chart unchanged.
+- Concurrency: one sync at a time (second press = message), transactional write, quit during sync
+  exits promptly without corrupting the DB.
+- Responsiveness: `--mock-sync-delay <secs>`; process range/resize/scroll while syncing; redraw on
+  change or ~10 Hz spinner tick, no busy loop.
+- Throttles with FakeClock: 60 s reads, 5 min real POSTs, `next sync in 42s`, Retry-After backoff,
+  no auth retries; named connect/total timeout constants.
+- Preserve selection after sync: tab, exclusions by **name+tab**, search, sort, clamped scroll.
+- `--inject-fault auth|ratelimit|timeout|malformed|partial|empty`: test + insta snapshot + real tmux
+  capture each, readable error with last good data.
+- Stale > 1 h marker; status messages expire after a named duration.
 
 ## M6 plan
 

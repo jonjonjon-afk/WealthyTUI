@@ -2,16 +2,16 @@
 │[Total]  Hourly    Lifetime   1D   7D  [30D]     ││[Divines]  Percentage                                    │
 │129.8d  0.067d/h  ·  all tabs                    ││90.2d         15.7d         8.2d          5.5d           │
 │Synced 1 min ago                                 ││Currency      Fragments     Essences      Skill Gems     │
-│137.6d│                                          ││                                                         │
-│      │                                      ⣀⣠⡴⠖││                                                         │
-│      │                                 ⣠⡴⠶⠚⠛⠉   ││                                                         │
-│      │                        ⣀⡀  ⢀⣠⠴⠖⠛⠁        ││5.4d          1.5d          1.4d          8.7c           │
-│      │                       ⢸⠉⣧⡴⠛⠉             ││Delirium Orbs Scarabs       Maps          Tablets        │
-│      │                  ⢀⣀⡤⠶⠚⠉                  ││                                                         │
-│      │             ⢀⡤⠦⠖⠛⠉⠁                      ││                                                         │
+│137.6d│                                          ││5.4d          1.5d          1.4d          8.7c           │
+│      │                                      ⣀⣠⡴⠖││Delirium Orbs Scarabs       Maps          Tablets        │
+│      │                                 ⣤⣴⠶⠚⠋⠉   ││5.2c          5.1c          0.059c                       │
+│      │                        ⣀⡀  ⢀⣠⠶⠖⠛⠁        ││Uniq. Armours Div. Cards    Uniq. Weapons                │
+│      │                       ⢸⠉⣧⡴⠛⠉⠁            ││                                                         │
+│      │                  ⢀⣀⡤⠴⠚⠉                  ││                                                         │
+│      │             ⢀⡤⢦⠖⠛⠉⠁                      ││                                                         │
 │      │        ⢀⣀⡤⠴⠛⠉                            ││                                                         │
-│      │   ⣀⣤⠤⠖⠛⠉⠁                                ││5.2c          5.1c          0.059c                       │
-│      │⠴⠒⠋⠉                                      ││Uniq. Armours Div. Cards    Uniq. Weapons                │
+│      │   ⣀⣤⠤⠖⠛⠉⠁                                ││                                                         │
+│      │⠴⠒⠋⠉                                      ││                                                         │
 │74.7d │                                          ││                                                         │
 │      └──────────────────────────────────────────││                                                         │
 │ Oct 05                                    Nov 04││                                                         │
@@ -19,38 +19,38 @@
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash
  Delirium Stash     Essence Stash
 [Tabs]  Snapshots
-[ / Search… ] [Filters]                                                             Synced 1 min ago  [⟳ Sync]
+[ / Search… ] [Filters]                                                                               [⟳ Sync]
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│[x] Name                                                              Tab        Qty     Price     Total▼   │
+│[x]   Name                                                            Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]▸Chaos Orb                                                         Currency …     720        1c     74.9d│
-│[x] Breach Splinter                                                   Fragment …   3,557    0.028c     10.5d│
-│[x] Divine Orb                                                        Currency …       7      9.6c        7d│
-│[x] Simulacrum Splinter                                               Fragment …     230      0.2c      4.6d│
-│[x] Perfect Essence of Flames                                         Essence S…       4      8.8c      3.7d│
-│[x] Uncut Skill Gem (Level 19)                                        Gem Stash        5      5.8c        3d│
-│[x] Liquid Emotion (Ire)                                              Delirium …      69      0.4c      2.7d│
-│[x] Greater Essence of Haste                                          Essence S…      14      1.9c      2.7d│
-│[x] Liquid Emotion (Guilt)                                            Delirium …      25        1c      2.6d│
-│[x] Thunderstorm - 20/0                                               Gem Stash        2        1d      2.1d│
-│[x] Artificer's Orb                                                   Currency …     103      0.2c        2d│
-│[x] Orb of Annulment                                                  Currency …      15      1.2c      1.9d│
-│[x] Essence of the Body                                               Essence S…      61      0.3c      1.8d│
-│[x] Harvest Scarab of Doubling                                        Fragment …       4      3.5c      1.5d│
-│[x] Waystone (Tier 15)                                                Map Stash       28      0.5c      1.4d│
-│[x] Regal Orb                                                         Currency …     308     0.04c      1.3d│
-│[x] Exalted Orb                                                       Currency …     833    0.014c      1.2d│
-│[x] Prismatic Catalyst                                                Misc Stash       5      1.9c        1d│
-│[x] Precursor Tablet (Irradiated)                                     Map Stash        3      2.9c      8.7c│
-│[x] Expedition Logbook                                                Fragment …       4      1.4c      5.7c│
-│[x] The Journalist                                                    Misc Stash       1      5.1c      5.1c│
-│[x] Morior Invictus                                                   Unique St…       1      4.8c      4.8c│
-│[x] Rogue's Marker                                                    Misc Stash  27,544  0.00014c        4c│
-│[x] Uncut Support Gem (Level 18)                                      Gem Stash        4      0.9c      3.6c│
-│[x] Scroll of Wisdom                                                  Misc Stash     688   0.0048c      3.3c│
-│[x] Chromatic Orb                                                     Misc Stash      19      0.1c        2c│
-│[x] The Three Dragons                                                 Unique St…       2      0.2c      0.4c│
-│[x] Widowhail                                                         Unique St…       4    0.015c    0.059c│
+│[x]  ▸Chaos Orb                                                       Currency …     720        1c     74.9d│
+│[x]   Breach Splinter                                                 Fragment …   3,557    0.028c     10.5d│
+│[x]   Divine Orb                                                      Currency …       7      9.6c        7d│
+│[x]   Simulacrum Splinter                                             Fragment …     230      0.2c      4.6d│
+│[x]   Perfect Essence of Flames                                       Essence S…       4      8.8c      3.7d│
+│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      5.8c        3d│
+│[x]   Liquid Emotion (Ire)                                            Delirium …      69      0.4c      2.7d│
+│[x]   Greater Essence of Haste                                        Essence S…      14      1.9c      2.7d│
+│[x]   Liquid Emotion (Guilt)                                          Delirium …      25        1c      2.6d│
+│[x]   Thunderstorm - 20/0                                             Gem Stash        2        1d      2.1d│
+│[x]   Artificer's Orb                                                 Currency …     103      0.2c        2d│
+│[x]   Orb of Annulment                                                Currency …      15      1.2c      1.9d│
+│[x]   Essence of the Body                                             Essence S…      61      0.3c      1.8d│
+│[x]   Harvest Scarab of Doubling                                      Fragment …       4      3.5c      1.5d│
+│[x]   Waystone (Tier 15)                                              Map Stash       28      0.5c      1.4d│
+│[x]   Regal Orb                                                       Currency …     308     0.04c      1.3d│
+│[x]   Exalted Orb                                                     Currency …     833    0.014c      1.2d│
+│[x]   Prismatic Catalyst                                              Misc Stash       5      1.9c        1d│
+│[x]   Precursor Tablet (Irradiated)                                   Map Stash        3      2.9c      8.7c│
+│[x]   Expedition Logbook                                              Fragment …       4      1.4c      5.7c│
+│[x]   The Journalist                                                  Misc Stash       1      5.1c      5.1c│
+│[x]   Morior Invictus                                                 Unique St…       1      4.8c      4.8c│
+│[x]   Rogue's Marker                                                  Misc Stash  27,544  0.00014c        4c│
+│[x]   Uncut Support Gem (Level 18)                                    Gem Stash        4      0.9c      3.6c│
+│[x]   Scroll of Wisdom                                                Misc Stash     688   0.0048c      3.3c│
+│[x]   Chromatic Orb                                                   Misc Stash      19      0.1c        2c│
+│[x]   The Three Dragons                                               Unique St…       2      0.2c      0.4c│
+│[x]   Widowhail                                                       Unique St…       4    0.015c    0.059c│
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
@@ -97,4 +97,4 @@
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · mock · poe2 · Forbidden Rites · db /home/wps/Projects/wealthy/target/e2e/tmux-m4.sqlite3 · q quit
+stash-tui · source=mock · game=poe2 · league=Forbidden Rites · db /home/wps/Projects/wealthy/target/e2e/tmux-…

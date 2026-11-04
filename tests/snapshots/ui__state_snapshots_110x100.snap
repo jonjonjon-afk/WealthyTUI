@@ -6,16 +6,16 @@ expression: screen
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │56.4d  0.024d/h  ·  all tabs                     ││17.1d         15.5d         8.1d          5.5d           │
 │Synced 2 min ago                                 ││Currency      Fragments     Essences      Delirium Orbs  │
-│57.5d│                                           ││                                                         │
-│     │                                           ││                                                         │
-│     │                                     ⢀⣀⠤⠔⠒⠉││                                                         │
-│     │                               ⢀⣀⠤⠔⠒⠉⠁     ││5.3d          1.4d          1.4d          357c           │
-│     │                         ⢀⣀⠤⠔⠒⠉⠁           ││Skill Gems    Scarabs       Maps          Tablets        │
+│57.5d│                                           ││5.3d          1.4d          1.4d          357c           │
+│     │                                           ││Skill Gems    Scarabs       Maps          Tablets        │
+│     │                                     ⢀⣀⠤⠔⠒⠉││221c          217c          2.4c                         │
+│     │                               ⢀⣀⠤⠔⠒⠉⠁     ││Div. Cards    Uniq. Armours Uniq. Weapons                │
+│     │                         ⢀⣀⠤⠔⠒⠉⠁           ││                                                         │
 │     │                 ⢀⣀⡠⠤⠔⠒⠊⠉⠁                 ││                                                         │
 │     │           ⢀⣀⠤⠔⠒⠉⠁                         ││                                                         │
 │     │     ⢀⣀⠤⠔⠒⠉⠁                               ││                                                         │
-│     │⣀⠤⠔⠒⠉⠁                                     ││221c          217c          2.4c                         │
-│     │                                           ││Div. Cards    Uniq. Armours Uniq. Weapons                │
+│     │⣀⠤⠔⠒⠉⠁                                     ││                                                         │
+│     │                                           ││                                                         │
 │51.1d│                                           ││                                                         │
 │     └───────────────────────────────────────────││                                                         │
 │Jan 08                                     Jan 15││                                                         │
@@ -23,7 +23,7 @@ expression: screen
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
  Delirium Stash     Essence Stash                                                                             
  Tabs  [Snapshots]                                                                                            
-[ / Search… ] [Filters]                                                             Synced 2 min ago  [⟳ Sync]
+[ / Search… ] [Filters]                                                                               [⟳ Sync]
 ┌ Snapshots ─────────────────────────────────────────────────────────────────────────────────────────────────┐
 │TIME (UTC)       TOTAL      Δ                                                                               │
 │ 2027-01-15 08:00      56.4d       0.6d                                                                     │
@@ -101,4 +101,4 @@ expression: screen
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · mock · poe2 · Forbidden Rites · db /tmp/stash-tui-evidence/mock.sqlite3 · q quit
+stash-tui · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/stash-tui-evidence/mock.sqlite3 · q qu…

@@ -21,6 +21,35 @@ use crate::timefmt;
 pub const MIN_WIDTH: u16 = 50;
 pub const MIN_HEIGHT: u16 = 30;
 
+/// Number of table body rows at a terminal size (used to clamp scroll after a resize).
+pub fn table_capacity(state: &AppState, width: u16, height: u16) -> usize {
+    let area = Rect::new(0, 0, width, height);
+    if width < MIN_WIDTH || height < MIN_HEIGHT {
+        return 0;
+    }
+    let stacked = width < 80;
+    let top_height = if stacked {
+        if height >= 60 { 22 } else { 18 }
+    } else if height >= 90 {
+        18
+    } else {
+        14
+    };
+    let chips = chip_rows(state, width as usize);
+    let tabs_height = chips.len().max(1) as u16 + 1;
+    let toolbar_height = if width < 70 { 2 } else { 1 };
+    let chunks = Layout::vertical([
+        Constraint::Length(top_height),
+        Constraint::Length(tabs_height),
+        Constraint::Length(toolbar_height),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(area);
+    let inner = Block::bordered().inner(chunks[3]);
+    inner.height.saturating_sub(2) as usize
+}
+
 pub fn render(state: &AppState, hits: &mut HitRegistry<Action>, frame: &mut Frame<'_>) {
     hits.clear();
     let area = frame.area();
@@ -136,6 +165,23 @@ fn render_wealth(
         .collect();
 
     let mut y = inner.y;
+    if let Some(snapshot) = &state.historical {
+        let label = format!(
+            "VIEWING SNAPSHOT {} · read-only",
+            timefmt::format_utc(snapshot.taken_at)
+        );
+        let label = truncate_display(&label, inner.width as usize);
+        frame.render_widget(
+            Paragraph::new(label.clone()).style(
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Rect::new(inner.x, y, inner.width, 1),
+        );
+        hits.push(Rect::new(inner.x, y, inner.width, 1), Action::ExitSnapshot);
+        y += 1;
+    }
     let mode_width = toggle_row_width(&mode_toggles);
     let range_width = toggle_row_width(&range_toggles);
     if mode_width + range_width < inner.width as usize {
@@ -168,9 +214,13 @@ fn render_wealth(
         .map(|rate| format!("{}/h", money::format_divines(rate)))
         .unwrap_or_else(|| "n/a".to_owned());
     if y < inner.y + inner.height {
-        let scope = match state.active_tab() {
-            Some(tab) => format!("tab {tab}"),
-            None => "all tabs".to_owned(),
+        let scope = if state.is_historical() {
+            "snapshot (read-only)".to_owned()
+        } else {
+            match state.active_tab() {
+                Some(tab) => format!("tab {tab}"),
+                None => "all tabs".to_owned(),
+            }
         };
         let mut detail = format!("{per_hour}  ·  {scope}");
         if state.selection_narrowed() {
@@ -202,6 +252,15 @@ fn render_wealth(
         }
         frame.render_widget(
             Paragraph::new(Line::from(spans)),
+            Rect::new(inner.x, y, inner.width, 1),
+        );
+        y += 1;
+    }
+
+    if !state.excluded.is_empty() && y < inner.y + inner.height {
+        frame.render_widget(
+            Paragraph::new("chart: all rows (row exclusions ignored)")
+                .style(Style::default().fg(Color::Gray)),
             Rect::new(inner.x, y, inner.width, 1),
         );
         y += 1;
@@ -358,7 +417,7 @@ fn render_breakdown(
     }
     let gap = 1u16;
     let cell_width = grid_area.width.saturating_sub((columns as u16 - 1) * gap) / columns as u16;
-    let cell_height = grid_area.height / rows as u16;
+    let cell_height = breakdown_cell_height(grid_area.height, rows);
     for (index, slice) in slices.iter().enumerate() {
         let column = index % columns;
         let row = index / columns;
@@ -380,6 +439,10 @@ fn render_breakdown(
             state.prices.chaos_per_divine,
         );
     }
+}
+
+fn breakdown_cell_height(available: u16, rows: usize) -> u16 {
+    if available as usize >= rows * 2 { 2 } else { 1 }
 }
 
 fn render_slice(
@@ -579,7 +642,8 @@ fn render_toolbar(
     };
     let mut x = area.x;
     let search = format!(
-        "[ / {} ]",
+        "[{}/ {} ]",
+        if state.search_focused { "▸" } else { " " },
         if state.search.is_empty() {
             "Search…"
         } else {
@@ -604,7 +668,9 @@ fn render_toolbar(
     frame.render_widget(Paragraph::new(filters), filters_rect);
     hits.push(filters_rect, Action::ToggleFilters);
 
-    let sync_label = if state.syncing {
+    let sync_label = if state.is_historical() {
+        "[Sync disabled]"
+    } else if state.syncing {
         "[⟳ Syncing…]"
     } else {
         "[⟳ Sync]"
@@ -614,16 +680,16 @@ fn render_toolbar(
     let sync_y = area.y + area.height - 1;
     let sync_rect = Rect::new(sync_x, sync_y, sync_width, 1);
     frame.render_widget(Paragraph::new(sync_label), sync_rect);
-    hits.push(sync_rect, Action::Sync);
-
-    let synced_text = format!("Synced {}", timefmt::relative(state.now, state.synced_at));
-    let synced_width = display_width(&synced_text) as u16;
-    let synced_x = sync_x.saturating_sub(synced_width + 2);
-    if synced_x > x {
-        frame.render_widget(
-            Paragraph::new(synced_text).style(Style::default().fg(Color::Gray)),
-            Rect::new(synced_x, sync_y, synced_width, 1),
-        );
+    if state.sync_enabled() {
+        hits.push(sync_rect, Action::Sync);
+    }
+    if state.is_historical() {
+        let back = "[◀ Live]";
+        let back_width = display_width(back) as u16;
+        let back_x = sync_x.saturating_sub(back_width + 2);
+        let back_rect = Rect::new(back_x, sync_y, back_width, 1);
+        frame.render_widget(Paragraph::new(back), back_rect);
+        hits.push(back_rect, Action::ExitSnapshot);
     }
 }
 
@@ -643,7 +709,7 @@ fn render_table(
     }
     hits.push(inner, Action::ScrollTarget);
 
-    let checkbox = 3u16;
+    let checkbox = 5u16;
     let tab = if inner.width >= 70 { 10 } else { 6 };
     let quantity = if inner.width >= 60 { 7 } else { 6 };
     let price = if inner.width >= 70 { 9 } else { 7 };
@@ -732,11 +798,11 @@ fn render_table(
         let quantity_text =
             pad_display_right(&money::format_quantity(item.quantity), quantity as usize);
         let price_text = pad_display_right(
-            &money::format_value(item.unit_price_chaos, state.prices.chaos_per_divine),
+            &money::format_value(item.unit_price_chaos, state.view_rate()),
             price as usize,
         );
         let total_text = pad_display_right(
-            &money::format_value(item.total_chaos(), state.prices.chaos_per_divine),
+            &money::format_value(item.total_chaos(), state.view_rate()),
             total as usize,
         );
         let line = Line::from(vec![
@@ -868,7 +934,7 @@ fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
     } else {
         (
             format!(
-                "stash-tui · {} · {} · {} · db {} · q quit",
+                "stash-tui · source={} · game={} · league={} · db {} · q quit",
                 state.source,
                 state.game,
                 state.league,
@@ -1014,6 +1080,14 @@ mod tests {
         assert_eq!(format_percent(0.016), "1.6%");
         assert_eq!(format_percent(0.0001), "<0.1%");
         assert_eq!(format_percent(0.0), "0%");
+    }
+
+    #[test]
+    fn breakdown_cells_pack_to_two_lines_when_there_is_room() {
+        assert_eq!(breakdown_cell_height(12, 3), 2);
+        assert_eq!(breakdown_cell_height(5, 3), 1);
+        assert_eq!(breakdown_cell_height(8, 4), 2);
+        assert_eq!(breakdown_cell_height(7, 4), 1);
     }
 
     #[test]

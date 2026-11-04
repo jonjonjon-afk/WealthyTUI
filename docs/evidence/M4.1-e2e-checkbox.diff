@@ -1,0 +1,44 @@
+--- checkbox.before
++++ checkbox.after
+@@ -1,17 +1,17 @@
+ ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
+ │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
+-│129.8d  0.066d/h  ·  all tabs                    ││90.2d         15.7d         8.2d          5.5d           │
+-│Synced 1 min ago                                 ││Currency      Fragments     Essences      Skill Gems     │
+-│132.9d│                                          ││5.4d          1.5d          1.4d          8.7c           │
+-│      │                                        ⢀⣀││Delirium Orbs Scarabs       Maps          Tablets        │
+-│      │                                ⢀⡀⡀⣀⣤⡼⠶⠋⠛⠉││5.2c          5.1c          0.059c                       │
+-│      │                            ⣀⢀⢄⡦⠟⠋⠙⠉⠁     ││Uniq. Armours Div. Cards    Uniq. Weapons                │
+-│      │                     ⢀⡀⢠⡠⠞⠉⠋⠋⠉            ││                                                         │
+-│      │             ⢀⡀⣀⣠⣤⣴⠶⡿⠎⠙⠁⠁                 ││                                                         │
+-│      │      ⣀⣀⣄⢶⣴⡾⡦⠾⠛⠟⠉⠁                        ││                                                         │
+-│      │     ⢰⠿⠁⠈ ⠈                               ││                                                         │
+-│      │⣤⢀⣴⡷⠞⠇                                    ││                                                         │
+-│      │⠁⠉                                        ││                                                         │
++│54.9d  0.066d/h  ·  all tabs  ·  filtered        ││15.7d         15.3d         8.2d          5.5d           │
++│Synced 1 min ago                                 ││Fragments     Currency      Essences      Skill Gems     │
++│chart: all rows (row exclusions ignored)         ││5.4d          1.5d          1.4d          8.7c           │
++│132.9d│                                          ││Delirium Orbs Scarabs       Maps          Tablets        │
++│      │                                     ⢀ ⣀⣀⣤││5.2c          5.1c          0.059c                       │
++│      │                                ⣠⣄⣄⣤⡶⠞⠛⠉⠉ ││Uniq. Armours Div. Cards    Uniq. Weapons                │
++│      │                         ⢀⣤⣤⡴⡴⠢⠟⠋⠁⠈       ││                                                         │
++│      │                  ⢀⣀⣤⣰⢦⠜⠎⠁ ⠁              ││                                                         │
++│      │         ⣀⣠⣠⡀⣴⣦⡶⠾⠛⠉⠉⠋⠁                    ││                                                         │
++│      │     ⢠⣶⠞⠑⠙⠛⠋⠋⠁ ⠁                          ││                                                         │
++│      │⣀ ⣠⣦⡴⡎                                    ││                                                         │
++│      │⠋⠉⠉                                       ││                                                         │
+ │116.2d│                                          ││                                                         │
+ │      └──────────────────────────────────────────││                                                         │
+ │ Oct 28                                    Nov 04││                                                         │
+@@ -21,9 +21,9 @@
+ [Tabs]  Snapshots
+ [ / Search… ] [Filters]                                                                               [⟳ Sync]
+ ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
+-│[x]   Name                                                            Tab        Qty     Price     Total▼   │
++│[-]   Name                                                            Tab        Qty     Price     Total▼   │
+ │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+-│[x]  ▸Chaos Orb                                                       Currency …     720        1c     74.9d│
++│[ ]  ▸Chaos Orb                                                       Currency …     720        1c     74.9d│
+ │[x]   Breach Splinter                                                 Fragment …   3,557    0.028c     10.5d│
+ │[x]   Divine Orb                                                      Currency …       7      9.6c        7d│
+ │[x]   Simulacrum Splinter                                             Fragment …     230      0.2c      4.6d│

@@ -47,6 +47,9 @@ fn run(cli: Cli) -> Result<()> {
     if cli.mock_divine_rate.is_some() && source != Source::Mock {
         bail!("--mock-divine-rate only works with --source mock");
     }
+    if cli.mock_items != stash_tui::providers::mock::DEFAULT_MOCK_ITEMS && source != Source::Mock {
+        bail!("--mock-items only works with --source mock");
+    }
     if cli
         .db
         .as_ref()
@@ -71,7 +74,7 @@ fn run(cli: Cli) -> Result<()> {
 
     // Build the provider before touching the database: an unavailable source must not create a
     // database file (especially not the live one).
-    let providers = for_source(source, cli.seed, cli.mock_divine_rate)?;
+    let providers = for_source(source, cli.seed, cli.mock_divine_rate, cli.mock_items)?;
 
     let wall_now = SystemClock.now();
     // Demo timestamps are aligned so the current snapshot replaces the last backfilled one.
@@ -169,7 +172,7 @@ fn run(cli: Cli) -> Result<()> {
     );
     let mut hits: HitRegistry<Action> = HitRegistry::new();
     let mut session = terminal::Session::init().context("could not initialise the terminal")?;
-    let result = tui::run(&mut session.terminal, &mut state, &mut hits);
+    let result = tui::run(&mut session.terminal, &mut state, &mut hits, &store);
     // Restore the terminal before reporting any error to stderr.
     drop(session);
     result.context("TUI session failed")

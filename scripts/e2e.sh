@@ -82,6 +82,17 @@ if command -v tmux >/dev/null 2>&1; then
         exit 1
     fi
     tmux kill-session -t stash-e2e-m4 2>/dev/null || true
+
+    # M4.1: checkbox/search/filters/drill-in before+after captures with diffs.
+    tmux kill-session -t stash-e2e-m41 2>/dev/null || true
+    tmux new-session -d -s stash-e2e-m41 -x 110 -y 100 \
+        "exec $PWD/target/debug/stash-tui --source mock --db $PWD/target/e2e/tmux-m41.sqlite3 --demo-history 30d"
+    tmux set-option -t stash-e2e-m41 status off
+    if ! python3 scripts/tmux_m4_1.py stash-e2e-m41 docs/evidence; then
+        tmux kill-session -t stash-e2e-m41 2>/dev/null || true
+        exit 1
+    fi
+    tmux kill-session -t stash-e2e-m41 2>/dev/null || true
 else
     echo "e2e: tmux unavailable; real screen captures skipped" >&2
 fi
