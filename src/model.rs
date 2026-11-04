@@ -1,0 +1,163 @@
+//! Core data types. No I/O, no formatting, no terminal knowledge.
+
+use serde::{Deserialize, Serialize};
+
+/// Milliseconds since the Unix epoch, UTC. All time in the app is this type.
+pub type Timestamp = i64;
+
+/// Which game the data belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Game {
+    Poe1,
+    Poe2,
+}
+
+impl Game {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Poe1 => "poe1",
+            Self::Poe2 => "poe2",
+        }
+    }
+
+    /// League used when the caller does not pass `--league`.
+    ///
+    /// These are the first entries of poe.ninja's economy league list on 2026-11-04 (see
+    /// `docs/api-notes.md`). They are only defaults; the real provider resolves the current
+    /// league from the API.
+    pub fn default_league(self) -> &'static str {
+        match self {
+            Self::Poe1 => "Allflame",
+            Self::Poe2 => "Forbidden Rites",
+        }
+    }
+}
+
+impl std::fmt::Display for Game {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Where the data comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    /// Seeded, deterministic, fully offline.
+    Mock,
+    /// A checked-in synthetic stash priced with real Path of Exile 1 economy data.
+    Poe1,
+    /// Live Wealthy Exile stash plus poe.ninja prices.
+    Live,
+}
+
+impl Source {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mock => "mock",
+            Self::Poe1 => "poe1",
+            Self::Live => "live",
+        }
+    }
+}
+
+impl std::fmt::Display for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// One stash tab, as far as the UI needs it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StashTab {
+    /// Opaque provider id. For mock data this is a slug; live data may only have a numeric id.
+    pub id: String,
+    /// Display name (the user's tab name).
+    pub name: String,
+    /// Provider-supplied colour, e.g. `#aabbcc`. `None` means "no colour known".
+    pub colour: Option<String>,
+    /// Zero-based position in the stash.
+    pub position: u32,
+    /// Number of items attributed to this tab.
+    pub item_count: u64,
+}
+
+/// One row of the stash.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StashItem {
+    pub name: String,
+    /// Display name of the tab this item was found in.
+    pub tab: String,
+    /// Economy category (`Currency`, `Fragments`, `Divination Cards`, …).
+    pub category: String,
+    pub quantity: u64,
+    /// Unit price in chaos-equivalent, as supplied by the stash provider.
+    pub unit_price_chaos: f64,
+    /// Optional icon URL.
+    pub icon_url: Option<String>,
+}
+
+impl StashItem {
+    /// Total value in chaos-equivalent.
+    pub fn total_chaos(&self) -> f64 {
+        self.quantity as f64 * self.unit_price_chaos
+    }
+}
+
+/// A stash as returned by a [`crate::providers::StashProvider`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StashData {
+    pub items: Vec<StashItem>,
+    pub tabs: Vec<StashTab>,
+    /// When the provider says the stash was synced (or when it was read, if unknown).
+    pub synced_at: Timestamp,
+    /// When *we* read it.
+    pub read_at: Timestamp,
+}
+
+/// Prices from a [`crate::providers::PriceProvider`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PriceData {
+    /// Chaos per divine orb, in effect at this snapshot.
+    pub chaos_per_divine: f64,
+}
+
+/// A stored snapshot. Written by the store in Milestone 2.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub id: Option<i64>,
+    pub taken_at: Timestamp,
+    pub game: Game,
+    pub league: String,
+    pub divine_rate_chaos: f64,
+    pub items: Vec<StashItem>,
+    pub tabs: Vec<StashTab>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn item_totals_are_quantity_times_unit_price() {
+        let item = StashItem {
+            name: "Chaos Orb".to_owned(),
+            tab: "$$$".to_owned(),
+            category: "Currency".to_owned(),
+            quantity: 617,
+            unit_price_chaos: 1.0,
+            icon_url: None,
+        };
+        assert_eq!(item.total_chaos(), 617.0);
+    }
+
+    #[test]
+    fn games_and_sources_have_stable_strings() {
+        assert_eq!(Game::Poe1.as_str(), "poe1");
+        assert_eq!(Game::Poe2.as_str(), "poe2");
+        assert_eq!(Source::Mock.as_str(), "mock");
+        assert_eq!(Source::Live.as_str(), "live");
+        assert_eq!(Game::Poe2.default_league(), "Forbidden Rites");
+    }
+}

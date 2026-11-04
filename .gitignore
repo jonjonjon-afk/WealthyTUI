@@ -1,0 +1,27 @@
+# Build output
+/target/
+
+# Vendored reference project (nested git checkout, read-only)
+/reference/
+
+# Runtime state: database, logs, caches
+/data/
+*.sqlite
+*.sqlite-*
+*.db
+*.log
+
+# Credentials and private captures
+.env
+.env.*
+!.env.example
+/config.local.*
+/credentials*
+/tests/fixtures/private/
+/we-capture/
+
+# Local design reference (contains the user's tab names; do not publish)
+/wealthyexile layout.png
+
+# OS/editor noise
+.DS_Store

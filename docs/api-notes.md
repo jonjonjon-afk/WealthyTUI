@@ -1,0 +1,393 @@
+# API notes — verified facts about external services
+
+Created: 2026-11-04 (Milestone 0). Owner: whoever works on `providers/`.
+Every statement below carries a source tag. **If it is not tagged, treat it as a guess and do not
+build on it.**
+
+| Tag | Meaning |
+|---|---|
+| `[DOCS]` | Read from the official poe.ninja API reference at <https://poe.ninja/docs/api>, fetched 2026-11-04. |
+| `[LIVE 2026-11-04]` | Fetched by me in this session with `curl`; the exact commands and raw output are in `docs/evidence/M0.md`. |
+| `[REF 45478df:path:line]` | Read in `reference/poe-flip-lab` at commit `45478dfd2980d17a71105f63472df13c2b1c5c37`. |
+| `[UNVERIFIED]` | Not confirmed by docs, a live response, or the reference. Must be confirmed before we depend on it. |
+
+Capture environment: Linux, `rustc 1.99.1`, `cargo 1.99.1`, `node v26.13.0`, `git 2.56.0`.
+All requests used a descriptive `User-Agent: stash-tui-recon/0.1`.
+
+---
+
+## 0. Endpoints this app needs
+
+| Purpose | Endpoint | Auth | Status |
+|---|---|---|---|
+| Active leagues (PoE 1) | `GET https://poe.ninja/poe1/api/economy/leagues` | none | verified |
+| Active leagues (PoE 2) | `GET https://poe.ninja/poe2/api/economy/leagues` | none | verified |
+| Currency prices + divine rate (both games) | `GET /{poe1\|poe2}/api/economy/exchange/current/overview?league={id}&type={type}` | none | verified |
+| Item prices (both games) | `GET /{poe1\|poe2}/api/economy/stash/current/item/overview?league={id}&type={type}` | none | verified |
+| PoE 1 only: legacy stash currency | `GET /poe1/api/economy/stash/current/currency/overview?league={id}&type=Currency` | none | verified, but **do not use** (see §2.7) |
+| Stash contents + prices | `GET https://wealthyexile.com/stash` (HTML) | `session` cookie | verified that it requires auth; body **UNVERIFIED** |
+| Trigger a real stash sync | `POST https://wealthyexile.com/stash` + `Next-Action` header | `session` cookie | reference-only, **UNVERIFIED live** |
+| Discover the sync action | `GET` the site's own `/_next/static/chunks/*.js` files | `session` cookie (the reference sends it) | reference-only, **UNVERIFIED live** |
+
+---
+
+## 1. poe.ninja
+
+### 1.1 Basics
+
+- No authentication, no API key. `[DOCS]`
+- Public surface is **only** the economy overview endpoints. Builds/profiles and every other endpoint
+  are internal and off-limits; the docs say misbehaving clients are blocked. We must not touch them. `[DOCS]`
+- Responses are HTTP-cached (roughly 5 minutes, ETag-based). Use conditional requests and respect the
+  cache headers; do not bypass caching. `[DOCS]`
+- Underlying data refresh: PoE 1 overviews roughly every 15 minutes, PoE 2 roughly hourly. Polling
+  faster than a few minutes is pointless. `[DOCS]`
+- Send a descriptive `User-Agent` with a contact; be reasonable with concurrency and volume. `[DOCS]`
+- No versioning and no SLA; routes can move. Treat the parser as fragile and test it with fixtures. `[DOCS]`
+- Observed headers for the PoE 2 currency exchange overview:
+  `content-type: application/json`, `cache-control: no-cache`, `etag: W/33f8...` (etag changes with
+  the response). The origin says `no-cache` even though the docs describe ~5 min caching, so **we**
+  must cache locally and use `If-None-Match`. `[LIVE 2026-11-04]`
+- An unknown `type` is **not** an error: HTTP 200 with `lines: []` and a `core` whose `primary`
+  flips to `"chaos"`. Never infer success from the status code alone. `[LIVE 2026-11-04]`
+
+### 1.2 Leagues — and the slug trap
+
+`league` is the **`id`** field, not the web URL slug. `[DOCS]` `[LIVE 2026-11-04]`
+
+PoE 2 on 2026-11-04 (first entry is the current temporary league): `[LIVE 2026-11-04]`
+
+```json
+[{"id":"Forbidden Rites","name":"Forbidden Rites"},
+ {"id":"Runes of Aldur","name":"Runes of Aldur"},
+ {"id":"HC Forbidden Rites","name":"HC Forbidden Rites"},
+ {"id":"HC Runes of Aldur","name":"HC Runes of Aldur"},
+ {"id":"Standard","name":"Standard"},
+ {"id":"Hardcore","name":"Hardcore"}]
+```
+
+PoE 1 on 2026-11-04: `[LIVE 2026-11-04]`
+
+```json
+[{"id":"Allflame","name":"Allflame"},
+ {"id":"Hardcore Allflame","name":"Hardcore Allflame"},
+ {"id":"Standard","name":"Standard"},
+ {"id":"Hardcore","name":"Hardcore"}]
+```
+
+The SPEC's example URL is `https://poe.ninja/poe2/economy/forbiddenrites/currency`: `forbiddenrites`
+is the **web slug**, while the API wants `Forbidden Rites` (with a space and capitals). `[LIVE 2026-11-04]`
+
+**Decision:** default `--league` to `leagues[0].id`. If the user passes a value, accept an exact id
+and also a slug-normalised match (lowercase, strip non-alphanumerics) so `forbiddenrites` resolves to
+`Forbidden Rites`. Reject unknown leagues with a typed error listing the valid ids.
+
+### 1.3 Exchange overview — one shape for both games
+
+`GET /{poe1|poe2}/api/economy/exchange/current/overview?league={id}&type={type}` `[DOCS]`
+
+Top-level keys: `core`, `lines`, `items`. `[LIVE 2026-11-04]`
+
+- `items` — a **list** of metadata for every currency in the overview:
+  `{id, name, image, category, detailsId}`. `image` is a **relative** path such as
+  `/gen/image/WzI1...png` and must be prefixed with `https://web.poecdn.com`. `[LIVE 2026-11-04]`
+- `core.items` — only the 2–3 reference currencies (e.g. divine/exalted/chaos), **not** all of them.
+  Do not use it as the metadata source. `[LIVE 2026-11-04]`
+- `lines[]` — one entry per tradable currency:
+  `{id, primaryValue, volumePrimaryValue, maxVolumeCurrency, maxVolumeRate, sparkline}`. `[DOCS]` `[LIVE 2026-11-04]`
+- `core` — `{primary, secondary, rates, items}`. `rates` maps a currency id to **how many units of
+  that currency one unit of `primary` buys** (the inverse of `primaryValue`). `[DOCS]` `[LIVE 2026-11-04]`
+
+Live proof of the semantics (same minute, both games): `[LIVE 2026-11-04]`
+
+| Game | `core.primary` | divine line `primaryValue` | chaos line `primaryValue` | `core.rates.chaos` |
+|---|---|---|---|---|
+| PoE 2 | `divine` | `1` | `0.104` | `9.61` |
+| PoE 1 | `chaos` | `394.2` | `1` | _(absent)_ |
+
+**Divine rate rule (unit-agnostic):**
+
+```
+chaos_per_divine =
+    if core.primary == "divine" and core.rates.chaos is present:  core.rates.chaos
+    else if core.primary == "chaos":                              primaryValue(line "divine")
+    else:                                                         primaryValue(divine) / primaryValue(chaos)
+```
+
+Sanity-check the result: it must be finite and `> 0`. If not, fail the sync with a typed error and
+keep the previous snapshot. Do not silently use `1.0`.
+
+Important: for the **same** PoE 1 league, poe.ninja's *stash* currency overview quoted Divine Orb at
+`340.2c` while the *exchange* overview quoted `394.2c`. `[LIVE 2026-11-04]` Two different
+methodologies. **Use the exchange overview** for the divine rate: it is the trade-based price, it
+exists for both games, and its `394.2c` matches the golden screenshot's implied `394c` (SPEC §6).
+
+### 1.4 Item overview
+
+`GET /{poe1|poe2}/api/economy/stash/current/item/overview?league={id}&type={type}` `[DOCS]`
+
+**PoE 1** — response keys: `lines` only, **no `core`**. `[LIVE 2026-11-04]` A line carries
+`{id, name, baseType, itemType, itemClass, detailsId, chaosValue, divineValue, exaltedValue?, variant?,
+corrupted?, links?, gemLevel?, gemQuality?, levelRequired?, stackSize?, mapTier?, icon, count,
+listingCount, sparkLine, ...}`. `[DOCS]` `[LIVE 2026-11-04]`
+
+- `chaosValue` is in chaos. `divineValue` matches `chaosValue / divine_rate` in the samples seen (394.2 -> 1.0). `[LIVE 2026-11-04]`
+- Prices are per item, not per stack; `stackSize` is metadata. `[DOCS]`
+- Live sample: `Thunderstorm`, `gemLevel: 20`, `gemQuality: null`, `chaosValue: 394.2`,
+  `divineValue: 1.0`. The golden table's `Thunderstorm - 20/0 | 394c | 394c` matches this exactly.
+  `[LIVE 2026-11-04]`
+
+**PoE 2** — response keys: `core`, `lines`. `core.primary` is `divine` and `core.rates` is present. `[LIVE 2026-11-04]`
+A line carries `{id, itemId, detailsId, name, baseType, variant, category, primaryValue, listingCount,
+corrupted, levelRequired, limitedTo, radius, icon, sparkLine, ...}`. `[DOCS]` `[LIVE 2026-11-04]`
+
+- `primaryValue` is in the **primary reference currency**, i.e. **divine** for PoE 2.
+  Convert to chaos with `chaos = primaryValue * chaos_per_divine`. `[DOCS]` `[LIVE 2026-11-04]`
+- `category` on a PoE 2 item line is an **equipment class**, not an economy category: e.g.
+  `"[Dagger]"`. Do not use it as the app category. `[LIVE 2026-11-04]`
+- Magnitude sanity check: cheapest uniques `0.00146` divine ≈ 1 exalted (rate 690 exalted/divine);
+  median `0.01458` divine. Consistent with "primaryValue is divine". `[LIVE 2026-11-04]`
+
+### 1.5 Type values we will request
+
+PoE 1 exchange (`type=`): `Currency, Fragment, Runegraft, AllflameEmber, Tattoo, Omen, DjinnCoin,
+Ducat, EnshroudingCrystal, DivinationCard, Artifact, Oil, DeliriumOrb, Scarab, Astrolabe, Fossil,
+Resonator, Essence`. `[DOCS]` (a subset of these is also listed in
+`[REF 45478df:server/providers/poeNinja.ts:4-21]`; the reference omits `DjinnCoin` and
+`EnshroudingCrystal`)
+
+PoE 1 stash items (`type=`): `Wombgift, Corpse, Incubator, UniqueWeapon, UniqueArmour,
+UniqueAccessory, UniqueFlask, UniqueJewel, ForbiddenJewel, ShrineBelt, UniqueTincture, UniqueRelic,
+SkillGem, ImbuedGem, ClusterJewel, Map, BlightedMap, BlightRavagedMap, UniqueMap, ValdoMap,
+Invitation, Memory, IncursionTemple, ScryingOrb, BaseType, Flask, Beast, Vial`. `[DOCS]`
+
+PoE 2 exchange (`type=`): `Currency, Fragments, Abyss, UncutGems, LineageSupportGems, Essences,
+SoulCores, Idols, Runes, Ritual, Expedition, Delirium, Breach, Verisium`. `[DOCS]`
+Live spot-checks: `Fragments` → 26 lines, `UncutGems` → 42, `Runes` → 130. `[LIVE 2026-11-04]`
+
+PoE 2 stash items (`type=`): `UniqueWeapons, UniqueArmours, UniqueAccessories, UniqueFlasks,
+UniqueCharms, UniqueJewels, UniqueSanctumRelics, UniqueTablets, PrecursorTablets`. `[DOCS]`
+
+There is **no PoE 2 stash-currency endpoint**; currency is served by the exchange overview. `[DOCS]`
+
+### 1.6 Live response sizes and data-quality traps
+
+- PoE 2 `Currency` exchange: 25,985 bytes, 51 lines. `[LIVE 2026-11-04]`
+- PoE 1 `Currency` exchange: 46,568 bytes, 100 lines. `[LIVE 2026-11-04]`
+- PoE 1 `DivinationCard` exchange: 150 lines; metadata `category` is `"Cards"`, `name` lives only in
+  `items[]` (lines carry only the slug `id`). `[LIVE 2026-11-04]`
+- PoE 1 `SkillGem` item overview: 5,410 lines, 2.8 MB. Fetch it once and cache; do not poll it often. `[LIVE 2026-11-04]`
+- PoE 1 `UniqueWeapon` item overview: 510 lines. `[LIVE 2026-11-04]`
+- PoE 2 `UniqueWeapons` item overview: 148 lines; `primaryValue` min `0.00146`, median `0.01458`,
+  **max `44,485,000` for `Winter's Bite` with `listingCount: 1`**. That last one is a garbage
+  listing, not a price. A single such match would destroy a wealth total. `[LIVE 2026-11-04]`
+
+**Decision (proposed, see OPEN_QUESTIONS Q8):** treat prices as usable only when `listingCount >= 2`
+*or* the price is within a sane multiple of the category median; otherwise fall back to the unit
+price supplied by the stash provider. Never let one listing determine the whole wealth number.
+
+---
+
+## 2. Wealthy Exile
+
+### 2.1 Authentication — official PoE OAuth, then a session cookie
+
+This is the biggest correction to the SPEC's assumption. `[LIVE 2026-11-04]`
+
+```
+GET https://wealthyexile.com/stash          -> 307, location: /login
+GET https://wealthyexile.com/login          -> 307, location: https://www.pathofexile.com/oauth/authorize
+                                               ?client_id=wealthyexile
+                                               &response_type=code
+                                               &scope=account:profile account:leagues account:characters
+                                                      account:stashes account:guild:stashes
+                                                      account:league_accounts account:item_filter
+                                               &state=123
+                                               &redirect_uri=https://wealthyexile.com/signin-poe
+                                               &code_challenge=...&code_challenge_method=S256
+```
+
+So Wealthy Exile signs users in with **Grinding Gear Games' official OAuth** (PKCE, redirect to
+`/signin-poe`) and then keeps its own session cookie. `[LIVE 2026-11-04]` for the redirect chain;
+the cookie **name** `session` is reference-only (§2.5).
+
+The reference keeps the resulting cookie in `WEALTHY_EXILE_TOKEN` and sends
+`Cookie: ${WEALTHY_EXILE_COOKIE_NAME || "session"}=${token}`.
+`[REF 45478df:server/providers/wealthyExile.ts:247-252,301-319]`
+Its `.env.example` documents cookie mode as the current integration, with a bearer option for the
+legacy `/api/stash` route. `[REF 45478df:.env.example]` `[REF 45478df:README.md:75-80,278-284]`
+
+**Decision:** we do **not** implement OAuth (we are not registering a GGG OAuth client, and doing so
+is out of scope). We reuse the cookie the user's browser already has. The cookie is a credential:
+config file `0600` or an env var, never logged, never in fixtures. Env names:
+`WEALTHY_EXILE_COOKIE` (accept `WEALTHY_EXILE_TOKEN` as an alias) and `WEALTHY_EXILE_COOKIE_NAME`
+(default `session`). This matches the error text the SPEC asks for ("update WEALTHY_EXILE_COOKIE").
+
+The old `/api/stash` JSON route is **gone**: unauthenticated it now returns **404**, so the reference's
+legacy branch is dead code. `[LIVE 2026-11-04]`
+
+### 2.2 Read path: `GET /stash` returns server-rendered HTML
+
+Per the reference, an authenticated `GET https://wealthyexile.com/stash` with
+`Accept: text/html` returns HTML containing three things: `[REF 45478df:server/providers/wealthyExile.ts:301-346]`
+
+1. A relative "Synced … ago" string. Regex:
+   `Synced\s+(?:(\d+)\s+)?(second|minute|hour|day)s?\s+ago`.
+   **Known gap:** the screenshot shows “Synced a few seconds ago”, which that regex does **not**
+   match (it expects a number). `[REF 45478df:server/providers/wealthyExile.ts:141-152]` +
+   screenshot `wealthyexile layout.png`.
+2. An items table with at least 6 columns. Column meanings used by the reference:
+   `cells[1] = Name`, `cells[2] = Tab`, `cells[3] = Quantity`, `cells[4] = Price (unit)`,
+   `cells[5] = Total`; `cells[0]` is an icon; the header row is skipped when `cells[1] === "Name"`.
+   Values look like `394c` / `1.6d`; `amountInChaos` multiplies by the Divine Orb unit price when the
+   string ends in `d`. `[REF 45478df:server/providers/wealthyExile.ts:112-154,26-29]`
+3. A Next.js React Server Component flight payload inside
+   `<script>self.__next_f.push([1,"…"])</script>`. The reference concatenates every payload and
+   brace-matches JSON objects that contain both `"quantity":` and `"price":`, yielding rows shaped
+   `{quantity, tabID, price: {icon, name, value, category}}`. It aggregates by item name across tabs
+   and computes `totalValue = quantity * price`. `[REF 45478df:server/providers/wealthyExile.ts:48-110]`
+   The reference's unit test encodes exactly that shape. `[REF 45478df:tests/wealthy.test.ts:66-75]`
+
+Units: the flight payload's `price.value` is treated as **chaos**; the table formatter handles `c`/`d`
+suffixes. `[REF 45478df:server/providers/wealthyExile.ts:90-107,26-29]` `[UNVERIFIED live]`
+
+The `tabID` in the flight payload is an opaque id; the **tab name** is only visible in the table's
+`cells[2]`. The reference throws both away (it aggregates by name and sets
+`category: "Wealthy Exile"` for table rows). `[REF 45478df:server/providers/wealthyExile.ts:89-108,121-138]`
+**We need the tab name, tab order and tab colour per row/chip, so the reference is not sufficient
+here.** This is OPEN_QUESTIONS Q4 and the main fixture request.
+
+### 2.3 Triggering a real sync (fragile, quarantined)
+
+Sequence, all inside `WealthyExileProvider`, all `[REF 45478df:server/providers/wealthyExile.ts:253-300]` and **UNVERIFIED live**:
+
+1. `GET /stash` → HTML.
+2. Read the sync state with
+   `/priceThresholdPerStack\\":(?<threshold>[0-9.]+).*?lastSynced\\":\\"\$D(?<lastSynced>[^\\]+).*?lastHourlySync\\":\\"\$D(?<lastHourlySync>[^\\]+)/s`.
+3. Collect same-origin `*.js` assets from `<script src>` / `<link href>` / any
+   `/_next/static/chunks/…js` string in the HTML (handles `\u0026` and `\/` escaping).
+4. Fetch those chunks and find a 40–64 hex server-action id within ~1,000 chars of the literal
+   `"syncUser"` or `"syncTabs"` (the site uses `createServerReference(id, callServer, …, "syncUser")`).
+5. `POST /stash` with
+   `Accept: text/x-component`, `Content-Type: text/plain;charset=UTF-8`, `Next-Action: <id>`,
+   `Origin`/`Referer: https://wealthyexile.com/stash`, and body
+   `["<priceThreshold>","$D<lastSynced>","$D<lastHourlySync>"]`.
+6. Parse the RSC stream line by line. A line `1:{...}` either carries
+   `{jobID, requestedTabs, syncedTabCount, failedTabCount, startedAt}` or is `"$undefined"`/`null`
+   (accepted, no job yet). `1:{"error": …}` is a failure. Anything else = unreadable.
+
+Reference test vectors (synthetic, useful for our wiremock fixtures):
+`[REF 45478df:tests/wealthy.test.ts:22-58]`
+
+```
+createServerReference("705819e5b8fc2f450800e4a2baaf2ef1a71d6287f9",callServer,"syncUser")
+-> 705819e5b8fc2f450800e4a2baaf2ef1a71d6287f9
+
+0:{}
+1:{"jobID":7,"requestedTabs":12,"syncedTabCount":12,"failedTabCount":0,"startedAt":"$D2026-08-16T20:00:00.000Z"}
+
+0:{"a":"$@1","f":"","q":"","i":false}
+1:"$undefined"        -> accepted, no job
+```
+
+Observed politeness in the reference: 45 s timeout for sync, 20 s for read, and a **5 minute**
+cooldown between sync requests (`Math.max(5, WEALTHY_EXILE_SYNC_COOLDOWN_MINUTES)`).
+`[REF 45478df:server/providers/wealthyExile.ts:254-257]` `[REF 45478df:server/scheduler.ts:87-121]`
+`[REF 45478df:.env.example]`
+
+### 2.4 Failure modes
+
+| Condition | What happens | Source |
+|---|---|---|
+| No/invalid cookie | `307` to `/login` (verified without cookie) | `[LIVE 2026-11-04]` |
+| 301/302/307/308/401/403 | reference raises "Session rejected or expired" | `[REF 45478df:server/providers/wealthyExile.ts:264-265,328-329]` |
+| 429 / 5xx | not observed; the reference has no retry/backoff for either provider | `[REF 45478df:server/providers/wealthyExile.ts]` `[REF 45478df:server/scheduler.ts]` `[UNVERIFIED]` |
+| HTML with no items | reference raises "page contains no visible items; check the cookie name and validity" | `[REF 45478df:server/providers/wealthyExile.ts:335-338]` |
+| RSC/HTML shape change | typed error from the parser; must never panic | design rule |
+| Sync action not found | "sync action could not be discovered" | `[REF 45478df:server/providers/wealthyExile.ts:280]` |
+
+### 2.5 What is still unknown on this side
+
+- Whether the authenticated page still contains the table + flight items described in §2.2 (the
+  reference was updated 2026-08-22; today is 2026-11-04). **UNVERIFIED.**
+- Where tab names, tab order, tab colours and tab icons come from, and how a `tabID` maps to them.
+- Whether the page/products support **PoE 2** at all, and how the game/league is selected. The public
+  site routes are `/stash`, `/dust`, `/economy`, `/trade`, `/strategies/public`; there is no `/poe2`
+  route, and the homepage still advertises PoE 1 strategies. **UNVERIFIED.**
+- Whether the session cookie is still named `session`. **UNVERIFIED** (reference + `.env.example` only).
+- The real 429/5xx behaviour and any documented rate limit. **UNVERIFIED.**
+- Whether `price.value` is chaos for every category (e.g. divination cards, gems). **UNVERIFIED.**
+- Whether the sync POST still uses the same body/hash discovery after site deploys. **UNVERIFIED.**
+
+---
+
+## 3. Domain decisions that follow from the above
+
+1. **Price authority.** Stash quantities/tabs/categories come from Wealthy Exile. Prices come from
+   poe.ninja when a name matches; otherwise fall back to the chaos unit price Wealthy Exile returned.
+   Record per item whether the price was `poe_ninja` or `wealthy_exile` (useful for tests and for the
+   status bar). `[UNVERIFIED]` that Wealthy Exile's own prices are reliable enough for the fallback —
+   they are the only fallback we have.
+2. **Divine rate.** From the poe.ninja exchange overview per §1.3. Cross-check against Wealthy Exile's
+   own Divine Orb row when available; if they disagree by more than ~25 %, log a warning (not a
+   failure). Store the rate in the snapshot.
+3. **Money.** Chaos-equivalent integer/float in the DB, plus `divine_rate_chaos` per snapshot.
+   Convert only in `money`.
+4. **Name matching.** The reference's `normalizeKey` is a good start: NFKD, strip combining marks,
+   lowercase, non-alphanumerics → `-`, trim dashes. `[REF 45478df:server/types.ts:35-41]`
+   Gems need more: Wealthy Exile names look like `Thunderstorm - 20/0` and `Automation - 1/23 co…`
+   (level/quality suffix), while poe.ninja exposes `gemLevel`, `gemQuality`, `corrupted`, `links`.
+   Parse the suffix into `(level, quality)` and match those fields; fall back to name-only matching
+   with a recorded warning. Uniques with variants are ambiguous — see OPEN_QUESTIONS Q9.
+5. **Categories.** Use the stash provider's `price.category` / row category (Wealthy Exile's
+   `Currency`, `Fragments`, `Divination Cards`, `Skill Gems`, `Essences`, `Maps`, `Oils`, `Beasts`,
+   `Allflame Embers`, `Enshrouding Crystals`, …) and normalise aliases. Do **not** derive categories
+   from poe.ninja (`"Cards"`, `"[Dagger]"` are not what the UI groups by). `[REF 45478df:server/providers/wealthyExile.ts:30-46]`
+6. **Icons.** poe.ninja line `icon` is absolute; exchange metadata `image` is relative and needs
+   `https://web.poecdn.com`. Wealthy Exile icons may be relative too; normalise `/gen/image/` and
+   `//`. `[REF 45478df:server/providers/poeNinja.ts:94-99]` `[LIVE 2026-11-04]`
+7. **Tabs.** The SPEC's schema has `snapshot_items(... tab ...)` but no tab colour/order. Coloured
+   chips need more than that. Proposed addition (needs approval, Q4):
+   `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count)`.
+8. **Sync intervals.** SPEC/AGENTS: minimum 60 s between manual syncs, auto-sync ≥ 5 min. Reference:
+   5 min for triggering Wealthy Exile→GGG sync, 10 min for reading the page. Proposal: 60 s for
+   reading `/stash`, 5 min for triggering a real sync, both configurable; exponential backoff on
+   429/5xx. Needs approval (Q7).
+
+---
+
+## 4. Fixtures I need the user to capture
+
+See `docs/OPEN_QUESTIONS.md` §A for the exact commands and what to do with the results. Summary:
+
+| # | Fixture | Why |
+|---|---|---|
+| F1 | Authenticated `GET /stash` HTML (one PoE league) | proves the table + flight-payload parsers against the current site |
+| F2 | List of JS chunk URLs from that page + the chunk containing `syncUser`/`syncTabs` | tests action discovery |
+| F3 | The RSC body returned by the sync POST (`0:`/`1:` lines) | tests `parseSyncResult` |
+| F4 | Names/colours/order of the stash tabs, or a screenshot of the tab sidebar | tab chips, per-row tab |
+| F5 | Which game/league the account syncs; whether PoE 2 is selectable, and the URL if so | `--game poe2` live path |
+| F6 | PoE 1 stash capture too (only if the account has PoE 1 tabs) | `--source poe1` against the live provider |
+
+Personal data: F1/F3/F4 contain the user's items and tab names. They stay **outside git**
+(`/tmp/…` or `tests/fixtures/private/`, gitignored). We commit only a redacted derivative with
+synthetic quantities and renamed tabs.
+
+---
+
+## 5. Reference index (for the port)
+
+| Concern | File at commit 45478df |
+|---|---|
+| HTML table + flight parsing | `server/providers/wealthyExile.ts:48-154` |
+| Sync state / action discovery / result | `server/providers/wealthyExile.ts:179-244` |
+| Cookie auth + HTTP calls | `server/providers/wealthyExile.ts:246-346` |
+| poe.ninja endpoints + price fields | `server/providers/poeNinja.ts:131-236` |
+| Icon normalisation | `server/providers/poeNinja.ts:94-99` |
+| Category labels | `server/providers/poeNinja.ts:50-93` |
+| Sync cooldown + intervals | `server/scheduler.ts:87-129` |
+| Snapshot/wealth SQL | `server/database.ts:18-135` |
+| Name normalisation | `server/types.ts:35-41` |
+| Parser unit tests | `tests/wealthy.test.ts` (21 tests pass: `npm test`) |
+
+Reference repo licence: MIT. `[REF 45478df:LICENSE]`
