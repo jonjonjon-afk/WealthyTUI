@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │0d  0.066d/h  ·  all tabs  ·  filtered           ││                                                         │
-│Synced 19 min ago                                ││                                                         │
+│Synced 28 min ago                                ││                                                         │
 │132.9d│                                          ││                                                         │
 │      │                                         ⣀││                                                         │
 │      │                                ⢀⡀⡀⣀⣤⡼⠶⠋⠛⠉││                                                         │

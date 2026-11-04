@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M5).
+Last updated: 2026-11-04 (end of M5.1; M6 blocked).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -53,6 +53,10 @@ Last updated: 2026-11-04 (end of M5).
 | M5-G7 | Six faults: test + insta + tmux capture | `every_fault_maps_to_its_typed_error`; `ui__fault_*.snap`; `M5-fault-*.txt` | `cargo test`; `make e2e` | pass | 2026-11-04 |
 | M5-G8 | Stale >1 h; expiring messages | `stale_marker_appears_after_one_hour`, `status_messages_expire_after_the_named_ttl` | `cargo test` | pass | 2026-11-04 |
 | M5-G9 | 5000-item performance incl. filters+search | performance tests | `cargo test --test performance -- --nocapture` | 3.03/15.78/10.63 ms | 2026-11-04 |
+| M5.1-G1 | Suspicious held, confirmed within 5 %, manual accept | sync/app/UI tests | `cargo test` | pass | 2026-11-04 |
+| M5.1-G2 | Credentials re-read; 0600; Secret redaction; no CLI flags | credentials tests | `cargo test` | pass | 2026-11-04 |
+| M5.1-G3 | AuthExpired retryable immediately | `auth_expired_does_not_start_the_read_throttle` | `cargo test` | pass | 2026-11-04 |
+| M6-G1 | Real providers | — | — | **blocked: `/tmp/opencode/we-capture` missing** | — |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -76,5 +80,6 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M4-check.txt`, `docs/evidence/M4-e2e.txt`, `docs/evidence/M4-e2e-*.txt`,
 `docs/evidence/M4.1.md`, `docs/evidence/M4.1-check.txt`, `docs/evidence/M4.1-e2e.txt`,
 `docs/evidence/M4.1-e2e-*.txt`, `docs/evidence/M5.md`, `docs/evidence/M5-check.txt`,
-`docs/evidence/M5-e2e.txt`, `docs/evidence/M5-fault-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
+`docs/evidence/M5-e2e.txt`, `docs/evidence/M5-fault-*.txt`, `docs/evidence/M5.1.md`,
+`docs/evidence/M5.1-check.txt`, `docs/evidence/M5.1-e2e.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

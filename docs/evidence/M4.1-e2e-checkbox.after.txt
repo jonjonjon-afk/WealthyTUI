@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │54.9d  0.066d/h  ·  all tabs  ·  filtered        ││15.7d         15.3d         8.2d          5.5d           │
-│Synced 19 min ago                                ││Fragments     Currency      Essences      Skill Gems     │
+│Synced 27 min ago                                ││Fragments     Currency      Essences      Skill Gems     │
 │chart: all rows (row exclusions ignored)         ││5.4d          1.5d          1.4d          8.7c           │
 │132.9d│                                          ││Delirium Orbs Scarabs       Maps          Tablets        │
 │      │                                       ⣀⣀⣤││5.2c          5.1c          0.059c                       │

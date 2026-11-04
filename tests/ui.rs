@@ -615,6 +615,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
         delay: Duration::from_secs(3),
         mock_rate: Some(RATE),
         mock_items: 28,
+        confirm_total: None,
     };
     let mut handle = sync::start(config, NOW);
     let started = Instant::now();
@@ -647,6 +648,45 @@ fn syncing_state_has_a_spinner() {
     state.syncing = true;
     let (screen, _) = render(&state, 110, 100);
     assert!(screen.contains("Syncing…"), "{screen}");
+}
+
+#[test]
+fn suspicious_result_has_a_manual_accept_button() {
+    let mut state = state_for(Source::Mock);
+    let data = state.data.clone();
+    let prices = state.prices.clone();
+    state.apply_sync_suspicious(data, prices, 10.0, 1_000.0, NOW, NOW);
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("Accept suspicious"), "{screen}");
+    assert!(screen.contains("press y"), "{screen}");
+    click_action(&mut state, &hits, &Action::AcceptSuspicious);
+    assert!(state.accept_suspicious);
+}
+
+#[test]
+fn accepting_a_suspicious_result_writes_it_manually() {
+    use stash_tui::store::Store;
+    let mut state = state_for(Source::Mock);
+    let data = state.data.clone();
+    let prices = state.prices.clone();
+    state.apply_sync_suspicious(data, prices, 10.0, 1_000.0, NOW, NOW);
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("accept.sqlite3")).unwrap();
+    assert!(stash_tui::tui::accept_pending_suspicion(
+        &mut state, &mut store, NOW
+    ));
+    assert!(state.suspicious.is_none());
+    assert!(
+        state
+            .status_message
+            .as_deref()
+            .unwrap_or_default()
+            .contains("accepted manually")
+    );
+    assert_eq!(
+        store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
+        1
+    );
 }
 
 #[test]

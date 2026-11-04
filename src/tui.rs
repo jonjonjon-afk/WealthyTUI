@@ -7,6 +7,7 @@ use ratatui::crossterm::event::{self, Event};
 
 use crate::app::{Action, AppState};
 use crate::hit::HitRegistry;
+use crate::model::Timestamp;
 use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
 use crate::{Clock, input, ui};
@@ -23,6 +24,40 @@ pub fn load_pending_snapshot(state: &mut AppState, store: &Store) {
     }
 }
 
+/// Write the held suspicious snapshot and update the UI. Used by the manual accept button/key.
+pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Timestamp) -> bool {
+    let Some(pending) = state.suspicious.clone() else {
+        state.accept_suspicious = false;
+        return false;
+    };
+    let game = state.game;
+    let league = state.league.clone();
+    match sync::write_snapshot(
+        store,
+        &pending.data,
+        &pending.prices,
+        pending.taken_at,
+        game,
+        &league,
+        false,
+    ) {
+        Ok(_) => {
+            let history = crate::app::History {
+                all: store.points(game, &league).unwrap_or_default(),
+                by_tab: store.tab_points(game, &league).unwrap_or_default(),
+            };
+            state.apply_sync_success(pending.data, pending.prices, history, now, None, false);
+            state.set_message("Suspicious result accepted manually", now);
+            true
+        }
+        Err(error) => {
+            state.accept_suspicious = false;
+            state.status_error = Some(format!("Could not accept suspicious result: {error}"));
+            false
+        }
+    }
+}
+
 pub fn run(
     terminal: &mut DefaultTerminal,
     state: &mut AppState,
@@ -36,7 +71,9 @@ pub fn run(
 
         if state.pending_sync && handle.is_none() {
             state.pending_sync = false;
-            handle = Some(sync::start(config.clone(), crate::SystemClock.now()));
+            let mut next = config.clone();
+            next.confirm_total = state.suspicious.as_ref().map(|pending| pending.total_chaos);
+            handle = Some(sync::start(next, crate::SystemClock.now()));
         }
         if let Some(finished) = handle.as_ref().and_then(|running| running.try_recv()) {
             if let Some(mut running) = handle.take() {
@@ -48,6 +85,7 @@ pub fn run(
                     data,
                     prices,
                     partial,
+                    suspicious_confirmed,
                     ..
                 } => {
                     let history = crate::app::History {
@@ -58,7 +96,14 @@ pub fn run(
                             .tab_points(config.request.game, &config.league)
                             .unwrap_or_default(),
                     };
-                    state.apply_sync_success(data, prices, history, now, partial);
+                    state.apply_sync_success(
+                        data,
+                        prices,
+                        history,
+                        now,
+                        partial,
+                        suspicious_confirmed,
+                    );
                     if let Ok(size) = terminal.size() {
                         state.clamp_viewport(crate::ui::table_capacity(
                             state,
@@ -67,8 +112,35 @@ pub fn run(
                         ));
                     }
                 }
+                SyncOutcome::Suspicious {
+                    data,
+                    prices,
+                    total_chaos,
+                    previous_total_chaos,
+                    taken_at,
+                } => state.apply_sync_suspicious(
+                    data,
+                    prices,
+                    total_chaos,
+                    previous_total_chaos,
+                    taken_at,
+                    now,
+                ),
                 SyncOutcome::Failed(error) => state.apply_sync_failure(error, now),
                 SyncOutcome::Cancelled => state.syncing = false,
+            }
+        }
+
+        if state.accept_suspicious {
+            let now = crate::SystemClock.now();
+            match crate::store::Store::open(&config.database) {
+                Ok(mut writer) => {
+                    accept_pending_suspicion(state, &mut writer, now);
+                }
+                Err(error) => {
+                    state.accept_suspicious = false;
+                    state.status_error = Some(format!("Could not open the database: {error}"));
+                }
             }
         }
 

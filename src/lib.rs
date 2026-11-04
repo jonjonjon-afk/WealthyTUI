@@ -8,6 +8,7 @@ pub mod aggregate;
 pub mod app;
 pub mod cli;
 pub mod clock;
+pub mod credentials;
 pub mod demo;
 pub mod dump;
 pub mod errors;

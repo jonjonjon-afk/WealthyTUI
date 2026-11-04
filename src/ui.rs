@@ -702,6 +702,17 @@ fn render_toolbar(
         frame.render_widget(Paragraph::new(back), back_rect);
         hits.push(back_rect, Action::ExitSnapshot);
     }
+    if state.suspicious.is_some() && !state.is_historical() {
+        let accept = "[Accept suspicious]";
+        let width = display_width(accept) as u16;
+        let x = sync_x.saturating_sub(width + 2);
+        let rect = Rect::new(x, sync_y, width, 1);
+        frame.render_widget(
+            Paragraph::new(accept).style(Style::default().fg(Color::Yellow)),
+            rect,
+        );
+        hits.push(rect, Action::AcceptSuspicious);
+    }
 }
 
 fn render_table(

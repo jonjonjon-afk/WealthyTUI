@@ -1,7 +1,7 @@
 ┌ Wealth ───────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        │
 │129.8d  0.066d/h  ·  all tabs                      │
-│Synced 19 min ago                                  │
+│Synced 27 min ago                                  │
 │132.9d│                                         ⢀⣀⡀│
 │      │                          ⢀⣀⣀⣀⣀⣤⣤⠤⠶⠖⠶⠒⠛⠋⠉⠉⠉⠈│
 │      │         ⣀ ⣀⣀⢀⣠⣀⢄⣤⡤⠤⠴⠶⠔⠓⠚⠋⠉ ⠁               │

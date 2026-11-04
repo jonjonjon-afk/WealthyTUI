@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 5 complete, waiting for approval before M6).
+Last updated: 2026-11-04 (M5.1 complete; M6 blocked on the missing capture).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -17,12 +17,14 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M3 Static UI | done | `docs/evidence/M3.md`, snapshots, tmux captures |
 | M4 Interaction | done | `docs/evidence/M4.md`, mouse e2e captures |
 | M4.1 Drill-in and review fixes | done | `docs/evidence/M4.1.md` |
-| M5 Sync, errors, integrity | **done, awaiting approval** | `docs/evidence/M5.md`, faults, `docs/ERRORS.md` |
+| M5 Sync, errors, integrity | done | `docs/evidence/M5.md`, faults, `docs/ERRORS.md` |
+| M5.1 Suspicious retry + credentials | **done** | `docs/evidence/M5.1.md` |
+| M6 Real providers | **blocked: capture missing** | — |
 | M5 Sync and error handling | not started | — |
 | M6 Real providers | not started (fixtures deferred to the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **170 tests**, 0 failed. `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **180 tests**, 0 failed. `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -120,12 +122,18 @@ rule remains **UNVERIFIED** until a real expired-session capture.
 
 ---
 
-## M6 plan
+## M6 plan — BLOCKED
 
-- `PoeNinjaProvider` (PoE 1 + 2, 5-min cache/ETag), `WealthyExileProvider` port, redacted fixtures,
-  wiremock flows, name matching (level/quality/corrupted, variants by listing count), credentials
-  `0600`, `make live-smoke`. Do not read `/tmp/opencode/we-capture` until the user says the capture
-  is ready and redacted.
+`/tmp/opencode/we-capture` **does not exist** (searched `/tmp` and `/home/wps`), and the user's
+message still has placeholders for cookie name/lifetime/account/game switching/bad-cookie response.
+I will not guess the Wealthy Exile shapes.
+
+On unblock: implement `PoeNinjaProvider` (PoE 1 + 2, 5-min disk cache with ETag/If-Modified-Since,
+descriptive UA), `WealthyExileProvider` (redirect policy NONE; 401, 3xx→/login and 200 login page all
+→ AuthExpired; body limits; rustls; named timeouts), read-only live safety + `--allow-sync-post`,
+sync-action fallback, credentials re-read (already built), `wiremock` flows, real PoE1 `--source poe1`
+run with cache listing, PoE2 typed error, price_source/divine cross-check, trimmed public poe.ninja
+fixtures, and 3000-item parse/write/render timings.
 
 ## M7 plan
 

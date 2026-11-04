@@ -25,6 +25,8 @@ pub const BACKOFF_BASE: Duration = Duration::from_secs(5);
 pub const BACKOFF_MAX: Duration = Duration::from_secs(300);
 pub const TICK: Duration = Duration::from_millis(100);
 pub const SUSPICIOUS_DROP_FRACTION: f64 = 0.90;
+/// A second sync confirms a held suspicious result when its total is within this fraction.
+pub const SUSPICIOUS_CONFIRM_TOLERANCE: f64 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
@@ -46,6 +48,8 @@ pub struct SyncConfig {
     pub delay: Duration,
     pub mock_rate: Option<f64>,
     pub mock_items: usize,
+    /// Total of a held suspicious result. A matching next sync confirms and writes it.
+    pub confirm_total: Option<f64>,
 }
 
 #[derive(Debug)]
@@ -56,9 +60,26 @@ pub enum SyncOutcome {
         prices: PriceData,
         /// Present when the snapshot was written with carried-forward stale tabs.
         partial: Option<SyncError>,
+        /// True when a held suspicious result was confirmed by this second sync.
+        suspicious_confirmed: bool,
+    },
+    /// Held in memory only. Never written until confirmed or manually accepted.
+    Suspicious {
+        data: StashData,
+        prices: PriceData,
+        total_chaos: f64,
+        previous_total_chaos: f64,
+        taken_at: Timestamp,
     },
     Failed(SyncError),
     Cancelled,
+}
+
+pub fn within_confirm_tolerance(first: f64, second: f64) -> bool {
+    if first == 0.0 || second == 0.0 {
+        return first == second;
+    }
+    ((first - second).abs() / first.abs().max(second.abs())) <= SUSPICIOUS_CONFIRM_TOLERANCE
 }
 
 /// Per-process sync throttles. All times are injected (no wall-clock reads here).
@@ -219,6 +240,28 @@ fn total_chaos(data: &StashData) -> f64 {
     data.items.iter().map(|item| item.total_chaos()).sum()
 }
 
+/// Write a snapshot in one transaction. Shared by the worker and manual acceptance.
+pub fn write_snapshot(
+    store: &mut Store,
+    data: &StashData,
+    prices: &PriceData,
+    now: Timestamp,
+    game: Game,
+    league: &str,
+    partial: bool,
+) -> Result<i64, crate::store::StoreError> {
+    store.save_snapshot(&Snapshot {
+        id: None,
+        taken_at: now,
+        game,
+        league: league.to_owned(),
+        divine_rate_chaos: prices.chaos_per_divine,
+        items: data.items.clone(),
+        tabs: data.tabs.clone(),
+        partial,
+    })
+}
+
 /// Run one sync. Pure enough to test: the clock and "now" are injected and the store path is explicit.
 pub fn run_sync(
     config: &SyncConfig,
@@ -255,6 +298,13 @@ pub fn run_sync(
     }
     if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
         return SyncOutcome::Cancelled;
+    }
+
+    if config.source == Source::Live {
+        // Re-read every sync; a fixed cookie is picked up on the next attempt.
+        if crate::credentials::load_default().is_err() {
+            return SyncOutcome::Failed(SyncError::AuthExpired);
+        }
     }
 
     let providers = match for_source(
@@ -295,10 +345,23 @@ pub fn run_sync(
             .sum::<f64>()
     });
     let new_total = total_chaos(&data);
+    let mut suspicious_confirmed = false;
     if let Some(previous_total) = previous_total
         && is_suspicious(previous_total, new_total)
     {
-        return SyncOutcome::Failed(SyncError::Suspicious);
+        let confirmed = config
+            .confirm_total
+            .is_some_and(|pending| within_confirm_tolerance(pending, new_total));
+        if !confirmed {
+            return SyncOutcome::Suspicious {
+                data,
+                prices,
+                total_chaos: new_total,
+                previous_total_chaos: previous_total,
+                taken_at: now,
+            };
+        }
+        suspicious_confirmed = true;
     }
 
     let mut data = data;
@@ -320,22 +383,21 @@ pub fn run_sync(
         }
     }
 
-    let snapshot = Snapshot {
-        id: None,
-        taken_at: now,
-        game: config.request.game,
-        league: config.league.clone(),
-        divine_rate_chaos: prices.chaos_per_divine,
-        items: data.items.clone(),
-        tabs: data.tabs.clone(),
-        partial: partial.is_some(),
-    };
-    match store.save_snapshot(&snapshot) {
+    match write_snapshot(
+        &mut store,
+        &data,
+        &prices,
+        now,
+        config.request.game,
+        &config.league,
+        partial.is_some(),
+    ) {
         Ok(snapshot_id) => SyncOutcome::Success {
             snapshot_id,
             data,
             prices,
             partial,
+            suspicious_confirmed,
         },
         Err(_) => SyncOutcome::Failed(SyncError::Unavailable),
     }
@@ -471,6 +533,7 @@ mod tests {
             delay: Duration::ZERO,
             mock_rate: Some(394.0),
             mock_items: 28,
+            confirm_total: None,
         }
     }
 
@@ -661,6 +724,62 @@ mod tests {
     }
 
     #[test]
+    fn suspicious_results_are_held_until_confirmed_or_accepted() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("suspicious.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        store
+            .save_snapshot(&snapshot(
+                NOW - 60_000,
+                vec![item("A", "Tab", 10_000, 100.0)],
+                10.0,
+            ))
+            .unwrap();
+        drop(store);
+        let clock = FakeClock::new(NOW);
+
+        let first = run_sync(&config(path.clone(), None), NOW, &clock, None);
+        let held_total = match first {
+            SyncOutcome::Suspicious { total_chaos, .. } => total_chaos,
+            other => panic!("expected held suspicious, got {other:?}"),
+        };
+        assert_eq!(
+            Store::open(&path)
+                .unwrap()
+                .points(Game::Poe2, "Forbidden Rites")
+                .unwrap()
+                .len(),
+            1,
+            "held result must not be written"
+        );
+
+        let mut outside = config(path.clone(), None);
+        outside.confirm_total = Some(held_total * 2.0);
+        assert!(matches!(
+            run_sync(&outside, NOW, &clock, None),
+            SyncOutcome::Suspicious { .. }
+        ));
+
+        let mut confirm = config(path.clone(), None);
+        confirm.confirm_total = Some(held_total);
+        match run_sync(&confirm, NOW, &clock, None) {
+            SyncOutcome::Success {
+                suspicious_confirmed,
+                ..
+            } => assert!(suspicious_confirmed),
+            other => panic!("expected confirmation, got {other:?}"),
+        }
+        assert_eq!(
+            Store::open(&path)
+                .unwrap()
+                .points(Game::Poe2, "Forbidden Rites")
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
     fn a_suspicious_result_writes_nothing() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("sync.sqlite3");
@@ -686,15 +805,8 @@ mod tests {
         assert!(is_suspicious(1_000_000.0, new_total));
         config.fault = None;
         let outcome = run_sync(&config, NOW, &clock, None);
-        assert!(matches!(
-            outcome,
-            SyncOutcome::Failed(SyncError::Suspicious) | SyncOutcome::Success { .. }
-        ));
-        // The mock's total is far below 10 000, so this must be the guard.
-        assert!(matches!(
-            outcome,
-            SyncOutcome::Failed(SyncError::Suspicious)
-        ));
+        // The mock's total is far below 10 000, so this must be held, not written.
+        assert!(matches!(outcome, SyncOutcome::Suspicious { .. }));
         let store = Store::open(&path).unwrap();
         assert_eq!(
             store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),

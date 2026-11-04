@@ -79,6 +79,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char('o') => Some(Action::CycleSort),
         KeyCode::Char('r') => Some(Action::ReverseSort),
         KeyCode::Char('s') => Some(Action::Sync),
+        KeyCode::Char('y') => Some(Action::AcceptSuspicious),
         KeyCode::Char('a') => Some(Action::ToggleAll),
         KeyCode::Down => Some(Action::MoveCursor(1)),
         KeyCode::Up => Some(Action::MoveCursor(-1)),

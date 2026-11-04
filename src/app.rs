@@ -152,6 +152,7 @@ pub enum Action {
     CycleSort,
     ReverseSort,
     ToggleRow(String, String),
+    AcceptSuspicious,
     ToggleAll,
     MoveCursor(i32),
     ToggleCursor,
@@ -189,6 +190,15 @@ pub struct StateMeta {
 }
 
 #[derive(Debug, Clone)]
+pub struct PendingSuspicion {
+    pub data: StashData,
+    pub prices: PriceData,
+    pub total_chaos: f64,
+    pub previous_total_chaos: f64,
+    pub taken_at: Timestamp,
+}
+
+#[derive(Debug, Clone)]
 pub struct AppState {
     pub data: StashData,
     pub prices: PriceData,
@@ -216,6 +226,8 @@ pub struct AppState {
     pub status_message_until: Option<Timestamp>,
     pub sync_throttle: SyncThrottle,
     pub pending_sync: bool,
+    pub suspicious: Option<PendingSuspicion>,
+    pub accept_suspicious: bool,
     pub source: String,
     pub game: Game,
     pub league: String,
@@ -271,6 +283,8 @@ impl AppState {
             status_message_until: None,
             sync_throttle: SyncThrottle::default(),
             pending_sync: false,
+            suspicious: None,
+            accept_suspicious: false,
             source: meta.source,
             game: meta.game,
             league: meta.league,
@@ -490,6 +504,7 @@ impl AppState {
         history: History,
         now: Timestamp,
         partial: Option<SyncError>,
+        suspicious_confirmed: bool,
     ) {
         self.data = data;
         self.prices = prices;
@@ -497,9 +512,13 @@ impl AppState {
         self.synced_at = now;
         self.syncing = false;
         self.pending_sync = false;
+        self.suspicious = None;
+        self.accept_suspicious = false;
         self.status_error = None;
         self.sync_throttle.record_success(now);
-        if let Some(partial) = partial {
+        if suspicious_confirmed {
+            self.set_message("Suspicious result confirmed by a second sync", now);
+        } else if let Some(partial) = partial {
             self.set_message(partial.status_text(), now);
         } else {
             self.set_message("Synced just now", now);
@@ -515,6 +534,36 @@ impl AppState {
         }
     }
 
+    pub fn apply_sync_suspicious(
+        &mut self,
+        data: StashData,
+        prices: PriceData,
+        total_chaos: f64,
+        previous_total_chaos: f64,
+        taken_at: Timestamp,
+        now: Timestamp,
+    ) {
+        self.syncing = false;
+        self.pending_sync = false;
+        self.now = now;
+        self.suspicious = Some(PendingSuspicion {
+            data,
+            prices,
+            total_chaos,
+            previous_total_chaos,
+            taken_at,
+        });
+        self.status_error = None;
+        self.set_message(
+            format!(
+                "Suspicious result held ({} vs previous {}) — press y to accept",
+                crate::money::format_value(total_chaos, 1.0),
+                crate::money::format_value(previous_total_chaos, 1.0)
+            ),
+            now,
+        );
+    }
+
     pub fn apply_sync_failure(&mut self, error: SyncError, now: Timestamp) {
         self.syncing = false;
         self.pending_sync = false;
@@ -523,7 +572,9 @@ impl AppState {
         self.status_message = None;
         self.status_message_until = None;
         self.sync_throttle.record_error(&error, now);
-        self.sync_throttle.record_attempt(now);
+        if error != SyncError::AuthExpired {
+            self.sync_throttle.record_attempt(now);
+        }
     }
 
     /// Clamp scroll/cursor after a resize or a filter change. `capacity` is the number of visible
@@ -747,6 +798,14 @@ pub fn update(state: &mut AppState, action: Action) {
             state.filters.clear();
             state.scroll = 0;
         }
+        Action::AcceptSuspicious => {
+            if state.suspicious.is_some() {
+                state.accept_suspicious = true;
+                state.set_message("Accepting suspicious result…", state.now);
+            } else {
+                state.set_message("No suspicious result to accept", state.now);
+            }
+        }
         Action::SelectSnapshot(id) => {
             state.pending_snapshot = Some(id);
             state.set_message(format!("Loading snapshot {id}…"), state.now);
@@ -953,7 +1012,7 @@ mod tests {
         let prices = state.prices.clone();
         let history = History::default();
         state.scroll = 100;
-        state.apply_sync_success(data, prices, history, state.now, None);
+        state.apply_sync_success(data, prices, history, state.now, None, false);
         state.clamp_viewport(2);
         assert!(state.scroll <= 1, "scroll must clamp after a sync");
 
@@ -985,10 +1044,44 @@ mod tests {
     fn a_failed_sync_still_throttles_the_next_read() {
         let mut state = state();
         state.now = 1_800_000_000_000;
-        state.apply_sync_failure(SyncError::AuthExpired, state.now);
+        state.apply_sync_failure(SyncError::Timeout, state.now);
         update(&mut state, Action::Sync);
         assert!(!state.pending_sync);
         assert_eq!(state.status_message.as_deref(), Some("Next sync in 60s"));
+    }
+
+    #[test]
+    fn auth_expired_does_not_start_the_read_throttle() {
+        let mut state = state();
+        state.now = 1_800_000_000_000;
+        state.apply_sync_failure(SyncError::AuthExpired, state.now);
+        update(&mut state, Action::Sync);
+        assert!(
+            state.pending_sync,
+            "an auth fix must be retryable immediately"
+        );
+        assert!(state.syncing);
+    }
+
+    #[test]
+    fn a_suspicious_result_is_held_and_can_be_accepted() {
+        let mut state = state();
+        state.now = 1_800_000_000_000;
+        let data = state.data.clone();
+        let prices = state.prices.clone();
+        state.apply_sync_suspicious(data, prices, 10.0, 1_000.0, state.now, state.now);
+        assert!(state.suspicious.is_some());
+        assert!(!state.syncing);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("press y")
+        );
+        update(&mut state, Action::AcceptSuspicious);
+        assert!(state.accept_suspicious);
+        assert!(state.suspicious.is_some());
     }
 
     #[test]
@@ -1006,6 +1099,7 @@ mod tests {
                 ok: 11,
                 failed: vec!["Gem Stash".to_owned()],
             }),
+            false,
         );
         assert_eq!(
             state.status_message.as_deref(),

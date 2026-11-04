@@ -12,6 +12,7 @@ use stash_tui::aggregate::{self, Range, RangeSummary};
 use stash_tui::app::{Action, AppState, History, StateMeta};
 use stash_tui::cli::Cli;
 use stash_tui::dump::{self, DumpContext};
+use stash_tui::errors::SyncError;
 use stash_tui::hit::HitRegistry;
 use stash_tui::model::{Game, PriceData, Snapshot, Source, StashData};
 use stash_tui::providers::{LoadRequest, MockProvider, for_source};
@@ -91,6 +92,7 @@ fn run(cli: Cli) -> Result<()> {
         delay: Duration::from_secs_f64(cli.mock_sync_delay),
         mock_rate: cli.mock_divine_rate,
         mock_items: cli.mock_items,
+        confirm_total: None,
     };
 
     if cli.dump {
@@ -188,6 +190,20 @@ fn run(cli: Cli) -> Result<()> {
                 now,
                 0,
                 Some(error),
+            ),
+            SyncOutcome::Suspicious { .. } => (
+                StashData {
+                    items: Vec::new(),
+                    tabs: Vec::new(),
+                    synced_at: now,
+                    read_at: now,
+                },
+                PriceData {
+                    chaos_per_divine: 1.0,
+                },
+                now,
+                0,
+                Some(SyncError::Suspicious),
             ),
             SyncOutcome::Cancelled => bail!("initial sync was cancelled"),
         },
