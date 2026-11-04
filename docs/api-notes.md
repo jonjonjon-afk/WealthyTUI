@@ -399,3 +399,46 @@ synthetic quantities and renamed tabs.
 | Parser unit tests | `tests/wealthy.test.ts` (21 tests pass: `npm test`) |
 
 Reference repo licence: MIT. `[REF 45478df:LICENSE]`
+
+---
+
+## 6. M6 capture verification (2026-11-04)
+
+Source tag: `[CAPTURE]` = `/home/wps/Projects/wealthy/captures/` (redacted, not committed).
+Only synthetic derivatives are committed under `tests/fixtures/`.
+
+| Fact | Value | Source |
+|---|---|---|
+| Authenticated `GET /stash` | `200`, `content-type: text/html; charset=utf-8`, Next.js/Vercel, `x-matched-path: /stash` | `stash-good.headers` `[CAPTURE]` |
+| Bad cookie | `307`, `location: /login`, same Next.js error body | `stash-badcookie.headers` `[CAPTURE]` |
+| Session cookie **name** | not present (request headers were not captured); remains **UNVERIFIED** (config default `session`) | `[UNVERIFIED]` |
+| League | `Allflame` (Path of Exile 1) | tabs JSON / sync state `[CAPTURE]` |
+| Tabs | 9 tabs: names/colours/positions/types, all `Allflame`, `isGuildTab: false` | tabs JSON `[CAPTURE]` |
+| Item table | 6 columns: Name / Tab / Quantity / Price / Total; values like `399c`, `8d`, `1.5d`; ~20 visible rows | HTML table `[CAPTURE]` |
+| Flight payload | 565 item objects, 528 aggregated `(tabID,name)` rows, 8 non-empty tab ids; shape `{quantity,tabID,price:{icon,name,value,category,url}}` | `[CAPTURE]` |
+| Price unit | chaos: Divine Orb `value: 399`, Chaos Orb `1` | `[CAPTURE]` |
+| Categories | `Currency`, `Skill gems`, `Divination cards`, `Scarabs`, `Essences`, `Unique accessories`, `Unique armours`, `Fragments`, `Cluster jewels`, `Unique weapons`, `Maps`, `Unique maps`, `Allflame embers`, `Contracts`, `Blueprints` | `[CAPTURE]` |
+| Sync text | “Synced 6 minutes ago”; `lastSynced = 2026-11-04T22:09:17Z`; `lastHourlySync = 2025-01-15T04:09:34Z`; `priceThresholdPerStack = 1` | `[CAPTURE]` |
+| Sync POST | headers only (`200`, `content-encoding: br`, `text/x-component`, `x-action-revalidated: 1`); **body was not captured** | `sync-response.txt` `[CAPTURE]` |
+| Sync action id | not present in the captured HTML; the stash JS chunk was not captured. `syncUser`/`syncTabs` discovery remains **UNVERIFIED**. Fallback: read-only warning | `[UNVERIFIED]` |
+| PoE 2 stash | no PoE2 stashes on the captured account; `--source live --game poe2` returns the typed “provider does not expose PoE2 stashes yet” error with the captured league as evidence | `[CAPTURE]` + `[LIVE]` run |
+| Cookie lifetime | not captured; **UNVERIFIED** | `[UNVERIFIED]` |
+| Account/game switching | only `Allflame` observed; no switcher captured; **UNVERIFIED** | `[UNVERIFIED]` |
+
+### poe.ninja endpoints (re-verified live in M6)
+
+- PoE 1 real run succeeded: `divine_rate_chaos = 398.9`, 12 poe.ninja-matched fixture items / 3 fallback,
+  `divine Δ +0.00 %`. Cache files under `~/.local/share/stash-tui/cache/poe-ninja/` (30 files:
+  leagues + exchange + item overviews, each body + `.meta.json` with ETag/Last-Modified/fetched_at).
+- PoE 2 exchange shape re-used from M0: `core.primary = divine`, `core.rates.chaos`, lines
+  `primaryValue` in divine; item overview `primaryValue` in divine. `[LIVE 2026-11-04]`
+- Caching: fresh responses are reused for 5 minutes; conditional requests send `If-None-Match` /
+  `If-Modified-Since`; 304 reuses the cached body; 429 honours `Retry-After`.
+- User-Agent: `stash-tui/0.1 (local Path of Exile wealth viewer)`.
+
+### Gaps still requiring the user
+
+- Cookie name/lifetime (placeholders were not filled).
+- Sync action JS chunk / POST body (so the write path and success parsing remain UNVERIFIED;
+  the provider falls back to read-only).
+- PoE2 selection route / whether Wealthy Exile exposes PoE2 stashes.

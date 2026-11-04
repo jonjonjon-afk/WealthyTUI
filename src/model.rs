@@ -136,6 +136,9 @@ pub struct StashData {
 pub struct PriceData {
     /// Chaos per divine orb, in effect at this snapshot.
     pub chaos_per_divine: f64,
+    /// Item name (normalised) -> chaos value, from poe.ninja.
+    #[serde(default)]
+    pub prices: std::collections::BTreeMap<String, f64>,
 }
 
 /// One snapshot reduced to what range calculations need.

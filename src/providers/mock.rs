@@ -460,6 +460,7 @@ impl PriceProvider for MockProvider {
     fn load_prices(&self, request: &LoadRequest) -> Result<PriceData, ProviderError> {
         Ok(PriceData {
             chaos_per_divine: self.rate(request.game),
+            prices: Default::default(),
         })
     }
 }

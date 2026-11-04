@@ -6,6 +6,8 @@
 
 pub mod fixture;
 pub mod mock;
+pub mod poeninja;
+pub mod wealthy;
 
 pub use fixture::Poe1FixtureProvider;
 pub use mock::MockProvider;
@@ -53,6 +55,10 @@ pub enum ProviderError {
     Empty { provider: &'static str },
     #[error("Session expired — update {variable}")]
     SessionExpired { variable: &'static str },
+    #[error("{provider} timed out")]
+    Timeout { provider: &'static str },
+    #[error("{provider} returned HTTP {status}")]
+    Server { provider: &'static str, status: u16 },
     #[error("{provider} rate-limited us; retrying in {retry_after_secs}s")]
     RateLimited {
         provider: &'static str,
@@ -68,6 +74,11 @@ pub trait StashProvider: Send + Sync {
         request: &LoadRequest,
         clock: &dyn Clock,
     ) -> Result<StashData, ProviderError>;
+
+    /// Optional one-line warning (e.g. read-only after a missing sync action).
+    fn warning(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Gives the chaos↔divine rate (and, later, fallback prices).
@@ -98,6 +109,8 @@ pub fn for_source(
     seed: u64,
     mock_divine_rate: Option<f64>,
     mock_items: usize,
+    game: Game,
+    allow_sync_post: bool,
 ) -> Result<ProviderSet, ProviderError> {
     match source {
         crate::model::Source::Mock => {
@@ -108,16 +121,21 @@ pub fn for_source(
             })
         }
         crate::model::Source::Poe1 => {
-            let provider = Poe1FixtureProvider::new();
+            let fixture = Poe1FixtureProvider::new();
+            let prices = poeninja::PoeNinjaProvider::new(Game::Poe1, None);
             Ok(ProviderSet {
-                stash: Box::new(provider),
-                prices: Box::new(provider),
+                stash: Box::new(fixture),
+                prices: Box::new(prices),
             })
         }
-        crate::model::Source::Live => Err(ProviderError::NotImplemented {
-            provider: "source live",
-            milestone: "Milestone 6",
-        }),
+        crate::model::Source::Live => {
+            let config = wealthy::WealthyConfig::new(game, allow_sync_post);
+            let provider = wealthy::WealthyExileProvider::new(config)?;
+            Ok(ProviderSet {
+                stash: Box::new(provider),
+                prices: Box::new(poeninja::PoeNinjaProvider::new(game, None)),
+            })
+        }
     }
 }
 
@@ -127,11 +145,13 @@ mod tests {
     use crate::model::Source;
 
     #[test]
-    fn unimplemented_sources_fail_with_a_clear_message() {
-        let error = for_source(Source::Live, 1, None, 28).unwrap_err();
-        let message = error.to_string();
-        assert!(message.contains("source live"), "{message}");
-        assert!(message.contains("Milestone 6"), "{message}");
+    fn every_source_can_be_constructed() {
+        for source in [Source::Mock, Source::Poe1, Source::Live] {
+            assert!(
+                for_source(source, 1, None, 28, Game::Poe1, false).is_ok(),
+                "{source:?}"
+            );
+        }
     }
 
     #[test]

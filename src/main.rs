@@ -93,12 +93,20 @@ fn run(cli: Cli) -> Result<()> {
         mock_rate: cli.mock_divine_rate,
         mock_items: cli.mock_items,
         confirm_total: None,
+        allow_sync_post: cli.allow_sync_post,
     };
 
     if cli.dump {
         // Keep the non-interactive dump path synchronous and provider-first, so a failed live
         // source cannot create a database.
-        let providers = for_source(source, cli.seed, cli.mock_divine_rate, cli.mock_items)?;
+        let providers = for_source(
+            source,
+            cli.seed,
+            cli.mock_divine_rate,
+            cli.mock_items,
+            game,
+            cli.allow_sync_post,
+        )?;
         let clock: Box<dyn Clock> = if cli.demo_history.is_some() {
             Box::new(FakeClock::new(now))
         } else {
@@ -166,6 +174,7 @@ fn run(cli: Cli) -> Result<()> {
             };
             let prices = PriceData {
                 chaos_per_divine: snapshot.divine_rate_chaos,
+                prices: Default::default(),
             };
             let id = snapshot.id.unwrap_or(0);
             (data, prices, snapshot.taken_at, id, None)
@@ -186,6 +195,7 @@ fn run(cli: Cli) -> Result<()> {
                 },
                 PriceData {
                     chaos_per_divine: 1.0,
+                    prices: Default::default(),
                 },
                 now,
                 0,
@@ -200,6 +210,7 @@ fn run(cli: Cli) -> Result<()> {
                 },
                 PriceData {
                     chaos_per_divine: 1.0,
+                    prices: Default::default(),
                 },
                 now,
                 0,

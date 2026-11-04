@@ -1,0 +1,4 @@
+5000 items, filters open + search: one 110x100 frame 10.151997ms
+5000 items: sort 2.035616ms, one 110x100 frame 15.981962ms
+3000 items: parse 29.532339ms, snapshot write 10.676428ms, one 110x100 frame 8.239859ms
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s

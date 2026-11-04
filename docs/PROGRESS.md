@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (M5.1 complete; M6 blocked on the missing capture).
+Last updated: 2026-11-04 (M6 complete with live-authenticated checks unverified; awaiting approval before M7).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -19,12 +19,12 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M4.1 Drill-in and review fixes | done | `docs/evidence/M4.1.md` |
 | M5 Sync, errors, integrity | done | `docs/evidence/M5.md`, faults, `docs/ERRORS.md` |
 | M5.1 Suspicious retry + credentials | **done** | `docs/evidence/M5.1.md` |
-| M6 Real providers | **blocked: capture missing** | — |
+| M6 Real providers | **done; live-auth checks unverified** | `docs/evidence/M6.md` |
 | M5 Sync and error handling | not started | — |
 | M6 Real providers | not started (fixtures deferred to the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **180 tests**, 0 failed. `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **202 tests**, 0 failed, 1 manual/ignored real-capture replay. `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -122,18 +122,21 @@ rule remains **UNVERIFIED** until a real expired-session capture.
 
 ---
 
-## M6 plan — BLOCKED
+## M6 — real providers (done, live auth unverified)
 
-`/tmp/opencode/we-capture` **does not exist** (searched `/tmp` and `/home/wps`), and the user's
-message still has placeholders for cookie name/lifetime/account/game switching/bad-cookie response.
-I will not guess the Wealthy Exile shapes.
+- Capture read from `captures/`; facts tagged in `docs/api-notes.md` §6; raw captures gitignored,
+  synthetic derivatives committed.
+- Wealthy client: rustls, redirect NONE, body cap, gzip/brotli, 401 + same-host `/login` redirect +
+  200 login page → AuthExpired, cookie pinned to the configured host, read-only fallback when the
+  sync action is missing, `--allow-sync-post` gate.
+- Credentials 0600/env/Secret (from M5.1), re-read every sync.
+- poe.ninja PoE1+PoE2 providers, 5-min ETag/If-Modified-Since cache, UA, Q5/Q6/Q8/Q9/Q10/Q13
+  rules, status price counts + divine cross-check.
+- Wiremock: 401/3xx/login/429/500/timeout/malformed/empty/partial read + external redirect.
+- Real PoE1 run with cache listing + tmux capture; live PoE2 typed error; 3000-item timings.
 
-On unblock: implement `PoeNinjaProvider` (PoE 1 + 2, 5-min disk cache with ETag/If-Modified-Since,
-descriptive UA), `WealthyExileProvider` (redirect policy NONE; 401, 3xx→/login and 200 login page all
-→ AuthExpired; body limits; rustls; named timeouts), read-only live safety + `--allow-sync-post`,
-sync-action fallback, credentials re-read (already built), `wiremock` flows, real PoE1 `--source poe1`
-run with cache listing, PoE2 typed error, price_source/divine cross-check, trimmed public poe.ninja
-fixtures, and 3000-item parse/write/render timings.
+Unverified: authenticated live read, cookie name/lifetime, sync action/POST body, PoE2 route/account
+switching, ETag 304 integration, real-request log-secret test.
 
 ## M7 plan
 

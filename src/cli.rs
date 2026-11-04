@@ -50,6 +50,10 @@ pub struct Cli {
     #[arg(long, default_value_t = 0.0, value_parser = parse_sync_delay)]
     pub mock_sync_delay: f64,
 
+    /// Allow the live provider to POST a real stash sync (read-only otherwise).
+    #[arg(long)]
+    pub allow_sync_post: bool,
+
     /// Print a plain-text table and exit instead of starting the TUI.
     #[arg(long)]
     pub dump: bool,

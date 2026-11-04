@@ -1,14 +1,14 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│129.8d  0.066d/h  ·  all tabs                    ││90.2d         15.7d         8.2d          5.5d           │
-│Synced 27 min ago                                ││Currency      Fragments     Essences      Skill Gems     │
-│132.9d│                                          ││5.4d          1.5d          1.4d          8.7c           │
-│      │                                ⢀⡀⣀⣀⣤⡴⠤⠖⠒⠛││Delirium Orbs Scarabs       Maps          Tablets        │
-│      │                       ⢀⢀⣠⠤⡤⡴⠴⠾⠗⠋⠉⠉⠉⠁     ││5.2c          5.1c          0.059c                       │
-│      │           ⢀ ⢀⣀⣀⣠⣤⠤⠴⠶⠜⠙⠊⠃                 ││Uniq. Armours Div. Cards    Uniq. Weapons                │
-│      │     ⣀⢶⠖⠾⠛⠻⠋⠓⠋⠉⠉                          ││                                                         │
-│      │⢦⣤⡴⠖⠞⠃                                    ││                                                         │
-│116.4d│                                          ││                                                         │
+│130d  0.061d/h  ·  all tabs                      ││90.2d         15.7d         8.4d          5.4d           │
+│Synced 5 min ago                                 ││Currency      Fragments     Essences      Delirium Orbs  │
+│132.8d│                                          ││5.4d          1.5d          1.5d          8.3c           │
+│      │                                ⣀⢀⣀⣀⣤⡶⠴⠒⠒⠓││Skill Gems    Scarabs       Maps          Tablets        │
+│      │                       ⡀⣀⡤⢤⠤⠶⠖⠾⠚⠉⠉⠉⠉      ││5.3c          5.3c          0.059c                       │
+│      │          ⣀⣀ ⢀⡀⣄⣠⠤⠦⠶⠷⠏⠑⠋⠁                 ││Uniq. Armours Div. Cards    Uniq. Weapons                │
+│      │     ⣠⣶⠖⠞⠛⠛⠋⠋⠉⠉⠈                          ││                                                         │
+│      │⢶⡴⠾⠖⠛⠃                                    ││                                                         │
+│116.3d│                                          ││                                                         │
 │      └──────────────────────────────────────────││                                                         │
 │ Oct 28                                    Nov 04││                                                         │
 └─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
@@ -19,18 +19,18 @@
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name▲                                                           Tab        Qty     Price     Total    │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]   Morior Invictus                                                 Unique St…       1      4.8c      4.8c│
-│[x]   Orb of Annulment                                                Currency …      15      1.2c      1.9d│
-│[x]   Perfect Essence of Flames                                       Essence S…       4      8.8c      3.7d│
-│[x]   Precursor Tablet (Irradiated)                                   Map Stash        3      2.9c      8.7c│
-│[x]   Prismatic Catalyst                                              Misc Stash       5      1.9c        1d│
-│[x]   Regal Orb                                                       Currency …     308     0.04c      1.3d│
+│[x]   Morior Invictus                                                 Unique St…       1      4.9c      4.9c│
+│[x]   Orb of Annulment                                                Currency …      15      1.1c      1.7d│
+│[x]   Perfect Essence of Flames                                       Essence S…       4        9c      3.7d│
+│[x]   Precursor Tablet (Irradiated)                                   Map Stash        3      2.8c      8.3c│
+│[x]   Prismatic Catalyst                                              Misc Stash       5      2.1c      1.1d│
+│[x]   Regal Orb                                                       Currency …     308    0.038c      1.2d│
 │[x]   Rogue's Marker                                                  Misc Stash  27,544  0.00014c        4c│
 │[x]   Scroll of Wisdom                                                Misc Stash     688   0.0048c      3.3c│
 │[x]   Simulacrum Splinter                                             Fragment …     230      0.2c      4.6d│
-│[x]   The Journalist                                                  Misc Stash       1      5.1c      5.1c│
+│[x]   The Journalist                                                  Misc Stash       1      5.3c      5.3c│
 │[x]   The Three Dragons                                               Unique St…       2      0.2c      0.4c│
-│[x]   Thunderstorm - 20/0                                             Gem Stash        2        1d      2.1d│
+│[x]   Thunderstorm - 20/0                                             Gem Stash        2        1d        2d│
 │[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      5.8c        3d│
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · source=mock · game=poe2 · league=Forbidden Rites · db /home/wps/Projects/wealthy/target/e2e/tmux-…
+stash-tui · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /home/wps/Projec…

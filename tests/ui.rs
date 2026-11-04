@@ -74,6 +74,7 @@ fn state_for(source: Source) -> AppState {
         data,
         PriceData {
             chaos_per_divine: RATE,
+            prices: Default::default(),
         },
         history,
         StateMeta {
@@ -616,6 +617,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
         mock_rate: Some(RATE),
         mock_items: 28,
         confirm_total: None,
+        allow_sync_post: false,
     };
     let mut handle = sync::start(config, NOW);
     let started = Instant::now();
@@ -655,7 +657,18 @@ fn suspicious_result_has_a_manual_accept_button() {
     let mut state = state_for(Source::Mock);
     let data = state.data.clone();
     let prices = state.prices.clone();
-    state.apply_sync_suspicious(data, prices, 10.0, 1_000.0, NOW, NOW);
+    state.apply_sync_suspicious(
+        stash_tui::app::PendingSuspicion {
+            data,
+            prices,
+            total_chaos: 10.0,
+            previous_total_chaos: 1_000.0,
+            taken_at: NOW,
+            price_stats: stash_tui::sync::PriceStats::default(),
+            provider_warning: None,
+        },
+        NOW,
+    );
     let (screen, hits) = render(&state, 110, 100);
     assert!(screen.contains("Accept suspicious"), "{screen}");
     assert!(screen.contains("press y"), "{screen}");
@@ -669,7 +682,18 @@ fn accepting_a_suspicious_result_writes_it_manually() {
     let mut state = state_for(Source::Mock);
     let data = state.data.clone();
     let prices = state.prices.clone();
-    state.apply_sync_suspicious(data, prices, 10.0, 1_000.0, NOW, NOW);
+    state.apply_sync_suspicious(
+        stash_tui::app::PendingSuspicion {
+            data,
+            prices,
+            total_chaos: 10.0,
+            previous_total_chaos: 1_000.0,
+            taken_at: NOW,
+            price_stats: stash_tui::sync::PriceStats::default(),
+            provider_warning: None,
+        },
+        NOW,
+    );
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(&dir.path().join("accept.sqlite3")).unwrap();
     assert!(stash_tui::tui::accept_pending_suspicion(
@@ -687,6 +711,16 @@ fn accepting_a_suspicious_result_writes_it_manually() {
         store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
         1
     );
+}
+
+#[test]
+fn secrets_never_reach_the_status_bar() {
+    use stash_tui::errors::SyncError;
+    let mut state = state_for(Source::Mock);
+    state.status_error = Some(SyncError::Malformed("cookie=super-secret".to_owned()).status_text());
+    let (screen, _) = render(&state, 110, 100);
+    assert!(!screen.contains("super-secret"), "{screen}");
+    assert!(screen.contains("[redacted]"), "{screen}");
 }
 
 #[test]

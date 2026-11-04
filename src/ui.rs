@@ -956,13 +956,26 @@ fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
             format!("{message} · q quit"),
             Style::default().fg(Color::Yellow),
         )
+    } else if let Some(warning) = &state.provider_warning {
+        (
+            format!("{warning} · q quit"),
+            Style::default().fg(Color::Yellow),
+        )
     } else {
+        let delta = state
+            .price_stats
+            .divine_delta_pct
+            .map(|value| format!("{value:+.2}%"))
+            .unwrap_or_else(|| "n/a".to_owned());
         (
             format!(
-                "stash-tui · source={} · game={} · league={} · db {} · q quit",
+                "stash-tui · source={} · game={} · league={} · prices {}/{} · divine Δ{} · db {} · q quit",
                 state.source,
                 state.game,
                 state.league,
+                state.price_stats.poe_ninja,
+                state.price_stats.fallback,
+                delta,
                 state.database.display()
             ),
             Style::default().fg(Color::Gray),

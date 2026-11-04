@@ -8,7 +8,7 @@ use crate::errors::SyncError;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
 };
-use crate::sync::{STATUS_MESSAGE_TTL, SyncThrottle};
+use crate::sync::{PriceStats, STATUS_MESSAGE_TTL, SyncThrottle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartMode {
@@ -196,6 +196,8 @@ pub struct PendingSuspicion {
     pub total_chaos: f64,
     pub previous_total_chaos: f64,
     pub taken_at: Timestamp,
+    pub price_stats: PriceStats,
+    pub provider_warning: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -228,6 +230,8 @@ pub struct AppState {
     pub pending_sync: bool,
     pub suspicious: Option<PendingSuspicion>,
     pub accept_suspicious: bool,
+    pub price_stats: PriceStats,
+    pub provider_warning: Option<String>,
     pub source: String,
     pub game: Game,
     pub league: String,
@@ -285,6 +289,8 @@ impl AppState {
             pending_sync: false,
             suspicious: None,
             accept_suspicious: false,
+            price_stats: PriceStats::default(),
+            provider_warning: None,
             source: meta.source,
             game: meta.game,
             league: meta.league,
@@ -534,25 +540,13 @@ impl AppState {
         }
     }
 
-    pub fn apply_sync_suspicious(
-        &mut self,
-        data: StashData,
-        prices: PriceData,
-        total_chaos: f64,
-        previous_total_chaos: f64,
-        taken_at: Timestamp,
-        now: Timestamp,
-    ) {
+    pub fn apply_sync_suspicious(&mut self, pending: PendingSuspicion, now: Timestamp) {
         self.syncing = false;
         self.pending_sync = false;
         self.now = now;
-        self.suspicious = Some(PendingSuspicion {
-            data,
-            prices,
-            total_chaos,
-            previous_total_chaos,
-            taken_at,
-        });
+        let total_chaos = pending.total_chaos;
+        let previous_total_chaos = pending.previous_total_chaos;
+        self.suspicious = Some(pending);
         self.status_error = None;
         self.set_message(
             format!(
@@ -862,6 +856,7 @@ mod tests {
             data,
             PriceData {
                 chaos_per_divine: 394.0,
+                prices: Default::default(),
             },
             History::default(),
             StateMeta {
@@ -1069,7 +1064,18 @@ mod tests {
         state.now = 1_800_000_000_000;
         let data = state.data.clone();
         let prices = state.prices.clone();
-        state.apply_sync_suspicious(data, prices, 10.0, 1_000.0, state.now, state.now);
+        state.apply_sync_suspicious(
+            PendingSuspicion {
+                data,
+                prices,
+                total_chaos: 10.0,
+                previous_total_chaos: 1_000.0,
+                taken_at: state.now,
+                price_stats: PriceStats::default(),
+                provider_warning: None,
+            },
+            state.now,
+        );
         assert!(state.suspicious.is_some());
         assert!(!state.syncing);
         assert!(

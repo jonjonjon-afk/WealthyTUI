@@ -25,3 +25,7 @@
 
 # OS/editor noise
 .DS_Store
+captures/
+
+# Raw captures (never commit; synthetic derivatives only)
+/captures/

@@ -86,6 +86,8 @@ pub fn run(
                     prices,
                     partial,
                     suspicious_confirmed,
+                    price_stats,
+                    provider_warning,
                     ..
                 } => {
                     let history = crate::app::History {
@@ -96,6 +98,8 @@ pub fn run(
                             .tab_points(config.request.game, &config.league)
                             .unwrap_or_default(),
                     };
+                    state.price_stats = price_stats;
+                    state.provider_warning = provider_warning;
                     state.apply_sync_success(
                         data,
                         prices,
@@ -118,12 +122,18 @@ pub fn run(
                     total_chaos,
                     previous_total_chaos,
                     taken_at,
+                    price_stats,
+                    provider_warning,
                 } => state.apply_sync_suspicious(
-                    data,
-                    prices,
-                    total_chaos,
-                    previous_total_chaos,
-                    taken_at,
+                    crate::app::PendingSuspicion {
+                        data,
+                        prices,
+                        total_chaos,
+                        previous_total_chaos,
+                        taken_at,
+                        price_stats,
+                        provider_warning,
+                    },
                     now,
                 ),
                 SyncOutcome::Failed(error) => state.apply_sync_failure(error, now),

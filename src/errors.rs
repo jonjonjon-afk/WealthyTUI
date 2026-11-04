@@ -125,9 +125,30 @@ fn sanitize_detail(reason: &str) -> String {
                 character
             }
         })
-        .take(80)
+        .take(200)
         .collect();
-    one_line.trim().to_owned()
+    let redacted: Vec<String> = one_line
+        .split_whitespace()
+        .map(|token| {
+            let lower = token.to_ascii_lowercase();
+            if lower.contains("cookie=")
+                || lower.contains("session=")
+                || lower.contains("authorization")
+                || lower.contains("bearer")
+            {
+                "[redacted]".to_owned()
+            } else {
+                token.to_owned()
+            }
+        })
+        .collect();
+    redacted
+        .join(" ")
+        .chars()
+        .take(80)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 /// Wealthy Exile redirects an expired session to `/login`. This behaviour was observed in M0 for an
@@ -225,6 +246,9 @@ mod tests {
         assert!(text.len() < 120);
         let long = SyncError::Malformed("x".repeat(500));
         assert!(long.status_text().len() < 130);
+        let secret = SyncError::Malformed("cookie=super-secret session=abcdef".to_owned());
+        assert!(!secret.status_text().contains("super-secret"));
+        assert!(!secret.status_text().contains("abcdef"));
     }
 
     #[test]

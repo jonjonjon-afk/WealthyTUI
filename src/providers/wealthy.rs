@@ -1,0 +1,1016 @@
+//! Wealthy Exile stash reader. Parsing is quarantined here; failures are typed.
+//!
+//! Shapes are recorded in `docs/api-notes.md` from the approved capture. The sync POST is only used
+//! with `--allow-sync-post` and a discovered action id; otherwise the provider is read-only with a
+//! clear warning.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
+use std::sync::Mutex;
+
+use reqwest::blocking::{Client, Response};
+use reqwest::header::COOKIE;
+use reqwest::redirect::Policy;
+use serde_json::Value;
+
+use crate::clock::Clock;
+use crate::credentials::{self, Secret};
+use crate::errors::{CONNECT_TIMEOUT, TOTAL_TIMEOUT};
+use crate::model::{Game, StashData, StashItem, StashTab, Timestamp};
+use crate::timefmt;
+
+use super::{LoadRequest, ProviderError, StashProvider};
+
+pub const MAX_BODY_BYTES: u64 = 4 * 1024 * 1024;
+pub const USER_AGENT: &str = "stash-tui/0.1 (local Path of Exile wealth viewer)";
+const DEFAULT_BASE: &str = "https://wealthyexile.com";
+
+#[derive(Debug, Clone)]
+pub struct WealthyConfig {
+    pub game: Game,
+    pub allow_sync_post: bool,
+    pub base_url: String,
+    pub timeout: std::time::Duration,
+}
+
+impl WealthyConfig {
+    pub fn new(game: Game, allow_sync_post: bool) -> Self {
+        Self {
+            game,
+            allow_sync_post,
+            base_url: DEFAULT_BASE.to_owned(),
+            timeout: TOTAL_TIMEOUT,
+        }
+    }
+}
+
+pub struct WealthyExileProvider {
+    config: WealthyConfig,
+    cookie: Option<Secret>,
+    warning: Mutex<Option<String>>,
+    client: Client,
+}
+
+impl WealthyExileProvider {
+    pub fn new(config: WealthyConfig) -> Result<Self, ProviderError> {
+        let client = Client::builder()
+            .timeout(config.timeout)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .redirect(Policy::none())
+            .user_agent(USER_AGENT)
+            .build()
+            .map_err(|error| ProviderError::Unavailable {
+                provider: "wealthy-exile",
+                detail: error.to_string(),
+            })?;
+        Ok(Self {
+            config,
+            cookie: None,
+            warning: Mutex::new(None),
+            client,
+        })
+    }
+
+    pub fn with_cookie(mut self, cookie: Secret) -> Self {
+        self.cookie = Some(cookie);
+        self
+    }
+
+    fn set_warning(&self, warning: Option<String>) {
+        if let Ok(mut slot) = self.warning.lock() {
+            *slot = warning;
+        }
+    }
+
+    fn cookie(&self) -> Result<(String, Secret), ProviderError> {
+        let cookie = match &self.cookie {
+            Some(cookie) => cookie.clone(),
+            None => {
+                credentials::load_default()
+                    .map_err(|_| ProviderError::SessionExpired {
+                        variable: "WEALTHY_EXILE_COOKIE",
+                    })?
+                    .cookie
+            }
+        };
+        let name =
+            std::env::var("WEALTHY_EXILE_COOKIE_NAME").unwrap_or_else(|_| "session".to_owned());
+        Ok((name, cookie))
+    }
+
+    fn check_auth(&self, status: u16, location: Option<&str>) -> Result<(), ProviderError> {
+        let own_login = location.is_some_and(|value| {
+            value.starts_with("/login")
+                || value.starts_with(&format!(
+                    "{}/login",
+                    self.config.base_url.trim_end_matches('/')
+                ))
+        });
+        if status == 401 || ((300..400).contains(&status) && own_login) {
+            return Err(ProviderError::SessionExpired {
+                variable: "WEALTHY_EXILE_COOKIE",
+            });
+        }
+        Ok(())
+    }
+
+    fn get_page(&self, clock: &dyn Clock) -> Result<(String, String, Secret), ProviderError> {
+        if self.config.game == Game::Poe2 {
+            return Err(ProviderError::Unavailable {
+                provider: "wealthy-exile",
+                detail: "provider does not expose PoE2 stashes yet (captured account shows PoE1 league Allflame)"
+                    .to_owned(),
+            });
+        }
+        let (name, cookie) = self.cookie()?;
+        let url = format!("{}/stash", self.config.base_url.trim_end_matches('/'));
+        let response = self
+            .client
+            .get(&url)
+            .header("Accept", "text/html")
+            .header(COOKIE.as_str(), format!("{name}={}", cookie.expose()))
+            .send()
+            .map_err(map_reqwest)?;
+        let status = response.status().as_u16();
+        let location = response
+            .headers()
+            .get("location")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        self.check_auth(status, location.as_deref())?;
+        if status == 429 {
+            return Err(ProviderError::RateLimited {
+                provider: "wealthy-exile",
+                retry_after_secs: retry_after(&response).unwrap_or(60),
+            });
+        }
+        if !(200..300).contains(&status) {
+            return Err(ProviderError::Server {
+                provider: "wealthy-exile",
+                status,
+            });
+        }
+        let body = read_limited(response)?;
+        if is_login_page(&body) {
+            return Err(ProviderError::SessionExpired {
+                variable: "WEALTHY_EXILE_COOKIE",
+            });
+        }
+        let _ = clock;
+        Ok((body, name, cookie))
+    }
+
+    fn discover_action(&self, html: &str, name: &str, cookie: &Secret) -> Option<String> {
+        if let Some(action) = find_sync_action(html) {
+            return Some(action);
+        }
+        for asset in javascript_assets(html, &self.config.base_url)
+            .into_iter()
+            .take(12)
+        {
+            let response = match self
+                .client
+                .get(&asset)
+                .header(COOKIE.as_str(), format!("{name}={}", cookie.expose()))
+                .send()
+            {
+                Ok(response) if response.status().as_u16() == 200 => response,
+                _ => continue,
+            };
+            if let Ok(body) = read_limited(response)
+                && let Some(action) = find_sync_action(&body)
+            {
+                return Some(action);
+            }
+        }
+        None
+    }
+
+    fn post_sync(
+        &self,
+        html: &str,
+        action: &str,
+        name: &str,
+        cookie: &Secret,
+    ) -> Result<(), ProviderError> {
+        let threshold = find_number_after(html, "priceThresholdPerStack").unwrap_or(0.0);
+        let last = find_string_after(html, "lastSynced").unwrap_or_default();
+        let hourly = find_string_after(html, "lastHourlySync").unwrap_or_default();
+        let body =
+            serde_json::json!([threshold, format!("$D{last}"), format!("$D{hourly}")]).to_string();
+        let url = format!("{}/stash", self.config.base_url.trim_end_matches('/'));
+        let response = self
+            .client
+            .post(&url)
+            .header("Accept", "text/x-component")
+            .header("Content-Type", "text/plain;charset=UTF-8")
+            .header("Next-Action", action)
+            .header("Origin", self.config.base_url.trim_end_matches('/'))
+            .header("Referer", &url)
+            .header(COOKIE.as_str(), format!("{name}={}", cookie.expose()))
+            .body(body)
+            .send()
+            .map_err(map_reqwest)?;
+        let status = response.status().as_u16();
+        self.check_auth(status, None)?;
+        if !(200..300).contains(&status) {
+            return Err(ProviderError::Server {
+                provider: "wealthy-exile",
+                status,
+            });
+        }
+        parse_sync_result(&read_limited(response)?)
+    }
+}
+
+fn map_reqwest(error: reqwest::Error) -> ProviderError {
+    if error.is_timeout() {
+        ProviderError::Timeout {
+            provider: "wealthy-exile",
+        }
+    } else {
+        ProviderError::Unavailable {
+            provider: "wealthy-exile",
+            detail: error.to_string(),
+        }
+    }
+}
+
+fn retry_after(response: &Response) -> Option<u64> {
+    response
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+}
+
+fn read_limited(response: Response) -> Result<String, ProviderError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_BODY_BYTES)
+    {
+        return Err(ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: "response too large".to_owned(),
+        });
+    }
+    let mut body = String::new();
+    response
+        .take(MAX_BODY_BYTES + 1)
+        .read_to_string(&mut body)
+        .map_err(|error| ProviderError::Unavailable {
+            provider: "wealthy-exile",
+            detail: error.to_string(),
+        })?;
+    if body.len() as u64 > MAX_BODY_BYTES {
+        return Err(ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: "response too large".to_owned(),
+        });
+    }
+    Ok(body)
+}
+
+pub fn is_login_page(html: &str) -> bool {
+    let has_tabs = html.contains("\"tabs\":") || html.contains("\\\"tabs\\\":");
+    !has_tabs
+        || html.contains("signin-poe")
+        || html.contains("Sign in with")
+        || html.contains("Log in to Wealthy Exile")
+}
+
+pub fn parse_sync_result(flight: &str) -> Result<(), ProviderError> {
+    for line in flight.lines() {
+        if let Some(payload) = line.strip_prefix("1:") {
+            let value: Value =
+                serde_json::from_str(payload).map_err(|error| ProviderError::Malformed {
+                    provider: "wealthy-exile",
+                    detail: error.to_string(),
+                })?;
+            if value.is_null()
+                || value.as_str() == Some("$undefined")
+                || value.get("jobID").is_some()
+            {
+                return Ok(());
+            }
+            if value.get("error").is_some() {
+                return Err(ProviderError::Malformed {
+                    provider: "wealthy-exile",
+                    detail: "sync error".to_owned(),
+                });
+            }
+        }
+    }
+    Err(ProviderError::Malformed {
+        provider: "wealthy-exile",
+        detail: "unreadable sync result".to_owned(),
+    })
+}
+
+impl StashProvider for WealthyExileProvider {
+    fn name(&self) -> &'static str {
+        "wealthy-exile"
+    }
+
+    fn load_stash(
+        &self,
+        _request: &LoadRequest,
+        clock: &dyn Clock,
+    ) -> Result<StashData, ProviderError> {
+        let (html, name, cookie) = self.get_page(clock)?;
+        let parsed = parse_stash(&html, clock.now())?;
+        match self.discover_action(&html, &name, &cookie) {
+            Some(action) => {
+                if self.config.allow_sync_post {
+                    self.post_sync(&html, &action, &name, &cookie)?;
+                    self.set_warning(Some("Stash sync requested; read again shortly".to_owned()));
+                } else {
+                    self.set_warning(Some(
+                        "Read-only: sync POST disabled (pass --allow-sync-post)".to_owned(),
+                    ));
+                }
+            }
+            None => self.set_warning(Some(
+                "Read-only: sync action not discovered; refresh from the Wealthy Exile site"
+                    .to_owned(),
+            )),
+        }
+        Ok(parsed)
+    }
+
+    fn warning(&self) -> Option<String> {
+        self.warning.lock().ok().and_then(|value| value.clone())
+    }
+}
+
+struct TabInfo {
+    name: String,
+    colour: Option<String>,
+    position: u32,
+}
+
+pub fn parse_stash(html: &str, now: Timestamp) -> Result<StashData, ProviderError> {
+    let tabs = parse_tabs(html)?;
+    if tabs.is_empty() {
+        return Err(ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: "no tabs".to_owned(),
+        });
+    }
+    let items = parse_flight_items(html)?;
+    if items.is_empty() {
+        return Err(ProviderError::Empty {
+            provider: "wealthy-exile",
+        });
+    }
+    let mut tab_rows: Vec<StashTab> = tabs
+        .iter()
+        .map(|(id, info)| StashTab {
+            id: id.clone(),
+            name: info.name.clone(),
+            colour: info.colour.clone(),
+            position: info.position,
+            item_count: 0,
+            total_chaos: 0.0,
+            stale: false,
+        })
+        .collect();
+    let mut rows = Vec::new();
+    for ((tab_id, name), (quantity, value, category, icon)) in items {
+        let tab_name = tabs
+            .get(&tab_id)
+            .map(|tab| tab.name.clone())
+            .unwrap_or_else(|| format!("Tab {tab_id}"));
+        if let Some(tab) = tab_rows.iter_mut().find(|tab| tab.name == tab_name) {
+            tab.item_count = tab.item_count.saturating_add(quantity);
+            tab.total_chaos += quantity as f64 * value;
+        }
+        rows.push(StashItem {
+            name,
+            tab: tab_name,
+            category,
+            quantity,
+            unit_price_chaos: value,
+            icon_url: icon,
+        });
+    }
+    rows.sort_by(|left, right| right.total_chaos().total_cmp(&left.total_chaos()));
+    Ok(StashData {
+        items: rows,
+        tabs: tab_rows,
+        synced_at: parse_last_synced(html).unwrap_or(now),
+        read_at: now,
+    })
+}
+
+fn parse_tabs(html: &str) -> Result<BTreeMap<String, TabInfo>, ProviderError> {
+    let normalised = html.replace("\\\"", "\"");
+    let source = if html.contains("\\\"tabs\\\"") {
+        normalised.as_str()
+    } else {
+        html
+    };
+    let Some(marker) = source.find("\"tabs\":") else {
+        return Err(ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: "tabs not found".to_owned(),
+        });
+    };
+    let Some(open) = source[marker..].find('[') else {
+        return Err(ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: "tabs array not found".to_owned(),
+        });
+    };
+    let start = marker + open;
+    let bytes = source.as_bytes();
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escape = false;
+    let mut end = start;
+    for (offset, byte) in bytes[start..].iter().enumerate() {
+        let character = *byte as char;
+        if in_string {
+            if escape {
+                escape = false;
+            } else if character == '\\' {
+                escape = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+        } else if character == '"' {
+            in_string = true;
+        } else if character == '[' {
+            depth += 1;
+        } else if character == ']' {
+            depth -= 1;
+            if depth == 0 {
+                end = start + offset + 1;
+                break;
+            }
+        }
+    }
+    let cleaned = source[start..end].replace("\"$D", "\"");
+    let value: Value =
+        serde_json::from_str(&cleaned).map_err(|error| ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: error.to_string(),
+        })?;
+    let mut tabs = BTreeMap::new();
+    for tab in value.as_array().into_iter().flatten() {
+        let id = tab
+            .get("id")
+            .map(|id| id.to_string().trim_matches('"').to_owned());
+        let name = tab.get("name").and_then(Value::as_str);
+        let (Some(id), Some(name)) = (id, name) else {
+            continue;
+        };
+        let colour = tab
+            .get("color")
+            .and_then(Value::as_str)
+            .map(|value| format!("#{value}"));
+        let position = tab.get("position").and_then(Value::as_u64).unwrap_or(0) as u32;
+        tabs.insert(
+            id,
+            TabInfo {
+                name: name.to_owned(),
+                colour,
+                position,
+            },
+        );
+    }
+    Ok(tabs)
+}
+
+type FlightEntry = (u64, f64, String, Option<String>);
+type FlightRows = BTreeMap<(String, String), FlightEntry>;
+
+fn parse_flight_items(html: &str) -> Result<FlightRows, ProviderError> {
+    let mut flight = String::new();
+    let mut cursor = 0;
+    while let Some(start) = html[cursor..].find("<script") {
+        let script_start = cursor + start;
+        let Some(open_end) = html[script_start..].find('>') else {
+            break;
+        };
+        let content_start = script_start + open_end + 1;
+        let Some(close) = html[content_start..].find("</script>") else {
+            break;
+        };
+        let content = &html[content_start..content_start + close];
+        if let Some(push) = content.find("self.__next_f.push(") {
+            let rest = &content[push + "self.__next_f.push(".len()..];
+            if let Some(end) = rest.rfind(')')
+                && let Ok(value) = serde_json::from_str::<Value>(&rest[..end])
+                && let Some(payload) = value.get(1).and_then(Value::as_str)
+            {
+                flight.push_str(payload);
+            }
+        }
+        cursor = content_start + close + "</script>".len();
+    }
+    if flight.is_empty() {
+        return Err(ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: "flight payload missing".to_owned(),
+        });
+    }
+    let mut items = BTreeMap::new();
+    let mut stack = Vec::new();
+    let mut in_string = false;
+    let mut escape = false;
+    for (index, character) in flight.char_indices() {
+        if in_string {
+            if escape {
+                escape = false;
+            } else if character == '\\' {
+                escape = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match character {
+            '"' => in_string = true,
+            '{' => stack.push(index),
+            '}' => {
+                let Some(start) = stack.pop() else { continue };
+                let slice = &flight[start..=index];
+                if slice.len() > 10_000
+                    || !slice.contains("\"quantity\"")
+                    || !slice.contains("\"price\"")
+                {
+                    continue;
+                }
+                let Ok(value) = serde_json::from_str::<Value>(slice) else {
+                    continue;
+                };
+                let Some(price) = value.get("price") else {
+                    continue;
+                };
+                let Some(name) = price.get("name").and_then(Value::as_str) else {
+                    continue;
+                };
+                let Some(quantity) = value.get("quantity").and_then(Value::as_u64) else {
+                    continue;
+                };
+                let Some(unit) = price.get("value").and_then(Value::as_f64) else {
+                    continue;
+                };
+                if quantity == 0 {
+                    continue;
+                }
+                let tab_id = value
+                    .get("tabID")
+                    .map(|id| id.to_string().trim_matches('"').to_owned())
+                    .unwrap_or_default();
+                let category = price
+                    .get("category")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Unknown")
+                    .to_owned();
+                let icon = price.get("icon").and_then(Value::as_str).map(str::to_owned);
+                let entry = items
+                    .entry((tab_id, name.to_owned()))
+                    .or_insert((0, unit, category, icon));
+                entry.0 += quantity;
+            }
+            _ => {}
+        }
+    }
+    Ok(items)
+}
+
+fn parse_last_synced(html: &str) -> Option<Timestamp> {
+    for needle in ["\"lastSynced\":\"$D", "\\\"lastSynced\\\":\\\"$D"] {
+        if let Some(index) = html.find(needle) {
+            let start = index + needle.len();
+            let rest = &html[start..];
+            let end = rest
+                .find('"')
+                .or_else(|| rest.find("\\\""))
+                .unwrap_or(rest.len());
+            return timefmt::parse_iso8601(&rest[..end]);
+        }
+    }
+    None
+}
+
+fn find_sync_action(text: &str) -> Option<String> {
+    for needle in ["syncUser", "syncTabs"] {
+        let mut cursor = 0;
+        while let Some(relative) = text[cursor..].find(needle) {
+            let index = cursor + relative;
+            let start = index.saturating_sub(1_500);
+            let end = (index + 1_500).min(text.len());
+            let window = &text[start..end];
+            let bytes = window.as_bytes();
+            let mut position = 0;
+            while position < bytes.len() {
+                if bytes[position].is_ascii_hexdigit() {
+                    let begin = position;
+                    while position < bytes.len() && bytes[position].is_ascii_hexdigit() {
+                        position += 1;
+                    }
+                    if (40..=64).contains(&(position - begin)) {
+                        return Some(window[begin..position].to_owned());
+                    }
+                } else {
+                    position += 1;
+                }
+            }
+            cursor = index + needle.len();
+        }
+    }
+    None
+}
+
+fn javascript_assets(html: &str, base: &str) -> Vec<String> {
+    let mut assets = BTreeSet::new();
+    let mut cursor = 0;
+    while let Some(relative) = html[cursor..].find("/_next/static/chunks/") {
+        let start = cursor + relative;
+        let rest = &html[start..];
+        let end = rest
+            .find(|character: char| {
+                character == '"'
+                    || character == '\''
+                    || character == '\\'
+                    || character.is_whitespace()
+            })
+            .unwrap_or(rest.len());
+        let mut path = rest[..end].replace("\\u0026", "&");
+        if let Some(query) = path.find("?dpl=") {
+            path.truncate(query);
+        }
+        let url = format!("{}{}", base.trim_end_matches('/'), path);
+        if url.starts_with(base) {
+            assets.insert(url);
+        }
+        cursor = start + end;
+    }
+    assets.into_iter().collect()
+}
+
+fn find_string_after(text: &str, key: &str) -> Option<String> {
+    for pattern in [
+        format!("\"{key}\":\"$D"),
+        format!("\\\"{key}\\\":\\\"$D"),
+        format!("\"{key}\":\""),
+    ] {
+        if let Some(index) = text.find(&pattern) {
+            let start = index + pattern.len();
+            let rest = &text[start..];
+            let end = rest
+                .find('"')
+                .or_else(|| rest.find("\\\""))
+                .unwrap_or(rest.len());
+            return Some(rest[..end].to_owned());
+        }
+    }
+    None
+}
+
+fn find_number_after(text: &str, key: &str) -> Option<f64> {
+    let pattern = format!("{key}\\\":");
+    let index = text.find(&pattern)?;
+    let rest = &text[index + pattern.len()..];
+    let end = rest
+        .find(|character: char| !character.is_ascii_digit() && character != '.')
+        .unwrap_or(rest.len());
+    rest[..end].parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sync_action_is_found_near_the_marker() {
+        let id = "705819e5b8fc2f450800e4a2baaf2ef1a71d6287f9";
+        assert_eq!(
+            find_sync_action(&format!(
+                "createServerReference(\"{id}\",callServer,\"syncUser\")"
+            )),
+            Some(id.to_owned())
+        );
+        assert!(find_sync_action("nothing here").is_none());
+    }
+
+    #[test]
+    fn sync_result_variants_parse() {
+        assert!(parse_sync_result("0:{}\n1:\"$undefined\"").is_ok());
+        assert!(parse_sync_result("0:{}\n1:{\"jobID\":7}").is_ok());
+        assert!(parse_sync_result("garbage").is_err());
+    }
+
+    #[test]
+    #[ignore = "reads the local redacted capture; run manually with --ignored"]
+    fn real_capture_replay() {
+        let Ok(html) = std::fs::read_to_string("captures/stash-good.body") else {
+            return;
+        };
+        let data = parse_stash(&html, 1_800_000_000_000).expect("real capture parses");
+        println!(
+            "real capture: {} items, {} tabs",
+            data.items.len(),
+            data.tabs.len()
+        );
+        assert!(data.items.len() > 500);
+        assert_eq!(data.tabs.len(), 9);
+        assert!(data.items.iter().any(|item| item.name == "Divine Orb"));
+    }
+
+    #[test]
+    fn capture_derived_fixture_parses() {
+        let data = parse_stash(
+            include_str!("../../tests/fixtures/wealthy/stash.html"),
+            1_800_000_000_000,
+        )
+        .expect("fixture parses");
+        assert_eq!(data.items.len(), 4);
+        assert_eq!(data.tabs.len(), 3);
+        assert!(
+            data.items
+                .iter()
+                .any(|item| item.name == "Divine Orb" && item.quantity == 8)
+        );
+        assert_eq!(data.synced_at, 1_793_830_157_000);
+        assert!(parse_stash(include_str!("../../tests/fixtures/wealthy/empty.html"), 0).is_err());
+    }
+
+    fn test_provider(uri: &str, timeout_ms: u64) -> WealthyExileProvider {
+        let mut config = WealthyConfig::new(Game::Poe1, false);
+        config.base_url = uri.to_owned();
+        config.timeout = std::time::Duration::from_millis(timeout_ms);
+        WealthyExileProvider::new(config)
+            .unwrap()
+            .with_cookie(Secret::new("test-cookie"))
+    }
+
+    fn load(provider: WealthyExileProvider) -> Result<StashData, ProviderError> {
+        let clock = crate::FakeClock::new(1_800_000_000_000);
+        let request = LoadRequest {
+            game: Game::Poe1,
+            league: None,
+            seed: 1,
+        };
+        provider.load_stash(&request, &clock)
+    }
+
+    struct MockSpec {
+        status: u16,
+        body: &'static str,
+        header: Option<(&'static str, &'static str)>,
+        delay_ms: u64,
+    }
+
+    fn with_mock<F>(spec: MockSpec, timeout_ms: u64, check: F)
+    where
+        F: FnOnce(Result<StashData, ProviderError>),
+    {
+        use std::sync::mpsc;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (stop_tx, stop_rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (uri, server) = runtime.block_on(async {
+                let server = MockServer::start().await;
+                let mut response = ResponseTemplate::new(spec.status).set_body_string(spec.body);
+                if let Some((key, value)) = spec.header {
+                    response = response.insert_header(key, value);
+                }
+                if spec.delay_ms > 0 {
+                    response = response.set_delay(std::time::Duration::from_millis(spec.delay_ms));
+                }
+                Mock::given(method("GET"))
+                    .and(path("/stash"))
+                    .respond_with(response)
+                    .mount(&server)
+                    .await;
+                (server.uri(), server)
+            });
+            ready_tx.send(uri).unwrap();
+            let _ = stop_rx.recv();
+            drop(server);
+        });
+        let uri = ready_rx.recv().unwrap();
+        let provider = test_provider(&uri, timeout_ms);
+        check(load(provider));
+        let _ = stop_tx.send(());
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn wiremock_good_page_parses() {
+        with_mock(
+            MockSpec {
+                status: 200,
+                body: include_str!("../../tests/fixtures/wealthy/stash.html"),
+                header: None,
+                delay_ms: 0,
+            },
+            2_000,
+            |result| {
+                let data = result.expect("good page");
+                assert_eq!(data.items.len(), 4);
+                assert_eq!(data.tabs.len(), 3);
+            },
+        );
+    }
+
+    #[test]
+    fn wiremock_401_is_auth_expired() {
+        with_mock(
+            MockSpec {
+                status: 401,
+                body: "no",
+                header: None,
+                delay_ms: 0,
+            },
+            2_000,
+            |result| assert!(matches!(result, Err(ProviderError::SessionExpired { .. }))),
+        );
+    }
+
+    #[test]
+    fn wiremock_login_redirect_is_auth_expired() {
+        with_mock(
+            MockSpec {
+                status: 307,
+                body: "",
+                header: Some(("location", "/login")),
+                delay_ms: 0,
+            },
+            2_000,
+            |result| assert!(matches!(result, Err(ProviderError::SessionExpired { .. }))),
+        );
+    }
+
+    #[test]
+    fn wiremock_200_login_page_is_auth_expired() {
+        with_mock(
+            MockSpec {
+                status: 200,
+                body: include_str!("../../tests/fixtures/wealthy/login.html"),
+                header: None,
+                delay_ms: 0,
+            },
+            2_000,
+            |result| assert!(matches!(result, Err(ProviderError::SessionExpired { .. }))),
+        );
+    }
+
+    #[test]
+    fn wiremock_429_honours_retry_after() {
+        with_mock(
+            MockSpec {
+                status: 429,
+                body: "",
+                header: Some(("retry-after", "17")),
+                delay_ms: 0,
+            },
+            2_000,
+            |result| {
+                assert!(matches!(
+                    result,
+                    Err(ProviderError::RateLimited {
+                        retry_after_secs: 17,
+                        ..
+                    })
+                ));
+            },
+        );
+    }
+
+    #[test]
+    fn wiremock_500_is_server_error() {
+        with_mock(
+            MockSpec {
+                status: 500,
+                body: "boom",
+                header: None,
+                delay_ms: 0,
+            },
+            2_000,
+            |result| {
+                assert!(matches!(
+                    result,
+                    Err(ProviderError::Server { status: 500, .. })
+                ))
+            },
+        );
+    }
+
+    #[test]
+    fn wiremock_timeout_is_typed() {
+        with_mock(
+            MockSpec {
+                status: 200,
+                body: include_str!("../../tests/fixtures/wealthy/stash.html"),
+                header: None,
+                delay_ms: 800,
+            },
+            150,
+            |result| assert!(matches!(result, Err(ProviderError::Timeout { .. }))),
+        );
+    }
+
+    #[test]
+    fn wiremock_malformed_and_empty_pages() {
+        with_mock(
+            MockSpec {
+                status: 200,
+                body: "<html><body>garbage</body></html>",
+                header: None,
+                delay_ms: 0,
+            },
+            2_000,
+            |result| {
+                assert!(matches!(
+                    result,
+                    Err(ProviderError::SessionExpired { .. })
+                        | Err(ProviderError::Malformed { .. })
+                ));
+            },
+        );
+        with_mock(
+            MockSpec {
+                status: 200,
+                body: include_str!("../../tests/fixtures/wealthy/empty.html"),
+                header: None,
+                delay_ms: 0,
+            },
+            2_000,
+            |result| assert!(matches!(result, Err(ProviderError::Empty { .. }))),
+        );
+    }
+
+    #[test]
+    fn wiremock_partial_page_keeps_empty_tabs() {
+        with_mock(
+            MockSpec {
+                status: 200,
+                body: include_str!("../../tests/fixtures/wealthy/partial.html"),
+                header: None,
+                delay_ms: 0,
+            },
+            2_000,
+            |result| {
+                let data = result.expect("partial read");
+                assert_eq!(data.tabs.len(), 3);
+                assert_eq!(
+                    data.tabs.iter().filter(|tab| tab.item_count == 0).count(),
+                    1
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn live_poe2_returns_the_typed_unavailable_error() {
+        let config = WealthyConfig::new(Game::Poe2, false);
+        let provider = WealthyExileProvider::new(config).unwrap();
+        let clock = crate::FakeClock::new(1_800_000_000_000);
+        let request = LoadRequest {
+            game: Game::Poe2,
+            league: None,
+            seed: 1,
+        };
+        let result = provider.load_stash(&request, &clock);
+        match result {
+            Err(ProviderError::Unavailable { detail, .. }) => assert!(detail.contains("PoE2")),
+            other => panic!("expected typed PoE2 error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn wiremock_redirect_to_another_host_is_not_followed() {
+        with_mock(
+            MockSpec {
+                status: 302,
+                body: "",
+                header: Some(("location", "https://example.com/login")),
+                delay_ms: 0,
+            },
+            2_000,
+            |result| {
+                assert!(matches!(
+                    result,
+                    Err(ProviderError::Server { status: 302, .. })
+                ))
+            },
+        );
+    }
+
+    #[test]
+    fn login_page_detection() {
+        assert!(is_login_page("<html>Sign in with Path of Exile</html>"));
+        assert!(is_login_page("<html>nothing</html>"));
+        assert!(!is_login_page(
+            "<html>\\\"tabs\\\":[{\"name\":\"x\"}]</html>"
+        ));
+    }
+}

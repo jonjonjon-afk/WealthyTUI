@@ -3,31 +3,31 @@
 @@ -1,17 +1,17 @@
  ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
  │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
--│129.8d  0.066d/h  ·  all tabs                    ││90.2d         15.7d         8.2d          5.5d           │
--│Synced 27 min ago                                ││Currency      Fragments     Essences      Skill Gems     │
--│132.9d│                                          ││5.4d          1.5d          1.4d          8.7c           │
--│      │                                         ⣀││Delirium Orbs Scarabs       Maps          Tablets        │
--│      │                                ⢀⡀⡀⣀⣤⡼⠶⠋⠛⠉││5.2c          5.1c          0.059c                       │
--│      │                           ⢀⣀⢠⣴⡦⠟⠛⠙⠋⠁     ││Uniq. Armours Div. Cards    Uniq. Weapons                │
--│      │                     ⢀⡀⢠⡠⠔⠉⠋⠋⠉            ││                                                         │
--│      │               ⡀⣀⣄⡤⠴⡷⠜⠙⠁⠁                 ││                                                         │
--│      │      ⢀⣀⣰⣶⣴⡾⡤⠾⠛⠟⠉⠁                        ││                                                         │
--│      │     ⣴⠿⠋⠉⠈⠉⠁                              ││                                                         │
--│      │⣤⣠⣴⡶⠾⠇                                    ││                                                         │
+-│130d  0.061d/h  ·  all tabs                      ││90.2d         15.7d         8.4d          5.4d           │
+-│Synced 5 min ago                                 ││Currency      Fragments     Essences      Delirium Orbs  │
+-│132.8d│                                          ││5.4d          1.5d          1.5d          8.3c           │
+-│      │                                        ⢀⣀││Skill Gems    Scarabs       Maps          Tablets        │
+-│      │                                ⢀⢀⡀⣀⣤⡿⠞⠉⠉⠉││5.3c          5.3c          0.059c                       │
+-│      │                          ⡀⢀⣀⣤⣴⡴⠛⠋⠛⠉⠁     ││Uniq. Armours Div. Cards    Uniq. Weapons                │
+-│      │                     ⡀⡀⣄⡤⠟⠙⠙⠋⠁            ││                                                         │
+-│      │               ⡀⣠⣤⡦⢶⠷⠏⠙⠉                  ││                                                         │
+-│      │      ⣀⣠⣰⣦⣶⡿⠶⠞⠳⠙⠉                         ││                                                         │
+-│      │     ⡴⠿⠁⠉⠁⠈                               ││                                                         │
+-│      │⣤⣠⣶⡶⠿⠇                                    ││                                                         │
 -│      │⠉⠉⠁                                       ││                                                         │
-+│54.9d  0.066d/h  ·  all tabs  ·  filtered        ││15.7d         15.3d         8.2d          5.5d           │
-+│Synced 27 min ago                                ││Fragments     Currency      Essences      Skill Gems     │
-+│chart: all rows (row exclusions ignored)         ││5.4d          1.5d          1.4d          8.7c           │
-+│132.9d│                                          ││Delirium Orbs Scarabs       Maps          Tablets        │
-+│      │                                       ⣀⣀⣤││5.2c          5.1c          0.059c                       │
-+│      │                                ⣠⣄⣄⣤⡶⠞⠛⠉⠉ ││Uniq. Armours Div. Cards    Uniq. Weapons                │
-+│      │                         ⢀⣤⣤⡴⡴⠾⠗⠋⠁⠈       ││                                                         │
-+│      │                   ⢀⣄⢠⢦⡼⠎⠁ ⠁              ││                                                         │
-+│      │        ⢀⣀⢀⣠⡀⣰⣦⣶⠶⠗⠋⠉⠋⠁                    ││                                                         │
-+│      │     ⣀⣶⠟⠻⠙⠛⠋⠋⠁ ⠁                          ││                                                         │
-+│      │⣀⢀⣠⣤⡴⡏                                    ││                                                         │
-+│      │⠙⠛⠋⠁                                      ││                                                         │
- │116.4d│                                          ││                                                         │
++│55.1d  0.061d/h  ·  all tabs  ·  filtered        ││15.7d         15.3d         8.4d          5.4d           │
++│Synced 5 min ago                                 ││Fragments     Currency      Essences      Delirium Orbs  │
++│chart: all rows (row exclusions ignored)         ││5.4d          1.5d          1.5d          8.3c           │
++│132.8d│                                          ││Skill Gems    Scarabs       Maps          Tablets        │
++│      │                                     ⣀⢀⣀⣀⣄││5.3c          5.3c          0.059c                       │
++│      │                                ⣠⣠⣤⣤⡶⠟⠋⠁⠉ ││Uniq. Armours Div. Cards    Uniq. Weapons                │
++│      │                         ⣠⢄⣤⣶⡖⠾⠞⠉ ⠉       ││                                                         │
++│      │                  ⡀⣀⣄⡤⢦⠷⠋⠁                ││                                                         │
++│      │        ⢀⡀⣤⣤⣀⣰⣄⠶⠞⠋⠉⠙⠉⠁                    ││                                                         │
++│      │     ⣠⣶⠟⠛⠛⠙⠉⠉ ⠈                           ││                                                         │
++│      │⣀⢀⣤⣤⣶⡏                                    ││                                                         │
++│      │⠙⠋⠉⠁                                      ││                                                         │
+ │116.3d│                                          ││                                                         │
  │      └──────────────────────────────────────────││                                                         │
  │ Oct 28                                    Nov 04││                                                         │
 @@ -21,9 +21,9 @@

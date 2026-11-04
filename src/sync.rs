@@ -50,6 +50,14 @@ pub struct SyncConfig {
     pub mock_items: usize,
     /// Total of a held suspicious result. A matching next sync confirms and writes it.
     pub confirm_total: Option<f64>,
+    pub allow_sync_post: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PriceStats {
+    pub poe_ninja: usize,
+    pub fallback: usize,
+    pub divine_delta_pct: Option<f64>,
 }
 
 #[derive(Debug)]
@@ -62,6 +70,8 @@ pub enum SyncOutcome {
         partial: Option<SyncError>,
         /// True when a held suspicious result was confirmed by this second sync.
         suspicious_confirmed: bool,
+        price_stats: PriceStats,
+        provider_warning: Option<String>,
     },
     /// Held in memory only. Never written until confirmed or manually accepted.
     Suspicious {
@@ -70,6 +80,8 @@ pub enum SyncOutcome {
         total_chaos: f64,
         previous_total_chaos: f64,
         taken_at: Timestamp,
+        price_stats: PriceStats,
+        provider_warning: Option<String>,
     },
     Failed(SyncError),
     Cancelled,
@@ -240,6 +252,34 @@ fn total_chaos(data: &StashData) -> f64 {
     data.items.iter().map(|item| item.total_chaos()).sum()
 }
 
+pub fn apply_prices(data: &mut StashData, prices: &PriceData) -> PriceStats {
+    let mut stats = PriceStats::default();
+    let divine_rate = prices.chaos_per_divine;
+    for item in &mut data.items {
+        let direct = crate::providers::poeninja::normalise(&item.name);
+        let base = item.name.split(" - ").next().unwrap_or(&item.name);
+        let found = prices.prices.get(&direct).or_else(|| {
+            prices
+                .prices
+                .get(&crate::providers::poeninja::normalise(base))
+        });
+        match found {
+            Some(price) if *price > 0.0 => {
+                item.unit_price_chaos = *price;
+                stats.poe_ninja += 1;
+            }
+            _ => stats.fallback += 1,
+        }
+    }
+    if let Some(divine) = data.items.iter().find(|item| item.name == "Divine Orb")
+        && divine_rate > 0.0
+    {
+        stats.divine_delta_pct =
+            Some((divine.unit_price_chaos - divine_rate) / divine_rate * 100.0);
+    }
+    stats
+}
+
 /// Write a snapshot in one transaction. Shared by the worker and manual acceptance.
 pub fn write_snapshot(
     store: &mut Store,
@@ -312,6 +352,8 @@ pub fn run_sync(
         config.request.seed,
         config.mock_rate,
         config.mock_items,
+        config.request.game,
+        config.allow_sync_post,
     ) {
         Ok(providers) => providers,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
@@ -327,6 +369,9 @@ pub fn run_sync(
     if data.items.is_empty() {
         return SyncOutcome::Failed(SyncError::Empty);
     }
+    let mut data = data;
+    let price_stats = apply_prices(&mut data, &prices);
+    let provider_warning = providers.stash.warning();
 
     let mut store = match Store::open(&config.database) {
         Ok(store) => store,
@@ -359,12 +404,13 @@ pub fn run_sync(
                 total_chaos: new_total,
                 previous_total_chaos: previous_total,
                 taken_at: now,
+                price_stats: price_stats.clone(),
+                provider_warning: provider_warning.clone(),
             };
         }
         suspicious_confirmed = true;
     }
 
-    let mut data = data;
     let mut partial = None;
     if config.fault == Some(Fault::Partial) {
         let failed_tab = data
@@ -398,6 +444,8 @@ pub fn run_sync(
             prices,
             partial,
             suspicious_confirmed,
+            price_stats,
+            provider_warning,
         },
         Err(_) => SyncOutcome::Failed(SyncError::Unavailable),
     }
@@ -417,6 +465,8 @@ fn error_to_sync_error(error: crate::providers::ProviderError) -> SyncError {
         } => SyncError::RateLimited {
             retry_after: retry_after_secs,
         },
+        ProviderError::Timeout { .. } => SyncError::Timeout,
+        ProviderError::Server { status, .. } => SyncError::Server(status),
     }
 }
 
@@ -534,6 +584,7 @@ mod tests {
             mock_rate: Some(394.0),
             mock_items: 28,
             confirm_total: None,
+            allow_sync_post: false,
         }
     }
 
@@ -721,6 +772,35 @@ mod tests {
             }
             other => panic!("partial -> {other:?}"),
         }
+    }
+
+    #[test]
+    fn poe_ninja_prices_override_matching_items_and_report_stats() {
+        let mut data = StashData {
+            items: vec![
+                item("Divine Orb", "Currency Stash", 1, 1.0),
+                item("Thunderstorm - 20/0", "Gem Stash", 1, 1.0),
+                item("Unknown Thing", "Tab", 1, 2.0),
+            ],
+            tabs: vec![],
+            synced_at: 0,
+            read_at: 0,
+        };
+        let mut prices = PriceData {
+            chaos_per_divine: 399.0,
+            prices: Default::default(),
+        };
+        prices.prices.insert("divine-orb".to_owned(), 399.0);
+        prices.prices.insert("thunderstorm".to_owned(), 5.0);
+        let stats = apply_prices(&mut data, &prices);
+        assert_eq!(stats.poe_ninja, 2);
+        assert_eq!(stats.fallback, 1);
+        assert_eq!(data.items[0].unit_price_chaos, 399.0);
+        assert_eq!(
+            data.items[1].unit_price_chaos, 5.0,
+            "gem level/quality suffix falls back to base"
+        );
+        assert_eq!(stats.divine_delta_pct, Some(0.0));
     }
 
     #[test]

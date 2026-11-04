@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M5.1; M6 blocked).
+Last updated: 2026-11-04 (end of M6; live-auth checks unverified).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -56,7 +56,13 @@ Last updated: 2026-11-04 (end of M5.1; M6 blocked).
 | M5.1-G1 | Suspicious held, confirmed within 5 %, manual accept | sync/app/UI tests | `cargo test` | pass | 2026-11-04 |
 | M5.1-G2 | Credentials re-read; 0600; Secret redaction; no CLI flags | credentials tests | `cargo test` | pass | 2026-11-04 |
 | M5.1-G3 | AuthExpired retryable immediately | `auth_expired_does_not_start_the_read_throttle` | `cargo test` | pass | 2026-11-04 |
-| M6-G1 | Real providers | — | — | **blocked: `/tmp/opencode/we-capture` missing** | — |
+| M6-G1 | Capture read and facts tagged | `docs/api-notes.md` §6; `real_capture_replay` (ignored) | manual + capture files | pass (528 items, 9 tabs) | 2026-11-04 |
+| M6-G2 | Wealthy auth/redirect/login-page rules | 10 `wiremock_*` tests | `cargo test` | pass | 2026-11-04 |
+| M6-G3 | Credentials + secret redaction | credentials/UI tests | `cargo test` | pass; real-request log check pending | 2026-11-04 |
+| M6-G4 | PoE1 real prices + cache | `M6-poe1-dump.txt`, `M6-poe1-tmux.txt`, `M6-poe1-cache.txt` | manual run | pass (12/3, 36 cache files) | 2026-11-04 |
+| M6-G5 | PoE2 typed unavailable | `M6-live-errors.txt` | manual run | pass | 2026-11-04 |
+| M6-G6 | Read-only fallback / POST gate | provider warning + CLI flag | code + wiremock | fallback active; POST untested (action missing) | 2026-11-04 |
+| M6-G7 | 3000-item timings | `M6-performance.txt` | `cargo test --test performance -- --nocapture` | parse 29.5 ms, write 10.7 ms, frame 8.2 ms | 2026-11-04 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -67,7 +73,7 @@ Last updated: 2026-11-04 (end of M5.1; M6 blocked).
 | A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/M1.md` §3) | 2026-11-04 |
 | A9 | Sync works, non-blocking, rate-limited, success/failure | sync/app/tui tests; fault captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A10 | All fault kinds readable, last good data kept | `every_fault_maps_to_its_typed_error`; six captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
-| A11 | mock and poe1 flows; live fails clearly when unavailable | `the_poe1_fixture_works_offline`, `the_live_source_fails_loudly_and_without_writing_data` | `cargo test --test cli_dump` | **pass**: mock + poe1 fixture offline; live fails clearly | 2026-11-04 |
+| A11 | mock and poe1 flows; live fails clearly when unavailable | mock/poe1 runs + live PoE2 typed error + no-cookie error | `cargo test`; manual runs | **pass** (PoE1 real prices; live PoE2 typed; live auth needs cookie) | 2026-11-04 |
 | A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
 | A13 | No secrets in repo | tracked-file scan | `git ls-files \| grep -Ei '…'`, `git grep` (output in `docs/evidence/M1.md` §7) | pass; no credentials/screenshots/db/logs tracked | 2026-11-04 |
 | A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` | `make check && make e2e` | **partial**: both green; complete at M7 | 2026-11-04 |
@@ -81,5 +87,7 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M4.1.md`, `docs/evidence/M4.1-check.txt`, `docs/evidence/M4.1-e2e.txt`,
 `docs/evidence/M4.1-e2e-*.txt`, `docs/evidence/M5.md`, `docs/evidence/M5-check.txt`,
 `docs/evidence/M5-e2e.txt`, `docs/evidence/M5-fault-*.txt`, `docs/evidence/M5.1.md`,
-`docs/evidence/M5.1-check.txt`, `docs/evidence/M5.1-e2e.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
+`docs/evidence/M5.1-check.txt`, `docs/evidence/M5.1-e2e.txt`, `docs/evidence/M6.md`, `docs/evidence/M6-check.txt`,
+`docs/evidence/M6-e2e.txt`, `docs/evidence/M6-poe1-*.txt`, `docs/evidence/M6-live-errors.txt`,
+`docs/evidence/M6-performance.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.
