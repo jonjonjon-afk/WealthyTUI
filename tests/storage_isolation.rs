@@ -21,9 +21,10 @@ fn stdout(output: &Output) -> String {
 #[test]
 fn a_mock_run_does_not_touch_the_live_or_poe1_database() {
     let data = TempDir::new().expect("tempdir");
+    // A demo run, not just a plain dump: this is the path that writes the most mock data.
     let output = binary()
         .env("XDG_DATA_HOME", data.path())
-        .args(["--source", "mock", "--dump"])
+        .args(["--source", "mock", "--demo-history", "1d", "--dump"])
         .output()
         .expect("run binary");
     assert!(
