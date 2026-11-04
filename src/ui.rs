@@ -8,7 +8,7 @@ use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Axis, Block, Chart, Dataset, GraphType, Paragraph};
+use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Paragraph};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{Action, AppState, BreakdownMode, ChartMode, SortColumn, ViewMode};
@@ -73,6 +73,9 @@ pub fn render(state: &AppState, hits: &mut HitRegistry<Action>, frame: &mut Fram
         render_table(state, hits, frame, chunks[3]);
     }
     render_status(state, frame, chunks[4]);
+    if state.filters_open {
+        render_filters(state, hits, frame, area);
+    }
 }
 
 fn render_too_small(area: Rect, frame: &mut Frame<'_>) {
@@ -156,8 +159,8 @@ fn render_wealth(
     }
 
     let summary = state.summary();
-    let current = summary
-        .and_then(|summary| summary.current_divines)
+    let current = state
+        .visible_total_divines()
         .map(money::format_divines)
         .unwrap_or_else(|| "n/a".to_owned());
     let per_hour = summary
@@ -165,10 +168,18 @@ fn render_wealth(
         .map(|rate| format!("{}/h", money::format_divines(rate)))
         .unwrap_or_else(|| "n/a".to_owned());
     if y < inner.y + inner.height {
+        let scope = match state.active_tab() {
+            Some(tab) => format!("tab {tab}"),
+            None => "all tabs".to_owned(),
+        };
+        let mut detail = format!("{per_hour}  ·  {scope}");
+        if state.selection_narrowed() {
+            detail.push_str("  ·  filtered");
+        }
         let line = Line::from(vec![
             Span::styled(current, Style::default().add_modifier(Modifier::BOLD)),
             Span::raw("  "),
-            Span::styled(per_hour, Style::default().fg(Color::Gray)),
+            Span::styled(detail, Style::default().fg(Color::Gray)),
         ]);
         frame.render_widget(Paragraph::new(line), Rect::new(inner.x, y, inner.width, 1));
         y += 1;
@@ -209,7 +220,7 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
     if area.height < 4 || area.width < 12 {
         return;
     }
-    let points = points_in_range(&state.points, state.range, state.now);
+    let points = points_in_range(state.series(), state.range, state.now);
     if points.len() < 2 {
         frame.render_widget(
             Paragraph::new("n/a — need at least 2 snapshots in this range")
@@ -385,7 +396,7 @@ fn render_slice(
         BreakdownMode::Divines => money::format_value(slice.chaos, rate),
         BreakdownMode::Percentage => format_percent(slice.share),
     };
-    let category = truncate_display(&slice.category, area.width as usize);
+    let category = truncate_display(&slice.label, area.width as usize);
     let width = area.width as usize;
     let lines = if area.height >= 2 {
         vec![
@@ -584,10 +595,14 @@ fn render_toolbar(
     hits.push(search_rect, Action::FocusSearch);
     x += search_rect.width + 1;
 
-    let filters = "[Filters]";
+    let filters = if state.filters.is_active() {
+        "[Filters*]"
+    } else {
+        "[Filters]"
+    };
     let filters_rect = Rect::new(x, area.y, display_width(filters) as u16, 1);
     frame.render_widget(Paragraph::new(filters), filters_rect);
-    hits.push(filters_rect, Action::OpenFilters);
+    hits.push(filters_rect, Action::ToggleFilters);
 
     let sync_label = if state.syncing {
         "[⟳ Syncing…]"
@@ -626,6 +641,7 @@ fn render_table(
     if inner.width < 20 || inner.height < 2 {
         return;
     }
+    hits.push(inner, Action::ScrollTarget);
 
     let checkbox = 3u16;
     let tab = if inner.width >= 70 { 10 } else { 6 };
@@ -692,8 +708,16 @@ fn render_table(
     );
 
     let visible_rows = (inner.height - 2) as usize;
-    for (index, item) in items.iter().take(visible_rows).enumerate() {
-        let y = inner.y + 2 + index as u16;
+    let start = state.scroll.min(items.len().saturating_sub(1));
+    for (offset, item) in items.iter().skip(start).take(visible_rows).enumerate() {
+        let index = start + offset;
+        let y = inner.y + 2 + offset as u16;
+        if index == state.row_cursor {
+            frame.render_widget(
+                Paragraph::new("▸").style(Style::default().fg(Color::Yellow)),
+                Rect::new(inner.x + checkbox, y, 1, 1),
+            );
+        }
         let checkbox_text = if state.is_excluded(&item.name) {
             "[ ]"
         } else {
@@ -727,6 +751,15 @@ fn render_table(
             Span::raw(total_text),
         ]);
         let row_x = inner.x + checkbox + 1;
+        hits.push(
+            Rect::new(
+                inner.x + checkbox,
+                y,
+                inner.width.saturating_sub(checkbox),
+                1,
+            ),
+            Action::SetCursor(index),
+        );
         frame.render_widget(
             Paragraph::new(line),
             Rect::new(row_x, y, inner.width.saturating_sub(checkbox + 1), 1),
@@ -773,7 +806,7 @@ fn render_snapshots(
     }
 
     let mut points: Vec<_> = state
-        .points
+        .series()
         .iter()
         .filter(|point| point.taken_at <= state.now)
         .collect();
@@ -807,24 +840,96 @@ fn render_snapshots(
             Span::raw(pad_display_right(&delta, delta_width as usize)),
         ]);
         let rect = Rect::new(inner.x, y, inner.width, 1);
-        frame.render_widget(Paragraph::new(line), rect);
+        if state.selected_snapshot == Some(point.id) {
+            frame.render_widget(
+                Paragraph::new("▸").style(Style::default().fg(Color::Yellow)),
+                Rect::new(inner.x, y, 1, 1),
+            );
+        }
+        frame.render_widget(
+            Paragraph::new(line),
+            Rect::new(inner.x + 1, y, inner.width.saturating_sub(1), 1),
+        );
         hits.push(rect, Action::SelectSnapshot(point.id));
     }
 }
 
 fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
-    let text = format!(
-        "stash-tui · {} · {} · {} · db {} · q quit",
-        state.source,
-        state.game,
-        state.league,
-        state.database.display()
-    );
+    let (text, style) = if let Some(error) = &state.status_error {
+        (
+            format!("ERROR: {error} · q quit"),
+            Style::default().fg(Color::Red),
+        )
+    } else if let Some(message) = &state.status_message {
+        (
+            format!("{message} · q quit"),
+            Style::default().fg(Color::Yellow),
+        )
+    } else {
+        (
+            format!(
+                "stash-tui · {} · {} · {} · db {} · q quit",
+                state.source,
+                state.game,
+                state.league,
+                state.database.display()
+            ),
+            Style::default().fg(Color::Gray),
+        )
+    };
     let text = truncate_display(&text, area.width as usize);
-    frame.render_widget(
-        Paragraph::new(text).style(Style::default().fg(Color::Gray)),
-        area,
-    );
+    frame.render_widget(Paragraph::new(text).style(style), area);
+}
+
+fn render_filters(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    // Clicking anywhere outside the popup closes it.
+    hits.push(area, Action::ToggleFilters);
+    let width = area.width.saturating_sub(4).clamp(30, 54);
+    let height = 9.min(area.height);
+    let x = area.x + (area.width.saturating_sub(width)) / 2;
+    let y = area.y + (area.height.saturating_sub(height)) / 2;
+    let rect = Rect::new(x, y, width, height);
+    frame.render_widget(Clear, rect);
+    let block = Block::bordered().title(" Filters ");
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+
+    let min = if state.filters.min_input.is_empty() {
+        format!("{}", state.filters.min_total_chaos)
+    } else {
+        state.filters.min_input.clone()
+    };
+    let category = state.filters.category.as_deref().unwrap_or("All");
+    let tab = state.filters.tab.as_deref().unwrap_or("All");
+    let lines = vec![
+        Line::from(format!("Min total (chaos): [{min}]")),
+        Line::from(format!("Category:  < {category} >")),
+        Line::from(format!("Tab:       < {tab} >")),
+        Line::from(""),
+        Line::from("digits min · c category · t tab · x clear"),
+        Line::from("[Clear]        [Close]"),
+    ];
+    frame.render_widget(Paragraph::new(lines), inner);
+    if inner.height >= 6 {
+        hits.push(
+            Rect::new(inner.x, inner.y + 1, inner.width, 1),
+            Action::CycleFilterCategory(1),
+        );
+        hits.push(
+            Rect::new(inner.x, inner.y + 2, inner.width, 1),
+            Action::CycleFilterTab(1),
+        );
+        hits.push(Rect::new(inner.x, inner.y + 5, 7, 1), Action::ClearFilters);
+        hits.push(
+            Rect::new(inner.x + inner.width.saturating_sub(7), inner.y + 5, 7, 1),
+            Action::ToggleFilters,
+        );
+    }
 }
 
 fn toggle_text(label: &str, selected: bool) -> String {

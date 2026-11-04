@@ -1,0 +1,104 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
+│15.2d  0.024d/h  ·  tab Currency Stash  ·  filter││15.2d                                                    │
+│Synced 2 min ago                                 ││Currency                                                 │
+│57.5d│                                           ││                                                         │
+│     │                                           ││                                                         │
+│     │                                     ⢀⣀⠤⠔⠒⠉││                                                         │
+│     │                               ⢀⣀⠤⠔⠒⠉⠁     ││                                                         │
+│     │                         ⢀⣀⠤⠔⠒⠉⠁           ││                                                         │
+│     │                 ⢀⣀⡠⠤⠔⠒⠊⠉⠁                 ││                                                         │
+│     │           ⢀⣀⠤⠔⠒⠉⠁                         ││                                                         │
+│     │     ⢀⣀⠤⠔⠒⠉⠁                               ││                                                         │
+│     │⣀⠤⠔⠒⠉⠁                                     ││                                                         │
+│     │                                           ││                                                         │
+│51.1d│                                           ││                                                         │
+│     └───────────────────────────────────────────││                                                         │
+│Jan 08                                     Jan 15││                                                         │
+└─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
+ Delirium Stash     Essence Stash                                                                             
+[Tabs]  Snapshots                                                                                             
+[ / Search… ] [Filters*]                                                            Synced 2 min ago  [⟳ Sync]
+┌ Items 6 ───────────────────────────────────────────────────────────────────────────────────────────────────┐
+│[x] Name                                                              Tab        Qty     Price     Total▼   │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│[x]▸Divine Orb                                                        Currency …       7      394c        7d│
+│[x] Artificer's Orb                                                   Currency …     103      7.9c      2.1d│
+│[x] Orb of Annulment                                                  Currency …      15       49c      1.9d│
+│[x] Chaos Orb                                                         Currency …     720        1c      1.8d│
+│[x] Regal Orb                                                         Currency …     308      1.5c      1.2d│
+│[x] Exalted Orb                                                       Currency …     833      0.6c      1.2d│
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                           ┌ Filters ───────────────────────────────────────────┐                           │
+│                           │Min total (chaos): [50]                             │                           │
+│                           │Category:  < Currency >                             │                           │
+│                           │Tab:       < Currency Stash >                       │                           │
+│                           │                                                    │                           │
+│                           │digits min · c category · t tab · x clear           │                           │
+│                           │[Clear]        [Close]                              │                           │
+│                           │                                                    │                           │
+│                           └────────────────────────────────────────────────────┘                           │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+stash-tui · mock · poe2 · Forbidden Rites · db /tmp/stash-tui-evidence/mock.sqlite3 · q quit

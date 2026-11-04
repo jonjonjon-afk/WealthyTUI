@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M3).
+Last updated: 2026-11-04 (end of M4).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -33,13 +33,19 @@ Last updated: 2026-11-04 (end of M3).
 | M3-G5 | Non-colour markers | `selected_controls_have_text_markers_not_just_colour` | `cargo test --test ui` | pass | 2026-11-04 |
 | M3-G6 | Hit rects registered during render | `every_control_registers_a_hit_rect`, `the_topmost_rectangle_wins` | `cargo test --test ui` | pass | 2026-11-04 |
 | M3-G7 | Real tmux captures at 110×100 and 53×116 | `M3-screen.txt`, `M3-tmux-mock-110x100.txt`, `M3-tmux-mock-53x116.txt` | `make e2e` | pass (100/116 lines) | 2026-11-04 |
+| M4-G1 | Mouse + keyboard for every control | `mouse_clicks_reach_every_control`, `keyboard_reaches_every_control` | `cargo test` | pass | 2026-11-04 |
+| M4-G2 | Wheel scroll; no-op clicks | `wheel_scrolls_only_over_the_table`, `empty_space_clicks_are_no_ops` | `cargo test` | pass | 2026-11-04 |
+| M4-G3 | Real clicked e2e (7D, header, tab, scroll) | `M4-e2e-*.txt` | `make e2e` | pass | 2026-11-04 |
+| M4-G4 | Breakdown 11/12/13 + sum tolerance + labels | four breakdown tests | `cargo test` | pass; 1e-9 chaos tolerance | 2026-11-04 |
+| M4-G5 | Synthetic mock tabs + sort ties | `tab_names_are_synthetic_not_real_account_names`, `equal_sort_keys_break_ties_by_name_ascending` | `cargo test` | pass | 2026-11-04 |
+| M4-G6 | Six non-default 110×100 snapshots | `non_default_state_snapshots` | `cargo test --test ui` | pass | 2026-11-04 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
-| A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | — | — | not started (M4) | — |
-| A4 | Keyboard equivalent for every mouse action | — | — | not started (M4) | — |
+| A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
+| A4 | Keyboard equivalent for every mouse action | `keyboard_reaches_every_control`, `search_typing_and_escape_work`, `filter_keys_edit_min_category_and_tab` | `cargo test` | **pass** | 2026-11-04 |
 | A5 | Wealth total + d/h for Lifetime/1D/7D/30D | range tests; wealth panel in 110/tmux captures | `cargo test`; `make e2e` | **pass** (model + rendered panel; selection-aware recompute lands M4) | 2026-11-04 |
 | A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle | `cargo test`; `cargo test --test ui` | **pass** (percentage mode rendered; interaction M4) | 2026-11-04 |
-| A7 | Table columns, sorting, search, filters | columns + default sort rendered; search/filter controls registered | `cargo test --test ui` | **partial**: rendering pass; sorting/search/filter interaction M4 | 2026-11-04 |
+| A7 | Table columns, sorting, search, filters | interaction tests + tmux sort/scroll captures | `cargo test`; `make e2e` | **pass except icon/glyph** (icons M7) | 2026-11-04 |
 | A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/M1.md` §3) | 2026-11-04 |
 | A9 | Sync works, non-blocking, rate-limited, success/failure | — | — | not started (M5) | — |
 | A10 | All fault kinds readable, last good data kept | — | — | not started (M5) | — |
@@ -52,5 +58,6 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
 `docs/evidence/M2.1.md`, `docs/evidence/M2-demo-30d.txt`, `docs/evidence/M2-rate-394.txt`,
 `docs/evidence/M3.md`, `docs/evidence/M3-check.txt`, `docs/evidence/M3-e2e.txt`,
-`docs/evidence/M3-screen.txt`, `docs/evidence/M3-tmux-*.txt`, `tests/snapshots/`,
+`docs/evidence/M3-screen.txt`, `docs/evidence/M3-tmux-*.txt`, `docs/evidence/M4.md`,
+`docs/evidence/M4-check.txt`, `docs/evidence/M4-e2e.txt`, `docs/evidence/M4-e2e-*.txt`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

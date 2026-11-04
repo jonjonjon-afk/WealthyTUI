@@ -24,22 +24,23 @@ struct Entry {
     is_divine: bool,
 }
 
+// Synthetic tab names. They deliberately do **not** reuse the screenshot's/real account's names.
 const TAB_COLOURS: &[(&str, &str)] = &[
-    ("dump", "#6b7280"),
-    ("$$$", "#c9a227"),
-    ("FRAGS", "#7c3aed"),
-    ("MAP", "#b45309"),
-    ("GEM", "#b91c1c"),
-    ("Uniq", "#15803d"),
-    ("DELI", "#2563eb"),
-    ("ESS", "#0f766e"),
+    ("Misc Stash", "#6b7280"),
+    ("Currency Stash", "#c9a227"),
+    ("Fragment Stash", "#7c3aed"),
+    ("Map Stash", "#b45309"),
+    ("Gem Stash", "#b91c1c"),
+    ("Unique Stash", "#15803d"),
+    ("Delirium Stash", "#2563eb"),
+    ("Essence Stash", "#0f766e"),
 ];
 
 const CATALOGUE: &[Entry] = &[
     // $$$ — currency
     Entry {
         name: "Divine Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         divine_value: 1.0,
         min_quantity: 4,
@@ -49,7 +50,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Chaos Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         divine_value: 0.0,
         min_quantity: 400,
@@ -59,7 +60,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Exalted Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         divine_value: 0.00145,
         min_quantity: 500,
@@ -69,7 +70,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Orb of Annulment",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         divine_value: 0.12,
         min_quantity: 10,
@@ -79,7 +80,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Regal Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         divine_value: 0.004,
         min_quantity: 100,
@@ -89,7 +90,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Artificer's Orb",
-        tab: "$$$",
+        tab: "Currency Stash",
         category: "Currency",
         divine_value: 0.02,
         min_quantity: 40,
@@ -100,7 +101,7 @@ const CATALOGUE: &[Entry] = &[
     // dump — mixed low value
     Entry {
         name: "Rogue's Marker",
-        tab: "dump",
+        tab: "Misc Stash",
         category: "Currency",
         divine_value: 0.000_015_2,
         min_quantity: 20_000,
@@ -110,7 +111,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Scroll of Wisdom",
-        tab: "dump",
+        tab: "Misc Stash",
         category: "Currency",
         divine_value: 0.000_5,
         min_quantity: 200,
@@ -120,7 +121,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Chromatic Orb",
-        tab: "dump",
+        tab: "Misc Stash",
         category: "Currency",
         divine_value: 0.011,
         min_quantity: 8,
@@ -130,7 +131,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Prismatic Catalyst",
-        tab: "dump",
+        tab: "Misc Stash",
         category: "Currency",
         divine_value: 0.21,
         min_quantity: 1,
@@ -141,7 +142,7 @@ const CATALOGUE: &[Entry] = &[
     // FRAGS
     Entry {
         name: "Breach Splinter",
-        tab: "FRAGS",
+        tab: "Fragment Stash",
         category: "Fragments",
         divine_value: 0.003,
         min_quantity: 900,
@@ -151,7 +152,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Simulacrum Splinter",
-        tab: "FRAGS",
+        tab: "Fragment Stash",
         category: "Fragments",
         divine_value: 0.02,
         min_quantity: 80,
@@ -161,7 +162,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Expedition Logbook",
-        tab: "FRAGS",
+        tab: "Fragment Stash",
         category: "Fragments",
         divine_value: 0.15,
         min_quantity: 4,
@@ -172,7 +173,7 @@ const CATALOGUE: &[Entry] = &[
     // MAP
     Entry {
         name: "Precursor Tablet (Irradiated)",
-        tab: "MAP",
+        tab: "Map Stash",
         category: "Tablets",
         divine_value: 0.3,
         min_quantity: 2,
@@ -182,7 +183,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Waystone (Tier 15)",
-        tab: "MAP",
+        tab: "Map Stash",
         category: "Maps",
         divine_value: 0.05,
         min_quantity: 20,
@@ -193,7 +194,7 @@ const CATALOGUE: &[Entry] = &[
     // GEM
     Entry {
         name: "Uncut Skill Gem (Level 19)",
-        tab: "GEM",
+        tab: "Gem Stash",
         category: "Skill Gems",
         divine_value: 0.6,
         min_quantity: 1,
@@ -203,7 +204,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Uncut Support Gem (Level 18)",
-        tab: "GEM",
+        tab: "Gem Stash",
         category: "Skill Gems",
         divine_value: 0.09,
         min_quantity: 4,
@@ -213,7 +214,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Thunderstorm - 20/0",
-        tab: "GEM",
+        tab: "Gem Stash",
         category: "Skill Gems",
         divine_value: 1.0,
         min_quantity: 1,
@@ -224,7 +225,7 @@ const CATALOGUE: &[Entry] = &[
     // Uniq
     Entry {
         name: "Widowhail",
-        tab: "Uniq",
+        tab: "Unique Stash",
         category: "Unique Weapons",
         divine_value: 0.0015,
         min_quantity: 1,
@@ -234,7 +235,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "The Three Dragons",
-        tab: "Uniq",
+        tab: "Unique Stash",
         category: "Unique Armours",
         divine_value: 0.02,
         min_quantity: 1,
@@ -244,7 +245,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Morior Invictus",
-        tab: "Uniq",
+        tab: "Unique Stash",
         category: "Unique Armours",
         divine_value: 0.5,
         min_quantity: 1,
@@ -255,7 +256,7 @@ const CATALOGUE: &[Entry] = &[
     // DELI
     Entry {
         name: "Liquid Emotion (Ire)",
-        tab: "DELI",
+        tab: "Delirium Stash",
         category: "Delirium Orbs",
         divine_value: 0.04,
         min_quantity: 20,
@@ -265,7 +266,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Liquid Emotion (Guilt)",
-        tab: "DELI",
+        tab: "Delirium Stash",
         category: "Delirium Orbs",
         divine_value: 0.11,
         min_quantity: 8,
@@ -276,7 +277,7 @@ const CATALOGUE: &[Entry] = &[
     // ESS
     Entry {
         name: "Essence of the Body",
-        tab: "ESS",
+        tab: "Essence Stash",
         category: "Essences",
         divine_value: 0.03,
         min_quantity: 60,
@@ -286,7 +287,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Greater Essence of Haste",
-        tab: "ESS",
+        tab: "Essence Stash",
         category: "Essences",
         divine_value: 0.2,
         min_quantity: 6,
@@ -296,7 +297,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Perfect Essence of Flames",
-        tab: "ESS",
+        tab: "Essence Stash",
         category: "Essences",
         divine_value: 0.9,
         min_quantity: 1,
@@ -307,7 +308,7 @@ const CATALOGUE: &[Entry] = &[
     // Cards
     Entry {
         name: "The Journalist",
-        tab: "dump",
+        tab: "Misc Stash",
         category: "Divination Cards",
         divine_value: 0.54,
         min_quantity: 1,
@@ -317,7 +318,7 @@ const CATALOGUE: &[Entry] = &[
     },
     Entry {
         name: "Harvest Scarab of Doubling",
-        tab: "FRAGS",
+        tab: "Fragment Stash",
         category: "Scarabs",
         divine_value: 0.35,
         min_quantity: 1,
@@ -604,6 +605,20 @@ mod tests {
                 .unwrap();
             assert_eq!(divine.unit_price_chaos, 394.0);
         }
+    }
+
+    #[test]
+    fn tab_names_are_synthetic_not_real_account_names() {
+        let clock = FakeClock::new(1_800_000_000_000);
+        let data = MockProvider::new(1337)
+            .load_stash(&request(Game::Poe2), &clock)
+            .unwrap();
+        let names: Vec<&str> = data.tabs.iter().map(|tab| tab.name.as_str()).collect();
+        for forbidden in ["dump", "$$$", "FRAGS", "MAP", "GEM", "Uniq", "DELI", "ESS"] {
+            assert!(!names.contains(&forbidden), "mock tab reused {forbidden}");
+        }
+        assert!(names.contains(&"Currency Stash"));
+        assert!(names.contains(&"Gem Stash"));
     }
 
     #[test]

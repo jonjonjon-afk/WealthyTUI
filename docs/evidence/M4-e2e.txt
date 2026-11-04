@@ -1,0 +1,21 @@
+scripts/e2e.sh
+e2e: dump ok (43 lines in docs/evidence/e2e-dump.txt)
+e2e: demo history ok (5 range lines in docs/evidence/e2e-demo.txt)
+normal quit (q): ok exit=0
+  alt_screen_on=yes alt_screen_off=yes mouse_on=yes mouse_off=yes restore_after_enter=yes marker=yes exit_code=yes quit_key_seen=yes
+panic restore: ok exit=101
+  alt_screen_on=yes alt_screen_off=yes mouse_on=yes mouse_off=yes restore_after_enter=yes marker=yes exit_code=yes panic_message=yes
+e2e: tmux 110x100 capture ok (100 lines in docs/evidence/M3-tmux-mock-110x100.txt)
+e2e: tmux 53x116 capture ok (116 lines in docs/evidence/M3-tmux-mock-53x116.txt)
+e2e: tmux 110x100 capture ok (100 lines in docs/evidence/M3-tmux-fixture-110x100.txt)
+M4 capture: docs/evidence/M4-e2e-initial.txt
+M4 capture: docs/evidence/M4-e2e-30d.txt
+M4 click 30D: ok
+M4 capture: docs/evidence/M4-e2e-7d.txt
+M4 click 7D: ok
+M4 capture: docs/evidence/M4-e2e-sort.txt
+M4 header sort: ok (│[x]▸Chaos -> │[x]▸Artificer's)
+M4 capture: docs/evidence/M4-e2e-tab.txt
+M4 tab chip: ok (▸Gem Stash)
+M4 capture: docs/evidence/M4-e2e-scroll.txt
+M4 wheel scroll: ok (│[x]▸Artificer's -> │[x])

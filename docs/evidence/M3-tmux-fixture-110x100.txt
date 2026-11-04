@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│15.4d  n/a                                       ││11.6d         2.5d          212c          205c           │
-│Synced 2 min ago                                 ││Currency      Skill Gems    Divination C… Scarabs        │
+│15.4d  n/a  ·  all tabs                          ││11.6d         2.5d          212c          205c           │
+│Synced 2 min ago                                 ││Currency      Skill Gems    Div. Cards    Scarabs        │
 │n/a — need at least 2 snapshots in this range    ││                                                         │
 │                                                 ││                                                         │
 │                                                 ││                                                         │
@@ -22,7 +22,7 @@
 ┌ Items 15 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x] Name                                                              Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x] Divine Orb                                                        $$$              8      394c        8d│
+│[x]▸Divine Orb                                                        $$$              8      394c        8d│
 │[x] Chaos Orb                                                         $$$            617        1c      1.6d│
 │[x] Thunderstorm - 20/0                                               GEM              1      394c      394c│
 │[x] Wand Attacks deal 12% increased Damage                            dump             1      394c      394c│

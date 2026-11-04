@@ -71,6 +71,17 @@ if command -v tmux >/dev/null 2>&1; then
     capture_tmux stash-e2e-fixture "110" "100" \
         "--source poe1 --game poe1 --db target/e2e/tmux-fixture.sqlite3" \
         "docs/evidence/M3-tmux-fixture-110x100.txt"
+
+    # M4: real SGR mouse clicks and wheel scrolling.
+    tmux kill-session -t stash-e2e-m4 2>/dev/null || true
+    tmux new-session -d -s stash-e2e-m4 -x 110 -y 100 \
+        "exec $PWD/target/debug/stash-tui --source mock --db $PWD/target/e2e/tmux-m4.sqlite3 --demo-history 30d"
+    tmux set-option -t stash-e2e-m4 status off
+    if ! python3 scripts/tmux_m4.py stash-e2e-m4 docs/evidence; then
+        tmux kill-session -t stash-e2e-m4 2>/dev/null || true
+        exit 1
+    fi
+    tmux kill-session -t stash-e2e-m4 2>/dev/null || true
 else
     echo "e2e: tmux unavailable; real screen captures skipped" >&2
 fi

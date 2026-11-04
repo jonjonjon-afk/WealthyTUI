@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 3 complete, waiting for approval before M4).
+Last updated: 2026-11-04 (Milestone 4 complete, waiting for approval before M5).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -14,13 +14,13 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M1 Skeleton and core domain | done (`8b429de`) | `docs/evidence/M1.md` |
 | M2 Storage and aggregation | done (`919a0ee`) | `docs/evidence/M2.md` |
 | M2.1 Range anchor / min span / v2 totals | done (`8bbe5fc`) | `docs/evidence/M2.1.md` |
-| M3 Static UI | **done, awaiting approval** | `docs/evidence/M3.md`, snapshots, tmux captures |
-| M4 Interaction | not started | — |
+| M3 Static UI | done | `docs/evidence/M3.md`, snapshots, tmux captures |
+| M4 Interaction | **done, awaiting approval** | `docs/evidence/M4.md`, mouse e2e captures |
 | M5 Sync and error handling | not started | — |
 | M6 Real providers | not started (fixtures deferred to the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **107 tests**, 0 failed. `make e2e` green, including real tmux captures.
+`make check` green: **124 tests**, 0 failed. `make e2e` green, including real SGR mouse clicks in tmux.
 
 ---
 
@@ -46,8 +46,8 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
    `▲`/`▼`, checkboxes use `[x]/[ ]/[-]`. Colour is decoration only.
 4. **Truncation uses `unicode-width`** for names, categories, tab chips and the status bar. Wide
    characters are never split; combining marks count as zero columns.
-5. **Hit-test rects are registered now**: toggles, tabs, headers, checkboxes, search, filters, Sync,
-   snapshot rows. M4 only has to translate events into `Action`.
+5. **Hit-test rects are registered during render**: toggles, tabs, headers, checkboxes, search,
+   filters, Sync, snapshot rows. M4 translates events into `Action` through this registry.
 6. **The `poe1` source is now the screenshot-derived fixture** (rate 394c) and works offline. It
    refuses `--game poe2`.
 7. **Snapshot chart history is synthetic** in the insta fixture state (daily series ending at the
@@ -62,30 +62,45 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 While reviewing the first renders I fixed: the header checkbox showed `[ ]` even when all rows were
 included; breakdown cells ran together without gaps and without padding; the quantity column clipped
 `27,544` at 53 columns; selected-state markers and status identity were missing. The current
-snapshots are in `tests/snapshots/` (9 files) and reviewed by eye.
+snapshots are in `tests/snapshots/` and reviewed by eye.
+
+## M4 — interaction and review fixes
+
+Implemented `input.rs` (events → `Action`) and `app::update` (pure state transitions), with all
+controls mouse- and keyboard-reachable, a filter popup, row cursor/checkboxes, scroll, snapshot-row
+selection, and status/error/stale rendering.
+
+Review fixes:
+
+1. Breakdown: all categories up to 12; above 12, top 11 + Other. Tests at 11, 12, 13; cell values sum
+   to the total within **1e-9 chaos**.
+2. Short category labels (`Div. Cards`, `Uniq. Armour`, `Uniq. Weapons`, …) with uniqueness tests.
+3. Mock tabs are synthetic (`Currency Stash`, `Gem Stash`, …); the screenshot fixture keeps the real
+   names on purpose.
+4. Sort ties always break by name ascending; tested in both directions.
+5. Six non-default 110×100 insta snapshots: hourly, percentage, snapshots view, filters popup, stale
+   marker, error-with-last-good-data.
+
+Selection-aware wealth: the big number/breakdown/table follow tab, search, filters and checkbox
+exclusions. d/h and the chart use per-tab history from `snapshot_tabs`; when an arbitrary filter is
+active the UI marks the d/h as `filtered` because history is not stored per category/search.
+
+Known M4 limitation: selecting a snapshot highlights it and shows a read-only status message, but the
+table still shows the current stash. Historical item drill-in needs background/store plumbing and is
+deferred.
 
 ---
 
-## M4 plan (next)
-
-- Implement `update(&mut AppState, Action)` with no I/O; wire `input.rs` (KeyEvent/MouseEvent →
-  Action) through the hit registry.
-- Mouse: click toggles, ranges, breakdown mode, view toggle, tab chips, headers (sort cycle), header
-  checkbox (all), row checkboxes, Sync, Search, Filters; wheel over the table.
-- Keyboard equivalent for every control (range keys, mode keys, tab cycling, header focus/sort,
-  space toggles, `/` search, `f` filters, `s` sync, PageUp/PageDown).
-- Sorting cycle default → reversed → next column; search typing with backspace/Esc; filter popup
-  (min total, category, tab); snapshot selection read-only.
-- Tab/search/filter selection must recompute the wealth panel and breakdown from the visible items
-  (the M2 summaries are stash-wide; add a selection-aware aggregation path).
-- Input tests for every control and no-op clicks; e2e captures each change (7D, sort, tab, scroll).
-
-## M5 plan
+## M5 plan (next)
 
 - Background sync task + channel; spinner; 60 s `/stash` read throttle; 5 min real-sync POST throttle;
   auto-sync off (min 5 min); exponential backoff on 429/5xx; no auth retries.
-- All fault kinds (`auth|ratelimit|timeout|malformed|partial`) and degraded states with last good
-  data kept.
+- Wire the Sync button and `s` key to the real task; on failure keep the last good data and show the
+  typed error in the status bar.
+- All fault kinds (`auth|ratelimit|timeout|malformed|partial`) and degraded states.
+- Snapshot drill-in: load a selected snapshot's items (store → view) without blocking.
+- Optional: make the filter minimum unit switch between chaos/divines if needed (currently chaos,
+  labelled).
 
 ## M6 plan
 
@@ -106,8 +121,9 @@ snapshots are in `tests/snapshots/` (9 files) and reviewed by eye.
 
 ## Risks / watch list
 
-- **Selection-aware aggregation** is the main M4 design point: the wealth panel must follow tab /
-  search / filters, while the stored summaries are stash-wide.
+- **Selection-aware history**: current totals follow every filter, but only per-tab history is
+  stored. The UI marks d/h as `filtered` when an arbitrary search/filter is active. Storing
+  per-category history would be a future schema change.
 - **Colours** are parsed from provider hex; text captures cannot prove them. Non-colour markers are
   the contract.
 - **Site drift** and **PoE 2 on Wealthy Exile** remain open for M6.

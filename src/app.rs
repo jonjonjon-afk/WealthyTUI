@@ -1,9 +1,9 @@
-//! Application state and UI actions. `update` (M4) will consume actions; M3 only renders state.
+//! Application state, actions, and the pure `update` function.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use crate::aggregate::{self, CategorySlice, Range, RangeSummary};
+use crate::aggregate::{self, CategorySlice, Range, RangeSummary, summarize};
 use crate::model::{Game, PriceData, SnapshotPoint, StashData, StashItem, StashTab, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -73,6 +73,10 @@ impl SortColumn {
             Self::Total => "Total",
         }
     }
+
+    pub fn numeric(self) -> bool {
+        !matches!(self, Self::Name | Self::Tab)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,21 +94,80 @@ impl Default for SortState {
     }
 }
 
-/// Things a click can do. M3 registers them; M4 implements the state changes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The filter popup's values. Empty text means "no minimum".
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Filters {
+    pub min_total_chaos: f64,
+    pub category: Option<String>,
+    pub tab: Option<String>,
+    pub min_input: String,
+}
+
+impl Filters {
+    pub fn is_active(&self) -> bool {
+        self.min_total_chaos > 0.0 || self.category.is_some() || self.tab.is_some()
+    }
+
+    pub fn clear(&mut self) {
+        self.min_total_chaos = 0.0;
+        self.category = None;
+        self.tab = None;
+        self.min_input.clear();
+    }
+
+    /// Parse the editable minimum. Invalid input simply means "no minimum" until it parses.
+    pub fn commit_min(&mut self) {
+        self.min_total_chaos = self
+            .min_input
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .unwrap_or(0.0);
+    }
+}
+
+/// All-history points, both stash-wide and per tab.
+#[derive(Debug, Clone, Default)]
+pub struct History {
+    pub all: Vec<SnapshotPoint>,
+    pub by_tab: BTreeMap<String, Vec<SnapshotPoint>>,
+}
+
+/// Things a click or key can do.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Action {
+    Quit,
     SetChartMode(ChartMode),
     SetBreakdownMode(BreakdownMode),
     SetRange(Range),
     SetView(ViewMode),
     SelectTab(Option<String>),
+    CycleTab(i32),
     Sort(SortColumn),
+    CycleSort,
+    ReverseSort,
     ToggleRow(String),
     ToggleAll,
+    MoveCursor(i32),
+    ToggleCursor,
+    SetCursor(usize),
     ScrollBy(i32),
+    ScrollTop,
+    ScrollBottom,
+    /// Marker registered on the table background so wheel events can find it.
+    ScrollTarget,
     Sync,
     FocusSearch,
-    OpenFilters,
+    BlurSearch,
+    SearchInput(char),
+    SearchBackspace,
+    ToggleFilters,
+    FilterMinInput(char),
+    FilterMinBackspace,
+    CycleFilterCategory(i32),
+    CycleFilterTab(i32),
+    ClearFilters,
     SelectSnapshot(i64),
 }
 
@@ -124,8 +187,9 @@ pub struct StateMeta {
 pub struct AppState {
     pub data: StashData,
     pub prices: PriceData,
-    pub points: Vec<SnapshotPoint>,
+    pub history: History,
     pub summaries: Vec<RangeSummary>,
+    pub tab_summaries: BTreeMap<String, Vec<RangeSummary>>,
     pub chart_mode: ChartMode,
     pub breakdown_mode: BreakdownMode,
     pub range: Range,
@@ -133,7 +197,15 @@ pub struct AppState {
     pub sort: SortState,
     pub selected_tab: Option<String>,
     pub search: String,
+    pub search_focused: bool,
+    pub filters: Filters,
+    pub filters_open: bool,
     pub excluded: BTreeSet<String>,
+    pub scroll: usize,
+    pub row_cursor: usize,
+    pub selected_snapshot: Option<i64>,
+    pub status_error: Option<String>,
+    pub status_message: Option<String>,
     pub source: String,
     pub game: Game,
     pub league: String,
@@ -145,18 +217,28 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(
-        data: StashData,
-        prices: PriceData,
-        points: Vec<SnapshotPoint>,
-        summaries: Vec<RangeSummary>,
-        meta: StateMeta,
-    ) -> Self {
+    pub fn new(data: StashData, prices: PriceData, history: History, meta: StateMeta) -> Self {
+        let summaries = Range::ALL
+            .iter()
+            .map(|range| summarize(&history.all, *range, meta.now))
+            .collect();
+        let tab_summaries = history
+            .by_tab
+            .iter()
+            .map(|(tab, points)| {
+                let summaries = Range::ALL
+                    .iter()
+                    .map(|range| summarize(points, *range, meta.now))
+                    .collect();
+                (tab.clone(), summaries)
+            })
+            .collect();
         Self {
             data,
             prices,
-            points,
+            history,
             summaries,
+            tab_summaries,
             chart_mode: ChartMode::Total,
             breakdown_mode: BreakdownMode::Divines,
             range: Range::SevenDays,
@@ -164,7 +246,15 @@ impl AppState {
             sort: SortState::default(),
             selected_tab: None,
             search: String::new(),
+            search_focused: false,
+            filters: Filters::default(),
+            filters_open: false,
             excluded: BTreeSet::new(),
+            scroll: 0,
+            row_cursor: 0,
+            selected_snapshot: None,
+            status_error: None,
+            status_message: None,
             source: meta.source,
             game: meta.game,
             league: meta.league,
@@ -176,24 +266,49 @@ impl AppState {
         }
     }
 
-    pub fn summary(&self) -> Option<&RangeSummary> {
-        self.summaries
-            .iter()
-            .find(|summary| summary.range == self.range)
+    /// The tab filter in effect: the popup wins over the chip when both are set.
+    pub fn active_tab(&self) -> Option<&str> {
+        self.filters.tab.as_deref().or(self.selected_tab.as_deref())
     }
 
-    /// Items after the tab filter, search and sort. The checkbox exclusions affect totals later,
-    /// not which rows are listed.
+    /// Points used by the chart and range summary for the current tab selection.
+    pub fn series(&self) -> &[SnapshotPoint] {
+        match self.active_tab() {
+            Some(tab) => self
+                .history
+                .by_tab
+                .get(tab)
+                .map(Vec::as_slice)
+                .unwrap_or(&self.history.all),
+            None => &self.history.all,
+        }
+    }
+
+    pub fn summary(&self) -> Option<&RangeSummary> {
+        let summaries = match self.active_tab() {
+            Some(tab) => self.tab_summaries.get(tab).unwrap_or(&self.summaries),
+            None => &self.summaries,
+        };
+        summaries.iter().find(|summary| summary.range == self.range)
+    }
+
+    /// Items after every table filter. Checkbox exclusions affect totals, not row visibility.
     pub fn visible_items(&self) -> Vec<&StashItem> {
         let search = self.search.to_lowercase();
+        let tab = self.active_tab();
         let mut items: Vec<&StashItem> = self
             .data
             .items
             .iter()
-            .filter(|item| match &self.selected_tab {
-                Some(tab) => item.tab == *tab,
+            .filter(|item| match tab {
+                Some(tab) => item.tab == tab,
                 None => true,
             })
+            .filter(|item| match &self.filters.category {
+                Some(category) => item.category == *category,
+                None => true,
+            })
+            .filter(|item| item.total_chaos() >= self.filters.min_total_chaos)
             .filter(|item| search.is_empty() || item.name.to_lowercase().contains(&search))
             .collect();
 
@@ -210,6 +325,7 @@ impl AppState {
             } else {
                 ordering
             };
+            // Deterministic tie-break: name ascending regardless of the primary direction.
             ordering.then_with(|| left.name.cmp(&right.name))
         });
         items
@@ -219,8 +335,26 @@ impl AppState {
         &self.data.tabs
     }
 
+    pub fn categories(&self) -> Vec<String> {
+        let mut categories: Vec<String> = self
+            .data
+            .items
+            .iter()
+            .map(|item| item.category.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        categories.sort();
+        categories
+    }
+
     pub fn breakdown(&self) -> Vec<CategorySlice> {
-        let items: Vec<StashItem> = self.visible_items().into_iter().cloned().collect();
+        let items: Vec<StashItem> = self
+            .visible_items()
+            .into_iter()
+            .filter(|item| !self.excluded.contains(&item.name))
+            .cloned()
+            .collect();
         aggregate::breakdown(&items, self.prices.chaos_per_divine)
     }
 
@@ -238,6 +372,214 @@ impl AppState {
 
     pub fn is_excluded(&self, name: &str) -> bool {
         self.excluded.contains(name)
+    }
+
+    /// True when the current totals are narrowed by search/exclusions/filters (history is not).
+    pub fn selection_narrowed(&self) -> bool {
+        !self.search.is_empty() || !self.excluded.is_empty() || self.filters.is_active()
+    }
+}
+
+fn next_choice<T: Clone + PartialEq>(
+    choices: &[Option<T>],
+    current: Option<&T>,
+    delta: i32,
+) -> Option<T> {
+    if choices.is_empty() {
+        return None;
+    }
+    let current_index = choices
+        .iter()
+        .position(|choice| choice.as_ref() == current)
+        .unwrap_or(0);
+    let len = choices.len() as i32;
+    let next = (current_index as i32 + delta).rem_euclid(len) as usize;
+    choices[next].clone()
+}
+
+/// Pure state transition. No I/O, no time reads.
+pub fn update(state: &mut AppState, action: Action) {
+    match action {
+        Action::Quit | Action::ScrollTarget => {}
+        Action::SetChartMode(mode) => state.chart_mode = mode,
+        Action::SetBreakdownMode(mode) => state.breakdown_mode = mode,
+        Action::SetRange(range) => state.range = range,
+        Action::SetView(view) => {
+            state.view = view;
+            state.scroll = 0;
+        }
+        Action::SelectTab(tab) => {
+            state.selected_tab = tab;
+            state.filters.tab = None;
+            state.scroll = 0;
+            state.row_cursor = 0;
+        }
+        Action::CycleTab(delta) => {
+            let mut choices: Vec<Option<String>> = vec![None];
+            choices.extend(state.data.tabs.iter().map(|tab| Some(tab.name.clone())));
+            let next = next_choice(&choices, state.selected_tab.as_ref(), delta);
+            state.selected_tab = next;
+            state.filters.tab = None;
+            state.scroll = 0;
+            state.row_cursor = 0;
+        }
+        Action::Sort(column) => {
+            if state.sort.column == column {
+                state.sort.descending = !state.sort.descending;
+            } else {
+                state.sort = SortState {
+                    column,
+                    descending: column.numeric(),
+                };
+            }
+        }
+        Action::CycleSort => {
+            let next = match state.sort.column {
+                SortColumn::Name => SortColumn::Tab,
+                SortColumn::Tab => SortColumn::Quantity,
+                SortColumn::Quantity => SortColumn::Price,
+                SortColumn::Price => SortColumn::Total,
+                SortColumn::Total => SortColumn::Name,
+            };
+            state.sort = SortState {
+                column: next,
+                descending: next.numeric(),
+            };
+        }
+        Action::ReverseSort => state.sort.descending = !state.sort.descending,
+        Action::ToggleRow(name) => {
+            if !state.excluded.remove(&name) {
+                state.excluded.insert(name);
+            }
+        }
+        Action::ToggleAll => {
+            let visible: Vec<String> = state
+                .visible_items()
+                .iter()
+                .map(|item| item.name.clone())
+                .collect();
+            let all_included = visible.iter().all(|name| !state.excluded.contains(name));
+            for name in visible {
+                if all_included {
+                    state.excluded.insert(name);
+                } else {
+                    state.excluded.remove(&name);
+                }
+            }
+        }
+        Action::MoveCursor(delta) => {
+            if state.view == ViewMode::Snapshots {
+                let mut points: Vec<SnapshotPoint> = state
+                    .series()
+                    .iter()
+                    .filter(|point| point.taken_at <= state.now)
+                    .cloned()
+                    .collect();
+                points.sort_by_key(|point| point.taken_at);
+                if points.is_empty() {
+                    state.selected_snapshot = None;
+                } else {
+                    let current = state
+                        .selected_snapshot
+                        .and_then(|id| points.iter().position(|point| point.id == id))
+                        .unwrap_or(points.len() - 1);
+                    let next = (current as i32 + delta).clamp(0, points.len() as i32 - 1) as usize;
+                    state.selected_snapshot = Some(points[next].id);
+                }
+                return;
+            }
+            let len = state.visible_items().len();
+            if len == 0 {
+                state.row_cursor = 0;
+            } else {
+                let current = state.row_cursor as i32 + delta;
+                state.row_cursor = current.clamp(0, len as i32 - 1) as usize;
+                if state.row_cursor >= state.scroll + 10 {
+                    state.scroll = state.row_cursor.saturating_sub(9);
+                } else if state.row_cursor < state.scroll {
+                    state.scroll = state.row_cursor;
+                }
+            }
+        }
+        Action::ToggleCursor => {
+            if let Some(item) = state.visible_items().get(state.row_cursor) {
+                let name = item.name.clone();
+                update(state, Action::ToggleRow(name));
+            }
+        }
+        Action::SetCursor(index) => {
+            state.row_cursor = index;
+        }
+        Action::ScrollBy(delta) => {
+            let len = state.visible_items().len();
+            let next = state.scroll as i32 + delta;
+            state.scroll = next.clamp(0, len.saturating_sub(1) as i32) as usize;
+        }
+        Action::ScrollTop => state.scroll = 0,
+        Action::ScrollBottom => {
+            state.scroll = state.visible_items().len().saturating_sub(1);
+        }
+        Action::FocusSearch => {
+            state.search_focused = true;
+            state.filters_open = false;
+        }
+        Action::BlurSearch => state.search_focused = false,
+        Action::SearchInput(character) => {
+            state.search.push(character);
+            state.scroll = 0;
+            state.row_cursor = 0;
+        }
+        Action::SearchBackspace => {
+            state.search.pop();
+            state.scroll = 0;
+            state.row_cursor = 0;
+        }
+        Action::ToggleFilters => {
+            state.filters_open = !state.filters_open;
+            state.search_focused = false;
+            if state.filters_open {
+                state.filters.min_input = if state.filters.min_total_chaos > 0.0 {
+                    format!("{}", state.filters.min_total_chaos)
+                } else {
+                    String::new()
+                };
+            }
+        }
+        Action::FilterMinInput(character) => {
+            if state.filters.min_input.len() < 12 {
+                state.filters.min_input.push(character);
+                state.filters.commit_min();
+            }
+        }
+        Action::FilterMinBackspace => {
+            state.filters.min_input.pop();
+            state.filters.commit_min();
+        }
+        Action::CycleFilterCategory(delta) => {
+            let mut choices: Vec<Option<String>> = vec![None];
+            choices.extend(state.categories().into_iter().map(Some));
+            state.filters.category = next_choice(&choices, state.filters.category.as_ref(), delta);
+            state.scroll = 0;
+        }
+        Action::CycleFilterTab(delta) => {
+            let mut choices: Vec<Option<String>> = vec![None];
+            choices.extend(state.data.tabs.iter().map(|tab| Some(tab.name.clone())));
+            state.filters.tab = next_choice(&choices, state.filters.tab.as_ref(), delta);
+            state.scroll = 0;
+        }
+        Action::ClearFilters => {
+            state.filters.clear();
+            state.scroll = 0;
+        }
+        Action::SelectSnapshot(id) => {
+            state.selected_snapshot = Some(id);
+            state.status_message = Some(format!(
+                "Snapshot {id} selected (read-only view lands with the store drill-in)"
+            ));
+        }
+        Action::Sync => {
+            state.status_message = Some("Sync arrives in Milestone 5".to_owned());
+        }
     }
 }
 
@@ -260,9 +602,9 @@ mod tests {
     fn state() -> AppState {
         let data = StashData {
             items: vec![
-                item("Chaos Orb", "$$$", 10, 1.0),
-                item("Divine Orb", "$$$", 1, 394.0),
-                item("Scroll of Wisdom", "dump", 20, 0.2),
+                item("Chaos Orb", "Currency Stash", 10, 1.0),
+                item("Divine Orb", "Currency Stash", 1, 394.0),
+                item("Scroll of Wisdom", "Misc Stash", 20, 0.2),
             ],
             tabs: vec![],
             synced_at: 0,
@@ -273,8 +615,7 @@ mod tests {
             PriceData {
                 chaos_per_divine: 394.0,
             },
-            vec![],
-            vec![],
+            History::default(),
             StateMeta {
                 source: "mock".to_owned(),
                 game: Game::Poe1,
@@ -299,9 +640,35 @@ mod tests {
     }
 
     #[test]
+    fn equal_sort_keys_break_ties_by_name_ascending() {
+        let mut state = state();
+        state.data.items = vec![
+            item("Zeta", "Currency Stash", 1, 10.0),
+            item("Alpha", "Currency Stash", 1, 10.0),
+            item("Beta", "Currency Stash", 1, 10.0),
+        ];
+        // Total descending, ties by name ascending.
+        let names: Vec<&str> = state
+            .visible_items()
+            .iter()
+            .map(|item| item.name.as_str())
+            .collect();
+        assert_eq!(names, ["Alpha", "Beta", "Zeta"]);
+
+        // Reversing the primary direction must not reverse the tie-break.
+        state.sort.descending = false;
+        let names: Vec<&str> = state
+            .visible_items()
+            .iter()
+            .map(|item| item.name.as_str())
+            .collect();
+        assert_eq!(names, ["Alpha", "Beta", "Zeta"]);
+    }
+
+    #[test]
     fn tab_filter_and_search_narrow_the_rows() {
         let mut state = state();
-        state.selected_tab = Some("dump".to_owned());
+        state.selected_tab = Some("Misc Stash".to_owned());
         assert_eq!(state.visible_items().len(), 1);
         state.selected_tab = None;
         state.search = "orb".to_owned();
@@ -309,10 +676,55 @@ mod tests {
     }
 
     #[test]
-    fn excluding_a_row_removes_it_from_the_total() {
+    fn excluding_a_row_removes_it_from_the_total_and_breakdown() {
         let mut state = state();
         let before = state.visible_total_chaos();
         state.excluded.insert("Divine Orb".to_owned());
         assert_eq!(before - state.visible_total_chaos(), 394.0);
+        let breakdown_total: f64 = state.breakdown().iter().map(|slice| slice.chaos).sum();
+        assert!((breakdown_total - state.visible_total_chaos()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn filters_apply_minimum_category_and_tab() {
+        let mut state = state();
+        state.filters.min_input = "5".to_owned();
+        state.filters.commit_min();
+        assert_eq!(
+            state.visible_items().len(),
+            2,
+            "Chaos (10c) and Divine (394c)"
+        );
+        state.filters.category = Some("Currency".to_owned());
+        assert_eq!(state.visible_items().len(), 2);
+        state.filters.tab = Some("Misc Stash".to_owned());
+        assert_eq!(state.visible_items().len(), 0);
+    }
+
+    #[test]
+    fn actions_change_state_without_io() {
+        let mut state = state();
+        update(&mut state, Action::SetRange(Range::OneDay));
+        assert_eq!(state.range, Range::OneDay);
+        update(&mut state, Action::CycleSort);
+        assert_eq!(state.sort.column, SortColumn::Name);
+        update(&mut state, Action::ReverseSort);
+        update(&mut state, Action::ToggleRow("Divine Orb".to_owned()));
+        assert!(state.is_excluded("Divine Orb"));
+        update(&mut state, Action::ToggleAll);
+        assert!(
+            state
+                .visible_items()
+                .iter()
+                .all(|item| !state.is_excluded(&item.name)),
+            "a partial selection selects all first"
+        );
+        update(&mut state, Action::ToggleAll);
+        assert!(
+            state
+                .visible_items()
+                .iter()
+                .all(|item| state.is_excluded(&item.name))
+        );
     }
 }

@@ -40,6 +40,21 @@ impl<A> HitRegistry<A> {
             .map(|(_, action)| action)
     }
 
+    /// True if a specific action's rectangle contains the point, regardless of what is on top.
+    /// Wheel events use this so hovering a table row still scrolls the table.
+    pub fn contains_action(&self, column: u16, row: u16, action: &A) -> bool
+    where
+        A: PartialEq,
+    {
+        self.entries.iter().any(|(area, candidate)| {
+            candidate == action
+                && column >= area.x
+                && column < area.x.saturating_add(area.width)
+                && row >= area.y
+                && row < area.y.saturating_add(area.height)
+        })
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &(Rect, A)> {
         self.entries.iter()
     }

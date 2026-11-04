@@ -7,8 +7,8 @@
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
-use stash_tui::aggregate::{self, Range};
-use stash_tui::app::{Action, AppState, ChartMode, SortColumn, StateMeta, ViewMode};
+use stash_tui::aggregate::Range;
+use stash_tui::app::{Action, AppState, ChartMode, History, SortColumn, StateMeta, ViewMode};
 use stash_tui::hit::HitRegistry;
 use stash_tui::model::{Game, PriceData, SnapshotPoint, Source, Timestamp};
 use stash_tui::providers::{LoadRequest, MockProvider, Poe1FixtureProvider, StashProvider};
@@ -65,18 +65,17 @@ fn state_for(source: Source) -> AppState {
             }
         })
         .collect();
-    let summaries = Range::ALL
-        .iter()
-        .map(|range| aggregate::summarize(&points, *range, NOW))
-        .collect();
+    let history = History {
+        all: points,
+        by_tab: Default::default(),
+    };
 
     AppState::new(
         data,
         PriceData {
             chaos_per_divine: RATE,
         },
-        points,
-        summaries,
+        history,
         StateMeta {
             source: source_name,
             game,
@@ -147,15 +146,15 @@ fn every_control_registers_a_hit_rect() {
         Action::ToggleAll,
         Action::Sync,
         Action::FocusSearch,
-        Action::OpenFilters,
+        Action::ToggleFilters,
         Action::SelectTab(None),
     ] {
         assert!(actions.contains(&&expected), "missing {expected:?}");
     }
     assert!(
-        actions
-            .iter()
-            .any(|action| matches!(action, Action::SelectTab(Some(name)) if name == "$$$"))
+        actions.iter().any(
+            |action| matches!(action, Action::SelectTab(Some(name)) if name == "Currency Stash")
+        )
     );
     assert!(
         actions
@@ -183,11 +182,11 @@ fn selected_controls_have_text_markers_not_just_colour() {
         column: SortColumn::Name,
         descending: false,
     };
-    state.selected_tab = Some("$$$".to_owned());
+    state.selected_tab = Some("Currency Stash".to_owned());
     let (screen, _) = render(&state, 110, 100);
     assert!(screen.contains("[1D]"), "selected range marker");
     assert!(screen.contains("Name▲"), "ascending sort marker");
-    assert!(screen.contains("▸$$$"), "selected tab marker");
+    assert!(screen.contains("▸Currency Stash"), "selected tab marker");
     assert!(screen.contains("[Total]"), "selected chart mode marker");
     assert!(
         screen.contains("[Divines]"),
@@ -268,4 +267,229 @@ fn snapshots_view_lists_history() {
         hits.iter()
             .any(|(_, action)| matches!(action, Action::SelectSnapshot(_)))
     );
+}
+
+#[test]
+fn non_default_state_snapshots() {
+    let base = state_for(Source::Mock);
+
+    let mut hourly = base.clone();
+    hourly.chart_mode = ChartMode::Hourly;
+    let (screen, _) = render(&hourly, 110, 100);
+    assert!(screen.contains("[Hourly]"), "{screen}");
+    insta::assert_snapshot!("state_hourly_110x100", screen);
+
+    let mut percentage = base.clone();
+    percentage.breakdown_mode = stash_tui::app::BreakdownMode::Percentage;
+    let (screen, _) = render(&percentage, 110, 100);
+    assert!(screen.contains("[Percentage]"), "{screen}");
+    insta::assert_snapshot!("state_percentage_110x100", screen);
+
+    let mut snapshots = base.clone();
+    snapshots.view = ViewMode::Snapshots;
+    let (screen, _) = render(&snapshots, 110, 100);
+    assert!(screen.contains("TIME (UTC)"), "{screen}");
+    insta::assert_snapshot!("state_snapshots_110x100", screen);
+
+    let mut filters = base.clone();
+    filters.filters_open = true;
+    filters.filters.min_input = "50".to_owned();
+    filters.filters.min_total_chaos = 50.0;
+    filters.filters.category = Some("Currency".to_owned());
+    filters.filters.tab = Some("Currency Stash".to_owned());
+    let (screen, _) = render(&filters, 110, 100);
+    assert!(screen.contains("Min total (chaos): [50]"), "{screen}");
+    insta::assert_snapshot!("state_filters_110x100", screen);
+
+    let mut stale = base.clone();
+    stale.synced_at = NOW - 2 * 3_600_000;
+    let (screen, _) = render(&stale, 110, 100);
+    assert!(screen.contains("STALE >1h"), "{screen}");
+    insta::assert_snapshot!("state_stale_110x100", screen);
+
+    let mut error = base.clone();
+    error.status_error = Some("Session expired — update WEALTHY_EXILE_COOKIE".to_owned());
+    let (screen, _) = render(&error, 110, 100);
+    assert!(screen.contains("ERROR:"), "{screen}");
+    assert!(
+        screen.contains("Divine Orb"),
+        "last good data must remain: {screen}"
+    );
+    insta::assert_snapshot!("state_error_110x100", screen);
+}
+
+fn action_rect(hits: &HitRegistry<Action>, action: &Action) -> ratatui::layout::Rect {
+    hits.iter()
+        .find(|(_, candidate)| candidate == action)
+        .map(|(rect, _)| *rect)
+        .unwrap_or_else(|| panic!("no hit rect for {action:?}"))
+}
+
+fn click_action(state: &mut AppState, hits: &HitRegistry<Action>, action: &Action) {
+    let rect = action_rect(hits, action);
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: rect.x + rect.width / 2,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(state, mouse, hits);
+}
+
+#[test]
+fn mouse_clicks_reach_every_control() {
+    let mut state = state_for(Source::Mock);
+
+    // Range: move away from 7D, then click 7D.
+    state.range = Range::OneDay;
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::SetRange(Range::SevenDays));
+    assert_eq!(state.range, Range::SevenDays);
+
+    // Chart / breakdown / view toggles.
+    click_action(&mut state, &hits, &Action::SetChartMode(ChartMode::Hourly));
+    assert_eq!(state.chart_mode, ChartMode::Hourly);
+    click_action(
+        &mut state,
+        &hits,
+        &Action::SetBreakdownMode(stash_tui::app::BreakdownMode::Percentage),
+    );
+    assert_eq!(
+        state.breakdown_mode,
+        stash_tui::app::BreakdownMode::Percentage
+    );
+
+    // View toggle both ways.
+    click_action(&mut state, &hits, &Action::SetView(ViewMode::Snapshots));
+    assert_eq!(state.view, ViewMode::Snapshots);
+    click_action(&mut state, &hits, &Action::SetView(ViewMode::Tabs));
+    assert_eq!(state.view, ViewMode::Tabs);
+
+    // Tab chip changes the visible total, not just the rows.
+    let all_total = state.visible_total_chaos();
+    click_action(
+        &mut state,
+        &hits,
+        &Action::SelectTab(Some("Currency Stash".to_owned())),
+    );
+    assert_eq!(state.selected_tab.as_deref(), Some("Currency Stash"));
+    assert!(
+        (state.visible_total_chaos() - all_total).abs() > 1.0,
+        "tab selection should narrow the wealth total"
+    );
+
+    // Header sort: first click selects Name ascending, second reverses.
+    click_action(&mut state, &hits, &Action::Sort(SortColumn::Name));
+    assert_eq!(state.sort.column, SortColumn::Name);
+    assert!(!state.sort.descending);
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::Sort(SortColumn::Name));
+    assert!(state.sort.descending);
+
+    // Row checkbox, select-all, Sync, search.
+    let name = state.visible_items()[0].name.clone();
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::ToggleRow(name.clone()));
+    assert!(state.is_excluded(&name));
+    click_action(&mut state, &hits, &Action::ToggleAll);
+    click_action(&mut state, &hits, &Action::Sync);
+    assert!(state.status_message.is_some());
+    click_action(&mut state, &hits, &Action::FocusSearch);
+    assert!(state.search_focused);
+    state.search_focused = false;
+
+    // Filters popup opens and closes.
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::ToggleFilters);
+    assert!(state.filters_open);
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::CycleFilterCategory(1));
+    assert!(state.filters.category.is_some());
+    click_action(&mut state, &hits, &Action::CycleFilterTab(1));
+    assert!(state.filters.tab.is_some());
+
+    // Snapshot view and a row selection.
+    state.filters_open = false;
+    state.view = ViewMode::Snapshots;
+    let (_, hits) = render(&state, 110, 100);
+    let snapshot_id = state.series().last().unwrap().id;
+    click_action(&mut state, &hits, &Action::SelectSnapshot(snapshot_id));
+    assert_eq!(state.selected_snapshot, Some(snapshot_id));
+}
+
+#[test]
+fn snapshot_rows_can_be_selected_with_keys() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut state = state_for(Source::Mock);
+    state.view = ViewMode::Snapshots;
+    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    let first = state.selected_snapshot;
+    assert!(first.is_some(), "Down should select a snapshot row");
+    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+    assert!(state.selected_snapshot.is_some());
+    assert_ne!(state.selected_snapshot, first);
+}
+
+#[test]
+fn wheel_scrolls_only_over_the_table() {
+    let mut state = state_for(Source::Mock);
+    state.filters = stash_tui::app::Filters::default();
+    let (_, hits) = render(&state, 110, 100);
+    let table = action_rect(&hits, &Action::ScrollTarget);
+    let wheel = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::ScrollDown,
+        column: table.x + 5,
+        row: table.y + 4,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, wheel, &hits);
+    assert!(state.scroll > 0, "wheel over table should scroll");
+    let before = state.scroll;
+    let outside = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::ScrollDown,
+        column: 0,
+        row: 99,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, outside, &hits);
+    assert_eq!(state.scroll, before, "wheel outside the table is a no-op");
+}
+
+#[test]
+fn empty_space_clicks_are_no_ops() {
+    let mut state = state_for(Source::Mock);
+    let (_, hits) = render(&state, 110, 100);
+    assert!(hits.find(5, 99).is_none(), "status bar is not clickable");
+    let before_tab = state.selected_tab.clone();
+    let before_search = state.search.clone();
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: 5,
+        row: 99,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    assert_eq!(state.selected_tab, before_tab);
+    assert_eq!(state.search, before_search);
+}
+
+#[test]
+fn clicking_outside_the_filters_popup_closes_it() {
+    let mut state = state_for(Source::Mock);
+    state.filters_open = true;
+    let (_, hits) = render(&state, 110, 100);
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: 0,
+        row: 0,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    assert!(!state.filters_open);
 }

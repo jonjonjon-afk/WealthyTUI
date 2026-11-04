@@ -9,8 +9,10 @@ use std::collections::BTreeMap;
 use crate::model::{SnapshotPoint, StashItem, Timestamp};
 use crate::money;
 
-/// Number of category cells before the "Other" cell (SPEC: 11 biggest + Other).
-pub const BREAKDOWN_TOP: usize = 11;
+/// Categories up to this count are all shown. Above it, the top 11 get a cell and the rest are
+/// merged into "Other" (so the grid never exceeds 12 cells).
+pub const BREAKDOWN_MAX_CELLS: usize = 12;
+pub const BREAKDOWN_TOP: usize = BREAKDOWN_MAX_CELLS - 1;
 
 /// A rate (divines per hour) needs at least this much time between the first and last snapshot.
 /// Anything shorter is noise and renders as `n/a`, while the total is still shown.
@@ -141,6 +143,8 @@ pub fn points_in_range(
 #[derive(Debug, Clone, PartialEq)]
 pub struct CategorySlice {
     pub category: String,
+    /// Short, display-safe label. Unique within one breakdown (see [`unique_labels`]).
+    pub label: String,
     /// Value in chaos-equivalent.
     pub chaos: f64,
     /// Value in divines at the given rate (`None` if the rate is unusable).
@@ -149,7 +153,10 @@ pub struct CategorySlice {
     pub share: f64,
 }
 
-/// Group items by category, order by value, keep the top 11 and put the rest in "Other".
+/// Group items by category and order by value.
+///
+/// With up to [`BREAKDOWN_MAX_CELLS`] categories every category is shown. With more, the top
+/// [`BREAKDOWN_TOP`] keep their cells and the remainder is summed into one "Other" cell.
 pub fn breakdown(items: &[StashItem], chaos_per_divine: f64) -> Vec<CategorySlice> {
     let mut totals: BTreeMap<&str, f64> = BTreeMap::new();
     for item in items {
@@ -161,17 +168,24 @@ pub fn breakdown(items: &[StashItem], chaos_per_divine: f64) -> Vec<CategorySlic
     // Descending value; ties break by category name so output is deterministic.
     rows.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
 
+    let merged = rows.len() > BREAKDOWN_MAX_CELLS;
     let mut slices: Vec<CategorySlice> = Vec::new();
     let mut other = 0.0;
     for (index, (category, chaos)) in rows.into_iter().enumerate() {
-        if index < BREAKDOWN_TOP {
+        if !merged || index < BREAKDOWN_TOP {
             slices.push(slice(category.to_owned(), chaos, total, chaos_per_divine));
         } else {
             other += chaos;
         }
     }
-    if other > 0.0 {
+    if merged {
         slices.push(slice("Other".to_owned(), other, total, chaos_per_divine));
+    }
+
+    let categories: Vec<String> = slices.iter().map(|slice| slice.category.clone()).collect();
+    let labels = unique_labels(&categories);
+    for (slice, label) in slices.iter_mut().zip(labels) {
+        slice.label = label;
     }
     slices
 }
@@ -179,10 +193,48 @@ pub fn breakdown(items: &[StashItem], chaos_per_divine: f64) -> Vec<CategorySlic
 fn slice(category: String, chaos: f64, total: f64, chaos_per_divine: f64) -> CategorySlice {
     CategorySlice {
         category,
+        label: String::new(),
         chaos,
         divines: money::to_divines(chaos, chaos_per_divine),
         share: if total > 0.0 { chaos / total } else { 0.0 },
     }
+}
+
+/// Short display label for a category. Long names are abbreviated before the cell width does any
+/// truncating, so similar categories stay distinguishable.
+pub fn short_label(category: &str) -> String {
+    match category {
+        "Divination Cards" => "Div. Cards".to_owned(),
+        "Divination Card" => "Div. Card".to_owned(),
+        "Unique Armour" => "Uniq. Armour".to_owned(),
+        "Unique Armours" => "Uniq. Armours".to_owned(),
+        "Unique Weapon" => "Uniq. Weapon".to_owned(),
+        "Unique Weapons" => "Uniq. Weapons".to_owned(),
+        "Unique Accessory" => "Uniq. Accessory".to_owned(),
+        "Unique Accessories" => "Uniq. Accessories".to_owned(),
+        "Allflame Embers" => "Allflame".to_owned(),
+        "Enshrouding Crystals" => "Enshroud Cryst.".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+/// Assign unique labels, disambiguating collisions with a numeric suffix. The suffix is only
+/// needed for provider categories the static abbreviations do not know about.
+pub fn unique_labels(categories: &[String]) -> Vec<String> {
+    let mut used = BTreeMap::<String, usize>::new();
+    let mut labels = Vec::with_capacity(categories.len());
+    for category in categories {
+        let base = short_label(category);
+        let count = used.entry(base.clone()).or_insert(0);
+        *count += 1;
+        let label = if *count == 1 {
+            base
+        } else {
+            format!("{base} #{count}")
+        };
+        labels.push(label);
+    }
+    labels
 }
 
 #[cfg(test)]
@@ -406,44 +458,122 @@ mod tests {
         assert_eq!(summary.divines_per_hour, None);
     }
 
-    #[test]
-    fn breakdown_groups_sorts_and_caps_at_eleven_plus_other() {
-        let mut items = Vec::new();
-        for index in 0..12 {
-            items.push(StashItem {
+    fn breakdown_items(count: usize) -> Vec<StashItem> {
+        (0..count)
+            .map(|index| StashItem {
                 name: format!("Item {index}"),
-                tab: "dump".to_owned(),
-                category: format!("C{index}"),
+                tab: "tab".to_owned(),
+                category: format!("Category {index:02}"),
                 quantity: 1,
-                unit_price_chaos: (12 - index) as f64,
+                unit_price_chaos: (count - index) as f64,
                 icon_url: None,
-            });
-        }
-        let slices = breakdown(&items, 10.0);
-        assert_eq!(slices.len(), 12, "11 categories + Other");
-        assert_eq!(slices[0].category, "C0"); // 12c
-        assert_eq!(slices[10].category, "C10"); // 2c
-        assert_eq!(slices.last().unwrap().category, "Other"); // the 1c remainder
-        let share_sum: f64 = slices.iter().map(|slice| slice.share).sum();
-        assert!((share_sum - 1.0).abs() < 1e-9);
-        assert_eq!(slices[0].divines, Some(1.2));
+            })
+            .collect()
     }
 
     #[test]
-    fn breakdown_with_eleven_or_fewer_categories_has_no_other() {
-        let items: Vec<StashItem> = (0..11)
-            .map(|index| StashItem {
-                name: format!("Item {index}"),
-                tab: "dump".to_owned(),
-                category: format!("Category {index}"),
-                quantity: 1,
-                unit_price_chaos: 1.0,
-                icon_url: None,
-            })
-            .collect();
-        let slices = breakdown(&items, 394.0);
-        assert_eq!(slices.len(), 11);
-        assert!(slices.iter().all(|slice| slice.category != "Other"));
+    fn breakdown_shows_all_categories_up_to_twelve() {
+        for count in [11, 12] {
+            let items = breakdown_items(count);
+            let slices = breakdown(&items, 10.0);
+            assert_eq!(
+                slices.len(),
+                count,
+                "{count} categories should all be shown"
+            );
+            assert!(slices.iter().all(|slice| slice.category != "Other"));
+            assert_eq!(slices[0].category, "Category 00");
+            assert_eq!(
+                slices.last().unwrap().category,
+                format!("Category {:02}", count - 1)
+            );
+        }
+    }
+
+    #[test]
+    fn breakdown_merges_only_above_twelve_categories() {
+        let items = breakdown_items(13);
+        let slices = breakdown(&items, 10.0);
+        assert_eq!(slices.len(), BREAKDOWN_MAX_CELLS, "11 cells + Other");
+        assert_eq!(slices.last().unwrap().category, "Other");
+        assert_eq!(slices[10].category, "Category 10");
+        assert_eq!(slices[11].category, "Other");
+    }
+
+    #[test]
+    fn breakdown_cells_sum_to_the_wealth_total_within_tolerance() {
+        // Tolerance: 1e-9 chaos-equivalent (floating-point arithmetic only; display rounding is
+        // applied later by `money` and is not part of this invariant).
+        const TOLERANCE_CHAOS: f64 = 1e-9;
+        for count in [1, 11, 12, 13, 40] {
+            let items = breakdown_items(count);
+            let expected: f64 = items.iter().map(|item| item.total_chaos()).sum();
+            let sum: f64 = breakdown(&items, 10.0)
+                .iter()
+                .map(|slice| slice.chaos)
+                .sum();
+            assert!(
+                (sum - expected).abs() < TOLERANCE_CHAOS,
+                "{count} categories: {sum} != {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn long_category_labels_stay_distinguishable() {
+        let categories: Vec<String> = [
+            "Divination Cards",
+            "Divination Card",
+            "Unique Armour",
+            "Unique Armours",
+            "Unique Weapon",
+            "Unique Weapons",
+            "Unique Accessory",
+            "Unique Accessories",
+            "Allflame Embers",
+            "Enshrouding Crystals",
+            "Skill Gems",
+            "Currency",
+        ]
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect();
+        let labels = unique_labels(&categories);
+        let unique: std::collections::BTreeSet<&str> = labels.iter().map(String::as_str).collect();
+        assert_eq!(unique.len(), categories.len(), "labels: {labels:?}");
+        assert!(labels.contains(&"Div. Cards".to_owned()));
+        assert!(labels.contains(&"Uniq. Armour".to_owned()));
+        assert!(labels.contains(&"Uniq. Weapon".to_owned()));
+    }
+
+    #[test]
+    fn unknown_collisions_are_disambiguated() {
+        let labels = unique_labels(&["Foo".to_owned(), "Foo".to_owned()]);
+        assert_eq!(labels, ["Foo", "Foo #2"]);
+        let slices = breakdown(
+            &[
+                StashItem {
+                    name: "A".to_owned(),
+                    tab: "tab".to_owned(),
+                    category: "Unique Weapon".to_owned(),
+                    quantity: 1,
+                    unit_price_chaos: 2.0,
+                    icon_url: None,
+                },
+                StashItem {
+                    name: "B".to_owned(),
+                    tab: "tab".to_owned(),
+                    category: "Unique Weapons".to_owned(),
+                    quantity: 1,
+                    unit_price_chaos: 1.0,
+                    icon_url: None,
+                },
+            ],
+            10.0,
+        );
+        let labels: std::collections::BTreeSet<&str> =
+            slices.iter().map(|slice| slice.label.as_str()).collect();
+        assert_eq!(labels.len(), slices.len());
     }
 
     #[test]

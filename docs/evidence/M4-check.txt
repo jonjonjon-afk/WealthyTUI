@@ -1,0 +1,173 @@
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+    Checking stash-tui v0.1.0 (/home/wps/Projects/wealthy)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s
+cargo test
+   Compiling stash-tui v0.1.0 (/home/wps/Projects/wealthy)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
+     Running unittests src/lib.rs (target/debug/deps/stash_tui-7ce075130f4f312b)
+
+running 97 tests
+test aggregate::tests::a_hand_computed_45_day_timeline_matches_literal_constants ... ok
+test aggregate::tests::a_range_boundary_is_inclusive_and_excludes_one_millisecond_earlier ... ok
+test aggregate::tests::a_stale_latest_snapshot_makes_short_ranges_na ... ok
+test aggregate::tests::a_rate_change_uses_each_snapshots_own_rate ... ok
+test aggregate::tests::a_rate_needs_at_least_fifteen_minutes_of_span ... ok
+test aggregate::tests::breakdown_of_nothing_is_empty_and_shares_are_finite ... ok
+test aggregate::tests::breakdown_merges_only_above_twelve_categories ... ok
+test aggregate::tests::fewer_than_two_snapshots_means_na_rates ... ok
+test aggregate::tests::breakdown_shows_all_categories_up_to_twelve ... ok
+test aggregate::tests::identical_timestamps_cannot_divide_by_zero ... ok
+test aggregate::tests::breakdown_cells_sum_to_the_wealth_total_within_tolerance ... ok
+test aggregate::tests::negative_deltas_are_allowed ... ok
+test aggregate::tests::long_category_labels_stay_distinguishable ... ok
+test aggregate::tests::out_of_order_input_is_sorted_before_calculation ... ok
+test aggregate::tests::ranges_select_the_right_snapshots_and_totals ... ok
+test aggregate::tests::unknown_collisions_are_disambiguated ... ok
+test app::tests::default_sort_is_total_descending ... ok
+test app::tests::equal_sort_keys_break_ties_by_name_ascending ... ok
+test app::tests::actions_change_state_without_io ... ok
+test app::tests::excluding_a_row_removes_it_from_the_total_and_breakdown ... ok
+test app::tests::tab_filter_and_search_narrow_the_rows ... ok
+test app::tests::filters_apply_minimum_category_and_tab ... ok
+test clock::tests::fake_clock_is_controllable ... ok
+test clock::tests::system_clock_is_after_the_2020s ... ok
+test cli::tests::the_gate_command_parses ... ok
+test demo::tests::timestamps_are_aligned_to_the_step ... ok
+test cli::tests::defaults_are_mock_poe2_with_a_seed ... ok
+test hit::tests::empty_rectangles_are_ignored ... ok
+test dump::tests::rows_are_sorted_by_total_descending ... ok
+test hit::tests::finds_the_registered_action ... ok
+test cli::tests::unknown_sources_and_games_are_rejected ... ok
+test hit::tests::overlapping_rectangles_use_the_topmost ... ok
+test dump::tests::numbers_use_the_money_module_and_thousands_separators ... ok
+test dump::tests::header_names_source_game_league_database_and_snapshot ... ok
+test dump::tests::empty_stash_renders_without_panicking ... ok
+test dump::tests::ranges_show_na_below_two_snapshots ... ok
+test input::tests::search_typing_and_escape_work ... ok
+test cli::tests::a_custom_database_path_parses ... ok
+test logging::tests::log_directory_is_under_a_data_directory ... ok
+test model::tests::games_and_sources_have_stable_strings ... ok
+test model::tests::item_totals_are_quantity_times_unit_price ... ok
+test money::tests::divine_values_use_one_decimal_and_drop_trailing_zero ... ok
+test money::tests::chaos_values_follow_the_three_bands ... ok
+test money::tests::negative_values_keep_their_sign ... ok
+test input::tests::keyboard_reaches_every_control ... ok
+test money::tests::quantities_use_thousands_separators ... ok
+test money::tests::the_divine_boundary_has_an_epsilon_on_both_sides ... ok
+test input::tests::filter_keys_edit_min_category_and_tab ... ok
+test money::tests::rates_are_plain_numbers ... ok
+test money::tests::divines_helper_formats_rates ... ok
+test money::tests::exactly_one_divine_stays_in_chaos_because_the_screenshot_wins ... ok
+test money::tests::non_finite_values_are_not_money ... ok
+test money::tests::unusable_rate_falls_back_to_chaos ... ok
+test paths::tests::override_wins_for_every_source ... ok
+test paths::tests::each_source_gets_its_own_database_file ... ok
+test providers::fixture::tests::fixture_refuses_poe2 ... ok
+test providers::fixture::tests::fixture_has_the_golden_rate_and_rows ... ok
+test cli::tests::mock_rate_and_demo_window_are_validated ... ok
+test cli::tests::every_fault_kind_parses ... ok
+test providers::fixture::tests::fixture_tab_totals_match_the_items ... ok
+test providers::mock::tests::chaos_is_always_one_chaos_and_divine_matches_the_rate ... ok
+test providers::mock::tests::every_tab_matches_at_least_one_item_and_every_item_has_a_tab ... ok
+test providers::mock::tests::price_provider_reports_the_game_rate ... ok
+test providers::mock::tests::a_rate_override_is_used_for_both_games ... ok
+test providers::mock::tests::different_seeds_produce_different_quantities ... ok
+test providers::mock::tests::loading_is_deterministic_for_the_same_clock_and_seed ... ok
+test providers::mock::tests::prices_drift_between_hours ... ok
+test providers::mock::tests::quantities_and_prices_are_positive ... ok
+test providers::mock::tests::tab_names_are_synthetic_not_real_account_names ... ok
+test providers::tests::request_falls_back_to_the_game_default_league ... ok
+test providers::tests::unimplemented_sources_fail_with_a_clear_message ... ok
+test text::tests::combining_marks_take_no_columns ... ok
+test text::tests::long_ascii_names_get_an_ellipsis_at_the_right_width ... ok
+test text::tests::padding_uses_display_width ... ok
+test text::tests::short_text_is_untouched ... ok
+test text::tests::tiny_widths_do_not_panic ... ok
+test text::tests::wide_characters_are_measured_by_display_width ... ok
+test timefmt::tests::known_epochs_format_correctly ... ok
+test timefmt::tests::relative_times_read_naturally ... ok
+test ui::tests::colours_parse_from_hex ... ok
+test ui::tests::percent_formatting_has_no_colour_dependency ... ok
+test ui::tests::selected_toggles_have_a_non_colour_marker ... ok
+test store::tests::tab_history_reads_precomputed_tab_totals ... ok
+test store::tests::empty_database_has_no_points_or_latest ... ok
+test store::tests::each_point_carries_its_own_rate_and_divines ... ok
+test store::tests::tab_totals_are_stored_per_tab ... ok
+test store::tests::round_trips_items_tabs_and_prices ... ok
+test store::tests::range_queries_use_precomputed_totals_and_never_sum_item_rows ... ok
+test store::tests::out_of_order_inserts_are_read_back_in_time_order ... ok
+test store::tests::duplicate_timestamps_replace_instead_of_duplicating ... ok
+test store::tests::saving_many_writes_everything_in_one_call ... ok
+test store::tests::v2_migration_backfills_totals_from_v1_rows ... ok
+test store::tests::migrations_are_idempotent_and_preserve_data ... ok
+test demo::tests::the_divine_orb_always_equals_the_snapshot_rate ... ok
+test demo::tests::backfill_writes_one_snapshot_every_thirty_minutes ... ok
+test demo::tests::backfill_is_idempotent ... ok
+test demo::tests::backfill_produces_growth_over_the_window ... ok
+
+test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running unittests src/main.rs (target/debug/deps/stash_tui-b56620b042d33cdb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli_dump.rs (target/debug/deps/cli_dump-87ca2a7b38c86046)
+
+running 6 tests
+test demo_history_is_rejected_for_real_sources ... ok
+test the_live_source_fails_loudly_and_without_writing_data ... ok
+test the_poe1_fixture_works_offline ... ok
+test dump_honours_game_league_and_the_divine_rate_override ... ok
+test dump_prints_a_table_and_exits ... ok
+test demo_history_produces_ranges_and_snapshots ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/format.rs (target/debug/deps/format-5fb617603e6eb211)
+
+running 4 tests
+test divines_per_hour_uses_the_divines_formatter ... ok
+test every_golden_row_matches_the_screenshot ... ok
+test the_wealth_panel_shows_23_divines ... ok
+test the_breakdown_cells_match_the_screenshot ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/storage_isolation.rs (target/debug/deps/storage_isolation-771f07105e67ef97)
+
+running 4 tests
+test a_failed_live_run_creates_no_database_at_all ... ok
+test a_dump_persists_a_readable_snapshot_in_the_source_database ... ok
+test a_db_override_is_used_instead_of_the_source_path ... ok
+test a_mock_run_does_not_touch_the_live_or_poe1_database ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/ui.rs (target/debug/deps/ui-4dfc6cf504107a75)
+
+running 13 tests
+test snapshot_rows_can_be_selected_with_keys ... ok
+test selected_controls_have_text_markers_not_just_colour ... ok
+test every_control_registers_a_hit_rect ... ok
+test clicking_outside_the_filters_popup_closes_it ... ok
+test the_topmost_rectangle_wins ... ok
+test snapshots_view_lists_history ... ok
+test hourly_chart_mode_renders_without_panicking ... ok
+test wheel_scrolls_only_over_the_table ... ok
+test empty_space_clicks_are_no_ops ... ok
+test long_names_and_wide_characters_are_truncated_by_display_width ... ok
+test mouse_clicks_reach_every_control ... ok
+test non_default_state_snapshots ... ok
+test render_snapshots ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+   Doc-tests stash_tui
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

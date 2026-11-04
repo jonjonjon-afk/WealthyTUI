@@ -2,6 +2,7 @@
 //! stored with their own divine rate and with every item's quantity and unit price so the later
 //! "at constant prices" figure is possible without re-fetching anything.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -175,6 +176,40 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Per-tab wealth history from the precomputed `snapshot_tabs.total_chaos` column.
+    pub fn tab_points(
+        &self,
+        game: Game,
+        league: &str,
+    ) -> Result<BTreeMap<String, Vec<SnapshotPoint>>, StoreError> {
+        let mut statement = self.conn.prepare(
+            r#"
+            SELECT t.name, s.id, s.taken_at, s.divine_rate_chaos, t.total_chaos
+            FROM snapshot_tabs t
+            JOIN snapshots s ON s.id = t.snapshot_id
+            WHERE s.game = ?1 AND s.league = ?2
+            ORDER BY s.taken_at ASC, s.id ASC
+            "#,
+        )?;
+        let rows = statement.query_map(params![game.as_str(), league], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                SnapshotPoint {
+                    id: row.get(1)?,
+                    taken_at: row.get(2)?,
+                    divine_rate_chaos: row.get(3)?,
+                    total_chaos: row.get(4)?,
+                },
+            ))
+        })?;
+        let mut by_tab: BTreeMap<String, Vec<SnapshotPoint>> = BTreeMap::new();
+        for row in rows {
+            let (tab, point) = row?;
+            by_tab.entry(tab).or_default().push(point);
+        }
+        Ok(by_tab)
     }
 
     pub fn latest_point(
@@ -625,6 +660,41 @@ mod tests {
         assert_eq!(points[0].total_chaos, 50.0);
         let loaded = store.load_snapshot(points[0].id).unwrap().unwrap();
         assert_eq!(loaded.tabs[0].total_chaos, 50.0);
+    }
+
+    #[test]
+    fn tab_history_reads_precomputed_tab_totals() {
+        let (_dir, mut store) = store();
+        let mut first = snapshot(
+            1_700_000_000_000,
+            10.0,
+            vec![item("Chaos Orb", 10, 1.0), item("Divine Orb", 2, 10.0)],
+        );
+        first.tabs = vec![
+            StashTab {
+                id: "currency".to_owned(),
+                name: "Currency Stash".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 1,
+                total_chaos: 0.0,
+            },
+            StashTab {
+                id: "misc".to_owned(),
+                name: "Misc Stash".to_owned(),
+                colour: None,
+                position: 1,
+                item_count: 1,
+                total_chaos: 0.0,
+            },
+        ];
+        first.items[0].tab = "Misc Stash".to_owned();
+        first.items[1].tab = "Currency Stash".to_owned();
+        store.save_snapshot(&first).unwrap();
+
+        let by_tab = store.tab_points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(by_tab["Misc Stash"][0].total_chaos, 10.0);
+        assert_eq!(by_tab["Currency Stash"][0].total_chaos, 20.0);
     }
 
     #[test]

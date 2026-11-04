@@ -1,0 +1,265 @@
+//! Event → Action translation. No state changes here; `app::update` does that.
+
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+
+use crate::app::{Action, AppState, BreakdownMode, ChartMode, ViewMode};
+use crate::hit::HitRegistry;
+
+/// Handle a key. Returns `true` when the app should quit.
+pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
+    if key.kind != KeyEventKind::Press {
+        return false;
+    }
+    let control = key.modifiers.contains(KeyModifiers::CONTROL);
+    if control && key.code == KeyCode::Char('c') {
+        return true;
+    }
+
+    if state.filters_open {
+        let action = match key.code {
+            KeyCode::Esc => Some(Action::ToggleFilters),
+            KeyCode::Backspace => Some(Action::FilterMinBackspace),
+            KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
+                Some(Action::FilterMinInput(character))
+            }
+            KeyCode::Char('c') => Some(Action::CycleFilterCategory(1)),
+            KeyCode::Char('t') => Some(Action::CycleFilterTab(1)),
+            KeyCode::Char('x') => Some(Action::ClearFilters),
+            KeyCode::Char('q') => return true,
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
+    if state.search_focused {
+        let action = match key.code {
+            KeyCode::Esc | KeyCode::Enter => Some(Action::BlurSearch),
+            KeyCode::Backspace => Some(Action::SearchBackspace),
+            KeyCode::Char(character) if !control => Some(Action::SearchInput(character)),
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
+    let action = match key.code {
+        KeyCode::Esc | KeyCode::Char('q') => return true,
+        KeyCode::Char('/') => Some(Action::FocusSearch),
+        KeyCode::Char('f') => Some(Action::ToggleFilters),
+        KeyCode::Char('m') => Some(Action::SetChartMode(match state.chart_mode {
+            ChartMode::Total => ChartMode::Hourly,
+            ChartMode::Hourly => ChartMode::Total,
+        })),
+        KeyCode::Char('b') => Some(Action::SetBreakdownMode(match state.breakdown_mode {
+            BreakdownMode::Divines => BreakdownMode::Percentage,
+            BreakdownMode::Percentage => BreakdownMode::Divines,
+        })),
+        KeyCode::Char('v') => Some(Action::SetView(match state.view {
+            ViewMode::Tabs => ViewMode::Snapshots,
+            ViewMode::Snapshots => ViewMode::Tabs,
+        })),
+        KeyCode::Char('1') => Some(Action::SetRange(crate::aggregate::Range::Lifetime)),
+        KeyCode::Char('2') => Some(Action::SetRange(crate::aggregate::Range::OneDay)),
+        KeyCode::Char('3') => Some(Action::SetRange(crate::aggregate::Range::SevenDays)),
+        KeyCode::Char('4') => Some(Action::SetRange(crate::aggregate::Range::ThirtyDays)),
+        KeyCode::Tab => Some(Action::CycleTab(1)),
+        KeyCode::BackTab => Some(Action::CycleTab(-1)),
+        KeyCode::Char('o') => Some(Action::CycleSort),
+        KeyCode::Char('r') => Some(Action::ReverseSort),
+        KeyCode::Char('s') => Some(Action::Sync),
+        KeyCode::Char('a') => Some(Action::ToggleAll),
+        KeyCode::Down => Some(Action::MoveCursor(1)),
+        KeyCode::Up => Some(Action::MoveCursor(-1)),
+        KeyCode::Char(' ') => Some(Action::ToggleCursor),
+        KeyCode::PageDown => Some(Action::ScrollBy(10)),
+        KeyCode::PageUp => Some(Action::ScrollBy(-10)),
+        KeyCode::Home => Some(Action::ScrollTop),
+        KeyCode::End => Some(Action::ScrollBottom),
+        _ => None,
+    };
+    if let Some(action) = action {
+        crate::app::update(state, action);
+    }
+    false
+}
+
+/// Handle a mouse event through the hit registry.
+pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<Action>) -> bool {
+    let action = hits.find(mouse.column, mouse.row).cloned();
+    match mouse.kind {
+        MouseEventKind::Down(MouseButton::Left) => {
+            if let Some(action) = action
+                && action != Action::ScrollTarget
+            {
+                crate::app::update(state, action);
+            }
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::ScrollTarget) =>
+        {
+            crate::app::update(state, Action::ScrollBy(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::ScrollTarget) =>
+        {
+            crate::app::update(state, Action::ScrollBy(-3));
+        }
+        _ => {}
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{SortColumn, StateMeta};
+    use crate::model::{Game, PriceData, StashData, StashItem};
+    use crate::{Clock, FakeClock};
+    use std::path::PathBuf;
+
+    fn state() -> AppState {
+        let items = vec![
+            StashItem {
+                name: "Divine Orb".to_owned(),
+                tab: "Currency Stash".to_owned(),
+                category: "Currency".to_owned(),
+                quantity: 1,
+                unit_price_chaos: 394.0,
+                icon_url: None,
+            },
+            StashItem {
+                name: "Chaos Orb".to_owned(),
+                tab: "Currency Stash".to_owned(),
+                category: "Currency".to_owned(),
+                quantity: 10,
+                unit_price_chaos: 1.0,
+                icon_url: None,
+            },
+        ];
+        let tabs = vec![
+            crate::model::StashTab {
+                id: "currency".to_owned(),
+                name: "Currency Stash".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 2,
+                total_chaos: 404.0,
+            },
+            crate::model::StashTab {
+                id: "gem".to_owned(),
+                name: "Gem Stash".to_owned(),
+                colour: None,
+                position: 1,
+                item_count: 0,
+                total_chaos: 0.0,
+            },
+        ];
+        let clock = FakeClock::new(1_800_000_000_000);
+        AppState::new(
+            StashData {
+                items,
+                tabs,
+                synced_at: 0,
+                read_at: clock.now(),
+            },
+            PriceData {
+                chaos_per_divine: 394.0,
+            },
+            crate::app::History::default(),
+            StateMeta {
+                source: "mock".to_owned(),
+                game: Game::Poe2,
+                league: "Forbidden Rites".to_owned(),
+                database: PathBuf::from("/tmp/test.sqlite3"),
+                snapshot_id: 1,
+                synced_at: clock.now(),
+                now: clock.now(),
+            },
+        )
+    }
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn keyboard_reaches_every_control() {
+        let mut state = state();
+        assert!(!handle_key(&mut state, key(KeyCode::Char('3'))));
+        assert_eq!(state.range, crate::aggregate::Range::SevenDays);
+        handle_key(&mut state, key(KeyCode::Char('2')));
+        assert_eq!(state.range, crate::aggregate::Range::OneDay);
+        handle_key(&mut state, key(KeyCode::Char('m')));
+        assert_eq!(state.chart_mode, ChartMode::Hourly);
+        handle_key(&mut state, key(KeyCode::Char('b')));
+        assert_eq!(state.breakdown_mode, BreakdownMode::Percentage);
+        handle_key(&mut state, key(KeyCode::Char('v')));
+        assert_eq!(state.view, ViewMode::Snapshots);
+        handle_key(&mut state, key(KeyCode::Tab));
+        assert_eq!(state.selected_tab.as_deref(), Some("Currency Stash"));
+        handle_key(&mut state, key(KeyCode::Tab));
+        assert_eq!(state.selected_tab.as_deref(), Some("Gem Stash"));
+        handle_key(&mut state, key(KeyCode::Tab));
+        assert_eq!(state.selected_tab, None);
+        handle_key(&mut state, key(KeyCode::Char('o')));
+        assert_eq!(state.sort.column, SortColumn::Name);
+        assert!(!state.sort.descending);
+        handle_key(&mut state, key(KeyCode::Char('r')));
+        assert!(state.sort.descending);
+        handle_key(&mut state, key(KeyCode::Char('s')));
+        assert!(state.status_message.is_some());
+        handle_key(&mut state, key(KeyCode::Char('a')));
+        assert!(state.excluded.len() == 2);
+        handle_key(&mut state, key(KeyCode::Home));
+        assert_eq!(state.scroll, 0);
+        handle_key(&mut state, key(KeyCode::PageDown));
+        assert!(state.scroll > 0);
+        handle_key(&mut state, key(KeyCode::Home));
+        handle_key(&mut state, key(KeyCode::Down));
+        handle_key(&mut state, key(KeyCode::Char(' ')));
+        assert!(!state.excluded.is_empty());
+    }
+
+    #[test]
+    fn search_typing_and_escape_work() {
+        let mut state = state();
+        handle_key(&mut state, key(KeyCode::Char('/')));
+        assert!(state.search_focused);
+        for character in "divine".chars() {
+            handle_key(&mut state, key(KeyCode::Char(character)));
+        }
+        assert_eq!(state.search, "divine");
+        handle_key(&mut state, key(KeyCode::Backspace));
+        assert_eq!(state.search, "divin");
+        handle_key(&mut state, key(KeyCode::Esc));
+        assert!(!state.search_focused);
+        assert!(
+            handle_key(&mut state, key(KeyCode::Esc)),
+            "second Esc quits"
+        );
+    }
+
+    #[test]
+    fn filter_keys_edit_min_category_and_tab() {
+        let mut state = state();
+        handle_key(&mut state, key(KeyCode::Char('f')));
+        assert!(state.filters_open);
+        for character in "5".chars() {
+            handle_key(&mut state, key(KeyCode::Char(character)));
+        }
+        assert_eq!(state.filters.min_total_chaos, 5.0);
+        handle_key(&mut state, key(KeyCode::Char('c')));
+        assert!(state.filters.category.is_some());
+        handle_key(&mut state, key(KeyCode::Char('x')));
+        assert!(!state.filters.is_active());
+        handle_key(&mut state, key(KeyCode::Esc));
+        assert!(!state.filters_open);
+    }
+}

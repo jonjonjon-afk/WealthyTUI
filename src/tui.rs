@@ -3,15 +3,15 @@
 use std::io;
 
 use ratatui::DefaultTerminal;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{self, Event};
 
 use crate::app::{Action, AppState};
 use crate::hit::HitRegistry;
-use crate::ui;
+use crate::{input, ui};
 
 pub fn run(
     terminal: &mut DefaultTerminal,
-    state: &AppState,
+    state: &mut AppState,
     hits: &mut HitRegistry<Action>,
 ) -> io::Result<()> {
     loop {
@@ -25,13 +25,13 @@ pub fn run(
         }
 
         match event::read()? {
-            Event::Key(key) if key.kind == KeyEventKind::Press => {
-                let quit = matches!(key.code, KeyCode::Char('q') | KeyCode::Esc)
-                    || (key.modifiers.contains(KeyModifiers::CONTROL)
-                        && matches!(key.code, KeyCode::Char('c')));
-                if quit {
+            Event::Key(key) => {
+                if input::handle_key(state, key) {
                     return Ok(());
                 }
+            }
+            Event::Mouse(mouse) => {
+                input::handle_mouse(state, mouse, hits);
             }
             Event::Resize(_, _) => {}
             _ => {}

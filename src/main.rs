@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 
 use stash_tui::aggregate::{self, Range, RangeSummary};
-use stash_tui::app::{Action, AppState, StateMeta};
+use stash_tui::app::{Action, AppState, History, StateMeta};
 use stash_tui::cli::Cli;
 use stash_tui::dump::{self, DumpContext};
 use stash_tui::hit::HitRegistry;
@@ -110,6 +110,7 @@ fn run(cli: Cli) -> Result<()> {
     };
     let snapshot_id = store.save_snapshot(&snapshot)?;
     let points = store.points(game, request.league())?;
+    let tab_points = store.tab_points(game, request.league())?;
     let observed_at = stash.read_at;
     let synced_at = stash.synced_at;
     let summaries: Vec<RangeSummary> = Range::ALL
@@ -149,11 +150,13 @@ fn run(cli: Cli) -> Result<()> {
         bail!("stdout is not a terminal; use --dump for non-interactive output");
     }
 
-    let state = AppState::new(
+    let mut state = AppState::new(
         stash,
         prices,
-        points,
-        summaries,
+        History {
+            all: points,
+            by_tab: tab_points,
+        },
         StateMeta {
             source: providers.stash.name().to_owned(),
             game,
@@ -166,7 +169,7 @@ fn run(cli: Cli) -> Result<()> {
     );
     let mut hits: HitRegistry<Action> = HitRegistry::new();
     let mut session = terminal::Session::init().context("could not initialise the terminal")?;
-    let result = tui::run(&mut session.terminal, &state, &mut hits);
+    let result = tui::run(&mut session.terminal, &mut state, &mut hits);
     // Restore the terminal before reporting any error to stderr.
     drop(session);
     result.context("TUI session failed")

@@ -11,6 +11,7 @@ pub mod clock;
 pub mod demo;
 pub mod dump;
 pub mod hit;
+pub mod input;
 pub mod logging;
 pub mod model;
 pub mod money;
