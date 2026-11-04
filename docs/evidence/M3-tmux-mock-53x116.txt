@@ -1,21 +1,21 @@
 ┌ Wealth ───────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        │
-│130.3d  0.069d/h                                   │
+│129.8d  0.066d/h                                   │
 │Synced 1 min ago                                   │
-│132.9d│                                       ⢀  ⡀⣀│
-│      │                           ⣀⣀⣀⣤⡤⣤⡤⠲⠖⠲⠒⠛⠋⠉⠉⠈ │
-│      │        ⢀⣀⣀⣀⣠⣀⣠⣄⣤⡤⠴⠴⠖⠶⠚⠛⠚⠛⠉                 │
-│      │⢀⣀⣀⣤⣤⠤⠚⠛⠉⠉⠉⠈⠈                               │
-│116.1d│⠉⠉                                          │
+│132.9d│                                         ⢀⣀⣀│
+│      │                          ⢀⣀⣀⣀⣄⡤⣠⡤⠶⠖⠲⠒⠛⠋⠉⠉⠉⠈│
+│      │         ⢀⣀⣀⣠⣀⣠⣀⣤⢤⠤⠴⠶⠶⠺⠚⠚⠋⠉ ⠁               │
+│      │⢀⣀⣀⣄⣤⣴⠚⠋⠉⠉⠉⠉⠉⠉                              │
+│116.2d│⠉⠉⠉                                         │
 │      └────────────────────────────────────────────│
 │ Oct 28                                      Nov 04│
 └───────────────────────────────────────────────────┘
 ┌ Breakdown ────────────────────────────────────────┐
 │[Divines]  Percentage                              │
-│90.2d Currency   16.2d Fragments  8.3d Essences    │
-│5.5d Delirium O… 5.3d Skill Gems  1.4d Maps        │
-│1.4d Scarabs     9c Tablets       5.2c Divination… │
-│5.1c Unique Arm… 0.057c Unique W…                  │
+│90.2d Currency   15.7d Fragments  8.2d Essences    │
+│5.5d Skill Gems  5.4d Delirium O… 1.5d Scarabs     │
+│1.4d Maps        8.7c Tablets     5.2c Unique Arm… │
+│5.1c Divination… 0.059c Unique W…                  │
 │                                                   │
 │                                                   │
 │                                                   │
@@ -29,33 +29,33 @@
 │[x] Name              Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│
 │[x] Chaos Orb         $$$       720      1c   74.9d│
-│[x] Breach Splinter   FRAGS   3,557  0.029c   10.9d│
+│[x] Breach Splinter   FRAGS   3,557  0.028c   10.5d│
 │[x] Divine Orb        $$$         7    9.6c      7d│
-│[x] Simulacrum Splin… FRAGS     230    0.2c    4.7d│
+│[x] Simulacrum Splin… FRAGS     230    0.2c    4.6d│
 │[x] Perfect Essence … ESS         4    8.8c    3.7d│
-│[x] Uncut Skill Gem … GEM         5    5.7c      3d│
-│[x] Liquid Emotion (… DELI       69    0.4c    2.8d│
-│[x] Greater Essence … ESS        14    1.9c    2.8d│
-│[x] Liquid Emotion (… DELI       25      1c    2.7d│
-│[x] Thunderstorm - 2… GEM         2      1d      2d│
+│[x] Uncut Skill Gem … GEM         5    5.8c      3d│
+│[x] Liquid Emotion (… DELI       69    0.4c    2.7d│
+│[x] Greater Essence … ESS        14    1.9c    2.7d│
+│[x] Liquid Emotion (… DELI       25      1c    2.6d│
+│[x] Thunderstorm - 2… GEM         2      1d    2.1d│
 │[x] Artificer's Orb   $$$       103    0.2c      2d│
+│[x] Orb of Annulment  $$$        15    1.2c    1.9d│
 │[x] Essence of the B… ESS        61    0.3c    1.8d│
-│[x] Orb of Annulment  $$$        15    1.1c    1.7d│
+│[x] Harvest Scarab o… FRAGS       4    3.5c    1.5d│
 │[x] Waystone (Tier 1… MAP        28    0.5c    1.4d│
-│[x] Harvest Scarab o… FRAGS       4    3.3c    1.4d│
 │[x] Regal Orb         $$$       308   0.04c    1.3d│
 │[x] Exalted Orb       $$$       833  0.014c    1.2d│
-│[x] Prismatic Cataly… dump        5      2c      1d│
-│[x] Precursor Tablet… MAP         3      3c      9c│
+│[x] Prismatic Cataly… dump        5    1.9c      1d│
+│[x] Precursor Tablet… MAP         3    2.9c    8.7c│
 │[x] Expedition Logbo… FRAGS       4    1.4c    5.7c│
-│[x] The Journalist    dump        1    5.2c    5.2c│
+│[x] The Journalist    dump        1    5.1c    5.1c│
 │[x] Morior Invictus   Uniq        1    4.8c    4.8c│
-│[x] Rogue's Marker    dump   27,544 0.0001…    4.1c│
-│[x] Uncut Support Ge… GEM         4    0.8c    3.4c│
+│[x] Rogue's Marker    dump   27,544 0.0001…      4c│
+│[x] Uncut Support Ge… GEM         4    0.9c    3.6c│
 │[x] Scroll of Wisdom  dump      688 0.0048c    3.3c│
-│[x] Chromatic Orb     dump       19    0.1c    2.1c│
+│[x] Chromatic Orb     dump       19    0.1c      2c│
 │[x] The Three Dragons Uniq        2    0.2c    0.4c│
-│[x] Widowhail         Uniq        4  0.014c  0.057c│
+│[x] Widowhail         Uniq        4  0.015c  0.059c│
 │                                                   │
 │                                                   │
 │                                                   │
