@@ -1,0 +1,64 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
+│[Total]  Hourly                             ││[Divines]  Percentage                               │
+│ Lifetime   1D  [7D]  30D                   ││17.1d        15.5d        8.1d         5.5d         │
+│56.4d  0.024d/h                             ││Currency     Fragments    Essences     Delirium Or… │
+│Synced 2 min ago                            ││                                                    │
+│57.5d│                                      ││5.3d         1.4d         1.4d         357c         │
+│     │                            ⢀⣀⣀⠤⠤⠔⠒⠒⠊⠉││Skill Gems   Scarabs      Maps         Tablets      │
+│     │                   ⣀⣀⠤⠤⠒⠒⠒⠉⠉⠁         ││                                                    │
+│     │         ⢀⣀⣀⠤⠤⠤⠒⠒⠉⠉                   ││221c         217c         2.4c                      │
+│     │⣀⡠⠤⠤⠔⠒⠒⠉⠉⠁                            ││Divination … Unique Armo… Unique Weap…              │
+│51.1d│                                      ││                                                    │
+│     └──────────────────────────────────────││                                                    │
+│Jan 08                                Jan 15││                                                    │
+└────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
+▸All    dump     $$$     FRAGS     MAP     GEM     Uniq     DELI     ESS                            
+[Tabs]  Snapshots                                                                                   
+[ / Search… ] [Filters]                                                   Synced 2 min ago  [⟳ Sync]
+┌ Items 28 ────────────────────────────────────────────────────────────────────────────────────────┐
+│[x] Name                                                    Tab        Qty     Price     Total▼   │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│[x] Breach Splinter                                         FRAGS        3,557      1.2c     10.4d│
+│[x] Divine Orb                                              $$$              7      394c        7d│
+│[x] Simulacrum Splinter                                     FRAGS          230      7.6c      4.4d│
+│[x] Perfect Essence of Flames                               ESS              4      345c      3.5d│
+│[x] Uncut Skill Gem (Level 19)                              GEM              5      236c        3d│
+│[x] Greater Essence of Haste                                ESS             14       78c      2.8d│
+│[x] Liquid Emotion (Guilt)                                  DELI            25       44c      2.8d│
+│[x] Liquid Emotion (Ire)                                    DELI            69       16c      2.7d│
+│[x] Artificer's Orb                                         $$$            103      7.9c      2.1d│
+│[x] Thunderstorm - 20/0                                     GEM              2      382c      1.9d│
+│[x] Orb of Annulment                                        $$$             15       49c      1.9d│
+│[x] Essence of the Body                                     ESS             61       12c      1.8d│
+│[x] Chaos Orb                                               $$$            720        1c      1.8d│
+│[x] Harvest Scarab of Doubling                              FRAGS            4      142c      1.4d│
+│[x] Waystone (Tier 15)                                      MAP             28       19c      1.4d│
+│[x] Regal Orb                                               $$$            308      1.5c      1.2d│
+│[x] Exalted Orb                                             $$$            833      0.6c      1.2d│
+│[x] Prismatic Catalyst                                      dump             5       81c        1d│
+│[x] Precursor Tablet (Irradiated)                           MAP              3      119c      357c│
+│[x] Expedition Logbook                                      FRAGS            4       60c      242c│
+│[x] The Journalist                                          dump             1      221c      221c│
+│[x] Morior Invictus                                         Uniq             1      201c      201c│
+│[x] Rogue's Marker                                          dump        27,544   0.0059c      163c│
+│[x] Scroll of Wisdom                                        dump           688      0.2c      140c│
+│[x] Uncut Support Gem (Level 18)                            GEM              4       35c      139c│
+│[x] Chromatic Orb                                           dump            19      4.2c       81c│
+│[x] The Three Dragons                                       Uniq             2      7.8c       16c│
+│[x] Widowhail                                               Uniq             4      0.6c      2.4c│
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+stash-tui · mock · poe2 · Forbidden Rites · db /tmp/stash-tui-evidence/mock.sqlite3 · q quit

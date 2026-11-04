@@ -1,0 +1,927 @@
+//! Render-only UI. No I/O and no state changes: it draws `AppState` and fills the hit registry.
+//!
+//! Non-colour affordances are mandatory: selected toggles/tabs use brackets and a `▸`, sort
+//! direction uses `▲`/`▼`, and checkboxes use `[x]`/`[ ]`.
+
+use ratatui::Frame;
+use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::symbols::Marker;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Axis, Block, Chart, Dataset, GraphType, Paragraph};
+
+use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
+use crate::app::{Action, AppState, BreakdownMode, ChartMode, SortColumn, ViewMode};
+use crate::hit::HitRegistry;
+use crate::money;
+use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
+use crate::timefmt;
+
+/// Minimum supported terminal. The user's real terminal is 53×116 and must render.
+pub const MIN_WIDTH: u16 = 50;
+pub const MIN_HEIGHT: u16 = 30;
+
+pub fn render(state: &AppState, hits: &mut HitRegistry<Action>, frame: &mut Frame<'_>) {
+    hits.clear();
+    let area = frame.area();
+    if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
+        render_too_small(area, frame);
+        return;
+    }
+
+    let stacked = area.width < 80;
+    let top_height = if stacked {
+        if area.height >= 60 { 22 } else { 18 }
+    } else if area.height >= 90 {
+        18
+    } else {
+        14
+    };
+
+    let chips = chip_rows(state, area.width as usize);
+    let tabs_height = chips.len().max(1) as u16 + 1;
+
+    let toolbar_height = if area.width < 70 { 2 } else { 1 };
+
+    let chunks = Layout::vertical([
+        Constraint::Length(top_height),
+        Constraint::Length(tabs_height),
+        Constraint::Length(toolbar_height),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(area);
+
+    if stacked {
+        let halves =
+            Layout::vertical([Constraint::Length(12), Constraint::Length(top_height - 12)])
+                .split(chunks[0]);
+        render_wealth(state, hits, frame, halves[0]);
+        render_breakdown(state, hits, frame, halves[1]);
+    } else {
+        let halves = Layout::horizontal([Constraint::Percentage(46), Constraint::Percentage(54)])
+            .split(chunks[0]);
+        render_wealth(state, hits, frame, halves[0]);
+        render_breakdown(state, hits, frame, halves[1]);
+    }
+
+    render_tabs(state, hits, frame, chunks[1], &chips);
+    render_toolbar(state, hits, frame, chunks[2]);
+    if state.view == ViewMode::Snapshots {
+        render_snapshots(state, hits, frame, chunks[3]);
+    } else {
+        render_table(state, hits, frame, chunks[3]);
+    }
+    render_status(state, frame, chunks[4]);
+}
+
+fn render_too_small(area: Rect, frame: &mut Frame<'_>) {
+    let lines = vec![
+        Line::from(Span::styled(
+            "Terminal too small",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(format!(
+            "minimum {}×{}, current {}×{}",
+            MIN_WIDTH, MIN_HEIGHT, area.width, area.height
+        )),
+        Line::from("Resize the terminal to continue."),
+    ];
+    let block = Block::bordered().title(" stash-tui ");
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .alignment(Alignment::Center),
+        area,
+    );
+}
+
+fn render_wealth(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let block = Block::bordered().title(" Wealth ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width < 10 || inner.height < 3 {
+        return;
+    }
+
+    let mode_toggles = vec![
+        (
+            ChartMode::Total.label().to_owned(),
+            state.chart_mode == ChartMode::Total,
+            Action::SetChartMode(ChartMode::Total),
+        ),
+        (
+            ChartMode::Hourly.label().to_owned(),
+            state.chart_mode == ChartMode::Hourly,
+            Action::SetChartMode(ChartMode::Hourly),
+        ),
+    ];
+    let range_toggles: Vec<(String, bool, Action)> = Range::ALL
+        .iter()
+        .map(|range| {
+            (
+                range.label().to_owned(),
+                *range == state.range,
+                Action::SetRange(*range),
+            )
+        })
+        .collect();
+
+    let mut y = inner.y;
+    let mode_width = toggle_row_width(&mode_toggles);
+    let range_width = toggle_row_width(&range_toggles);
+    if mode_width + range_width < inner.width as usize {
+        let used = render_toggle_row(frame, hits, inner.x, y, inner.width, &mode_toggles);
+        render_toggle_row(
+            frame,
+            hits,
+            inner.x + used + 1,
+            y,
+            inner.width.saturating_sub(used + 1),
+            &range_toggles,
+        );
+        y += 1;
+    } else {
+        render_toggle_row(frame, hits, inner.x, y, inner.width, &mode_toggles);
+        y += 1;
+        if y < inner.y + inner.height {
+            render_toggle_row(frame, hits, inner.x, y, inner.width, &range_toggles);
+            y += 1;
+        }
+    }
+
+    let summary = state.summary();
+    let current = summary
+        .and_then(|summary| summary.current_divines)
+        .map(money::format_divines)
+        .unwrap_or_else(|| "n/a".to_owned());
+    let per_hour = summary
+        .and_then(|summary| summary.divines_per_hour)
+        .map(|rate| format!("{}/h", money::format_divines(rate)))
+        .unwrap_or_else(|| "n/a".to_owned());
+    if y < inner.y + inner.height {
+        let line = Line::from(vec![
+            Span::styled(current, Style::default().add_modifier(Modifier::BOLD)),
+            Span::raw("  "),
+            Span::styled(per_hour, Style::default().fg(Color::Gray)),
+        ]);
+        frame.render_widget(Paragraph::new(line), Rect::new(inner.x, y, inner.width, 1));
+        y += 1;
+    }
+
+    if y < inner.y + inner.height {
+        let stale = state.now.saturating_sub(state.synced_at) > 3_600_000;
+        let mut spans = vec![Span::styled(
+            format!("Synced {}", timefmt::relative(state.now, state.synced_at)),
+            Style::default().fg(Color::Gray),
+        )];
+        if stale {
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(
+                "STALE >1h",
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        }
+        frame.render_widget(
+            Paragraph::new(Line::from(spans)),
+            Rect::new(inner.x, y, inner.width, 1),
+        );
+        y += 1;
+    }
+
+    let chart_area = Rect::new(
+        inner.x,
+        y,
+        inner.width,
+        (inner.y + inner.height).saturating_sub(y),
+    );
+    render_chart(state, frame, chart_area);
+}
+
+fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
+    if area.height < 4 || area.width < 12 {
+        return;
+    }
+    let points = points_in_range(&state.points, state.range, state.now);
+    if points.len() < 2 {
+        frame.render_widget(
+            Paragraph::new("n/a — need at least 2 snapshots in this range")
+                .style(Style::default().fg(Color::Gray)),
+            area,
+        );
+        return;
+    }
+
+    let mut values: Vec<(f64, f64)> = Vec::new();
+    match state.chart_mode {
+        ChartMode::Total => {
+            for point in &points {
+                if let Some(divines) = point.total_divines() {
+                    values.push((point.taken_at as f64, divines));
+                }
+            }
+        }
+        ChartMode::Hourly => {
+            for pair in points.windows(2) {
+                let (previous, current) = (pair[0], pair[1]);
+                if current.taken_at - previous.taken_at < MIN_RATE_SPAN_MS {
+                    continue;
+                }
+                let hours = (current.taken_at - previous.taken_at) as f64 / 3_600_000.0;
+                if let (Some(previous_divines), Some(current_divines)) =
+                    (previous.total_divines(), current.total_divines())
+                {
+                    values.push((
+                        current.taken_at as f64,
+                        (current_divines - previous_divines) / hours,
+                    ));
+                }
+            }
+        }
+    }
+    if values.len() < 2 {
+        frame.render_widget(
+            Paragraph::new("n/a — not enough data for a rate")
+                .style(Style::default().fg(Color::Gray)),
+            area,
+        );
+        return;
+    }
+
+    let first_x = values.first().map(|(x, _)| *x).unwrap_or(0.0);
+    let last_x = values.last().map(|(x, _)| *x).unwrap_or(1.0);
+    let (mut min_y, mut max_y) = values
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), (_, y)| {
+            (min.min(*y), max.max(*y))
+        });
+    if !min_y.is_finite() || !max_y.is_finite() {
+        return;
+    }
+    let padding = ((max_y - min_y) * 0.15).max(max_y.abs() * 0.02).max(0.01);
+    min_y -= padding;
+    max_y += padding;
+    if state.chart_mode == ChartMode::Total {
+        min_y = min_y.max(0.0);
+    }
+
+    let x_labels = vec![
+        timefmt::format_date_short(points.first().map(|point| point.taken_at).unwrap_or(0)),
+        timefmt::format_date_short(points.last().map(|point| point.taken_at).unwrap_or(0)),
+    ];
+    let dataset = Dataset::default()
+        .marker(Marker::Braille)
+        .graph_type(GraphType::Line)
+        .style(Style::default().fg(Color::Cyan))
+        .data(&values);
+    let chart = Chart::new(vec![dataset])
+        .x_axis(
+            Axis::default()
+                .bounds([first_x, last_x.max(first_x + 1.0)])
+                .labels(x_labels),
+        )
+        .y_axis(Axis::default().bounds([min_y, max_y]).labels(vec![
+            money::format_divines(min_y),
+            money::format_divines(max_y),
+        ]));
+    frame.render_widget(chart, area);
+}
+
+fn render_breakdown(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let block = Block::bordered().title(" Breakdown ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width < 8 || inner.height < 2 {
+        return;
+    }
+
+    let toggles = vec![
+        (
+            BreakdownMode::Divines.label().to_owned(),
+            state.breakdown_mode == BreakdownMode::Divines,
+            Action::SetBreakdownMode(BreakdownMode::Divines),
+        ),
+        (
+            BreakdownMode::Percentage.label().to_owned(),
+            state.breakdown_mode == BreakdownMode::Percentage,
+            Action::SetBreakdownMode(BreakdownMode::Percentage),
+        ),
+    ];
+    render_toggle_row(frame, hits, inner.x, inner.y, inner.width, &toggles);
+
+    let slices = state.breakdown();
+    let grid_area = Rect::new(
+        inner.x,
+        inner.y + 1,
+        inner.width,
+        inner.height.saturating_sub(1),
+    );
+    if grid_area.height == 0 || slices.is_empty() {
+        return;
+    }
+    let columns = if inner.width >= 52 {
+        4
+    } else if inner.width >= 38 {
+        3
+    } else {
+        2
+    };
+    let rows = slices
+        .len()
+        .div_ceil(columns)
+        .min(grid_area.height as usize);
+    if rows == 0 {
+        return;
+    }
+    let gap = 1u16;
+    let cell_width = grid_area.width.saturating_sub((columns as u16 - 1) * gap) / columns as u16;
+    let cell_height = grid_area.height / rows as u16;
+    for (index, slice) in slices.iter().enumerate() {
+        let column = index % columns;
+        let row = index / columns;
+        if row >= rows {
+            break;
+        }
+        let x = grid_area.x + column as u16 * (cell_width + gap);
+        let rect = Rect::new(
+            x,
+            grid_area.y + row as u16 * cell_height,
+            cell_width,
+            cell_height,
+        );
+        render_slice(
+            frame,
+            rect,
+            slice,
+            state.breakdown_mode,
+            state.prices.chaos_per_divine,
+        );
+    }
+}
+
+fn render_slice(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    slice: &CategorySlice,
+    mode: BreakdownMode,
+    rate: f64,
+) {
+    if area.width < 4 || area.height == 0 {
+        return;
+    }
+    let value = match mode {
+        BreakdownMode::Divines => money::format_value(slice.chaos, rate),
+        BreakdownMode::Percentage => format_percent(slice.share),
+    };
+    let category = truncate_display(&slice.category, area.width as usize);
+    let width = area.width as usize;
+    let lines = if area.height >= 2 {
+        vec![
+            Line::from(Span::styled(
+                pad_display(&value, width),
+                Style::default().add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                pad_display(&category, width),
+                Style::default().fg(Color::Gray),
+            )),
+        ]
+    } else {
+        vec![Line::from(pad_display(
+            &format!("{value} {category}"),
+            width,
+        ))]
+    };
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
+pub fn format_percent(share: f64) -> String {
+    if !share.is_finite() {
+        return "n/a".to_owned();
+    }
+    let percent = share * 100.0;
+    if percent >= 10.0 {
+        format!("{percent:.0}%")
+    } else if percent >= 0.1 {
+        format!("{percent:.1}%").replace(".0%", "%")
+    } else if percent > 0.0 {
+        "<0.1%".to_owned()
+    } else {
+        "0%".to_owned()
+    }
+}
+
+struct Chip {
+    label: String,
+    selected: bool,
+    colour: Option<Color>,
+    action: Action,
+}
+
+fn chip_rows(state: &AppState, width: usize) -> Vec<Vec<(usize, u16)>> {
+    let mut chips = vec![Chip {
+        label: "All".to_owned(),
+        selected: state.selected_tab.is_none(),
+        colour: None,
+        action: Action::SelectTab(None),
+    }];
+    for tab in state.tabs() {
+        chips.push(Chip {
+            label: tab.name.clone(),
+            selected: state.selected_tab.as_deref() == Some(tab.name.as_str()),
+            colour: tab.colour.as_deref().and_then(parse_colour),
+            action: Action::SelectTab(Some(tab.name.clone())),
+        });
+    }
+
+    let mut rows: Vec<Vec<(usize, u16)>> = Vec::new();
+    let mut row: Vec<(usize, u16)> = Vec::new();
+    let mut used = 0usize;
+    for (index, chip) in chips.iter().enumerate() {
+        // A tab name can be longer than the whole terminal; never register an oversized rect.
+        let label = truncate_display(&chip_label(chip), width.saturating_sub(2).max(1));
+        let chip_width = display_width(&label) + 2;
+        if used + chip_width > width && !row.is_empty() {
+            rows.push(row);
+            row = Vec::new();
+            used = 0;
+        }
+        row.push((index, chip_width as u16));
+        used += chip_width + 1;
+    }
+    if !row.is_empty() {
+        rows.push(row);
+    }
+    if rows.is_empty() {
+        rows.push(Vec::new());
+    }
+    rows
+}
+
+fn chip_label(chip: &Chip) -> String {
+    if chip.selected {
+        format!("▸{}", chip.label)
+    } else {
+        format!(" {} ", chip.label)
+    }
+}
+
+fn render_tabs(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    rows: &[Vec<(usize, u16)>],
+) {
+    // Rebuild the same chip order as `chip_rows`.
+    let mut chips = vec![Chip {
+        label: "All".to_owned(),
+        selected: state.selected_tab.is_none(),
+        colour: None,
+        action: Action::SelectTab(None),
+    }];
+    for tab in state.tabs() {
+        chips.push(Chip {
+            label: tab.name.clone(),
+            selected: state.selected_tab.as_deref() == Some(tab.name.as_str()),
+            colour: tab.colour.as_deref().and_then(parse_colour),
+            action: Action::SelectTab(Some(tab.name.clone())),
+        });
+    }
+
+    for (row_index, row) in rows.iter().enumerate() {
+        let y = area.y + row_index as u16;
+        if y >= area.y + area.height {
+            break;
+        }
+        let mut x = area.x;
+        for (chip_index, chip_width) in row {
+            let Some(chip) = chips.get(*chip_index) else {
+                continue;
+            };
+            let label = truncate_display(
+                &chip_label(chip),
+                area.width.saturating_sub(2).max(1) as usize,
+            );
+            let mut style = Style::default();
+            if let Some(colour) = chip.colour {
+                style = style.bg(colour).fg(contrast_colour(colour));
+            }
+            if chip.selected {
+                style = style.add_modifier(Modifier::BOLD);
+            }
+            let text = pad_display(&label, *chip_width as usize);
+            frame.render_widget(
+                Paragraph::new(Span::styled(text, style)),
+                Rect::new(x, y, *chip_width, 1),
+            );
+            hits.push(Rect::new(x, y, *chip_width, 1), chip.action.clone());
+            x += chip_width + 1;
+        }
+    }
+
+    // View toggle on the last chip row.
+    let toggle_y = area.y + rows.len() as u16;
+    if toggle_y < area.y + area.height {
+        let toggles = vec![
+            (
+                ViewMode::Tabs.label().to_owned(),
+                state.view == ViewMode::Tabs,
+                Action::SetView(ViewMode::Tabs),
+            ),
+            (
+                ViewMode::Snapshots.label().to_owned(),
+                state.view == ViewMode::Snapshots,
+                Action::SetView(ViewMode::Snapshots),
+            ),
+        ];
+        render_toggle_row(frame, hits, area.x, toggle_y, area.width, &toggles);
+    }
+}
+
+fn render_toolbar(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    if area.height == 0 {
+        return;
+    }
+    let wide = area.width >= 70;
+    let search_width = if wide {
+        26.min(area.width / 3)
+    } else {
+        area.width.saturating_sub(11)
+    };
+    let mut x = area.x;
+    let search = format!(
+        "[ / {} ]",
+        if state.search.is_empty() {
+            "Search…"
+        } else {
+            &state.search
+        }
+    );
+    let search = truncate_display(&search, search_width as usize);
+    let search_rect = Rect::new(x, area.y, display_width(&search) as u16, 1);
+    frame.render_widget(
+        Paragraph::new(search).style(Style::default().fg(Color::Gray)),
+        search_rect,
+    );
+    hits.push(search_rect, Action::FocusSearch);
+    x += search_rect.width + 1;
+
+    let filters = "[Filters]";
+    let filters_rect = Rect::new(x, area.y, display_width(filters) as u16, 1);
+    frame.render_widget(Paragraph::new(filters), filters_rect);
+    hits.push(filters_rect, Action::OpenFilters);
+
+    let sync_label = if state.syncing {
+        "[⟳ Syncing…]"
+    } else {
+        "[⟳ Sync]"
+    };
+    let sync_width = display_width(sync_label) as u16;
+    let sync_x = area.x + area.width.saturating_sub(sync_width);
+    let sync_y = area.y + area.height - 1;
+    let sync_rect = Rect::new(sync_x, sync_y, sync_width, 1);
+    frame.render_widget(Paragraph::new(sync_label), sync_rect);
+    hits.push(sync_rect, Action::Sync);
+
+    let synced_text = format!("Synced {}", timefmt::relative(state.now, state.synced_at));
+    let synced_width = display_width(&synced_text) as u16;
+    let synced_x = sync_x.saturating_sub(synced_width + 2);
+    if synced_x > x {
+        frame.render_widget(
+            Paragraph::new(synced_text).style(Style::default().fg(Color::Gray)),
+            Rect::new(synced_x, sync_y, synced_width, 1),
+        );
+    }
+}
+
+fn render_table(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let items = state.visible_items();
+    let title = format!(" Items {} ", items.len());
+    let block = Block::bordered().title(title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width < 20 || inner.height < 2 {
+        return;
+    }
+
+    let checkbox = 3u16;
+    let tab = if inner.width >= 70 { 10 } else { 6 };
+    let quantity = if inner.width >= 60 { 7 } else { 6 };
+    let price = if inner.width >= 70 { 9 } else { 7 };
+    let total = if inner.width >= 70 { 9 } else { 7 };
+    let gaps = 5u16;
+    let name = inner
+        .width
+        .saturating_sub(checkbox + tab + quantity + price + total + gaps)
+        .max(4);
+
+    // Checkbox column header (select all) then the sortable columns.
+    let included = items
+        .iter()
+        .filter(|item| !state.is_excluded(&item.name))
+        .count();
+    let checkbox_marker = if items.is_empty() || included == 0 {
+        "[ ]"
+    } else if included == items.len() {
+        "[x]"
+    } else {
+        "[-]"
+    };
+    let checkbox_header = Rect::new(inner.x, inner.y, checkbox, 1);
+    frame.render_widget(
+        Paragraph::new(checkbox_marker).style(Style::default().add_modifier(Modifier::BOLD)),
+        checkbox_header,
+    );
+    hits.push(checkbox_header, Action::ToggleAll);
+
+    let columns: [(SortColumn, u16); 5] = [
+        (SortColumn::Name, name),
+        (SortColumn::Tab, tab),
+        (SortColumn::Quantity, quantity),
+        (SortColumn::Price, price),
+        (SortColumn::Total, total),
+    ];
+    let mut x = inner.x + checkbox + 1;
+    for (column, width) in columns {
+        let header = if column == state.sort.column {
+            let arrow = if state.sort.descending { "▼" } else { "▲" };
+            truncate_display(&format!("{}{arrow}", column.label()), width as usize)
+        } else {
+            truncate_display(column.label(), width as usize)
+        };
+        let rect = Rect::new(x, inner.y, width, 1);
+        frame.render_widget(
+            Paragraph::new(pad_display(&header, width as usize))
+                .style(Style::default().add_modifier(Modifier::BOLD)),
+            rect,
+        );
+        hits.push(rect, Action::Sort(column));
+        x += width + 1;
+    }
+
+    if inner.height < 3 {
+        return;
+    }
+    let separator = "─".repeat(inner.width as usize);
+    frame.render_widget(
+        Paragraph::new(separator).style(Style::default().fg(Color::DarkGray)),
+        Rect::new(inner.x, inner.y + 1, inner.width, 1),
+    );
+
+    let visible_rows = (inner.height - 2) as usize;
+    for (index, item) in items.iter().take(visible_rows).enumerate() {
+        let y = inner.y + 2 + index as u16;
+        let checkbox_text = if state.is_excluded(&item.name) {
+            "[ ]"
+        } else {
+            "[x]"
+        };
+        let checkbox_rect = Rect::new(inner.x, y, checkbox, 1);
+        frame.render_widget(Paragraph::new(checkbox_text), checkbox_rect);
+        hits.push(checkbox_rect, Action::ToggleRow(item.name.clone()));
+
+        let name_text = pad_display(&item.name, name as usize);
+        let tab_text = pad_display(&item.tab, tab as usize);
+        let quantity_text =
+            pad_display_right(&money::format_quantity(item.quantity), quantity as usize);
+        let price_text = pad_display_right(
+            &money::format_value(item.unit_price_chaos, state.prices.chaos_per_divine),
+            price as usize,
+        );
+        let total_text = pad_display_right(
+            &money::format_value(item.total_chaos(), state.prices.chaos_per_divine),
+            total as usize,
+        );
+        let line = Line::from(vec![
+            Span::raw(name_text),
+            Span::raw(" "),
+            Span::raw(tab_text),
+            Span::raw(" "),
+            Span::raw(quantity_text),
+            Span::raw(" "),
+            Span::raw(price_text),
+            Span::raw(" "),
+            Span::raw(total_text),
+        ]);
+        let row_x = inner.x + checkbox + 1;
+        frame.render_widget(
+            Paragraph::new(line),
+            Rect::new(row_x, y, inner.width.saturating_sub(checkbox + 1), 1),
+        );
+    }
+
+    if items.is_empty() {
+        frame.render_widget(
+            Paragraph::new("No items match the current filters.")
+                .style(Style::default().fg(Color::Gray)),
+            Rect::new(inner.x, inner.y + 2, inner.width, 1),
+        );
+    }
+}
+
+fn render_snapshots(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let block = Block::bordered().title(" Snapshots ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width < 16 || inner.height < 2 {
+        return;
+    }
+
+    let time_width = 16u16;
+    let total_width = 10u16;
+    let delta_width = 10u16;
+    let mut x = inner.x;
+    for (label, width) in [
+        ("TIME (UTC)", time_width),
+        ("TOTAL", total_width),
+        ("Δ", delta_width),
+    ] {
+        frame.render_widget(
+            Paragraph::new(pad_display(label, width as usize))
+                .style(Style::default().add_modifier(Modifier::BOLD)),
+            Rect::new(x, inner.y, width, 1),
+        );
+        x += width + 1;
+    }
+
+    let mut points: Vec<_> = state
+        .points
+        .iter()
+        .filter(|point| point.taken_at <= state.now)
+        .collect();
+    points.sort_by_key(|point| point.taken_at);
+    let visible = (inner.height - 1) as usize;
+    for (index, point) in points.iter().rev().take(visible).enumerate() {
+        let y = inner.y + 1 + index as u16;
+        let previous = points
+            .iter()
+            .rev()
+            .nth(index + 1)
+            .and_then(|previous| previous.total_divines());
+        let current = point.total_divines();
+        let delta = match (previous, current) {
+            (Some(previous), Some(current)) => money::format_divines(current - previous),
+            _ => "n/a".to_owned(),
+        };
+        let line = Line::from(vec![
+            Span::raw(pad_display(
+                &timefmt::format_utc(point.taken_at),
+                time_width as usize,
+            )),
+            Span::raw(" "),
+            Span::raw(pad_display_right(
+                &current
+                    .map(money::format_divines)
+                    .unwrap_or_else(|| "n/a".to_owned()),
+                total_width as usize,
+            )),
+            Span::raw(" "),
+            Span::raw(pad_display_right(&delta, delta_width as usize)),
+        ]);
+        let rect = Rect::new(inner.x, y, inner.width, 1);
+        frame.render_widget(Paragraph::new(line), rect);
+        hits.push(rect, Action::SelectSnapshot(point.id));
+    }
+}
+
+fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
+    let text = format!(
+        "stash-tui · {} · {} · {} · db {} · q quit",
+        state.source,
+        state.game,
+        state.league,
+        state.database.display()
+    );
+    let text = truncate_display(&text, area.width as usize);
+    frame.render_widget(
+        Paragraph::new(text).style(Style::default().fg(Color::Gray)),
+        area,
+    );
+}
+
+fn toggle_text(label: &str, selected: bool) -> String {
+    if selected {
+        format!("[{label}]")
+    } else {
+        format!(" {label} ")
+    }
+}
+
+fn toggle_row_width(items: &[(String, bool, Action)]) -> usize {
+    items
+        .iter()
+        .map(|(label, selected, _)| display_width(&toggle_text(label, *selected)) + 1)
+        .sum()
+}
+
+fn render_toggle_row(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    x: u16,
+    y: u16,
+    max_width: u16,
+    items: &[(String, bool, Action)],
+) -> u16 {
+    let mut cursor = x;
+    for (label, selected, action) in items {
+        let text = toggle_text(label, *selected);
+        let width = display_width(&text) as u16;
+        if width == 0 || cursor.saturating_add(width) > x.saturating_add(max_width) {
+            break;
+        }
+        let style = if *selected {
+            Style::default().add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::Gray)
+        };
+        frame.render_widget(
+            Paragraph::new(Span::styled(text, style)),
+            Rect::new(cursor, y, width, 1),
+        );
+        hits.push(Rect::new(cursor, y, width, 1), action.clone());
+        cursor = cursor.saturating_add(width + 1);
+    }
+    cursor.saturating_sub(x)
+}
+
+pub fn parse_colour(hex: &str) -> Option<Color> {
+    let hex = hex.strip_prefix('#').unwrap_or(hex);
+    if hex.len() != 6 {
+        return None;
+    }
+    let red = u8::from_str_radix(&hex[0..2], 16).ok()?;
+    let green = u8::from_str_radix(&hex[2..4], 16).ok()?;
+    let blue = u8::from_str_radix(&hex[4..6], 16).ok()?;
+    Some(Color::Rgb(red, green, blue))
+}
+
+fn contrast_colour(colour: Color) -> Color {
+    match colour {
+        Color::Rgb(red, green, blue) => {
+            // Rough luminance: pick black text on light backgrounds.
+            if (u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000 > 140
+            {
+                Color::Black
+            } else {
+                Color::White
+            }
+        }
+        _ => Color::White,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_formatting_has_no_colour_dependency() {
+        assert_eq!(format_percent(1.0), "100%");
+        assert_eq!(format_percent(0.5), "50%");
+        assert_eq!(format_percent(0.016), "1.6%");
+        assert_eq!(format_percent(0.0001), "<0.1%");
+        assert_eq!(format_percent(0.0), "0%");
+    }
+
+    #[test]
+    fn colours_parse_from_hex() {
+        assert_eq!(parse_colour("#c9a227"), Some(Color::Rgb(201, 162, 39)));
+        assert_eq!(parse_colour("c9a227"), Some(Color::Rgb(201, 162, 39)));
+        assert_eq!(parse_colour("#zzzzzz"), None);
+        assert_eq!(parse_colour("#fff"), None);
+    }
+
+    #[test]
+    fn selected_toggles_have_a_non_colour_marker() {
+        assert_eq!(toggle_text("7D", true), "[7D]");
+        assert_eq!(toggle_text("7D", false), " 7D ");
+    }
+}

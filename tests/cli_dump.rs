@@ -90,21 +90,34 @@ fn demo_history_produces_ranges_and_snapshots() {
 }
 
 #[test]
-fn unimplemented_sources_fail_loudly_and_without_writing_data() {
-    for source in ["poe1", "live"] {
-        let (dir, output) = run(&["--source", source, "--dump"]);
-        assert!(
-            !output.status.success(),
-            "--source {source} must fail in Milestone 2"
-        );
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("Milestone 6"), "stderr: {stderr}");
-        assert!(stdout(&output).is_empty(), "must not print mock data");
-        assert!(
-            !dir.path().join("test.sqlite3").exists(),
-            "a failed provider must not create a database"
-        );
-    }
+fn the_live_source_fails_loudly_and_without_writing_data() {
+    let (dir, output) = run(&["--source", "live", "--dump"]);
+    assert!(
+        !output.status.success(),
+        "--source live must fail in Milestone 3"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Milestone 6"), "stderr: {stderr}");
+    assert!(stdout(&output).is_empty(), "must not print mock data");
+    assert!(
+        !dir.path().join("test.sqlite3").exists(),
+        "a failed provider must not create a database"
+    );
+}
+
+#[test]
+fn the_poe1_fixture_works_offline() {
+    let (_dir, output) = run(&["--source", "poe1", "--game", "poe1", "--dump"]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = stdout(&output);
+    assert!(text.contains("source=poe1"), "{text}");
+    assert!(text.contains("divine_rate=394c"), "{text}");
+    assert!(text.contains("Thunderstorm - 20/0"), "{text}");
+    assert!(text.contains("Harvest Scarab of Doubling"), "{text}");
 }
 
 #[test]

@@ -81,15 +81,7 @@ impl RangeSummary {
 /// The window ends at `now` (the injected clock), not at the latest snapshot. If nothing was
 /// recorded inside the window, the summary is empty and every figure is `n/a`.
 pub fn summarize(points: &[SnapshotPoint], range: Range, now: Timestamp) -> RangeSummary {
-    let mut selected: Vec<&SnapshotPoint> = points
-        .iter()
-        .filter(|point| point.taken_at <= now)
-        .filter(|point| match range.window_ms() {
-            Some(window) => point.taken_at >= now - window,
-            None => true,
-        })
-        .collect();
-    selected.sort_by_key(|point| point.taken_at);
+    let selected = points_in_range(points, range, now);
 
     let first = selected.first().map(|point| (*point).clone());
     let last = selected.last().map(|point| (*point).clone());
@@ -125,6 +117,24 @@ pub fn summarize(points: &[SnapshotPoint], range: Range, now: Timestamp) -> Rang
         hours,
         divines_per_hour,
     }
+}
+
+/// Points inside `range`, ending at `now`, oldest first. Shared by the summaries and the chart.
+pub fn points_in_range(
+    points: &[SnapshotPoint],
+    range: Range,
+    now: Timestamp,
+) -> Vec<&SnapshotPoint> {
+    let mut selected: Vec<&SnapshotPoint> = points
+        .iter()
+        .filter(|point| point.taken_at <= now)
+        .filter(|point| match range.window_ms() {
+            Some(window) => point.taken_at >= now - window,
+            None => true,
+        })
+        .collect();
+    selected.sort_by_key(|point| point.taken_at);
+    selected
 }
 
 /// One category cell in the breakdown.

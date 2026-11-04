@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M2.1).
+Last updated: 2026-11-04 (end of M3).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -26,22 +26,31 @@ Last updated: 2026-11-04 (end of M2.1).
 | M2.1-G2 | 15-minute minimum rate span | `aggregate::tests::a_rate_needs_at_least_fifteen_minutes_of_span` | `cargo test` | pass (both sides) | 2026-11-04 |
 | M2.1-G3 | Precomputed totals; range queries never sum item rows | `range_queries_use_precomputed_totals_and_never_sum_item_rows`, `v2_migration_backfills_totals_from_v1_rows` | `cargo test`; sqlite `EXPLAIN QUERY PLAN` | pass; plan uses `idx_snapshots_lookup` only | 2026-11-04 |
 | M2.1-G4 | Hand-computed 45+ day timeline; Lifetime ≠ 30D | `a_hand_computed_45_day_timeline_matches_literal_constants` | `cargo test` | pass | 2026-11-04 |
-| A1 | Fits 110×100 with no overlap | — | — | not started (M3) | — |
-| A2 | Adapts 100×60 / 130×90; too-small message | — | — | not started (M3) | — |
+| M3-G1 | All panels rendered at 110×100 | `tests/snapshots/ui__*_110x100.snap`, tmux `M3-screen.txt` | `cargo test --test ui`; `make e2e` | pass | 2026-11-04 |
+| M3-G2 | Responsive + too-small | snapshots at 100×60, 130×90, 53×116, 60×20 | `cargo test --test ui` | pass | 2026-11-04 |
+| M3-G3 | Mock and fixture at 394c | 8 source snapshots + fixture tmux capture | `cargo test --test ui`; `make e2e` | pass | 2026-11-04 |
+| M3-G4 | `unicode-width` truncation, wide chars, long tabs | `src/text.rs` tests; `long_names_and_wide_characters_are_truncated_by_display_width` | `cargo test` | pass | 2026-11-04 |
+| M3-G5 | Non-colour markers | `selected_controls_have_text_markers_not_just_colour` | `cargo test --test ui` | pass | 2026-11-04 |
+| M3-G6 | Hit rects registered during render | `every_control_registers_a_hit_rect`, `the_topmost_rectangle_wins` | `cargo test --test ui` | pass | 2026-11-04 |
+| M3-G7 | Real tmux captures at 110×100 and 53×116 | `M3-screen.txt`, `M3-tmux-mock-110x100.txt`, `M3-tmux-mock-53x116.txt` | `make e2e` | pass (100/116 lines) | 2026-11-04 |
+| A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
+| A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | — | — | not started (M4) | — |
 | A4 | Keyboard equivalent for every mouse action | — | — | not started (M4) | — |
-| A5 | Wealth total + d/h for Lifetime/1D/7D/30D | range tests incl. `a_hand_computed_45_day_timeline_matches_literal_constants`; dump ranges | `cargo test`; `--demo-history 30d --dump` | **pass at model layer** (now-anchored, 15-min minimum); UI wiring M3/M4 | 2026-11-04 |
-| A6 | Breakdown by category, divines + percentage | 3 breakdown tests (top 11 + Other, shares) | `cargo test` | **partial**: model + tests; rendered in M3 | 2026-11-04 |
-| A7 | Table columns, sorting, search, filters | — | — | not started (M3/M4) | — |
+| A5 | Wealth total + d/h for Lifetime/1D/7D/30D | range tests; wealth panel in 110/tmux captures | `cargo test`; `make e2e` | **pass** (model + rendered panel; selection-aware recompute lands M4) | 2026-11-04 |
+| A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle | `cargo test`; `cargo test --test ui` | **pass** (percentage mode rendered; interaction M4) | 2026-11-04 |
+| A7 | Table columns, sorting, search, filters | columns + default sort rendered; search/filter controls registered | `cargo test --test ui` | **partial**: rendering pass; sorting/search/filter interaction M4 | 2026-11-04 |
 | A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/M1.md` §3) | 2026-11-04 |
 | A9 | Sync works, non-blocking, rate-limited, success/failure | — | — | not started (M5) | — |
 | A10 | All fault kinds readable, last good data kept | — | — | not started (M5) | — |
-| A11 | mock and poe1 flows; live fails clearly when unavailable | `dump_prints_a_table_and_exits`, `unimplemented_sources_fail_loudly` | `cargo test` | **partial**: mock works offline; `live` fails clearly (`exit=1`, "Milestone 6"); `poe1` arrives in M6 | 2026-11-04 |
-| A12 | Terminal restored, including after panic | PTY byte-level check, normal quit and panic | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass for the M1 shell**; repeat after the real UI lands (M3) | 2026-11-04 |
+| A11 | mock and poe1 flows; live fails clearly when unavailable | `the_poe1_fixture_works_offline`, `the_live_source_fails_loudly_and_without_writing_data` | `cargo test --test cli_dump` | **pass**: mock + poe1 fixture offline; live fails clearly | 2026-11-04 |
+| A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
 | A13 | No secrets in repo | tracked-file scan | `git ls-files \| grep -Ei '…'`, `git grep` (output in `docs/evidence/M1.md` §7) | pass; no credentials/screenshots/db/logs tracked | 2026-11-04 |
 | A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` | `make check && make e2e` | **partial**: both green; complete at M7 | 2026-11-04 |
 
 Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
 `docs/evidence/M2.1.md`, `docs/evidence/M2-demo-30d.txt`, `docs/evidence/M2-rate-394.txt`,
+`docs/evidence/M3.md`, `docs/evidence/M3-check.txt`, `docs/evidence/M3-e2e.txt`,
+`docs/evidence/M3-screen.txt`, `docs/evidence/M3-tmux-*.txt`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

@@ -8,12 +8,14 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 
 use stash_tui::aggregate::{self, Range, RangeSummary};
+use stash_tui::app::{Action, AppState, StateMeta};
 use stash_tui::cli::Cli;
 use stash_tui::dump::{self, DumpContext};
+use stash_tui::hit::HitRegistry;
 use stash_tui::model::{Game, Snapshot, Source};
 use stash_tui::providers::{LoadRequest, MockProvider, for_source};
 use stash_tui::store::Store;
-use stash_tui::{Clock, FakeClock, SystemClock, demo, logging, paths, stub_ui, terminal};
+use stash_tui::{Clock, FakeClock, SystemClock, demo, logging, paths, terminal, tui};
 
 fn main() -> ExitCode {
     // Keep the worker guard alive for the whole process.
@@ -109,6 +111,7 @@ fn run(cli: Cli) -> Result<()> {
     let snapshot_id = store.save_snapshot(&snapshot)?;
     let points = store.points(game, request.league())?;
     let observed_at = stash.read_at;
+    let synced_at = stash.synced_at;
     let summaries: Vec<RangeSummary> = Range::ALL
         .iter()
         .map(|range| aggregate::summarize(&points, *range, observed_at))
@@ -146,17 +149,24 @@ fn run(cli: Cli) -> Result<()> {
         bail!("stdout is not a terminal; use --dump for non-interactive output");
     }
 
-    let mut session = terminal::Session::init().context("could not initialise the terminal")?;
-    let result = stub_ui::run(
-        &mut session.terminal,
-        &stash,
-        prices.chaos_per_divine,
-        providers.stash.name(),
-        game.as_str(),
-        request.league(),
-        &database,
-        &summaries,
+    let state = AppState::new(
+        stash,
+        prices,
+        points,
+        summaries,
+        StateMeta {
+            source: providers.stash.name().to_owned(),
+            game,
+            league: request.league().to_owned(),
+            database,
+            snapshot_id,
+            synced_at,
+            now: observed_at,
+        },
     );
+    let mut hits: HitRegistry<Action> = HitRegistry::new();
+    let mut session = terminal::Session::init().context("could not initialise the terminal")?;
+    let result = tui::run(&mut session.terminal, &state, &mut hits);
     // Restore the terminal before reporting any error to stderr.
     drop(session);
     result.context("TUI session failed")

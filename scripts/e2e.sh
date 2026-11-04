@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end smoke test.
-# M2: dump + demo history against real SQLite files under target/, then the PTY terminal-restore
-# check (tmux is not installed here; the user will install it for M3 captures).
+#  1. dump + demo history against real SQLite files under target/
+#  2. PTY terminal-restore check (quit and panic)
+#  3. real tmux screen captures of the running app at 110x100 and 53x116
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,4 +31,46 @@ if command -v python3 >/dev/null 2>&1; then
     python3 scripts/pty_smoke.py ./target/debug/stash-tui
 else
     echo "e2e: python3 unavailable; PTY terminal-restore checks skipped" >&2
+fi
+
+capture_tmux() {
+    local name="$1" width="$2" height="$3" args="$4" destination="$5"
+    tmux kill-session -t "$name" 2>/dev/null || true
+    # Run the binary directly so a slow login shell (fastfetch etc.) cannot eat the capture.
+    tmux new-session -d -s "$name" -x "$width" -y "$height" \
+        "exec $PWD/target/debug/stash-tui $args"
+    tmux set-option -t "$name" status off
+    local tries=0
+    while [ "$tries" -lt 40 ]; do
+        tmux capture-pane -p -t "$name" >"$destination"
+        if grep -q "Wealth" "$destination" && grep -q "Breakdown" "$destination"; then
+            break
+        fi
+        tries=$((tries + 1))
+        sleep 0.25
+    done
+    tmux capture-pane -p -t "$name" >"$destination"
+    grep -q "Wealth" "$destination"
+    grep -q "Breakdown" "$destination"
+    grep -q "stash-tui" "$destination"
+    local lines
+    lines=$(wc -l <"$destination")
+    echo "e2e: tmux ${width}x${height} capture ok ($lines lines in $destination)"
+    tmux send-keys -t "$name" q
+    sleep 0.2
+    tmux kill-session -t "$name" 2>/dev/null || true
+}
+
+if command -v tmux >/dev/null 2>&1; then
+    capture_tmux stash-e2e-mock "110" "100" \
+        "--source mock --db target/e2e/tmux-mock.sqlite3 --demo-history 30d" \
+        "docs/evidence/M3-tmux-mock-110x100.txt"
+    capture_tmux stash-e2e-mock-narrow "53" "116" \
+        "--source mock --db target/e2e/tmux-mock.sqlite3 --demo-history 30d" \
+        "docs/evidence/M3-tmux-mock-53x116.txt"
+    capture_tmux stash-e2e-fixture "110" "100" \
+        "--source poe1 --game poe1 --db target/e2e/tmux-fixture.sqlite3" \
+        "docs/evidence/M3-tmux-fixture-110x100.txt"
+else
+    echo "e2e: tmux unavailable; real screen captures skipped" >&2
 fi

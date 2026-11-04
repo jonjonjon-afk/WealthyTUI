@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 2.1 complete; Milestone 3 in progress).
+Last updated: 2026-11-04 (Milestone 3 complete, waiting for approval before M4).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -12,127 +12,107 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 |---|---|---|
 | M0 Recon and plan | done | `docs/evidence/M0.md`, `docs/api-notes.md` |
 | M1 Skeleton and core domain | done (`8b429de`) | `docs/evidence/M1.md` |
-| M2 Storage and aggregation | done | `docs/evidence/M2.md` |
-| M2.1 Range anchor, min span, v2 totals | **done** | `docs/evidence/M2.1.md` |
-| M3 Static UI | in progress | — |
+| M2 Storage and aggregation | done (`919a0ee`) | `docs/evidence/M2.md` |
+| M2.1 Range anchor / min span / v2 totals | done (`8bbe5fc`) | `docs/evidence/M2.1.md` |
+| M3 Static UI | **done, awaiting approval** | `docs/evidence/M3.md`, snapshots, tmux captures |
 | M4 Interaction | not started | — |
 | M5 Sync and error handling | not started | — |
-| M6 Real providers | not started (fixtures deferred by the user) | — |
+| M6 Real providers | not started (fixtures deferred to the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **79 tests**, 0 failed. `make e2e` green. `--dump` writes a real SQLite snapshot
-and prints the four range summaries.
+`make check` green: **107 tests**, 0 failed. `make e2e` green, including real tmux captures.
 
 ---
 
-## M2 — what exists now
+## What exists now (through M3)
 
-| Module | Purpose |
+| Area | Modules |
 |---|---|
-| `src/paths.rs` | one DB per source (`mock.sqlite3`, `poe1.sqlite3`, `live.sqlite3`) + `--db` override |
-| `src/store.rs` | rusqlite (bundled), versioned migrations, snapshot write/read, points query |
-| `src/aggregate.rs` | Lifetime/1D/7D/30D, each snapshot at its own rate, breakdown top 11 + Other |
-| `src/demo.rs` | `--demo-history` backfill on aligned 30-minute steps |
-| `src/dump.rs` | table + database path + range summaries |
-| `src/main.rs` | provider → optional demo backfill → save snapshot → ranges → dump/TUI |
+| money / model / clock | `money.rs`, `model.rs`, `clock.rs` |
+| providers | `providers/mod.rs`, `mock.rs`, `fixture.rs` (`--source poe1` works offline) |
+| storage / aggregation | `store.rs` (schema v2), `aggregate.rs` (now-anchored, 15-min minimum rate span) |
+| demo | `demo.rs` (30-minute aligned backfill) |
+| state / rendering | `app.rs`, `ui.rs`, `hit.rs`, `text.rs`, `timefmt.rs`, `tui.rs` |
+| shell | `main.rs`, `cli.rs`, `terminal.rs`, `logging.rs`, `dump.rs` |
 
-Schema v2 (`PRAGMA user_version = 2`):
+### M3 decisions
 
-- `snapshots(id, taken_at, game, league, divine_rate_chaos, total_chaos)` with
-  `UNIQUE(taken_at, game, league)`;
-- `snapshot_items(snapshot_id, name, tab, category, quantity, unit_price_chaos, icon_url)`;
-- `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count, total_chaos)`;
-- indexes on `(game, league, taken_at)` and the child tables;
-- range/chart queries read `snapshots.total_chaos` only (no item sums).
+1. **Minimum terminal is 50×30**, not 80×30, because the user's real terminal is 53×116 and must
+   render. 60×20 still shows the clear "terminal too small" screen. (The SPEC says "below about
+   80×30"; this is the approved exception.)
+2. **`53 x 116` is interpreted as columns × rows**, matching the SPEC's 110×100 convention. If it was
+   rows × columns, a 116×53 snapshot will be added.
+3. **Non-colour state markers**: selected toggles use `[...]`, the selected tab uses `▸`, sort uses
+   `▲`/`▼`, checkboxes use `[x]/[ ]/[-]`. Colour is decoration only.
+4. **Truncation uses `unicode-width`** for names, categories, tab chips and the status bar. Wide
+   characters are never split; combining marks count as zero columns.
+5. **Hit-test rects are registered now**: toggles, tabs, headers, checkboxes, search, filters, Sync,
+   snapshot rows. M4 only has to translate events into `Action`.
+6. **The `poe1` source is now the screenshot-derived fixture** (rate 394c) and works offline. It
+   refuses `--game poe2`.
+7. **Snapshot chart history is synthetic** in the insta fixture state (daily series ending at the
+   fixture total). A real `--source poe1` run with one snapshot correctly shows `n/a`; the tmux
+   capture records that.
+8. **Chart** uses ratatui's `Chart` with a line dataset, date labels from the small UTC helper, and
+   the same 15-minute minimum for hourly values.
+9. **`make demo`** was captured literally in tmux at 110×100 into `docs/evidence/M3-screen.txt`.
 
-### Decisions made in M2
+### Snapshot review notes
 
-1. **Duplicate timestamps replace the snapshot atomically** (delete header, cascade children,
-   re-insert). Out-of-order inserts are fine: reads always `ORDER BY taken_at`.
-2. **Ranges are anchored at the latest snapshot**, with an inclusive lower bound. This keeps 1D/7D/30D
-   meaningful when the data is stale, and makes the boundary rule testable.
-3. **Every snapshot keeps its own divine rate**; aggregation converts each point with that rate and
-   never recomputes old points.
-4. **`--demo-history` is deterministic and idempotent**: timestamps snap down to the 30-minute grid,
-   historical quantities scale 65 %→100 % and prices 90 %→100 %, with a few deterministic drops.
-   Divine/Chaos orbs keep their fixed prices. Re-running in the same slot replaces the same rows.
-5. **`--dump` writes a snapshot** (it is a read + observation, like the future Sync button). This is
-   how the gate proves storage end-to-end.
-6. **Data isolation is structural, not disciplinary**: the path is derived from `--source`, the
-   provider is built *before* the DB is opened (so a failed live run creates nothing), and
-   integration tests run the binary with a private `XDG_DATA_HOME`.
-7. **The divine boundary is a named epsilon**: `money::DIVINE_DISPLAY_EPSILON = 1e-9`,
-   display in divines only when `value > rate * (1 + epsilon)`; tests cover below/inside/outside and
-   exact 1.0.
-8. **`STASH_TUI_TEST_PANIC` is debug-only**; `grep` evidence shows it is absent from the release
-   binary (M2 evidence §6).
-9. **Per-item quantity and unit price are stored now** so the "at constant prices" figure needs no
-   schema change; it is not rendered yet (approved).
-
-### M2.1 follow-up (done)
-
-1. Ranges are anchored at `clock.now()`; a stale window is `n/a` (tested with a clock 3 days after
-   the last snapshot).
-2. `MIN_RATE_SPAN_MS = 15 min`: shorter spans show the total but `n/a` for d/h (tested both sides).
-3. Schema v2: `snapshots.total_chaos` and `snapshot_tabs.total_chaos`, backfilled from v1; the query
-   plan proves range queries never touch `snapshot_items`.
-4. A hand-computed 45+ day test asserts literal constants and shows Lifetime ≠ 30D.
-
-### Gate evidence
-
-`docs/evidence/M2.md` and `docs/evidence/M2.1.md`: full `make check` output (79 tests), the 1e-9 tolerance, the SQLite queries
-(1,441 snapshots / 40,348 item rows / 11,528 tab rows), the n/a and 30-day range output, the
-`--mock-divine-rate 394` output, the data-isolation run, and the release-binary grep.
+While reviewing the first renders I fixed: the header checkbox showed `[ ]` even when all rows were
+included; breakdown cells ran together without gaps and without padding; the quantity column clipped
+`27,544` at 53 columns; selected-state markers and status identity were missing. The current
+snapshots are in `tests/snapshots/` (9 files) and reviewed by eye.
 
 ---
 
-## M3 plan (next)
+## M4 plan (next)
 
-- Ask/confirm tmux is installed. Screen captures must be **rendered content**, not escape-sequence
-  checks (user note, M2 approval).
-- Real UI: wealth panel (big number, Total/Hourly toggle, Lifetime/1D/7D/30D, chart), breakdown
-  (4×3 cells, divines/percentage), tab chips (horizontal wrapping), toolbar (search/filters/sync/
-  status), table (checkbox, name, tab, qty, price, total), status bar.
-- Responsive layout: 110×100 primary; 100×60 and 130×90; clear "terminal too small" below 80×30.
-- `insta` snapshots at 110×100, 100×60, 130×90, 60×20, reviewed by eye.
-- `make demo` drives `--demo-history 30d`, captured via tmux into `docs/evidence/M3-screen.txt`.
-- Range selection should use the M2 aggregation as-is; no new money formatting outside `money`.
-
-## M4 plan
-
-- Hit-test registry, mouse + keyboard for every control, sorting/scrolling/search/filters, snapshots
-  view, e2e captures each change.
+- Implement `update(&mut AppState, Action)` with no I/O; wire `input.rs` (KeyEvent/MouseEvent →
+  Action) through the hit registry.
+- Mouse: click toggles, ranges, breakdown mode, view toggle, tab chips, headers (sort cycle), header
+  checkbox (all), row checkboxes, Sync, Search, Filters; wheel over the table.
+- Keyboard equivalent for every control (range keys, mode keys, tab cycling, header focus/sort,
+  space toggles, `/` search, `f` filters, `s` sync, PageUp/PageDown).
+- Sorting cycle default → reversed → next column; search typing with backspace/Esc; filter popup
+  (min total, category, tab); snapshot selection read-only.
+- Tab/search/filter selection must recompute the wealth panel and breakdown from the visible items
+  (the M2 summaries are stash-wide; add a selection-aware aggregation path).
+- Input tests for every control and no-op clicks; e2e captures each change (7D, sort, tab, scroll).
 
 ## M5 plan
 
-- Background sync + channel, spinner, 60 s read / 5 min real-sync throttle, auto-sync off,
-  exponential backoff, no auth retries, all fault kinds and degraded states.
+- Background sync task + channel; spinner; 60 s `/stash` read throttle; 5 min real-sync POST throttle;
+  auto-sync off (min 5 min); exponential backoff on 429/5xx; no auth retries.
+- All fault kinds (`auth|ratelimit|timeout|malformed|partial`) and degraded states with last good
+  data kept.
 
 ## M6 plan
 
-- `PoeNinjaProvider` (PoE 1 + PoE 2, 5-minute cache + ETag), `WealthyExileProvider` port,
-  redacted fixtures + wiremock, name matching (level/quality/corrupted first), config/credentials
-  0600, `make live-smoke`. Fixtures are still deferred; do not read `/tmp/opencode/we-capture`.
+- `PoeNinjaProvider` (PoE 1 + 2, 5-min cache/ETag), `WealthyExileProvider` port, redacted fixtures,
+  wiremock flows, name matching (level/quality/corrupted, variants by listing count), credentials
+  `0600`, `make live-smoke`. Do not read `/tmp/opencode/we-capture` until the user says the capture
+  is ready and redacted.
 
 ## M7 plan
 
-- Terminal question first; icons only if supported; constant-prices figure; README; final evidence.
-- **Retention / downsampling**: prune or downsample old snapshots so the database does not grow
-  without bound (every sync adds a snapshot; item rows dominate). Decide the retention window (e.g.
-  keep 30 days full, daily rollups beyond) and add a migration/tool. To-do, not yet designed.
-- Range queries already use precomputed totals; keep it that way when downsampling.
+- Terminal/icon question; icons only if supported; constant-prices figure; README; final evidence.
+- **Retention / downsampling**: prune or downsample old snapshots so the DB does not grow without
+  bound (every sync adds a snapshot; item rows dominate). Decide the window (e.g. 30 days full,
+  daily rollups beyond) and add a migration/tool. Range queries already use precomputed totals;
+  keep that invariant when downsampling.
 
 ---
 
 ## Risks / watch list
 
-- **Chart rendering without a date crate**: M3 needs axis labels; either implement a small UTC
-  civil-date helper or ask before adding a dependency.
-- **UI money formatting**: everything must go through `money`; percentages are not money and get
-  their own formatter in `ui`.
+- **Selection-aware aggregation** is the main M4 design point: the wealth panel must follow tab /
+  search / filters, while the stored summaries are stash-wide.
+- **Colours** are parsed from provider hex; text captures cannot prove them. Non-colour markers are
+  the contract.
 - **Site drift** and **PoE 2 on Wealthy Exile** remain open for M6.
-- **Demo realism**: growth is synthetic scaling, clearly labelled; not market history.
+- **The 53×116 assumption** should be confirmed by the user (columns × rows).
 
 ## Next action
 
-**Stop and report.** Waiting for approval before Milestone 3 (and for tmux to be installed).
+**Stop and report.** Waiting for approval before Milestone 4.

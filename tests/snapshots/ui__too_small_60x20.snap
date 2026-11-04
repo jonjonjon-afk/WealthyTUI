@@ -1,0 +1,24 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ stash-tui ───────────────────────────────────────────────┐
+│                    Terminal too small                    │
+│               minimum 50×30, current 60×20               │
+│             Resize the terminal to continue.             │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘

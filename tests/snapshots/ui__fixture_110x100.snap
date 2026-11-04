@@ -1,0 +1,104 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
+│15.4d  0.0066d/h                                 ││11.6d         2.5d          212c          205c           │
+│Synced 2 min ago                                 ││Currency      Skill Gems    Divination C… Scarabs        │
+│15.7d│                                           ││                                                         │
+│     │                                           ││                                                         │
+│     │                                     ⢀⣀⠤⠔⠒⠉││                                                         │
+│     │                               ⢀⣀⠤⠔⠒⠉⠁     ││                                                         │
+│     │                         ⢀⣀⠤⠔⠒⠉⠁           ││                                                         │
+│     │                 ⢀⣀⡠⠤⠔⠒⠊⠉⠁                 ││100c                                                     │
+│     │           ⢀⣀⠤⠔⠒⠉⠁                         ││Maps                                                     │
+│     │     ⢀⣀⠤⠔⠒⠉⠁                               ││                                                         │
+│     │⣀⠤⠔⠒⠉⠁                                     ││                                                         │
+│     │                                           ││                                                         │
+│13.9d│                                           ││                                                         │
+│     └───────────────────────────────────────────││                                                         │
+│Jan 08                                     Jan 15││                                                         │
+└─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
+▸All    dump     $$$     FRAGS     MAP     DIVINATION     GEM     Uniq     DELI     ESS                       
+[Tabs]  Snapshots                                                                                             
+[ / Search… ] [Filters]                                                             Synced 2 min ago  [⟳ Sync]
+┌ Items 15 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│[x] Name                                                              Tab        Qty     Price     Total▼   │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│[x] Divine Orb                                                        $$$              8      394c        8d│
+│[x] Chaos Orb                                                         $$$            617        1c      1.6d│
+│[x] Thunderstorm - 20/0                                               GEM              1      394c      394c│
+│[x] Wand Attacks deal 12% increased Damage                            dump             1      394c      394c│
+│[x] Rogue's Marker                                                    $$$         48,213    0.006c      289c│
+│[x] Vivid Crystallised Life                                           $$$          1,356      0.2c      271c│
+│[x] The Journalist                                                    DIVINATION       1      212c      212c│
+│[x] Harvest Scarab of Doubling                                        FRAGS            1      137c      137c│
+│[x] Less Duration Support                                             GEM              1      103c      103c│
+│[x] The Coward's Trial                                                MAP              1      100c      100c│
+│[x] Scroll of Wisdom                                                  $$$            433      0.2c       87c│
+│[x] Prismatic Catalyst                                                $$$              1       84c       84c│
+│[x] Automation - 1/23                                                 GEM              1       77c       77c│
+│[x] Chromatic Orb                                                     $$$             16      4.3c       69c│
+│[x] Scarab of Wisp                                                    FRAGS            2       34c       68c│
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+stash-tui · poe1 · poe1 · Allflame · db /tmp/stash-tui-evidence/poe1.sqlite3 · q quit

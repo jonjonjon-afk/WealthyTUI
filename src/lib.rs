@@ -5,18 +5,23 @@
 //! reachable from tests without a terminal.
 
 pub mod aggregate;
+pub mod app;
 pub mod cli;
 pub mod clock;
 pub mod demo;
 pub mod dump;
+pub mod hit;
 pub mod logging;
 pub mod model;
 pub mod money;
 pub mod paths;
 pub mod providers;
 pub mod store;
-pub mod stub_ui;
 pub mod terminal;
+pub mod text;
+pub mod timefmt;
+pub mod tui;
+pub mod ui;
 
 pub use clock::{Clock, FakeClock, SystemClock};
 pub use model::{

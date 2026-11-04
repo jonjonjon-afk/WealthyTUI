@@ -4,8 +4,10 @@
 //! [`for_source`] returns a typed, user-readable error instead of silently falling back to mock
 //! data.
 
+pub mod fixture;
 pub mod mock;
 
+pub use fixture::Poe1FixtureProvider;
 pub use mock::MockProvider;
 
 use crate::clock::Clock;
@@ -104,10 +106,13 @@ pub fn for_source(
                 prices: Box::new(provider),
             })
         }
-        crate::model::Source::Poe1 => Err(ProviderError::NotImplemented {
-            provider: "source poe1",
-            milestone: "Milestone 6",
-        }),
+        crate::model::Source::Poe1 => {
+            let provider = Poe1FixtureProvider::new();
+            Ok(ProviderSet {
+                stash: Box::new(provider),
+                prices: Box::new(provider),
+            })
+        }
         crate::model::Source::Live => Err(ProviderError::NotImplemented {
             provider: "source live",
             milestone: "Milestone 6",

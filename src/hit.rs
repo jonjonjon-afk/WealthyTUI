@@ -1,0 +1,85 @@
+//! Hit-test registry filled while rendering. M4 turns mouse events into actions with this; M3 only
+//! registers the rectangles so the wiring is already testable.
+
+use ratatui::layout::Rect;
+
+#[derive(Debug, Clone, Default)]
+pub struct HitRegistry<A> {
+    entries: Vec<(Rect, A)>,
+}
+
+impl<A> HitRegistry<A> {
+    pub fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// Register a clickable rectangle. Later registrations win when rectangles overlap.
+    pub fn push(&mut self, area: Rect, action: A) {
+        if area.width > 0 && area.height > 0 {
+            self.entries.push((area, action));
+        }
+    }
+
+    /// Topmost action at a terminal cell.
+    pub fn find(&self, column: u16, row: u16) -> Option<&A> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|(area, _)| {
+                column >= area.x
+                    && column < area.x.saturating_add(area.width)
+                    && row >= area.y
+                    && row < area.y.saturating_add(area.height)
+            })
+            .map(|(_, action)| action)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &(Rect, A)> {
+        self.entries.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_registered_action() {
+        let mut hits = HitRegistry::new();
+        hits.push(Rect::new(1, 2, 5, 1), "button");
+        assert_eq!(hits.find(1, 2), Some(&"button"));
+        assert_eq!(hits.find(5, 2), Some(&"button"));
+        assert_eq!(hits.find(6, 2), None);
+        assert_eq!(hits.find(1, 1), None);
+    }
+
+    #[test]
+    fn overlapping_rectangles_use_the_topmost() {
+        let mut hits = HitRegistry::new();
+        hits.push(Rect::new(0, 0, 10, 10), "background");
+        hits.push(Rect::new(2, 2, 3, 3), "foreground");
+        assert_eq!(hits.find(3, 3), Some(&"foreground"));
+        assert_eq!(hits.find(8, 8), Some(&"background"));
+    }
+
+    #[test]
+    fn empty_rectangles_are_ignored() {
+        let mut hits = HitRegistry::new();
+        hits.push(Rect::new(0, 0, 0, 3), "zero-width");
+        assert!(hits.is_empty());
+    }
+}
