@@ -10,11 +10,12 @@ use clap::Parser;
 
 use stash_tui::aggregate::{self, Range, RangeSummary};
 use stash_tui::app::{Action, AppState, History, StateMeta};
-use stash_tui::cli::Cli;
+use stash_tui::cli::{AuthCommand, Cli, Command};
 use stash_tui::dump::{self, DumpContext};
 use stash_tui::errors::SyncError;
 use stash_tui::hit::HitRegistry;
 use stash_tui::model::{Game, PriceData, Snapshot, Source, StashData};
+use stash_tui::providers::wealthy::{WealthyConfig, WealthyExileProvider};
 use stash_tui::providers::{LoadRequest, MockProvider, for_source};
 use stash_tui::store::Store;
 use stash_tui::sync::{self, SyncConfig, SyncOutcome};
@@ -26,7 +27,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     match run(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
             // Before any TUI is entered (or after it has been restored), stderr is safe.
             eprintln!("error: {error:#}");
@@ -35,7 +36,28 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<()> {
+/// One read-only GET; no database path is even computed.
+fn run_auth_check() -> Result<ExitCode> {
+    let provider = WealthyExileProvider::new(WealthyConfig::new(Game::Poe1, false))?;
+    let result = stash_tui::auth::check(&provider, &SystemClock);
+    println!("{}", result.line());
+    Ok(if result.is_ok() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+fn run(cli: Cli) -> Result<ExitCode> {
+    if matches!(
+        cli.command,
+        Some(Command::Auth {
+            action: AuthCommand::Check
+        })
+    ) {
+        return run_auth_check();
+    }
+
     let game = Game::from(cli.game);
     let source = Source::from(cli.source);
     let request = LoadRequest {
@@ -119,9 +141,12 @@ fn run(cli: Cli) -> Result<()> {
             let mock = MockProvider::with_options(cli.seed, cli.mock_divine_rate, cli.mock_items);
             demo::backfill(&mut store, &mock, &request, now, days)?;
         }
+        let live = providers.stash.name() == "wealthy-exile";
+        // Wealthy Exile observations are stamped with its own lastSynced.
+        let snapshot_at = if live { stash.synced_at } else { stash.read_at };
         let snapshot = Snapshot {
             id: None,
-            taken_at: stash.read_at,
+            taken_at: snapshot_at,
             game,
             league: league.clone(),
             divine_rate_chaos: prices.chaos_per_divine,
@@ -129,7 +154,28 @@ fn run(cli: Cli) -> Result<()> {
             tabs: stash.tabs.clone(),
             partial: false,
         };
-        let snapshot_id = store.save_snapshot(&snapshot)?;
+        let (snapshot_id, note) = if live {
+            match sync::write_snapshot_if_new(
+                &mut store,
+                &stash,
+                &prices,
+                snapshot_at,
+                game,
+                &league,
+                false,
+            )? {
+                sync::SnapshotWrite::Written(id) => (id, None),
+                sync::SnapshotWrite::AlreadyCurrent(id) => (
+                    id,
+                    Some(format!(
+                        "no new data from Wealthy Exile since {}",
+                        stash_tui::timefmt::format_utc(snapshot_at)
+                    )),
+                ),
+            }
+        } else {
+            (store.save_snapshot(&snapshot)?, None)
+        };
         let points = store.points(game, &league)?;
         let observed_at = stash.read_at;
         let summaries: Vec<RangeSummary> = Range::ALL
@@ -144,13 +190,15 @@ fn run(cli: Cli) -> Result<()> {
             league: &league,
             database: &database,
             snapshot_id,
+            snapshot_taken_at: snapshot_at,
             now: observed_at,
             summaries: &summaries,
+            note: note.as_deref(),
         });
         let mut stdout = std::io::stdout();
         stdout.write_all(rendered.as_bytes())?;
         stdout.flush()?;
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
 
     if !std::io::stdout().is_terminal() {
@@ -164,7 +212,7 @@ fn run(cli: Cli) -> Result<()> {
     }
 
     let latest = store.latest_snapshot(game, &league)?;
-    let (data, prices, synced_at, snapshot_id, initial_error) = match latest {
+    let (data, prices, synced_at, read_at, snapshot_id, initial_error) = match latest {
         Some(snapshot) => {
             let data = StashData {
                 items: snapshot.items,
@@ -177,7 +225,7 @@ fn run(cli: Cli) -> Result<()> {
                 prices: Default::default(),
             };
             let id = snapshot.id.unwrap_or(0);
-            (data, prices, snapshot.taken_at, id, None)
+            (data, prices, snapshot.taken_at, snapshot.taken_at, id, None)
         }
         None => match sync::run_sync(&sync_config, now, &SystemClock, None) {
             SyncOutcome::Success {
@@ -185,7 +233,20 @@ fn run(cli: Cli) -> Result<()> {
                 data,
                 prices,
                 ..
-            } => (data, prices, now, snapshot_id, None),
+            } => {
+                let (synced_at, read_at) = (data.synced_at, data.read_at);
+                (data, prices, synced_at, read_at, snapshot_id, None)
+            }
+            SyncOutcome::NoNewData {
+                snapshot_id,
+                data,
+                prices,
+                taken_at,
+                ..
+            } => {
+                let read_at = data.read_at;
+                (data, prices, taken_at, read_at, snapshot_id, None)
+            }
             SyncOutcome::Failed(error) => (
                 StashData {
                     items: Vec::new(),
@@ -197,6 +258,7 @@ fn run(cli: Cli) -> Result<()> {
                     chaos_per_divine: 1.0,
                     prices: Default::default(),
                 },
+                now,
                 now,
                 0,
                 Some(error),
@@ -212,6 +274,7 @@ fn run(cli: Cli) -> Result<()> {
                     chaos_per_divine: 1.0,
                     prices: Default::default(),
                 },
+                now,
                 now,
                 0,
                 Some(SyncError::Suspicious),
@@ -236,6 +299,7 @@ fn run(cli: Cli) -> Result<()> {
             database,
             snapshot_id,
             synced_at,
+            read_at,
             now,
         },
     );
@@ -258,5 +322,6 @@ fn run(cli: Cli) -> Result<()> {
     );
     // Restore the terminal before reporting any error to stderr.
     drop(session);
-    result.context("TUI session failed")
+    result.context("TUI session failed")?;
+    Ok(ExitCode::SUCCESS)
 }

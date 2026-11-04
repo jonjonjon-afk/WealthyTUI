@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (M6 complete with live-authenticated checks unverified; awaiting approval before M7).
+Last updated: 2026-11-05 (M6.1 complete; awaiting approval before M7).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -20,11 +20,10 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M5 Sync, errors, integrity | done | `docs/evidence/M5.md`, faults, `docs/ERRORS.md` |
 | M5.1 Suspicious retry + credentials | **done** | `docs/evidence/M5.1.md` |
 | M6 Real providers | **done; live-auth checks unverified** | `docs/evidence/M6.md` |
-| M5 Sync and error handling | not started | — |
-| M6 Real providers | not started (fixtures deferred to the user) | — |
+| M6.1 Cookie file, auth check, snapshot semantics | **done** | `docs/evidence/M6.1.md` |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **202 tests**, 0 failed, 1 manual/ignored real-capture replay. `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **222 tests**, 0 failed, 1 manual/ignored real-capture replay. `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -135,8 +134,29 @@ rule remains **UNVERIFIED** until a real expired-session capture.
 - Wiremock: 401/3xx/login/429/500/timeout/malformed/empty/partial read + external redirect.
 - Real PoE1 run with cache listing + tmux capture; live PoE2 typed error; 3000-item timings.
 
-Unverified: authenticated live read, cookie name/lifetime, sync action/POST body, PoE2 route/account
-switching, ETag 304 integration, real-request log-secret test.
+Unverified: authenticated live read, cookie name/lifetime, sync action/POST body, PoE2
+route/account switching.
+
+## M6.1 — cookie file, auth check, snapshot semantics (done)
+
+- `credentials.rs` reads a complete `Cookie` header from
+  `<config>/stash-tui/wealthy-exile.cookie` (0600), then the legacy file. Precedence:
+  `WEALTHY_EXILE_COOKIE_HEADER`, `WEALTHY_EXILE_COOKIE`, `WEALTHY_EXILE_TOKEN`, the cookie file,
+  the legacy file. A header is sent verbatim and only to the configured base host.
+- `stash-tui auth check`: one `GET /stash`, no DB, no POST; prints exactly one of
+  `OK lastSynced=... tabs=... items=...`, `EXPIRED`, `NO_CREDENTIAL`, `UNEXPECTED ...`.
+- Live snapshots use Wealthy Exile's `lastSynced` as `taken_at`. A duplicate read writes no row
+  and says `no new data from Wealthy Exile since ...`; the FakeClock test proves 7-day
+  divines/hour does not move.
+- The UI shows `Wealthy Exile synced X ago · read Y ago` and `Sync re-reads Wealthy Exile's last
+  sync`.
+- Closed gates: wiremock 500 + file-log/UI secret test; wiremock 304 with `If-None-Match`; scan of
+  184 files for account names/emails/avatar URLs/long cookie values → 0 matches.
+- No authenticated live read has been made by the app. Commands for the user's first read-only run
+  are in `docs/evidence/M6.1.md` §6.
+
+Remaining live gaps: real authenticated read, cookie lifetime, account/game switching, sync
+action/POST body.
 
 ## M7 plan
 
@@ -155,9 +175,10 @@ switching, ETag 304 integration, real-request log-secret test.
   per-category history would be a future schema change.
 - **Colours** are parsed from provider hex; text captures cannot prove them. Non-colour markers are
   the contract.
-- **Site drift** and **PoE 2 on Wealthy Exile** remain open for M6.
+- **Site drift** and **PoE 2 on Wealthy Exile** remain open.
 - **The 53×116 assumption** should be confirmed by the user (columns × rows).
 
 ## Next action
 
-**Stop and report.** Waiting for approval before Milestone 4.
+**Stop and report M6.1.** Waiting for approval before M7. The user's first read-only live run
+(`auth check`, then `--source live --game poe1 --dump`) will close the authenticated-read gap.

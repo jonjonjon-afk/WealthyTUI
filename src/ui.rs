@@ -237,10 +237,21 @@ fn render_wealth(
 
     if y < inner.y + inner.height {
         let stale = state.now.saturating_sub(state.synced_at) > 3_600_000;
-        let mut spans = vec![Span::styled(
-            format!("Synced {}", timefmt::relative(state.now, state.synced_at)),
-            Style::default().fg(Color::Gray),
-        )];
+        let sync_label = if state.is_live() {
+            format!(
+                "Wealthy Exile synced {}",
+                timefmt::relative(state.now, state.synced_at)
+            )
+        } else {
+            format!("Synced {}", timefmt::relative(state.now, state.synced_at))
+        };
+        let mut spans = vec![
+            Span::styled(sync_label, Style::default().fg(Color::Gray)),
+            Span::styled(
+                format!(" · read {}", timefmt::relative(state.now, state.read_at)),
+                Style::default().fg(Color::DarkGray),
+            ),
+        ];
         if stale {
             spans.push(Span::raw("  "));
             spans.push(Span::styled(
@@ -252,6 +263,15 @@ fn render_wealth(
         }
         frame.render_widget(
             Paragraph::new(Line::from(spans)),
+            Rect::new(inner.x, y, inner.width, 1),
+        );
+        y += 1;
+    }
+
+    if state.is_live() && y < inner.y + inner.height {
+        frame.render_widget(
+            Paragraph::new("Sync re-reads Wealthy Exile's last sync")
+                .style(Style::default().fg(Color::DarkGray)),
             Rect::new(inner.x, y, inner.width, 1),
         );
         y += 1;

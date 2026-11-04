@@ -55,6 +55,7 @@ fn state_with(items: usize) -> AppState {
             database: PathBuf::from("/tmp/perf.sqlite3"),
             snapshot_id: 2,
             synced_at: NOW,
+            read_at: NOW,
             now: NOW,
         },
     )
@@ -169,6 +170,7 @@ fn three_thousand_item_stash_parse_write_and_render() {
             database: dir.path().join("perf.sqlite3"),
             snapshot_id: 1,
             synced_at: NOW,
+            read_at: NOW,
             now: NOW,
         },
     );

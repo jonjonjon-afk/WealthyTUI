@@ -32,7 +32,7 @@ pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Ti
     };
     let game = state.game;
     let league = state.league.clone();
-    match sync::write_snapshot(
+    match sync::write_snapshot_if_new(
         store,
         &pending.data,
         &pending.prices,
@@ -41,7 +41,10 @@ pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Ti
         &league,
         false,
     ) {
-        Ok(_) => {
+        Ok(written) => {
+            state.snapshot_id = match written {
+                sync::SnapshotWrite::Written(id) | sync::SnapshotWrite::AlreadyCurrent(id) => id,
+            };
             let history = crate::app::History {
                 all: store.points(game, &league).unwrap_or_default(),
                 by_tab: store.tab_points(game, &league).unwrap_or_default(),
@@ -82,13 +85,13 @@ pub fn run(
             let now = crate::SystemClock.now();
             match finished {
                 SyncOutcome::Success {
+                    snapshot_id,
                     data,
                     prices,
                     partial,
                     suspicious_confirmed,
                     price_stats,
                     provider_warning,
-                    ..
                 } => {
                     let history = crate::app::History {
                         all: store
@@ -100,6 +103,7 @@ pub fn run(
                     };
                     state.price_stats = price_stats;
                     state.provider_warning = provider_warning;
+                    state.snapshot_id = snapshot_id;
                     state.apply_sync_success(
                         data,
                         prices,
@@ -108,6 +112,25 @@ pub fn run(
                         partial,
                         suspicious_confirmed,
                     );
+                    if let Ok(size) = terminal.size() {
+                        state.clamp_viewport(crate::ui::table_capacity(
+                            state,
+                            size.width,
+                            size.height,
+                        ));
+                    }
+                }
+                SyncOutcome::NoNewData {
+                    snapshot_id,
+                    data,
+                    prices,
+                    taken_at,
+                    price_stats,
+                    provider_warning,
+                } => {
+                    state.price_stats = price_stats;
+                    state.provider_warning = provider_warning;
+                    state.apply_sync_no_new_data(data, prices, snapshot_id, taken_at, now);
                     if let Ok(size) = terminal.size() {
                         state.clamp_viewport(crate::ui::table_capacity(
                             state,

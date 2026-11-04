@@ -442,3 +442,23 @@ Only synthetic derivatives are committed under `tests/fixtures/`.
 - Sync action JS chunk / POST body (so the write path and success parsing remain UNVERIFIED;
   the provider falls back to read-only).
 - PoE2 selection route / whether Wealthy Exile exposes PoE2 stashes.
+
+---
+
+## 7. M6.1 credentials, auth check and snapshot semantics (2026-11-05)
+
+Source tags: `[CODE]` = implemented and unit/CLI tested; `[CAPTURE]` = still only from the M6
+redacted capture; `[UNVERIFIED]` = needs the user's first real read.
+
+| Item | Value / behaviour | Source |
+|---|---|---|
+| Preferred credential file | `~/.config/stash-tui/wealthy-exile.cookie` (respects `XDG_CONFIG_HOME`), a **complete** `Cookie` header value (`name=value; name2=value2`), mode `0600` | `scripts/we_cookie.py` (user script) + `src/credentials.rs` `[CODE]` |
+| Precedence | `WEALTHY_EXILE_COOKIE_HEADER` → `WEALTHY_EXILE_COOKIE` (header if it contains `;` or starts with `Cookie:`, else a value) → `WEALTHY_EXILE_TOKEN` (value) → `wealthy-exile.cookie` (header) → legacy `<config>/stash-tui/credentials` (`COOKIE=value`) | `[CODE]`, unit tests |
+| Cookie name for a bare value | `WEALTHY_EXILE_COOKIE_NAME`, default `session` | `[CODE]` |
+| Cookie destination | only the configured provider base (`https://wealthyexile.com` in the CLI); redirects are **not** followed; JS assets are same-origin only | `[CODE]`, wiremock + redirect test |
+| `stash-tui auth check` | exactly one `GET /stash` through the real client, redirect NONE; no database, no sync POST, no JS asset discovery | `[CODE]`, `src/auth.rs` wiremock test asserts one request |
+| `auth check` output | exactly one line: `OK lastSynced=<ISO8601> tabs=<n> items=<n>` / `EXPIRED` / `NO_CREDENTIAL` / `UNEXPECTED status=<code>` or `UNEXPECTED timeout|malformed|empty|unavailable|credential_file` | `[CODE]` |
+| Snapshot `taken_at` | Wealthy Exile's `lastSynced`; mock/`poe1` keep the read time | `[CODE]`, `observation_time` test |
+| Duplicate live read | if `lastSynced` is not newer than the stored snapshot, no row is written and the UI says `no new data from Wealthy Exile since <UTC>` | `[CODE]`, FakeClock test |
+| UI clocks | `Wealthy Exile synced X ago · read Y ago`, plus `Sync re-reads Wealthy Exile's last sync` for the live source | `[CODE]`, UI test + snapshots |
+| Real authenticated read by the app | **none yet** | `[UNVERIFIED]` |

@@ -55,6 +55,11 @@ fn a_failed_live_run_creates_no_database_at_all() {
     let data = TempDir::new().expect("tempdir");
     let output = binary()
         .env("XDG_DATA_HOME", data.path())
+        .env("XDG_CONFIG_HOME", data.path())
+        .env("HOME", data.path())
+        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
+        .env_remove("WEALTHY_EXILE_COOKIE")
+        .env_remove("WEALTHY_EXILE_TOKEN")
         .args(["--source", "live", "--dump"])
         .output()
         .expect("run binary");

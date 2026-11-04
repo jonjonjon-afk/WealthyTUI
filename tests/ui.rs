@@ -84,6 +84,7 @@ fn state_for(source: Source) -> AppState {
             database: format!("/tmp/stash-tui-evidence/{source}.sqlite3").into(),
             snapshot_id: 30,
             synced_at: NOW - 120_000,
+            read_at: NOW - 60_000,
             now: NOW,
         },
     )
@@ -571,6 +572,21 @@ fn chart_exclusion_note_and_single_synced_line() {
 }
 
 #[test]
+fn live_state_shows_both_clocks_and_the_re_read_hint() {
+    let mut state = state_for(Source::Poe1);
+    state.source = "live".to_owned();
+    state.synced_at = NOW - 3_600_000;
+    state.read_at = NOW - 60_000;
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains("Wealthy Exile synced 1 h ago"), "{screen}");
+    assert!(screen.contains("read 1 min ago"), "{screen}");
+    assert!(
+        screen.contains("Sync re-reads Wealthy Exile's last sync"),
+        "{screen}"
+    );
+}
+
+#[test]
 fn padded_checkbox_and_row_cursor_are_visible() {
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     let mut state = state_for(Source::Mock);
@@ -721,6 +737,29 @@ fn secrets_never_reach_the_status_bar() {
     let (screen, _) = render(&state, 110, 100);
     assert!(!screen.contains("super-secret"), "{screen}");
     assert!(screen.contains("[redacted]"), "{screen}");
+}
+
+#[test]
+fn provider_failures_never_reach_the_status_bar_with_a_secret() {
+    use stash_tui::errors::SyncError;
+    use stash_tui::providers::ProviderError;
+    for error in [
+        ProviderError::Malformed {
+            provider: "wealthy-exile",
+            detail: "cookie=super-secret".to_owned(),
+        },
+        ProviderError::Unavailable {
+            provider: "wealthy-exile",
+            detail: "session=super-secret".to_owned(),
+        },
+    ] {
+        let mut state = state_for(Source::Mock);
+        state.status_error = Some(SyncError::from(error).status_text());
+        let (screen, _) = render(&state, 110, 100);
+        assert!(!screen.contains("super-secret"), "{screen}");
+        assert!(!screen.contains("cookie="), "{screen}");
+        assert!(!screen.contains("session="), "{screen}");
+    }
 }
 
 #[test]

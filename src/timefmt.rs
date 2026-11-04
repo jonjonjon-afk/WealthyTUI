@@ -64,6 +64,18 @@ fn split(timestamp: Timestamp) -> (i64, u32, u32, u32, u32) {
     (year, month, day, hour, minute)
 }
 
+/// `2026-11-04T22:09:17Z` (UTC), the shape Wealthy Exile uses for `lastSynced`.
+pub fn format_iso8601(timestamp: Timestamp) -> String {
+    let seconds = timestamp.div_euclid(1_000);
+    let days = seconds.div_euclid(86_400);
+    let seconds_of_day = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let hour = seconds_of_day / 3_600;
+    let minute = (seconds_of_day % 3_600) / 60;
+    let second = seconds_of_day % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
 /// `2026-11-04 20:15` (UTC).
 pub fn format_utc(timestamp: Timestamp) -> String {
     let (year, month, day, hour, minute) = split(timestamp);
@@ -102,6 +114,14 @@ mod tests {
         assert_eq!(format_utc(1_700_000_000_000), "2023-11-14 22:13");
         assert_eq!(format_date_short(1_700_000_000_000), "Nov 14");
         assert_eq!(format_utc(1_800_000_000_000), "2027-01-15 08:00");
+    }
+
+    #[test]
+    fn iso8601_formatting_round_trips() {
+        let timestamp = 1_793_830_157_000;
+        assert_eq!(format_iso8601(timestamp), "2026-11-04T22:09:17Z");
+        assert_eq!(parse_iso8601(&format_iso8601(timestamp)), Some(timestamp));
+        assert_eq!(format_iso8601(0), "1970-01-01T00:00:00Z");
     }
 
     #[test]

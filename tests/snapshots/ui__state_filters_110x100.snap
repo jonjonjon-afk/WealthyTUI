@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │15.2d  0.024d/h  ·  tab Currency Stash  ·  filter││15.2d                                                    │
-│Synced 2 min ago                                 ││Currency                                                 │
+│Synced 2 min ago · read 1 min ago                ││Currency                                                 │
 │57.5d│                                           ││                                                         │
 │     │                                           ││                                                         │
 │     │                                     ⢀⣀⠤⠔⠒⠉││                                                         │

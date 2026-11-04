@@ -541,4 +541,50 @@ mod tests {
     fn league_queries_are_escaped() {
         assert_eq!(url_escape("Forbidden Rites"), "Forbidden%20Rites");
     }
+
+    #[test]
+    fn a_304_reuses_the_cached_body_and_sends_if_none_match() {
+        use std::sync::mpsc;
+        use wiremock::matchers::{header, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("key.json"), r#"{"ok":true}"#).unwrap();
+        std::fs::write(
+            dir.path().join("key.meta.json"),
+            r#"{"etag":"\"v1\"","last_modified":null,"fetched_at_ms":0}"#,
+        )
+        .unwrap();
+
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (stop_tx, stop_rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (uri, server) = runtime.block_on(async {
+                let server = MockServer::start().await;
+                Mock::given(method("GET"))
+                    .and(path("/thing"))
+                    .and(header("if-none-match", "\"v1\""))
+                    .respond_with(ResponseTemplate::new(304))
+                    .mount(&server)
+                    .await;
+                (server.uri(), server)
+            });
+            ready_tx.send(uri).unwrap();
+            let _ = stop_rx.recv();
+            drop(server);
+        });
+        let uri = ready_rx.recv().unwrap();
+        let cache = HttpCache::new(dir.path().to_path_buf(), uri).unwrap();
+        let value = cache.fetch("key", "/thing").expect("304 uses cache");
+        assert_eq!(value["ok"], true);
+        let meta = std::fs::read_to_string(dir.path().join("key.meta.json")).unwrap();
+        let meta: CacheMeta = serde_json::from_str(&meta).unwrap();
+        assert!(
+            meta.fetched_at_ms > 0,
+            "304 must refresh the cache timestamp"
+        );
+        let _ = stop_tx.send(());
+        handle.join().unwrap();
+    }
 }

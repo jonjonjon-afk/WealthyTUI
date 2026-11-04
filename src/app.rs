@@ -185,7 +185,10 @@ pub struct StateMeta {
     pub league: String,
     pub database: PathBuf,
     pub snapshot_id: i64,
+    /// Wealthy Exile's `lastSynced` (or the mock observation time).
     pub synced_at: Timestamp,
+    /// When this process last read the provider.
+    pub read_at: Timestamp,
     pub now: Timestamp,
 }
 
@@ -237,7 +240,10 @@ pub struct AppState {
     pub league: String,
     pub database: PathBuf,
     pub snapshot_id: i64,
+    /// Wealthy Exile's `lastSynced` (or the mock observation time).
     pub synced_at: Timestamp,
+    /// When this process last read the provider.
+    pub read_at: Timestamp,
     pub now: Timestamp,
     pub syncing: bool,
     pub spinner: u8,
@@ -297,6 +303,7 @@ impl AppState {
             database: meta.database,
             snapshot_id: meta.snapshot_id,
             synced_at: meta.synced_at,
+            read_at: meta.read_at,
             now: meta.now,
             syncing: false,
             spinner: 0,
@@ -512,10 +519,11 @@ impl AppState {
         partial: Option<SyncError>,
         suspicious_confirmed: bool,
     ) {
+        self.synced_at = data.synced_at;
+        self.read_at = data.read_at;
         self.data = data;
         self.prices = prices;
         self.set_history(history, now);
-        self.synced_at = now;
         self.syncing = false;
         self.pending_sync = false;
         self.suspicious = None;
@@ -526,6 +534,8 @@ impl AppState {
             self.set_message("Suspicious result confirmed by a second sync", now);
         } else if let Some(partial) = partial {
             self.set_message(partial.status_text(), now);
+        } else if self.is_live() {
+            self.set_message("Re-read Wealthy Exile's last sync", now);
         } else {
             self.set_message("Synced just now", now);
         }
@@ -538,6 +548,40 @@ impl AppState {
         {
             self.selected_tab = None;
         }
+    }
+
+    /// A live read that matched the stored `lastSynced`: refresh the view, write nothing.
+    pub fn apply_sync_no_new_data(
+        &mut self,
+        data: StashData,
+        prices: PriceData,
+        snapshot_id: i64,
+        taken_at: Timestamp,
+        now: Timestamp,
+    ) {
+        self.synced_at = taken_at;
+        self.read_at = data.read_at;
+        self.snapshot_id = snapshot_id;
+        self.data = data;
+        self.prices = prices;
+        self.now = now;
+        self.syncing = false;
+        self.pending_sync = false;
+        self.suspicious = None;
+        self.accept_suspicious = false;
+        self.status_error = None;
+        self.sync_throttle.record_success(now);
+        self.set_message(
+            format!(
+                "no new data from Wealthy Exile since {}",
+                crate::timefmt::format_utc(taken_at)
+            ),
+            now,
+        );
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.source == "live"
     }
 
     pub fn apply_sync_suspicious(&mut self, pending: PendingSuspicion, now: Timestamp) {
@@ -817,7 +861,12 @@ pub fn update(state: &mut AppState, action: Action) {
                         state.pending_sync = true;
                         state.syncing = true;
                         state.status_error = None;
-                        state.set_message("Syncing…", state.now);
+                        let message = if state.is_live() {
+                            "Re-reading Wealthy Exile's last sync…"
+                        } else {
+                            "Syncing…"
+                        };
+                        state.set_message(message, state.now);
                     }
                 }
             }
@@ -866,6 +915,7 @@ mod tests {
                 database: PathBuf::from("/tmp/x.sqlite3"),
                 snapshot_id: 1,
                 synced_at: 0,
+                read_at: 0,
                 now: 0,
             },
         )
@@ -976,6 +1026,37 @@ mod tests {
         assert_eq!(state.status_message.as_deref(), Some("hello"));
         state.expire_status(state.now + crate::sync::STATUS_MESSAGE_TTL.as_millis() as i64 + 1);
         assert_eq!(state.status_message, None);
+    }
+
+    #[test]
+    fn live_sync_says_it_re_reads_the_last_sync() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        state.now = 1_800_000_000_000;
+        update(&mut state, Action::Sync);
+        assert_eq!(
+            state.status_message.as_deref(),
+            Some("Re-reading Wealthy Exile's last sync…")
+        );
+        assert!(state.pending_sync);
+    }
+
+    #[test]
+    fn no_new_data_reports_the_last_sync_time_without_changing_totals() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        let now = 1_800_000_000_000;
+        let before = state.visible_total_divines();
+        let data = state.data.clone();
+        let prices = state.prices.clone();
+        state.apply_sync_no_new_data(data, prices, 7, now - 3_600_000, now);
+        assert_eq!(
+            state.status_message.as_deref(),
+            Some("no new data from Wealthy Exile since 2027-01-15 07:00")
+        );
+        assert_eq!(state.visible_total_divines(), before);
+        assert_eq!(state.snapshot_id, 7);
+        assert_eq!(state.synced_at, now - 3_600_000);
     }
 
     #[test]

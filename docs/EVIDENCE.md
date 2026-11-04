@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M6; live-auth checks unverified).
+Last updated: 2026-11-05 (end of M6.1; authenticated live read still pending).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -58,11 +58,19 @@ Last updated: 2026-11-04 (end of M6; live-auth checks unverified).
 | M5.1-G3 | AuthExpired retryable immediately | `auth_expired_does_not_start_the_read_throttle` | `cargo test` | pass | 2026-11-04 |
 | M6-G1 | Capture read and facts tagged | `docs/api-notes.md` §6; `real_capture_replay` (ignored) | manual + capture files | pass (528 items, 9 tabs) | 2026-11-04 |
 | M6-G2 | Wealthy auth/redirect/login-page rules | 10 `wiremock_*` tests | `cargo test` | pass | 2026-11-04 |
-| M6-G3 | Credentials + secret redaction | credentials/UI tests | `cargo test` | pass; real-request log check pending | 2026-11-04 |
+| M6-G3 | Credentials + secret redaction | credentials/UI tests + wiremock 500 file-log test | `cargo test` | pass; secret absent from log file and UI | 2026-11-05 |
 | M6-G4 | PoE1 real prices + cache | `M6-poe1-dump.txt`, `M6-poe1-tmux.txt`, `M6-poe1-cache.txt` | manual run | pass (12/3, 36 cache files) | 2026-11-04 |
 | M6-G5 | PoE2 typed unavailable | `M6-live-errors.txt` | manual run | pass | 2026-11-04 |
 | M6-G6 | Read-only fallback / POST gate | provider warning + CLI flag | code + wiremock | fallback active; POST untested (action missing) | 2026-11-04 |
 | M6-G7 | 3000-item timings | `M6-performance.txt` | `cargo test --test performance -- --nocapture` | parse 29.5 ms, write 10.7 ms, frame 8.2 ms | 2026-11-04 |
+| M6.1-G1 | Complete Cookie header file, 0600, precedence | 9 `credentials::tests` | `cargo test --lib credentials::tests` | pass; fake values only | 2026-11-05 |
+| M6.1-G2 | `auth check`: one GET, one line, no DB | `auth::tests` (wiremock `.expect(1)`), `auth_check_without_credentials...` | `cargo test`; manual isolated run | pass; `NO_CREDENTIAL`, no DB | 2026-11-05 |
+| M6.1-G3 | Live `taken_at` = `lastSynced`; duplicates write nothing | `duplicate_live_observations_do_not_change_divines_per_hour`, `wealthy_observations_use_last_synced_while_mock_uses_now` | `cargo test` | pass; d/h equal before/after | 2026-11-05 |
+| M6.1-G4 | Both clocks and re-read wording | `live_state_shows_both_clocks_and_the_re_read_hint`, `no_new_data_reports...`; snapshots | `cargo test --test ui` | pass | 2026-11-05 |
+| M6.1-G5 | No secret in a real failing flow's log or UI | `a_failing_request_keeps_the_cookie_out_of_the_log_and_the_ui`, `provider_failures_never_reach_the_status_bar_with_a_secret` | `cargo test --test secret_leak`; `cargo test --test ui` | pass | 2026-11-05 |
+| M6.1-G6 | poe.ninja 304 + `If-None-Match` | `a_304_reuses_the_cached_body_and_sends_if_none_match` | `cargo test --lib a_304` | pass | 2026-11-05 |
+| M6.1-G7 | No account identifiers in fixtures/snapshots | `docs/evidence/M6.1-identifiers.txt` | Python scan of 184 files | 0 matches | 2026-11-05 |
+| M6.1-G8 | State of authenticated live reads + first-run commands | `M6.1.md` §5–6 | — | app has made none; commands prepared | 2026-11-05 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -75,8 +83,8 @@ Last updated: 2026-11-04 (end of M6; live-auth checks unverified).
 | A10 | All fault kinds readable, last good data kept | `every_fault_maps_to_its_typed_error`; six captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A11 | mock and poe1 flows; live fails clearly when unavailable | mock/poe1 runs + live PoE2 typed error + no-cookie error | `cargo test`; manual runs | **pass** (PoE1 real prices; live PoE2 typed; live auth needs cookie) | 2026-11-04 |
 | A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
-| A13 | No secrets in repo | tracked-file scan | `git ls-files \| grep -Ei '…'`, `git grep` (output in `docs/evidence/M1.md` §7) | pass; no credentials/screenshots/db/logs tracked | 2026-11-04 |
-| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` | `make check && make e2e` | **partial**: both green; complete at M7 | 2026-11-04 |
+| A13 | No secrets/account identifiers in fixtures or snapshots | 184-file scan + tracked-file check | `python3` scan (`M6.1-identifiers.txt`); `git ls-files` | pass; 0 identifier/cookie matches; no credentials/db/logs tracked | 2026-11-05 |
+| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` | `make check && make e2e` | **partial**: 222 tests green, e2e green; complete at M7 | 2026-11-05 |
 
 Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
@@ -89,5 +97,6 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M5-e2e.txt`, `docs/evidence/M5-fault-*.txt`, `docs/evidence/M5.1.md`,
 `docs/evidence/M5.1-check.txt`, `docs/evidence/M5.1-e2e.txt`, `docs/evidence/M6.md`, `docs/evidence/M6-check.txt`,
 `docs/evidence/M6-e2e.txt`, `docs/evidence/M6-poe1-*.txt`, `docs/evidence/M6-live-errors.txt`,
-`docs/evidence/M6-performance.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
+`docs/evidence/M6-performance.txt`, `docs/evidence/M6.1.md`, `docs/evidence/M6.1-check.txt`,
+`docs/evidence/M6.1-e2e.txt`, `docs/evidence/M6.1-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

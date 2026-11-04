@@ -73,6 +73,15 @@ pub enum SyncOutcome {
         price_stats: PriceStats,
         provider_warning: Option<String>,
     },
+    /// Wealthy Exile's `lastSynced` is not newer than the stored snapshot. No row is written.
+    NoNewData {
+        snapshot_id: i64,
+        data: StashData,
+        prices: PriceData,
+        taken_at: Timestamp,
+        price_stats: PriceStats,
+        provider_warning: Option<String>,
+    },
     /// Held in memory only. Never written until confirmed or manually accepted.
     Suspicious {
         data: StashData,
@@ -281,18 +290,21 @@ pub fn apply_prices(data: &mut StashData, prices: &PriceData) -> PriceStats {
 }
 
 /// Write a snapshot in one transaction. Shared by the worker and manual acceptance.
+///
+/// `taken_at` is the observation time: Wealthy Exile's `lastSynced` for the live source, the read
+/// time for mock/poe1 fixture data.
 pub fn write_snapshot(
     store: &mut Store,
     data: &StashData,
     prices: &PriceData,
-    now: Timestamp,
+    taken_at: Timestamp,
     game: Game,
     league: &str,
     partial: bool,
 ) -> Result<i64, crate::store::StoreError> {
     store.save_snapshot(&Snapshot {
         id: None,
-        taken_at: now,
+        taken_at,
         game,
         league: league.to_owned(),
         divine_rate_chaos: prices.chaos_per_divine,
@@ -300,6 +312,41 @@ pub fn write_snapshot(
         tabs: data.tabs.clone(),
         partial,
     })
+}
+
+/// What happened when an observation was offered to the store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapshotWrite {
+    Written(i64),
+    /// The observation is not newer than the stored snapshot; nothing was written.
+    AlreadyCurrent(i64),
+}
+
+/// Write only when `taken_at` is strictly newer than the latest stored snapshot.
+pub fn write_snapshot_if_new(
+    store: &mut Store,
+    data: &StashData,
+    prices: &PriceData,
+    taken_at: Timestamp,
+    game: Game,
+    league: &str,
+    partial: bool,
+) -> Result<SnapshotWrite, crate::store::StoreError> {
+    if let Some(latest) = store.latest_point(game, league)?
+        && taken_at <= latest.taken_at
+    {
+        return Ok(SnapshotWrite::AlreadyCurrent(latest.id));
+    }
+    write_snapshot(store, data, prices, taken_at, game, league, partial).map(SnapshotWrite::Written)
+}
+
+/// Wealthy Exile observations are stamped with its own `lastSynced`; other sources read now.
+fn observation_time(provider_name: &str, data: &StashData, now: Timestamp) -> Timestamp {
+    if provider_name == "wealthy-exile" {
+        data.synced_at
+    } else {
+        now
+    }
 }
 
 /// Run one sync. Pure enough to test: the clock and "now" are injected and the store path is explicit.
@@ -369,9 +416,11 @@ pub fn run_sync(
     if data.items.is_empty() {
         return SyncOutcome::Failed(SyncError::Empty);
     }
+    let provider_name = providers.stash.name();
     let mut data = data;
     let price_stats = apply_prices(&mut data, &prices);
     let provider_warning = providers.stash.warning();
+    let taken_at = observation_time(provider_name, &data, now);
 
     let mut store = match Store::open(&config.database) {
         Ok(store) => store,
@@ -403,7 +452,7 @@ pub fn run_sync(
                 prices,
                 total_chaos: new_total,
                 previous_total_chaos: previous_total,
-                taken_at: now,
+                taken_at,
                 price_stats: price_stats.clone(),
                 provider_warning: provider_warning.clone(),
             };
@@ -429,16 +478,30 @@ pub fn run_sync(
         }
     }
 
-    match write_snapshot(
-        &mut store,
-        &data,
-        &prices,
-        now,
-        config.request.game,
-        &config.league,
-        partial.is_some(),
-    ) {
-        Ok(snapshot_id) => SyncOutcome::Success {
+    let write = if provider_name == "wealthy-exile" {
+        write_snapshot_if_new(
+            &mut store,
+            &data,
+            &prices,
+            taken_at,
+            config.request.game,
+            &config.league,
+            partial.is_some(),
+        )
+    } else {
+        write_snapshot(
+            &mut store,
+            &data,
+            &prices,
+            taken_at,
+            config.request.game,
+            &config.league,
+            partial.is_some(),
+        )
+        .map(SnapshotWrite::Written)
+    };
+    match write {
+        Ok(SnapshotWrite::Written(snapshot_id)) => SyncOutcome::Success {
             snapshot_id,
             data,
             prices,
@@ -447,26 +510,40 @@ pub fn run_sync(
             price_stats,
             provider_warning,
         },
+        Ok(SnapshotWrite::AlreadyCurrent(snapshot_id)) => SyncOutcome::NoNewData {
+            snapshot_id,
+            data,
+            prices,
+            taken_at,
+            price_stats,
+            provider_warning,
+        },
         Err(_) => SyncOutcome::Failed(SyncError::Unavailable),
     }
 }
 
 fn error_to_sync_error(error: crate::providers::ProviderError) -> SyncError {
-    use crate::providers::ProviderError;
-    match error {
-        ProviderError::NotImplemented { .. } | ProviderError::Unavailable { .. } => {
-            SyncError::Unavailable
+    error.into()
+}
+
+impl From<crate::providers::ProviderError> for SyncError {
+    fn from(error: crate::providers::ProviderError) -> Self {
+        use crate::providers::ProviderError;
+        match error {
+            ProviderError::NotImplemented { .. } | ProviderError::Unavailable { .. } => {
+                SyncError::Unavailable
+            }
+            ProviderError::Malformed { .. } => SyncError::Malformed("provider data".to_owned()),
+            ProviderError::Empty { .. } => SyncError::Empty,
+            ProviderError::SessionExpired { .. } => SyncError::AuthExpired,
+            ProviderError::RateLimited {
+                retry_after_secs, ..
+            } => SyncError::RateLimited {
+                retry_after: retry_after_secs,
+            },
+            ProviderError::Timeout { .. } => SyncError::Timeout,
+            ProviderError::Server { status, .. } => SyncError::Server(status),
         }
-        ProviderError::Malformed { .. } => SyncError::Malformed("provider data".to_owned()),
-        ProviderError::Empty { .. } => SyncError::Empty,
-        ProviderError::SessionExpired { .. } => SyncError::AuthExpired,
-        ProviderError::RateLimited {
-            retry_after_secs, ..
-        } => SyncError::RateLimited {
-            retry_after: retry_after_secs,
-        },
-        ProviderError::Timeout { .. } => SyncError::Timeout,
-        ProviderError::Server { status, .. } => SyncError::Server(status),
     }
 }
 
@@ -772,6 +849,81 @@ mod tests {
             }
             other => panic!("partial -> {other:?}"),
         }
+    }
+
+    #[test]
+    fn duplicate_live_observations_do_not_change_divines_per_hour() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("duplicates.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        let older = snapshot(
+            NOW - 2 * 3_600_000,
+            vec![item("Divine Orb", "Currency Stash", 5, 400.0)],
+            400.0,
+        );
+        let latest = snapshot(
+            NOW - 3_600_000,
+            vec![item("Divine Orb", "Currency Stash", 6, 400.0)],
+            400.0,
+        );
+        store.save_snapshots(&[older, latest.clone()]).unwrap();
+
+        let clock = FakeClock::new(NOW);
+        let before = summarize(
+            &store.points(Game::Poe2, "Forbidden Rites").unwrap(),
+            Range::SevenDays,
+            clock.now(),
+        );
+        assert!(before.divines_per_hour.is_some());
+
+        let data = StashData {
+            items: latest.items.clone(),
+            tabs: latest.tabs.clone(),
+            synced_at: latest.taken_at,
+            read_at: clock.now(),
+        };
+        let prices = PriceData {
+            chaos_per_divine: 400.0,
+            prices: Default::default(),
+        };
+        // Re-read the same lastSynced one hour later.
+        clock.advance(3_600_000);
+        let write = write_snapshot_if_new(
+            &mut store,
+            &data,
+            &prices,
+            data.synced_at,
+            Game::Poe2,
+            "Forbidden Rites",
+            false,
+        )
+        .unwrap();
+        assert!(matches!(write, SnapshotWrite::AlreadyCurrent(id) if id == 2));
+
+        let after = summarize(
+            &store.points(Game::Poe2, "Forbidden Rites").unwrap(),
+            Range::SevenDays,
+            clock.now(),
+        );
+        assert_eq!(before.divines_per_hour, after.divines_per_hour);
+        assert_eq!(
+            store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
+            2,
+            "a duplicate read must not add a snapshot"
+        );
+    }
+
+    #[test]
+    fn wealthy_observations_use_last_synced_while_mock_uses_now() {
+        let data = StashData {
+            items: vec![item("Divine Orb", "Currency Stash", 1, 400.0)],
+            tabs: vec![],
+            synced_at: NOW - 600_000,
+            read_at: NOW,
+        };
+        assert_eq!(observation_time("wealthy-exile", &data, NOW), NOW - 600_000);
+        assert_eq!(observation_time("mock", &data, NOW), NOW);
+        assert_eq!(observation_time("poe1", &data, NOW), NOW);
     }
 
     #[test]

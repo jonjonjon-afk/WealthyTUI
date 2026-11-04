@@ -1,43 +1,43 @@
 stash-tui dump — synthetic mock data, no network
 source=mock  game=poe2  league=Forbidden Rites  divine_rate=9.61c  items=28
 database: target/e2e/demo.sqlite3
-snapshot: id=50 taken_at=1793831400000
-total: 130d (1249c)
+snapshot: id=50 taken_at=1793833200000
+total: 130.3d (1253c)
 
 NAME                           TAB             CATEGORY             QTY      UNIT   TOTAL
 -----------------------------------------------------------------------------------------
 Chaos Orb                      Currency Stash  Currency             720        1c   74.9d
-Breach Splinter                Fragment Stash  Fragments          3,557    0.028c   10.5d
+Breach Splinter                Fragment Stash  Fragments          3,557    0.029c   10.8d
 Divine Orb                     Currency Stash  Currency               7      9.6c      7d
-Simulacrum Splinter            Fragment Stash  Fragments            230      0.2c    4.6d
-Perfect Essence of Flames      Essence Stash   Essences               4        9c    3.7d
-Uncut Skill Gem (Level 19)     Gem Stash       Skill Gems             5      5.8c      3d
-Greater Essence of Haste       Essence Stash   Essences              14        2c    2.8d
-Liquid Emotion (Guilt)         Delirium Stash  Delirium Orbs         25      1.1c    2.7d
-Liquid Emotion (Ire)           Delirium Stash  Delirium Orbs         69      0.4c    2.7d
+Simulacrum Splinter            Fragment Stash  Fragments            230      0.2c    4.8d
+Perfect Essence of Flames      Essence Stash   Essences               4      8.3c    3.5d
+Uncut Skill Gem (Level 19)     Gem Stash       Skill Gems             5      5.7c      3d
+Greater Essence of Haste       Essence Stash   Essences              14        2c    2.9d
+Liquid Emotion (Ire)           Delirium Stash  Delirium Orbs         69      0.4c    2.8d
+Liquid Emotion (Guilt)         Delirium Stash  Delirium Orbs         25        1c    2.7d
 Artificer's Orb                Currency Stash  Currency             103      0.2c    2.1d
-Thunderstorm - 20/0            Gem Stash       Skill Gems             2        1d      2d
+Thunderstorm - 20/0            Gem Stash       Skill Gems             2        1d    2.1d
 Essence of the Body            Essence Stash   Essences              61      0.3c    1.8d
-Orb of Annulment               Currency Stash  Currency              15      1.1c    1.7d
-Harvest Scarab of Doubling     Fragment Stash  Scarabs                4      3.5c    1.5d
-Waystone (Tier 15)             Map Stash       Maps                  28      0.5c    1.5d
+Orb of Annulment               Currency Stash  Currency              15      1.1c    1.8d
+Waystone (Tier 15)             Map Stash       Maps                  28      0.5c    1.4d
+Harvest Scarab of Doubling     Fragment Stash  Scarabs                4      3.3c    1.4d
 Regal Orb                      Currency Stash  Currency             308    0.038c    1.2d
 Exalted Orb                    Currency Stash  Currency             833    0.014c    1.2d
-Prismatic Catalyst             Misc Stash      Currency               5      2.1c    1.1d
-Precursor Tablet (Irradiated)  Map Stash       Tablets                3      2.8c    8.3c
-Expedition Logbook             Fragment Stash  Fragments              4      1.5c    5.8c
+Prismatic Catalyst             Misc Stash      Currency               5        2c    1.1d
+Precursor Tablet (Irradiated)  Map Stash       Tablets                3      2.9c    8.7c
+Expedition Logbook             Fragment Stash  Fragments              4      1.4c    5.5c
 The Journalist                 Misc Stash      Divination Cards       1      5.3c    5.3c
-Morior Invictus                Unique Stash    Unique Armours         1      4.9c    4.9c
-Rogue's Marker                 Misc Stash      Currency          27,544  0.00014c      4c
+Morior Invictus                Unique Stash    Unique Armours         1        5c      5c
+Rogue's Marker                 Misc Stash      Currency          27,544  0.00015c    4.1c
+Scroll of Wisdom               Misc Stash      Currency             688    0.005c    3.4c
 Uncut Support Gem (Level 18)   Gem Stash       Skill Gems             4      0.8c    3.4c
-Scroll of Wisdom               Misc Stash      Currency             688   0.0048c    3.3c
 Chromatic Orb                  Misc Stash      Currency              19      0.1c      2c
 The Three Dragons              Unique Stash    Unique Armours         2      0.2c    0.4c
-Widowhail                      Unique Stash    Unique Weapons         4    0.015c  0.059c
+Widowhail                      Unique Stash    Unique Weapons         4    0.014c  0.057c
 
 28 items across 8 tabs
 ranges:
-  Lifetime        130d          2d/h  (49 snapshots)
-  1D              130d          2d/h  (49 snapshots)
-  7D              130d          2d/h  (49 snapshots)
-  30D             130d          2d/h  (49 snapshots)
+  Lifetime      130.3d          2d/h  (49 snapshots)
+  1D            130.3d          2d/h  (49 snapshots)
+  7D            130.3d          2d/h  (49 snapshots)
+  30D           130.3d          2d/h  (49 snapshots)

@@ -189,6 +189,7 @@ mod tests {
                 database: PathBuf::from("/tmp/test.sqlite3"),
                 snapshot_id: 1,
                 synced_at: clock.now(),
+                read_at: clock.now(),
                 now: clock.now(),
             },
         )

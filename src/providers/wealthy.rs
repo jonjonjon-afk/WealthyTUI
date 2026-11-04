@@ -14,7 +14,9 @@ use reqwest::redirect::Policy;
 use serde_json::Value;
 
 use crate::clock::Clock;
-use crate::credentials::{self, Secret};
+use crate::credentials::{
+    self, CookieForm, CredentialError, CredentialOrigin, Credentials, Secret,
+};
 use crate::errors::{CONNECT_TIMEOUT, TOTAL_TIMEOUT};
 use crate::model::{Game, StashData, StashItem, StashTab, Timestamp};
 use crate::timefmt;
@@ -46,7 +48,7 @@ impl WealthyConfig {
 
 pub struct WealthyExileProvider {
     config: WealthyConfig,
-    cookie: Option<Secret>,
+    credential: Option<Credentials>,
     warning: Mutex<Option<String>>,
     client: Client,
 }
@@ -65,14 +67,29 @@ impl WealthyExileProvider {
             })?;
         Ok(Self {
             config,
-            cookie: None,
+            credential: None,
             warning: Mutex::new(None),
             client,
         })
     }
 
+    /// Test/injection hook: a bare cookie value (sent as `<name>=value`).
     pub fn with_cookie(mut self, cookie: Secret) -> Self {
-        self.cookie = Some(cookie);
+        self.credential = Some(Credentials {
+            cookie,
+            form: CookieForm::Value,
+            origin: CredentialOrigin::Injected,
+        });
+        self
+    }
+
+    /// Test/injection hook: a complete `name=value; name2=value2` Cookie header.
+    pub fn with_cookie_header(mut self, header: Secret) -> Self {
+        self.credential = Some(Credentials {
+            cookie: header,
+            form: CookieForm::Header,
+            origin: CredentialOrigin::Injected,
+        });
         self
     }
 
@@ -82,20 +99,30 @@ impl WealthyExileProvider {
         }
     }
 
-    fn cookie(&self) -> Result<(String, Secret), ProviderError> {
-        let cookie = match &self.cookie {
-            Some(cookie) => cookie.clone(),
-            None => {
-                credentials::load_default()
-                    .map_err(|_| ProviderError::SessionExpired {
-                        variable: "WEALTHY_EXILE_COOKIE",
-                    })?
-                    .cookie
-            }
-        };
+    /// Load the credential fresh. Public so `auth check` can distinguish "missing" from "expired".
+    pub fn load_credential(&self) -> Result<Credentials, CredentialError> {
+        match &self.credential {
+            Some(credential) => Ok(credential.clone()),
+            None => credentials::load_default(),
+        }
+    }
+
+    fn credential(&self) -> Result<Credentials, ProviderError> {
+        self.load_credential().map_err(|error| match error {
+            CredentialError::Missing => ProviderError::SessionExpired {
+                variable: "WEALTHY_EXILE_COOKIE",
+            },
+            other => ProviderError::Unavailable {
+                provider: "wealthy-exile",
+                detail: format!("credential file: {other}"),
+            },
+        })
+    }
+
+    fn cookie_header(&self, credential: &Credentials) -> String {
         let name =
             std::env::var("WEALTHY_EXILE_COOKIE_NAME").unwrap_or_else(|_| "session".to_owned());
-        Ok((name, cookie))
+        credential.header_value(&name)
     }
 
     fn check_auth(&self, status: u16, location: Option<&str>) -> Result<(), ProviderError> {
@@ -114,21 +141,14 @@ impl WealthyExileProvider {
         Ok(())
     }
 
-    fn get_page(&self, clock: &dyn Clock) -> Result<(String, String, Secret), ProviderError> {
-        if self.config.game == Game::Poe2 {
-            return Err(ProviderError::Unavailable {
-                provider: "wealthy-exile",
-                detail: "provider does not expose PoE2 stashes yet (captured account shows PoE1 league Allflame)"
-                    .to_owned(),
-            });
-        }
-        let (name, cookie) = self.cookie()?;
+    fn get_page(&self, credential: &Credentials) -> Result<String, ProviderError> {
         let url = format!("{}/stash", self.config.base_url.trim_end_matches('/'));
+        tracing::debug!(url = %url, "wealthy-exile GET /stash");
         let response = self
             .client
             .get(&url)
             .header("Accept", "text/html")
-            .header(COOKIE.as_str(), format!("{name}={}", cookie.expose()))
+            .header(COOKIE.as_str(), self.cookie_header(credential))
             .send()
             .map_err(map_reqwest)?;
         let status = response.status().as_u16();
@@ -156,11 +176,38 @@ impl WealthyExileProvider {
                 variable: "WEALTHY_EXILE_COOKIE",
             });
         }
-        let _ = clock;
-        Ok((body, name, cookie))
+        Ok(body)
     }
 
-    fn discover_action(&self, html: &str, name: &str, cookie: &Secret) -> Option<String> {
+    /// One `GET /stash`, parsed; no sync-action discovery, no POST. Used by `auth check`.
+    pub fn read_once(&self, clock: &dyn Clock) -> Result<StashData, ProviderError> {
+        self.read_page(clock).map(|(_, _, data)| data)
+    }
+
+    fn read_page(
+        &self,
+        clock: &dyn Clock,
+    ) -> Result<(String, Credentials, StashData), ProviderError> {
+        let result = (|| {
+            if self.config.game == Game::Poe2 {
+                return Err(ProviderError::Unavailable {
+                    provider: "wealthy-exile",
+                    detail: "provider does not expose PoE2 stashes yet (captured account shows PoE1 league Allflame)"
+                        .to_owned(),
+                });
+            }
+            let credential = self.credential()?;
+            let html = self.get_page(&credential)?;
+            let data = parse_stash(&html, clock.now())?;
+            Ok((html, credential, data))
+        })();
+        if let Err(error) = &result {
+            tracing::warn!(error = %error, "wealthy-exile read failed");
+        }
+        result
+    }
+
+    fn discover_action(&self, html: &str, credential: &Credentials) -> Option<String> {
         if let Some(action) = find_sync_action(html) {
             return Some(action);
         }
@@ -171,7 +218,7 @@ impl WealthyExileProvider {
             let response = match self
                 .client
                 .get(&asset)
-                .header(COOKIE.as_str(), format!("{name}={}", cookie.expose()))
+                .header(COOKIE.as_str(), self.cookie_header(credential))
                 .send()
             {
                 Ok(response) if response.status().as_u16() == 200 => response,
@@ -190,8 +237,7 @@ impl WealthyExileProvider {
         &self,
         html: &str,
         action: &str,
-        name: &str,
-        cookie: &Secret,
+        credential: &Credentials,
     ) -> Result<(), ProviderError> {
         let threshold = find_number_after(html, "priceThresholdPerStack").unwrap_or(0.0);
         let last = find_string_after(html, "lastSynced").unwrap_or_default();
@@ -207,7 +253,7 @@ impl WealthyExileProvider {
             .header("Next-Action", action)
             .header("Origin", self.config.base_url.trim_end_matches('/'))
             .header("Referer", &url)
-            .header(COOKIE.as_str(), format!("{name}={}", cookie.expose()))
+            .header(COOKIE.as_str(), self.cookie_header(credential))
             .body(body)
             .send()
             .map_err(map_reqwest)?;
@@ -317,12 +363,11 @@ impl StashProvider for WealthyExileProvider {
         _request: &LoadRequest,
         clock: &dyn Clock,
     ) -> Result<StashData, ProviderError> {
-        let (html, name, cookie) = self.get_page(clock)?;
-        let parsed = parse_stash(&html, clock.now())?;
-        match self.discover_action(&html, &name, &cookie) {
+        let (html, credential, parsed) = self.read_page(clock)?;
+        match self.discover_action(&html, &credential) {
             Some(action) => {
                 if self.config.allow_sync_post {
-                    self.post_sync(&html, &action, &name, &cookie)?;
+                    self.post_sync(&html, &action, &credential)?;
                     self.set_warning(Some("Stash sync requested; read again shortly".to_owned()));
                 } else {
                     self.set_warning(Some(

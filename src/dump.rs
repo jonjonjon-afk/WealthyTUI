@@ -18,8 +18,12 @@ pub struct DumpContext<'a> {
     pub league: &'a str,
     pub database: &'a Path,
     pub snapshot_id: i64,
+    /// The snapshot's observation time (Wealthy Exile `lastSynced` for live).
+    pub snapshot_taken_at: crate::model::Timestamp,
     pub now: crate::model::Timestamp,
     pub summaries: &'a [RangeSummary],
+    /// Optional one-line note, e.g. a duplicate live read.
+    pub note: Option<&'a str>,
 }
 
 /// Render the dump. Deterministic for a given context.
@@ -94,8 +98,11 @@ pub fn render(context: &DumpContext<'_>) -> String {
     out.push_str(&format!("database: {}\n", context.database.display()));
     out.push_str(&format!(
         "snapshot: id={} taken_at={}\n",
-        context.snapshot_id, context.data.read_at
+        context.snapshot_id, context.snapshot_taken_at
     ));
+    if let Some(note) = context.note {
+        out.push_str(&format!("note: {note}\n"));
+    }
     out.push_str(&format!(
         "total: {} ({})\n\n",
         format_value(total_chaos, context.chaos_per_divine),
@@ -210,8 +217,10 @@ mod tests {
             league: "Allflame",
             database,
             snapshot_id: 7,
+            snapshot_taken_at: data.synced_at,
             now: data.read_at,
             summaries,
+            note: None,
         }
     }
 

@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│12.5d  n/a  ·  all tabs                          ││10.8d         399c          191c          100c           │
-│Synced just now                                  ││Currency      Skill Gems    Scarabs       Maps           │
+│12.5d  n/a  ·  all tabs                          ││10.8d         399c          187c          100c           │
+│Synced 2 min ago · read just now                 ││Currency      Skill Gems    Scarabs       Maps           │
 │n/a — need at least 2 snapshots in this range    ││0.5c                                                     │
 │                                                 ││Div. Cards                                               │
 │                                                 ││                                                         │
@@ -27,7 +27,7 @@
 │[x]   Chaos Orb                                                       Currency …     617        1c      1.5d│
 │[x]   Wand Attacks deal 12% increased Damage                          Misc Stash       1      394c      394c│
 │[x]   Vivid Crystallised Lifeforce                                    Currency …   1,356      0.2c      284c│
-│[x]   Harvest Scarab of Doubling                                      Fragment …       1      123c      123c│
+│[x]   Harvest Scarab of Doubling                                      Fragment …       1      119c      119c│
 │[x]   Prismatic Catalyst                                              Currency …       1      104c      104c│
 │[x]   The Coward's Trial                                              Map Stash        1      100c      100c│
 │[x]   Chromatic Orb                                                   Currency …      16      5.6c       90c│

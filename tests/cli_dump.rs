@@ -90,8 +90,45 @@ fn demo_history_produces_ranges_and_snapshots() {
 }
 
 #[test]
+fn auth_check_without_credentials_prints_no_credential_and_writes_no_db() {
+    let dir = TempDir::new().expect("tempdir");
+    let db = dir.path().join("must-not-exist.sqlite3");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .arg("--db")
+        .arg(&db)
+        .args(["auth", "check"])
+        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
+        .env_remove("WEALTHY_EXILE_COOKIE")
+        .env_remove("WEALTHY_EXILE_TOKEN")
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
+    assert!(!output.status.success(), "NO_CREDENTIAL is a failure exit");
+    assert_eq!(stdout(&output), "NO_CREDENTIAL\n");
+    assert!(
+        output.stderr.is_empty(),
+        "auth check must not print secrets or errors: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!db.exists(), "auth check must not create a database");
+}
+
+#[test]
 fn the_live_source_fails_loudly_and_without_writing_data() {
-    let (dir, output) = run(&["--source", "live", "--dump"]);
+    let dir = TempDir::new().expect("tempdir");
+    let db = dir.path().join("test.sqlite3");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .arg("--db")
+        .arg(&db)
+        .args(["--source", "live", "--dump"])
+        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
+        .env_remove("WEALTHY_EXILE_COOKIE")
+        .env_remove("WEALTHY_EXILE_TOKEN")
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
     assert!(
         !output.status.success(),
         "--source live must fail without credentials"
@@ -99,10 +136,7 @@ fn the_live_source_fails_loudly_and_without_writing_data() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("PoE2"), "stderr: {stderr}");
     assert!(stdout(&output).is_empty(), "must not print mock data");
-    assert!(
-        !dir.path().join("test.sqlite3").exists(),
-        "a failed provider must not create a database"
-    );
+    assert!(!db.exists(), "a failed provider must not create a database");
 }
 
 #[test]

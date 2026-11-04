@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Parser, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::model::{Game, Source};
 
@@ -10,6 +10,10 @@ use crate::model::{Game, Source};
 #[derive(Debug, Parser)]
 #[command(name = "stash-tui", version, about, long_about = None)]
 pub struct Cli {
+    /// Optional subcommand. The default is the TUI (or `--dump`).
+    #[command(subcommand)]
+    pub command: Option<Command>,
+
     /// Game whose stash and prices to use.
     #[arg(long, value_enum, default_value = "poe2")]
     pub game: GameArg,
@@ -61,6 +65,21 @@ pub struct Cli {
     /// Disable category icons (icons arrive in Milestone 7).
     #[arg(long)]
     pub no_icons: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
+pub enum Command {
+    /// Authentication helpers (read-only; never writes a database).
+    Auth {
+        #[command(subcommand)]
+        action: AuthCommand,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
+pub enum AuthCommand {
+    /// One GET /stash with the Wealthy Exile cookie; prints OK/EXPIRED/NO_CREDENTIAL/UNEXPECTED.
+    Check,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -187,6 +206,28 @@ mod tests {
         assert_eq!(cli.mock_items, 28);
         assert!(!cli.dump);
         assert_eq!(Game::from(cli.game), Game::Poe2);
+    }
+
+    #[test]
+    fn auth_check_parses_with_and_without_global_flags() {
+        let cli = Cli::try_parse_from(["stash-tui", "auth", "check"]).unwrap();
+        assert_eq!(
+            cli.command,
+            Some(Command::Auth {
+                action: AuthCommand::Check
+            })
+        );
+        assert_eq!(cli.game, GameArg::Poe2, "global defaults still apply");
+
+        let cli =
+            Cli::try_parse_from(["stash-tui", "--db", "/tmp/example.sqlite3", "auth", "check"])
+                .unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Auth {
+                action: AuthCommand::Check
+            })
+        ));
     }
 
     #[test]
