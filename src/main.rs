@@ -108,9 +108,10 @@ fn run(cli: Cli) -> Result<()> {
     };
     let snapshot_id = store.save_snapshot(&snapshot)?;
     let points = store.points(game, request.league())?;
+    let observed_at = stash.read_at;
     let summaries: Vec<RangeSummary> = Range::ALL
         .iter()
-        .map(|range| aggregate::summarize(&points, *range))
+        .map(|range| aggregate::summarize(&points, *range, observed_at))
         .collect();
 
     tracing::info!(
@@ -132,6 +133,7 @@ fn run(cli: Cli) -> Result<()> {
             league: request.league(),
             database: &database,
             snapshot_id,
+            now: observed_at,
             summaries: &summaries,
         });
         let mut stdout = std::io::stdout();

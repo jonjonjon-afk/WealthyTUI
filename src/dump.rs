@@ -18,6 +18,7 @@ pub struct DumpContext<'a> {
     pub league: &'a str,
     pub database: &'a Path,
     pub snapshot_id: i64,
+    pub now: crate::model::Timestamp,
     pub summaries: &'a [RangeSummary],
 }
 
@@ -188,6 +189,7 @@ mod tests {
                 colour: None,
                 position: 0,
                 item_count: 2,
+                total_chaos: 394.0,
             }],
             synced_at: 0,
             read_at: 1_700_000_000_000,
@@ -207,6 +209,7 @@ mod tests {
             league: "Allflame",
             database,
             snapshot_id: 7,
+            now: data.read_at,
             summaries,
         }
     }
@@ -216,7 +219,7 @@ mod tests {
         let data = data();
         let summaries: Vec<RangeSummary> = Range::ALL
             .iter()
-            .map(|range| summarize(&[], *range))
+            .map(|range| summarize(&[], *range, data.read_at))
             .collect();
         let rendered = render(&context(&data, Path::new("/tmp/mock.sqlite3"), &summaries));
         let divine = rendered.find("Divine Orb").unwrap();
@@ -231,7 +234,7 @@ mod tests {
         let data = data();
         let summaries: Vec<RangeSummary> = Range::ALL
             .iter()
-            .map(|range| summarize(&[], *range))
+            .map(|range| summarize(&[], *range, data.read_at))
             .collect();
         let rendered = render(&context(&data, Path::new("/tmp/mock.sqlite3"), &summaries));
         assert!(rendered.contains("1,356"), "{rendered}");
@@ -245,7 +248,7 @@ mod tests {
         let data = data();
         let summaries: Vec<RangeSummary> = Range::ALL
             .iter()
-            .map(|range| summarize(&[], *range))
+            .map(|range| summarize(&[], *range, data.read_at))
             .collect();
         let database = PathBuf::from("/tmp/mock.sqlite3");
         let rendered = render(&context(&data, &database, &summaries));
@@ -271,7 +274,7 @@ mod tests {
         }];
         let summaries: Vec<RangeSummary> = Range::ALL
             .iter()
-            .map(|range| summarize(&clock_points, *range))
+            .map(|range| summarize(&clock_points, *range, data.read_at))
             .collect();
         let rendered = render(&context(&data, Path::new("/tmp/mock.sqlite3"), &summaries));
         assert!(rendered.contains("ranges:"), "{rendered}");
@@ -289,7 +292,7 @@ mod tests {
         };
         let summaries: Vec<RangeSummary> = Range::ALL
             .iter()
-            .map(|range| summarize(&[], *range))
+            .map(|range| summarize(&[], *range, empty.read_at))
             .collect();
         let rendered = render(&context(&empty, Path::new("/tmp/mock.sqlite3"), &summaries));
         assert!(rendered.contains("0 items"));

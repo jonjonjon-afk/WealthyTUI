@@ -392,13 +392,15 @@ impl MockProvider {
             .iter()
             .enumerate()
             .map(|(position, (name, colour))| {
-                let item_count = items.iter().filter(|item| item.tab == *name).count() as u64;
+                let tab_items: Vec<&StashItem> =
+                    items.iter().filter(|item| item.tab == *name).collect();
                 StashTab {
                     id: name.to_ascii_lowercase(),
                     name: (*name).to_owned(),
                     colour: Some((*colour).to_owned()),
                     position: position as u32,
-                    item_count,
+                    item_count: tab_items.len() as u64,
+                    total_chaos: tab_items.iter().map(|item| item.total_chaos()).sum(),
                 }
             })
             .collect()

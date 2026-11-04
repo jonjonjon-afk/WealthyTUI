@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M2).
+Last updated: 2026-11-04 (end of M2.1).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -22,11 +22,15 @@ Last updated: 2026-11-04 (end of M2).
 | M2-G4 | Data isolation (mock/poe1/live, `--db`) | 4 isolation integration tests + manual `XDG_DATA_HOME` run | `cargo test --test storage_isolation` | pass; no live DB created by mock or failed live | 2026-11-04 |
 | M2-G5 | DB path in dump/status output | dump header + stub UI | `target/debug/stash-tui --source mock --dump` | pass (`database: ...`) | 2026-11-04 |
 | M2-G6 | Per-item quantity + unit price stored | `store::tests::round_trips_items_tabs_and_prices`; sqlite counts | `cargo test`, sqlite query | pass; 40,348 item rows for 1,441 snapshots | 2026-11-04 |
+| M2.1-G1 | Ranges anchored at `clock.now()`; stale window is n/a | `aggregate::tests::a_stale_latest_snapshot_makes_short_ranges_na` | `cargo test` | pass | 2026-11-04 |
+| M2.1-G2 | 15-minute minimum rate span | `aggregate::tests::a_rate_needs_at_least_fifteen_minutes_of_span` | `cargo test` | pass (both sides) | 2026-11-04 |
+| M2.1-G3 | Precomputed totals; range queries never sum item rows | `range_queries_use_precomputed_totals_and_never_sum_item_rows`, `v2_migration_backfills_totals_from_v1_rows` | `cargo test`; sqlite `EXPLAIN QUERY PLAN` | pass; plan uses `idx_snapshots_lookup` only | 2026-11-04 |
+| M2.1-G4 | Hand-computed 45+ day timeline; Lifetime ≠ 30D | `a_hand_computed_45_day_timeline_matches_literal_constants` | `cargo test` | pass | 2026-11-04 |
 | A1 | Fits 110×100 with no overlap | — | — | not started (M3) | — |
 | A2 | Adapts 100×60 / 130×90; too-small message | — | — | not started (M3) | — |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | — | — | not started (M4) | — |
 | A4 | Keyboard equivalent for every mouse action | — | — | not started (M4) | — |
-| A5 | Wealth total + d/h for Lifetime/1D/7D/30D | `ranges_select_the_right_snapshots_and_totals`; dump ranges | `cargo test`; `--demo-history 30d --dump` | **pass at model layer**; UI wiring M3/M4 (see `docs/evidence/M2.md` §2, §4) | 2026-11-04 |
+| A5 | Wealth total + d/h for Lifetime/1D/7D/30D | range tests incl. `a_hand_computed_45_day_timeline_matches_literal_constants`; dump ranges | `cargo test`; `--demo-history 30d --dump` | **pass at model layer** (now-anchored, 15-min minimum); UI wiring M3/M4 | 2026-11-04 |
 | A6 | Breakdown by category, divines + percentage | 3 breakdown tests (top 11 + Other, shares) | `cargo test` | **partial**: model + tests; rendered in M3 | 2026-11-04 |
 | A7 | Table columns, sorting, search, filters | — | — | not started (M3/M4) | — |
 | A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/M1.md` §3) | 2026-11-04 |
@@ -39,5 +43,5 @@ Last updated: 2026-11-04 (end of M2).
 
 Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
-`docs/evidence/M2-demo-30d.txt`, `docs/evidence/M2-rate-394.txt`, `docs/evidence/e2e-dump.txt`,
-`docs/evidence/e2e-demo.txt`.
+`docs/evidence/M2.1.md`, `docs/evidence/M2-demo-30d.txt`, `docs/evidence/M2-rate-394.txt`,
+`docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

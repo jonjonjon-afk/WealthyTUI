@@ -90,6 +90,9 @@ pub struct StashTab {
     pub position: u32,
     /// Number of items attributed to this tab.
     pub item_count: u64,
+    /// Total value of the tab in chaos-equivalent, as stored with the snapshot.
+    #[serde(default)]
+    pub total_chaos: f64,
 }
 
 /// One row of the stash.

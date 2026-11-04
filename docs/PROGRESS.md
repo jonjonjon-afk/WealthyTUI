@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 2 complete, waiting for approval before M3).
+Last updated: 2026-11-04 (Milestone 2.1 complete; Milestone 3 in progress).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -12,14 +12,15 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 |---|---|---|
 | M0 Recon and plan | done | `docs/evidence/M0.md`, `docs/api-notes.md` |
 | M1 Skeleton and core domain | done (`8b429de`) | `docs/evidence/M1.md` |
-| M2 Storage and aggregation | **done, awaiting approval** | `docs/evidence/M2.md` |
-| M3 Static UI | not started (user installs tmux first) | — |
+| M2 Storage and aggregation | done | `docs/evidence/M2.md` |
+| M2.1 Range anchor, min span, v2 totals | **done** | `docs/evidence/M2.1.md` |
+| M3 Static UI | in progress | — |
 | M4 Interaction | not started | — |
 | M5 Sync and error handling | not started | — |
 | M6 Real providers | not started (fixtures deferred by the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **73 tests**, 0 failed. `make e2e` green. `--dump` writes a real SQLite snapshot
+`make check` green: **79 tests**, 0 failed. `make e2e` green. `--dump` writes a real SQLite snapshot
 and prints the four range summaries.
 
 ---
@@ -35,13 +36,14 @@ and prints the four range summaries.
 | `src/dump.rs` | table + database path + range summaries |
 | `src/main.rs` | provider → optional demo backfill → save snapshot → ranges → dump/TUI |
 
-Schema v1 (`PRAGMA user_version = 1`):
+Schema v2 (`PRAGMA user_version = 2`):
 
-- `snapshots(id, taken_at, game, league, divine_rate_chaos)` with
+- `snapshots(id, taken_at, game, league, divine_rate_chaos, total_chaos)` with
   `UNIQUE(taken_at, game, league)`;
 - `snapshot_items(snapshot_id, name, tab, category, quantity, unit_price_chaos, icon_url)`;
-- `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count)`;
-- indexes on `(game, league, taken_at)` and the child tables.
+- `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count, total_chaos)`;
+- indexes on `(game, league, taken_at)` and the child tables;
+- range/chart queries read `snapshots.total_chaos` only (no item sums).
 
 ### Decisions made in M2
 
@@ -67,9 +69,18 @@ Schema v1 (`PRAGMA user_version = 1`):
 9. **Per-item quantity and unit price are stored now** so the "at constant prices" figure needs no
    schema change; it is not rendered yet (approved).
 
+### M2.1 follow-up (done)
+
+1. Ranges are anchored at `clock.now()`; a stale window is `n/a` (tested with a clock 3 days after
+   the last snapshot).
+2. `MIN_RATE_SPAN_MS = 15 min`: shorter spans show the total but `n/a` for d/h (tested both sides).
+3. Schema v2: `snapshots.total_chaos` and `snapshot_tabs.total_chaos`, backfilled from v1; the query
+   plan proves range queries never touch `snapshot_items`.
+4. A hand-computed 45+ day test asserts literal constants and shows Lifetime ≠ 30D.
+
 ### Gate evidence
 
-`docs/evidence/M2.md`: full `make check` output (73 tests), the 1e-9 tolerance, the SQLite queries
+`docs/evidence/M2.md` and `docs/evidence/M2.1.md`: full `make check` output (79 tests), the 1e-9 tolerance, the SQLite queries
 (1,441 snapshots / 40,348 item rows / 11,528 tab rows), the n/a and 30-day range output, the
 `--mock-divine-rate 394` output, the data-isolation run, and the release-binary grep.
 
@@ -106,6 +117,10 @@ Schema v1 (`PRAGMA user_version = 1`):
 ## M7 plan
 
 - Terminal question first; icons only if supported; constant-prices figure; README; final evidence.
+- **Retention / downsampling**: prune or downsample old snapshots so the database does not grow
+  without bound (every sync adds a snapshot; item rows dominate). Decide the retention window (e.g.
+  keep 30 days full, daily rollups beyond) and add a migration/tool. To-do, not yet designed.
+- Range queries already use precomputed totals; keep it that way when downsampling.
 
 ---
 

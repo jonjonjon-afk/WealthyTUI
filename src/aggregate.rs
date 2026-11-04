@@ -6,11 +6,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{SnapshotPoint, StashItem};
+use crate::model::{SnapshotPoint, StashItem, Timestamp};
 use crate::money;
 
 /// Number of category cells before the "Other" cell (SPEC: 11 biggest + Other).
 pub const BREAKDOWN_TOP: usize = 11;
+
+/// A rate (divines per hour) needs at least this much time between the first and last snapshot.
+/// Anything shorter is noise and renders as `n/a`, while the total is still shown.
+pub const MIN_RATE_SPAN_MS: i64 = 15 * 60 * 1000;
 
 /// One of the four ranges in the wealth panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,19 +77,19 @@ impl RangeSummary {
 }
 
 /// Summarise a range over points (any order; duplicates are the store's responsibility).
-pub fn summarize(points: &[SnapshotPoint], range: Range) -> RangeSummary {
-    let mut sorted: Vec<&SnapshotPoint> = points.iter().collect();
-    sorted.sort_by_key(|point| point.taken_at);
-
-    let anchor = sorted.last().map(|point| point.taken_at);
-    let selected: Vec<&SnapshotPoint> = match (anchor, range.window_ms()) {
-        (Some(anchor), Some(window)) => sorted
-            .iter()
-            .copied()
-            .filter(|point| point.taken_at >= anchor - window)
-            .collect(),
-        _ => sorted.clone(),
-    };
+///
+/// The window ends at `now` (the injected clock), not at the latest snapshot. If nothing was
+/// recorded inside the window, the summary is empty and every figure is `n/a`.
+pub fn summarize(points: &[SnapshotPoint], range: Range, now: Timestamp) -> RangeSummary {
+    let mut selected: Vec<&SnapshotPoint> = points
+        .iter()
+        .filter(|point| point.taken_at <= now)
+        .filter(|point| match range.window_ms() {
+            Some(window) => point.taken_at >= now - window,
+            None => true,
+        })
+        .collect();
+    selected.sort_by_key(|point| point.taken_at);
 
     let first = selected.first().map(|point| (*point).clone());
     let last = selected.last().map(|point| (*point).clone());
@@ -93,11 +97,17 @@ pub fn summarize(points: &[SnapshotPoint], range: Range) -> RangeSummary {
 
     let (change_divines, hours, divines_per_hour) = match (&first, &last) {
         (Some(first), Some(last)) if selected.len() >= 2 => {
-            let hours = (last.taken_at - first.taken_at) as f64 / 3_600_000.0;
-            match (first.total_divines(), last.total_divines()) {
-                (Some(first_divines), Some(last_divines)) if hours > 0.0 => {
+            let span_ms = last.taken_at - first.taken_at;
+            let hours = (span_ms > 0).then(|| span_ms as f64 / 3_600_000.0);
+            match (first.total_divines(), last.total_divines(), hours) {
+                (Some(first_divines), Some(last_divines), Some(hours)) => {
                     let change = last_divines - first_divines;
-                    (Some(change), Some(hours), Some(change / hours))
+                    let per_hour = if span_ms >= MIN_RATE_SPAN_MS {
+                        Some(change / hours)
+                    } else {
+                        None
+                    };
+                    (Some(change), Some(hours), per_hour)
                 }
                 _ => (None, None, None),
             }
@@ -206,18 +216,18 @@ mod tests {
             point(4, now, 400.0, 40.0),            // 10d
         ];
 
-        let lifetime = summarize(&points, Range::Lifetime);
+        let lifetime = summarize(&points, Range::Lifetime, now);
         assert_eq!(lifetime.snapshot_count, 4);
         assert!(close(lifetime.current_divines, 10.0));
         assert!(close_opt(lifetime.hours, Some(720.0)));
         assert!(close(lifetime.divines_per_hour, 0.0));
 
         // Boundary snapshots (exactly 30d / 7d / 1d old) are included.
-        assert_eq!(summarize(&points, Range::ThirtyDays).snapshot_count, 4);
-        assert_eq!(summarize(&points, Range::SevenDays).snapshot_count, 3);
-        assert_eq!(summarize(&points, Range::OneDay).snapshot_count, 2);
+        assert_eq!(summarize(&points, Range::ThirtyDays, now).snapshot_count, 4);
+        assert_eq!(summarize(&points, Range::SevenDays, now).snapshot_count, 3);
+        assert_eq!(summarize(&points, Range::OneDay, now).snapshot_count, 2);
         assert!(close_opt(
-            summarize(&points, Range::OneDay).hours,
+            summarize(&points, Range::OneDay, now).hours,
             Some(24.0)
         ));
     }
@@ -231,7 +241,7 @@ mod tests {
             point(2, now - DAY, 200.0, 10.0),     // exactly on the boundary
             point(3, now, 300.0, 10.0),
         ];
-        let summary = summarize(&points, Range::OneDay);
+        let summary = summarize(&points, Range::OneDay, now);
         assert_eq!(summary.snapshot_count, 2);
         assert_eq!(summary.first.unwrap().id, 2);
         assert_eq!(summary.last.unwrap().id, 3);
@@ -240,8 +250,9 @@ mod tests {
     #[test]
     fn fewer_than_two_snapshots_means_na_rates() {
         let clock = FakeClock::new(1_700_000_000_000);
+        let now = clock.now();
         let single = vec![point(1, clock.now(), 126.0, 394.0)];
-        let summary = summarize(&single, Range::Lifetime);
+        let summary = summarize(&single, Range::Lifetime, now);
         assert_eq!(summary.snapshot_count, 1);
         assert!(close_opt(summary.current_divines, Some(126.0 / 394.0)));
         assert_eq!(summary.divines_per_hour, None);
@@ -250,7 +261,7 @@ mod tests {
         assert!(!summary.is_available());
 
         let empty: Vec<SnapshotPoint> = vec![];
-        let empty_summary = summarize(&empty, Range::Lifetime);
+        let empty_summary = summarize(&empty, Range::Lifetime, now);
         assert_eq!(empty_summary.snapshot_count, 0);
         assert_eq!(empty_summary.current_divines, None);
         assert_eq!(empty_summary.divines_per_hour, None);
@@ -264,7 +275,7 @@ mod tests {
             point(1, now - 24 * HOUR, 400.0, 10.0),
             point(2, now, 100.0, 10.0),
         ];
-        let summary = summarize(&points, Range::OneDay);
+        let summary = summarize(&points, Range::OneDay, now);
         assert!(close_opt(summary.change_divines, Some(-30.0)));
         assert!(close_opt(summary.divines_per_hour, Some(-1.25)));
     }
@@ -278,7 +289,7 @@ mod tests {
             point(1, now - 24 * HOUR, 100.0, 10.0),
             point(2, now, 300.0, 20.0),
         ];
-        let summary = summarize(&points, Range::OneDay);
+        let summary = summarize(&points, Range::OneDay, now);
 
         assert!(close(summary.first.as_ref().unwrap().total_divines(), 10.0));
         assert!(close(summary.last.as_ref().unwrap().total_divines(), 15.0));
@@ -297,17 +308,89 @@ mod tests {
             point(2, now, 300.0, 10.0),
             point(1, now - 24 * HOUR, 100.0, 10.0),
         ];
-        let summary = summarize(&points, Range::OneDay);
+        let summary = summarize(&points, Range::OneDay, now);
         assert_eq!(summary.first.unwrap().id, 1);
         assert_eq!(summary.last.unwrap().id, 2);
         assert!(close_opt(summary.divines_per_hour, Some(20.0 / 24.0)));
     }
 
     #[test]
+    fn a_stale_latest_snapshot_makes_short_ranges_na() {
+        // Clock is three days after the last snapshot.
+        let last = 1_700_000_000_000;
+        let now = last + 3 * DAY;
+        let clock = FakeClock::new(now);
+        assert_eq!(clock.now(), now);
+        let points = vec![
+            point(1, last - 7 * DAY, 100.0, 10.0),
+            point(2, last, 200.0, 10.0),
+        ];
+
+        let one_day = summarize(&points, Range::OneDay, now);
+        assert_eq!(one_day.snapshot_count, 0, "nothing inside the 1D window");
+        assert_eq!(one_day.current_divines, None);
+        assert_eq!(one_day.divines_per_hour, None);
+
+        let seven_days = summarize(&points, Range::SevenDays, now);
+        assert_eq!(seven_days.snapshot_count, 1);
+        assert!(close(seven_days.current_divines, 20.0));
+        assert_eq!(seven_days.divines_per_hour, None);
+    }
+
+    #[test]
+    fn a_rate_needs_at_least_fifteen_minutes_of_span() {
+        let now = 1_700_000_000_000;
+        let at_least = vec![
+            point(1, now - MIN_RATE_SPAN_MS, 100.0, 10.0),
+            point(2, now, 110.0, 10.0),
+        ];
+        let summary = summarize(&at_least, Range::OneDay, now);
+        assert!(close_opt(summary.divines_per_hour, Some(1.0 / 0.25)));
+
+        let too_short = vec![
+            point(1, now - MIN_RATE_SPAN_MS + 1, 100.0, 10.0),
+            point(2, now, 110.0, 10.0),
+        ];
+        let summary = summarize(&too_short, Range::OneDay, now);
+        assert_eq!(summary.divines_per_hour, None);
+        // The total and its change are still shown.
+        assert!(close(summary.current_divines, 11.0));
+        assert!(close_opt(summary.change_divines, Some(1.0)));
+    }
+
+    #[test]
+    fn a_hand_computed_45_day_timeline_matches_literal_constants() {
+        // Hand-computed constants, not derived from the code under test.
+        //   start of 30D: 100c / 10 = 10d
+        //   now:          1180c / 10 = 118d
+        //   delta 108d over 25 days = 600 h -> 0.18 d/h exactly.
+        // The 60-day-old point is only in Lifetime, so the two ranges differ.
+        let now = 1_700_000_000_000;
+        let points = vec![
+            point(1, now - 60 * DAY, 50.0, 10.0),  // 5d, only in Lifetime
+            point(2, now - 25 * DAY, 100.0, 10.0), // 10d
+            point(3, now, 1180.0, 10.0),           // 118d
+        ];
+
+        let thirty = summarize(&points, Range::ThirtyDays, now);
+        assert_eq!(thirty.snapshot_count, 2);
+        assert!(close(thirty.current_divines, 118.0));
+        assert!(close_opt(thirty.change_divines, Some(108.0)));
+        assert!(close_opt(thirty.hours, Some(600.0)));
+        assert!(close(thirty.divines_per_hour, 0.18));
+
+        let lifetime = summarize(&points, Range::Lifetime, now);
+        assert_eq!(lifetime.snapshot_count, 3);
+        assert_ne!(lifetime.snapshot_count, thirty.snapshot_count);
+        assert!(close(lifetime.current_divines, 118.0));
+        assert!(close_opt(lifetime.hours, Some(1440.0)));
+    }
+
+    #[test]
     fn identical_timestamps_cannot_divide_by_zero() {
         let now = 1_700_000_000_000;
         let points = vec![point(1, now, 100.0, 10.0), point(2, now, 200.0, 10.0)];
-        let summary = summarize(&points, Range::Lifetime);
+        let summary = summarize(&points, Range::Lifetime, now);
         assert_eq!(summary.snapshot_count, 2);
         assert_eq!(summary.hours, None);
         assert_eq!(summary.divines_per_hour, None);

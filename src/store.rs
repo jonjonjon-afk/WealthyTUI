@@ -59,10 +59,36 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_snapshot_items_snapshot ON snapshot_items(snapshot_id);
     CREATE INDEX idx_snapshot_tabs_snapshot ON snapshot_tabs(snapshot_id);
     "#,
+    // v2 — precomputed totals so range/chart queries never SUM over snapshot_items.
+    r#"
+    ALTER TABLE snapshots ADD COLUMN total_chaos REAL NOT NULL DEFAULT 0;
+    ALTER TABLE snapshot_tabs ADD COLUMN total_chaos REAL NOT NULL DEFAULT 0;
+
+    UPDATE snapshots
+    SET total_chaos = COALESCE((
+        SELECT SUM(quantity * unit_price_chaos) FROM snapshot_items
+        WHERE snapshot_items.snapshot_id = snapshots.id
+    ), 0);
+
+    UPDATE snapshot_tabs
+    SET total_chaos = COALESCE((
+        SELECT SUM(quantity * unit_price_chaos) FROM snapshot_items
+        WHERE snapshot_items.snapshot_id = snapshot_tabs.snapshot_id
+          AND snapshot_items.tab = snapshot_tabs.name
+    ), 0);
+    "#,
 ];
 
 /// Latest schema version this build knows about.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
+
+/// The range/chart query. It must never reference `snapshot_items` (asserted by a test).
+const POINTS_SQL: &str = r#"
+    SELECT s.id, s.taken_at, s.divine_rate_chaos, s.total_chaos
+    FROM snapshots s
+    WHERE s.game = ?1 AND s.league = ?2
+    ORDER BY s.taken_at ASC, s.id ASC
+"#;
 
 /// A SQLite database holding snapshots for one source.
 pub struct Store {
@@ -136,18 +162,10 @@ impl Store {
     }
 
     /// All snapshots for a game+league, oldest first, with their own rates.
+    ///
+    /// Reads the precomputed `snapshots.total_chaos` column: never `SUM`s item rows.
     pub fn points(&self, game: Game, league: &str) -> Result<Vec<SnapshotPoint>, StoreError> {
-        let mut statement = self.conn.prepare(
-            r#"
-            SELECT s.id, s.taken_at, s.divine_rate_chaos,
-                   COALESCE(SUM(i.quantity * i.unit_price_chaos), 0.0)
-            FROM snapshots s
-            LEFT JOIN snapshot_items i ON i.snapshot_id = s.id
-            WHERE s.game = ?1 AND s.league = ?2
-            GROUP BY s.id
-            ORDER BY s.taken_at ASC, s.id ASC
-            "#,
-        )?;
+        let mut statement = self.conn.prepare(POINTS_SQL)?;
         let rows = statement.query_map(params![game.as_str(), league], |row| {
             Ok(SnapshotPoint {
                 id: row.get(0)?,
@@ -207,7 +225,7 @@ impl Store {
             .collect::<Result<Vec<_>, _>>()?;
 
         let mut tab_statement = self.conn.prepare(
-            "SELECT tab_id, name, colour, position, item_count \
+            "SELECT tab_id, name, colour, position, item_count, total_chaos \
              FROM snapshot_tabs WHERE snapshot_id = ?1 ORDER BY position ASC",
         )?;
         let tabs = tab_statement
@@ -218,6 +236,7 @@ impl Store {
                     colour: row.get(2)?,
                     position: u32::try_from(row.get::<_, i64>(3)?).unwrap_or(0),
                     item_count: u64::try_from(row.get::<_, i64>(4)?).unwrap_or(0),
+                    total_chaos: row.get(5)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -244,13 +263,16 @@ fn insert_snapshot(
         "DELETE FROM snapshots WHERE taken_at = ?1 AND game = ?2 AND league = ?3",
         params![snapshot.taken_at, snapshot.game.as_str(), snapshot.league],
     )?;
+    let total_chaos: f64 = snapshot.items.iter().map(|item| item.total_chaos()).sum();
     transaction.execute(
-        "INSERT INTO snapshots(taken_at, game, league, divine_rate_chaos) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO snapshots(taken_at, game, league, divine_rate_chaos, total_chaos) \
+         VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             snapshot.taken_at,
             snapshot.game.as_str(),
             snapshot.league,
-            snapshot.divine_rate_chaos
+            snapshot.divine_rate_chaos,
+            total_chaos
         ],
     )?;
     let id = transaction.last_insert_rowid();
@@ -273,17 +295,25 @@ fn insert_snapshot(
     drop(item_statement);
 
     let mut tab_statement = transaction.prepare(
-        "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count, total_chaos) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
     for tab in &snapshot.tabs {
+        // Compute from items rather than trusting the caller's field.
+        let tab_total: f64 = snapshot
+            .items
+            .iter()
+            .filter(|item| item.tab == tab.name)
+            .map(|item| item.total_chaos())
+            .sum();
         tab_statement.execute(params![
             id,
             tab.id,
             tab.name,
             tab.colour,
             i64::from(tab.position),
-            tab.item_count.min(i64::MAX as u64) as i64
+            tab.item_count.min(i64::MAX as u64) as i64,
+            tab_total
         ])?;
     }
     drop(tab_statement);
@@ -316,6 +346,11 @@ mod tests {
     }
 
     fn snapshot(taken_at: Timestamp, rate: f64, items: Vec<StashItem>) -> Snapshot {
+        let tab_total: f64 = items
+            .iter()
+            .filter(|item| item.tab == "$$$")
+            .map(|item| item.total_chaos())
+            .sum();
         Snapshot {
             id: None,
             taken_at,
@@ -329,6 +364,7 @@ mod tests {
                 colour: Some("#c9a227".to_owned()),
                 position: 1,
                 item_count: 1,
+                total_chaos: tab_total,
             }],
         }
     }
@@ -465,6 +501,130 @@ mod tests {
         assert_eq!(points[1].total_divines(), Some(15.0));
         assert_eq!(points[0].divine_rate_chaos, 10.0);
         assert_eq!(points[1].divine_rate_chaos, 20.0);
+    }
+
+    #[test]
+    fn range_queries_use_precomputed_totals_and_never_sum_item_rows() {
+        let (_dir, mut store) = store();
+        let id = store
+            .save_snapshot(&snapshot(
+                1_700_000_000_000,
+                10.0,
+                vec![item("Divine Orb", 1, 10.0)],
+            ))
+            .unwrap();
+        assert_eq!(
+            store.points(Game::Poe2, "Forbidden Rites").unwrap()[0].total_chaos,
+            10.0
+        );
+
+        // Corrupt the item rows behind the store's back. If `points` summed them, this would change.
+        store
+            .conn
+            .execute(
+                "UPDATE snapshot_items SET quantity = 999 WHERE snapshot_id = ?1",
+                params![id],
+            )
+            .unwrap();
+        assert_eq!(
+            store.points(Game::Poe2, "Forbidden Rites").unwrap()[0].total_chaos,
+            10.0,
+            "points must read snapshots.total_chaos"
+        );
+
+        // And the query plan must not mention snapshot_items at all.
+        let mut statement = store
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {POINTS_SQL}"))
+            .unwrap();
+        let plan: Vec<String> = statement
+            .query_map(params![Game::Poe2.as_str(), "Forbidden Rites"], |row| {
+                row.get(3)
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert!(
+            plan.iter().all(|line| !line.contains("snapshot_items")),
+            "plan touched item rows: {plan:?}"
+        );
+    }
+
+    #[test]
+    fn tab_totals_are_stored_per_tab() {
+        let (_dir, mut store) = store();
+        let mut stash = snapshot(
+            1_700_000_000_000,
+            10.0,
+            vec![item("Chaos Orb", 5, 1.0), item("Divine Orb", 2, 10.0)],
+        );
+        stash.tabs = vec![
+            StashTab {
+                id: "$$$".to_owned(),
+                name: "$$$".to_owned(),
+                colour: Some("#c9a227".to_owned()),
+                position: 0,
+                item_count: 2,
+                total_chaos: 0.0,
+            },
+            StashTab {
+                id: "dump".to_owned(),
+                name: "dump".to_owned(),
+                colour: None,
+                position: 1,
+                item_count: 0,
+                total_chaos: 0.0,
+            },
+        ];
+        let mut dump_item = item("Scroll of Wisdom", 3, 0.2);
+        dump_item.tab = "dump".to_owned();
+        stash.items.push(dump_item);
+
+        let id = store.save_snapshot(&stash).unwrap();
+        let loaded = store.load_snapshot(id).unwrap().unwrap();
+        let totals: Vec<(&str, f64)> = loaded
+            .tabs
+            .iter()
+            .map(|tab| (tab.name.as_str(), tab.total_chaos))
+            .collect();
+        assert_eq!(totals[0], ("$$$", 25.0));
+        assert!((totals[1].1 - 0.6).abs() < 1e-9);
+    }
+
+    #[test]
+    fn v2_migration_backfills_totals_from_v1_rows() {
+        let dir = TempDir::new().expect("tempdir");
+        let path = dir.path().join("v1.sqlite3");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(MIGRATIONS[0]).unwrap();
+            conn.pragma_update(None, "user_version", 1i64).unwrap();
+            conn.execute(
+                "INSERT INTO snapshots(taken_at, game, league, divine_rate_chaos) VALUES (?1, ?2, ?3, ?4)",
+                params![1_700_000_000_000i64, "poe2", "Forbidden Rites", 10.0],
+            )
+            .unwrap();
+            let id = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO snapshot_items(snapshot_id, name, tab, category, quantity, unit_price_chaos) \
+                 VALUES (?1, 'Divine Orb', '$$$', 'Currency', 5, 10.0)",
+                params![id],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count) \
+                 VALUES (?1, '$$$', '$$$', NULL, 0, 1)",
+                params![id],
+            )
+            .unwrap();
+        }
+
+        let store = Store::open(&path).expect("upgrade v1 -> v2");
+        assert_eq!(store.schema_version().unwrap(), 2);
+        let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(points[0].total_chaos, 50.0);
+        let loaded = store.load_snapshot(points[0].id).unwrap().unwrap();
+        assert_eq!(loaded.tabs[0].total_chaos, 50.0);
     }
 
     #[test]
