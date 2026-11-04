@@ -21,6 +21,15 @@ impl Game {
         }
     }
 
+    /// Parse the stable string form (`poe1`/`poe2`).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "poe1" => Some(Self::Poe1),
+            "poe2" => Some(Self::Poe2),
+            _ => None,
+        }
+    }
+
     /// League used when the caller does not pass `--league`.
     ///
     /// These are the first entries of poe.ninja's economy league list on 2026-11-04 (see
@@ -121,6 +130,24 @@ pub struct StashData {
 pub struct PriceData {
     /// Chaos per divine orb, in effect at this snapshot.
     pub chaos_per_divine: f64,
+}
+
+/// One snapshot reduced to what range calculations need.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SnapshotPoint {
+    pub id: i64,
+    pub taken_at: Timestamp,
+    /// Sum of `quantity * unit_price_chaos` over the snapshot's items.
+    pub total_chaos: f64,
+    /// The divine rate that was in effect when this snapshot was taken.
+    pub divine_rate_chaos: f64,
+}
+
+impl SnapshotPoint {
+    /// This snapshot's wealth in divines, at its own rate (never recalculated later).
+    pub fn total_divines(&self) -> Option<f64> {
+        crate::money::to_divines(self.total_chaos, self.divine_rate_chaos)
+    }
 }
 
 /// A stored snapshot. Written by the store in Milestone 2.

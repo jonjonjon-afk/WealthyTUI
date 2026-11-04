@@ -1,0 +1,43 @@
+stash-tui dump — synthetic mock data, no network
+source=mock  game=poe2  league=Forbidden Rites  divine_rate=9.61c  items=28
+database: /tmp/opencode/m2e/single.sqlite3
+snapshot: id=1 taken_at=1793824795029
+total: 130.3d (1252c)
+
+NAME                           TAB    CATEGORY             QTY      UNIT   TOTAL
+--------------------------------------------------------------------------------
+Chaos Orb                      $$$    Currency             720        1c   74.9d
+Breach Splinter                FRAGS  Fragments          3,557    0.029c   10.9d
+Divine Orb                     $$$    Currency               7      9.6c      7d
+Simulacrum Splinter            FRAGS  Fragments            230      0.2c    4.7d
+Perfect Essence of Flames      ESS    Essences               4      8.8c    3.7d
+Uncut Skill Gem (Level 19)     GEM    Skill Gems             5      5.7c      3d
+Liquid Emotion (Ire)           DELI   Delirium Orbs         69      0.4c    2.8d
+Greater Essence of Haste       ESS    Essences              14      1.9c    2.8d
+Liquid Emotion (Guilt)         DELI   Delirium Orbs         25        1c    2.7d
+Thunderstorm - 20/0            GEM    Skill Gems             2        1d      2d
+Artificer's Orb                $$$    Currency             103      0.2c      2d
+Essence of the Body            ESS    Essences              61      0.3c    1.8d
+Orb of Annulment               $$$    Currency              15      1.1c    1.7d
+Waystone (Tier 15)             MAP    Maps                  28      0.5c    1.4d
+Harvest Scarab of Doubling     FRAGS  Scarabs                4      3.3c    1.4d
+Regal Orb                      $$$    Currency             308     0.04c    1.3d
+Exalted Orb                    $$$    Currency             833    0.014c    1.2d
+Prismatic Catalyst             dump   Currency               5        2c      1d
+Precursor Tablet (Irradiated)  MAP    Tablets                3        3c      9c
+Expedition Logbook             FRAGS  Fragments              4      1.4c    5.7c
+The Journalist                 dump   Divination Cards       1      5.2c    5.2c
+Morior Invictus                Uniq   Unique Armours         1      4.8c    4.8c
+Rogue's Marker                 dump   Currency          27,544  0.00015c    4.1c
+Uncut Support Gem (Level 18)   GEM    Skill Gems             4      0.8c    3.4c
+Scroll of Wisdom               dump   Currency             688   0.0048c    3.3c
+Chromatic Orb                  dump   Currency              19      0.1c    2.1c
+The Three Dragons              Uniq   Unique Armours         2      0.2c    0.4c
+Widowhail                      Uniq   Unique Weapons         4    0.014c  0.057c
+
+28 items across 8 tabs
+ranges:
+  Lifetime      130.3d           n/a  (1 snapshot)
+  1D            130.3d           n/a  (1 snapshot)
+  7D            130.3d           n/a  (1 snapshot)
+  30D           130.3d           n/a  (1 snapshot)

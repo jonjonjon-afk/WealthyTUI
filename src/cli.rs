@@ -1,5 +1,7 @@
 //! Command-line surface. Parsing only; no I/O.
 
+use std::path::PathBuf;
+
 use clap::{Parser, ValueEnum};
 
 use crate::model::{Game, Source};
@@ -24,9 +26,17 @@ pub struct Cli {
     #[arg(long, default_value_t = 1337)]
     pub seed: u64,
 
-    /// Backfill mock history, e.g. 30d (implemented in Milestone 2).
-    #[arg(long, value_name = "WINDOW")]
-    pub demo_history: Option<String>,
+    /// Override the mock chaos-per-divine rate (e.g. 394 to see both formatting branches).
+    #[arg(long, value_name = "CHAOS", value_parser = parse_divine_rate)]
+    pub mock_divine_rate: Option<f64>,
+
+    /// Backfill mock history, e.g. 30d (accepted: 1..=365 days).
+    #[arg(long, value_name = "WINDOW", value_parser = parse_demo_window)]
+    pub demo_history: Option<u32>,
+
+    /// Database file. Defaults to one file per --source under the platform data dir.
+    #[arg(long, value_name = "PATH")]
+    pub db: Option<PathBuf>,
 
     /// Make the mock source misbehave on demand (Milestone 5).
     #[arg(long, value_enum, value_name = "KIND")]
@@ -76,6 +86,29 @@ impl From<SourceArg> for Source {
             SourceArg::Live => Source::Live,
         }
     }
+}
+
+fn parse_divine_rate(value: &str) -> Result<f64, String> {
+    let rate: f64 = value
+        .trim()
+        .parse()
+        .map_err(|_| "expected a positive number of chaos per divine".to_owned())?;
+    if !rate.is_finite() || rate <= 0.0 {
+        return Err("the divine rate must be a positive, finite number".to_owned());
+    }
+    Ok(rate)
+}
+
+fn parse_demo_window(value: &str) -> Result<u32, String> {
+    let text = value.trim().to_ascii_lowercase();
+    let digits = text.strip_suffix('d').unwrap_or(&text);
+    let days: u32 = digits
+        .parse()
+        .map_err(|_| "expected a window in days, for example 30d".to_owned())?;
+    if !(1..=365).contains(&days) {
+        return Err("the demo window must be between 1d and 365d".to_owned());
+    }
+    Ok(days)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -140,6 +173,33 @@ mod tests {
             let cli = Cli::try_parse_from(["stash-tui", "--inject-fault", text]).unwrap();
             assert_eq!(cli.inject_fault, Some(expected));
         }
+    }
+
+    #[test]
+    fn mock_rate_and_demo_window_are_validated() {
+        let cli = Cli::try_parse_from([
+            "stash-tui",
+            "--mock-divine-rate",
+            "394",
+            "--demo-history",
+            "30d",
+        ])
+        .unwrap();
+        assert_eq!(cli.mock_divine_rate, Some(394.0));
+        assert_eq!(cli.demo_history, Some(30));
+
+        assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "0"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "-4"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "NaN"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "0d"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "366d"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "soon"]).is_err());
+    }
+
+    #[test]
+    fn a_custom_database_path_parses() {
+        let cli = Cli::try_parse_from(["stash-tui", "--db", "/tmp/x.sqlite3"]).unwrap();
+        assert_eq!(cli.db, Some(PathBuf::from("/tmp/x.sqlite3")));
     }
 
     #[test]

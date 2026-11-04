@@ -8,6 +8,13 @@
 //! golden row "Thunderstorm - 20/0 ... 394c | 394c" does exactly that at the implied 394c rate.
 //! Hence the divine branch uses `divines > 1.0`, not `>=`.
 
+/// Boundary for switching display to divines.
+///
+/// Values strictly greater than one divine (plus this guard against floating-point noise) are
+/// shown in divines. The screenshot's `394c | 394c` row is exactly one divine at the implied rate
+/// and must stay in chaos, so the comparison cannot be `>=`.
+pub const DIVINE_DISPLAY_EPSILON: f64 = 1e-9;
+
 /// True when `chaos_per_divine` can safely be used for conversion.
 pub fn valid_rate(chaos_per_divine: f64) -> bool {
     chaos_per_divine.is_finite() && chaos_per_divine > 0.0
@@ -35,7 +42,7 @@ pub fn format_value(chaos: f64, chaos_per_divine: f64) -> String {
     let magnitude = chaos.abs();
     if valid_rate(chaos_per_divine) {
         let divines = magnitude / chaos_per_divine;
-        if divines > 1.0 {
+        if divines > 1.0 + DIVINE_DISPLAY_EPSILON {
             let body = trim_trailing_zeros(&format!("{divines:.1}"));
             return format!("{sign}{body}d");
         }
@@ -141,7 +148,22 @@ mod tests {
     #[test]
     fn exactly_one_divine_stays_in_chaos_because_the_screenshot_wins() {
         assert_eq!(format_value(RATE, RATE), "394c");
-        // A hair above one divine flips to the divine branch.
+        assert_eq!(format_value(1.0, 1.0), "1c");
+    }
+
+    #[test]
+    fn the_divine_boundary_has_an_epsilon_on_both_sides() {
+        // Exactly one divine -> chaos.
+        assert_eq!(format_value(RATE, RATE), "394c");
+        // Just below -> chaos.
+        assert_eq!(format_value(RATE * (1.0 - 1e-6), RATE), "394c");
+        // Inside the epsilon band -> chaos (guards floating-point noise).
+        let inside = RATE * (1.0 + DIVINE_DISPLAY_EPSILON / 2.0);
+        assert_eq!(format_value(inside, RATE), "394c");
+        // Outside the epsilon band -> divines.
+        let outside = RATE * (1.0 + DIVINE_DISPLAY_EPSILON * 2.0);
+        assert_eq!(format_value(outside, RATE), "1d");
+        // A clearly larger value -> divines.
         assert_eq!(format_value(RATE + 0.1, RATE), "1d");
     }
 

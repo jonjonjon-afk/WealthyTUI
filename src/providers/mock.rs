@@ -339,15 +339,25 @@ pub fn mock_rate(game: Game) -> f64 {
 #[derive(Debug, Clone)]
 pub struct MockProvider {
     seed: u64,
+    /// `--mock-divine-rate` override, in chaos per divine.
+    divine_rate: Option<f64>,
 }
 
 impl MockProvider {
     pub fn new(seed: u64) -> Self {
-        Self { seed }
+        Self {
+            seed,
+            divine_rate: None,
+        }
+    }
+
+    /// Same as [`MockProvider::new`], optionally overriding the chaos-per-divine rate.
+    pub fn with_rate(seed: u64, divine_rate: Option<f64>) -> Self {
+        Self { seed, divine_rate }
     }
 
     fn rate(&self, game: Game) -> f64 {
-        mock_rate(game)
+        self.divine_rate.unwrap_or_else(|| mock_rate(game))
     }
 
     fn build_items(&self, request: &LoadRequest, clock: &dyn Clock) -> Vec<StashItem> {
@@ -570,6 +580,28 @@ mod tests {
         clock.advance(3_600_000);
         let second = provider.load_stash(&request(Game::Poe2), &clock).unwrap();
         assert_ne!(first.items, second.items);
+    }
+
+    #[test]
+    fn a_rate_override_is_used_for_both_games() {
+        let provider = MockProvider::with_rate(1337, Some(394.0));
+        let clock = FakeClock::new(1_700_000_000_000);
+        for game in [Game::Poe1, Game::Poe2] {
+            assert_eq!(
+                provider
+                    .load_prices(&request(game))
+                    .unwrap()
+                    .chaos_per_divine,
+                394.0
+            );
+            let data = provider.load_stash(&request(game), &clock).unwrap();
+            let divine = data
+                .items
+                .iter()
+                .find(|item| item.name == "Divine Orb")
+                .unwrap();
+            assert_eq!(divine.unit_price_chaos, 394.0);
+        }
     }
 
     #[test]

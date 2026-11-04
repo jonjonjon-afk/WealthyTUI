@@ -1,0 +1,489 @@
+//! SQLite storage. One database per `--source` (see `paths`), versioned migrations, snapshots
+//! stored with their own divine rate and with every item's quantity and unit price so the later
+//! "at constant prices" figure is possible without re-fetching anything.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+
+use crate::model::{Game, Snapshot, SnapshotPoint, StashItem, StashTab, Timestamp};
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("database error: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("could not create database directory {path}: {source}")]
+    CreateDir {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+}
+
+/// Migration steps, applied in order and recorded in `PRAGMA user_version`.
+///
+/// Never edit an existing step; append a new one.
+const MIGRATIONS: &[&str] = &[
+    // v1 — snapshots, items, tabs.
+    r#"
+    CREATE TABLE snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        taken_at INTEGER NOT NULL,
+        game TEXT NOT NULL,
+        league TEXT NOT NULL,
+        divine_rate_chaos REAL NOT NULL,
+        UNIQUE(taken_at, game, league)
+    );
+
+    CREATE TABLE snapshot_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        tab TEXT NOT NULL,
+        category TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        unit_price_chaos REAL NOT NULL,
+        icon_url TEXT
+    );
+
+    CREATE TABLE snapshot_tabs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+        tab_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        colour TEXT,
+        position INTEGER NOT NULL,
+        item_count INTEGER NOT NULL
+    );
+
+    CREATE INDEX idx_snapshots_lookup ON snapshots(game, league, taken_at);
+    CREATE INDEX idx_snapshot_items_snapshot ON snapshot_items(snapshot_id);
+    CREATE INDEX idx_snapshot_tabs_snapshot ON snapshot_tabs(snapshot_id);
+    "#,
+];
+
+/// Latest schema version this build knows about.
+pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
+
+/// A SQLite database holding snapshots for one source.
+pub struct Store {
+    conn: Connection,
+}
+
+impl std::fmt::Debug for Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Store").finish_non_exhaustive()
+    }
+}
+
+impl Store {
+    /// Open (creating if needed) a database and apply pending migrations.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|source| StoreError::CreateDir {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+        }
+        let conn = Connection::open(path)?;
+        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
+        let mut store = Self { conn };
+        store.migrate()?;
+        Ok(store)
+    }
+
+    /// Apply any migrations that have not run yet. Safe to call repeatedly.
+    pub fn migrate(&mut self) -> Result<(), StoreError> {
+        loop {
+            let version: i64 = self
+                .conn
+                .query_row("PRAGMA user_version", [], |row| row.get(0))?;
+            let next = usize::try_from(version).unwrap_or(MIGRATIONS.len());
+            if next >= MIGRATIONS.len() {
+                return Ok(());
+            }
+            let transaction = self.conn.transaction()?;
+            transaction.execute_batch(MIGRATIONS[next])?;
+            transaction.pragma_update(None, "user_version", (next + 1) as i64)?;
+            transaction.commit()?;
+            tracing::debug!(version = next + 1, "applied database migration");
+        }
+    }
+
+    pub fn schema_version(&self) -> Result<i64, StoreError> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))?)
+    }
+
+    /// Insert a snapshot, replacing any snapshot with the same `(taken_at, game, league)`.
+    pub fn save_snapshot(&mut self, snapshot: &Snapshot) -> Result<i64, StoreError> {
+        let transaction = self.conn.transaction()?;
+        let id = insert_snapshot(&transaction, snapshot)?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    /// Insert many snapshots in one transaction (used by `--demo-history`).
+    pub fn save_snapshots(&mut self, snapshots: &[Snapshot]) -> Result<usize, StoreError> {
+        let transaction = self.conn.transaction()?;
+        for snapshot in snapshots {
+            insert_snapshot(&transaction, snapshot)?;
+        }
+        transaction.commit()?;
+        Ok(snapshots.len())
+    }
+
+    /// All snapshots for a game+league, oldest first, with their own rates.
+    pub fn points(&self, game: Game, league: &str) -> Result<Vec<SnapshotPoint>, StoreError> {
+        let mut statement = self.conn.prepare(
+            r#"
+            SELECT s.id, s.taken_at, s.divine_rate_chaos,
+                   COALESCE(SUM(i.quantity * i.unit_price_chaos), 0.0)
+            FROM snapshots s
+            LEFT JOIN snapshot_items i ON i.snapshot_id = s.id
+            WHERE s.game = ?1 AND s.league = ?2
+            GROUP BY s.id
+            ORDER BY s.taken_at ASC, s.id ASC
+            "#,
+        )?;
+        let rows = statement.query_map(params![game.as_str(), league], |row| {
+            Ok(SnapshotPoint {
+                id: row.get(0)?,
+                taken_at: row.get(1)?,
+                divine_rate_chaos: row.get(2)?,
+                total_chaos: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub fn latest_point(
+        &self,
+        game: Game,
+        league: &str,
+    ) -> Result<Option<SnapshotPoint>, StoreError> {
+        Ok(self.points(game, league)?.into_iter().next_back())
+    }
+
+    /// Load one complete snapshot (items and tabs included).
+    pub fn load_snapshot(&self, id: i64) -> Result<Option<Snapshot>, StoreError> {
+        let header = self
+            .conn
+            .query_row(
+                "SELECT taken_at, game, league, divine_rate_chaos FROM snapshots WHERE id = ?1",
+                params![id],
+                |row| {
+                    Ok((
+                        row.get::<_, Timestamp>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, f64>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((taken_at, game, league, divine_rate_chaos)) = header else {
+            return Ok(None);
+        };
+        let game = Game::parse(&game).unwrap_or(Game::Poe2);
+
+        let mut item_statement = self.conn.prepare(
+            "SELECT name, tab, category, quantity, unit_price_chaos, icon_url \
+             FROM snapshot_items WHERE snapshot_id = ?1 ORDER BY id ASC",
+        )?;
+        let items = item_statement
+            .query_map(params![id], |row| {
+                Ok(StashItem {
+                    name: row.get(0)?,
+                    tab: row.get(1)?,
+                    category: row.get(2)?,
+                    quantity: u64::try_from(row.get::<_, i64>(3)?).unwrap_or(0),
+                    unit_price_chaos: row.get(4)?,
+                    icon_url: row.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let mut tab_statement = self.conn.prepare(
+            "SELECT tab_id, name, colour, position, item_count \
+             FROM snapshot_tabs WHERE snapshot_id = ?1 ORDER BY position ASC",
+        )?;
+        let tabs = tab_statement
+            .query_map(params![id], |row| {
+                Ok(StashTab {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    colour: row.get(2)?,
+                    position: u32::try_from(row.get::<_, i64>(3)?).unwrap_or(0),
+                    item_count: u64::try_from(row.get::<_, i64>(4)?).unwrap_or(0),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(Some(Snapshot {
+            id: Some(id),
+            taken_at,
+            game,
+            league,
+            divine_rate_chaos,
+            items,
+            tabs,
+        }))
+    }
+}
+
+fn insert_snapshot(
+    transaction: &Transaction<'_>,
+    snapshot: &Snapshot,
+) -> Result<i64, rusqlite::Error> {
+    // Same timestamp means a re-read of the same observation: replace it atomically. Deleting the
+    // header cascades to items and tabs.
+    transaction.execute(
+        "DELETE FROM snapshots WHERE taken_at = ?1 AND game = ?2 AND league = ?3",
+        params![snapshot.taken_at, snapshot.game.as_str(), snapshot.league],
+    )?;
+    transaction.execute(
+        "INSERT INTO snapshots(taken_at, game, league, divine_rate_chaos) VALUES (?1, ?2, ?3, ?4)",
+        params![
+            snapshot.taken_at,
+            snapshot.game.as_str(),
+            snapshot.league,
+            snapshot.divine_rate_chaos
+        ],
+    )?;
+    let id = transaction.last_insert_rowid();
+
+    let mut item_statement = transaction.prepare(
+        "INSERT INTO snapshot_items(snapshot_id, name, tab, category, quantity, unit_price_chaos, icon_url) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )?;
+    for item in &snapshot.items {
+        item_statement.execute(params![
+            id,
+            item.name,
+            item.tab,
+            item.category,
+            item.quantity.min(i64::MAX as u64) as i64,
+            item.unit_price_chaos,
+            item.icon_url
+        ])?;
+    }
+    drop(item_statement);
+
+    let mut tab_statement = transaction.prepare(
+        "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for tab in &snapshot.tabs {
+        tab_statement.execute(params![
+            id,
+            tab.id,
+            tab.name,
+            tab.colour,
+            i64::from(tab.position),
+            tab.item_count.min(i64::MAX as u64) as i64
+        ])?;
+    }
+    drop(tab_statement);
+
+    Ok(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FakeClock;
+    use crate::clock::Clock;
+    use tempfile::TempDir;
+
+    fn store() -> (TempDir, Store) {
+        let dir = TempDir::new().expect("tempdir");
+        let store = Store::open(&dir.path().join("test.sqlite3")).expect("open");
+        (dir, store)
+    }
+
+    fn item(name: &str, quantity: u64, price: f64) -> StashItem {
+        StashItem {
+            name: name.to_owned(),
+            tab: "$$$".to_owned(),
+            category: "Currency".to_owned(),
+            quantity,
+            unit_price_chaos: price,
+            icon_url: None,
+        }
+    }
+
+    fn snapshot(taken_at: Timestamp, rate: f64, items: Vec<StashItem>) -> Snapshot {
+        Snapshot {
+            id: None,
+            taken_at,
+            game: Game::Poe2,
+            league: "Forbidden Rites".to_owned(),
+            divine_rate_chaos: rate,
+            items,
+            tabs: vec![StashTab {
+                id: "$$$".to_owned(),
+                name: "$$$".to_owned(),
+                colour: Some("#c9a227".to_owned()),
+                position: 1,
+                item_count: 1,
+            }],
+        }
+    }
+
+    #[test]
+    fn migrations_are_idempotent_and_preserve_data() {
+        let dir = TempDir::new().expect("tempdir");
+        let path = dir.path().join("test.sqlite3");
+        let clock = FakeClock::new(1_700_000_000_000);
+
+        let mut first = Store::open(&path).expect("open once");
+        assert_eq!(first.schema_version().unwrap(), SCHEMA_VERSION);
+        first.migrate().expect("migrate twice");
+        first
+            .save_snapshot(&snapshot(
+                clock.now(),
+                10.0,
+                vec![item("Divine Orb", 1, 10.0)],
+            ))
+            .unwrap();
+        drop(first);
+
+        let mut second = Store::open(&path).expect("open twice");
+        assert_eq!(second.schema_version().unwrap(), SCHEMA_VERSION);
+        second.migrate().expect("migrate again");
+        assert_eq!(
+            second.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
+    fn empty_database_has_no_points_or_latest() {
+        let (_dir, store) = store();
+        assert!(
+            store
+                .points(Game::Poe2, "Forbidden Rites")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            store
+                .latest_point(Game::Poe2, "Forbidden Rites")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(store.points(Game::Poe1, "Allflame").unwrap().len(), 0);
+    }
+
+    #[test]
+    fn round_trips_items_tabs_and_prices() {
+        let (_dir, mut store) = store();
+        let mut with_icon = item("Scroll of Wisdom", 1_356, 0.2);
+        with_icon.icon_url = Some("https://example.invalid/scroll.png".to_owned());
+        let original = snapshot(1_700_000_000_000, 394.2, vec![with_icon]);
+
+        let id = store.save_snapshot(&original).unwrap();
+        let loaded = store.load_snapshot(id).unwrap().expect("snapshot");
+        assert_eq!(loaded.id, Some(id));
+        assert_eq!(loaded.taken_at, original.taken_at);
+        assert_eq!(loaded.game, original.game);
+        assert_eq!(loaded.league, original.league);
+        assert_eq!(loaded.divine_rate_chaos, original.divine_rate_chaos);
+        assert_eq!(loaded.items, original.items);
+        assert_eq!(loaded.tabs, original.tabs);
+    }
+
+    #[test]
+    fn duplicate_timestamps_replace_instead_of_duplicating() {
+        let (_dir, mut store) = store();
+        let t = 1_700_000_000_000;
+        let first = snapshot(t, 10.0, vec![item("Chaos Orb", 10, 1.0)]);
+        let second = snapshot(t, 20.0, vec![item("Chaos Orb", 99, 1.0)]);
+
+        let first_id = store.save_snapshot(&first).unwrap();
+        let second_id = store.save_snapshot(&second).unwrap();
+        let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(points.len(), 1, "same timestamp must not duplicate");
+        assert_eq!(points[0].total_chaos, 99.0);
+        assert_eq!(points[0].divine_rate_chaos, 20.0);
+        assert_ne!(first_id, second_id);
+
+        let loaded = store.load_snapshot(second_id).unwrap().expect("second");
+        assert_eq!(
+            loaded.items.len(),
+            1,
+            "old items must be deleted, not orphaned"
+        );
+        assert!(store.load_snapshot(first_id).unwrap().is_none());
+    }
+
+    #[test]
+    fn out_of_order_inserts_are_read_back_in_time_order() {
+        let (_dir, mut store) = store();
+        let clock = FakeClock::new(1_700_000_000_000);
+        let newer = clock.now();
+        let older = newer - 3_600_000;
+
+        store
+            .save_snapshot(&snapshot(newer, 10.0, vec![item("Divine Orb", 1, 10.0)]))
+            .unwrap();
+        store
+            .save_snapshot(&snapshot(older, 10.0, vec![item("Divine Orb", 1, 5.0)]))
+            .unwrap();
+
+        let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(points.len(), 2);
+        assert_eq!(points[0].taken_at, older);
+        assert_eq!(points[1].taken_at, newer);
+        assert_eq!(
+            store
+                .latest_point(Game::Poe2, "Forbidden Rites")
+                .unwrap()
+                .unwrap()
+                .taken_at,
+            newer
+        );
+    }
+
+    #[test]
+    fn each_point_carries_its_own_rate_and_divines() {
+        let (_dir, mut store) = store();
+        let clock = FakeClock::new(1_700_000_000_000);
+        store
+            .save_snapshot(&snapshot(clock.now(), 10.0, vec![item("A", 100, 1.0)]))
+            .unwrap();
+        clock.advance(3_600_000);
+        store
+            .save_snapshot(&snapshot(clock.now(), 20.0, vec![item("A", 300, 1.0)]))
+            .unwrap();
+
+        let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(points[0].total_divines(), Some(10.0));
+        assert_eq!(points[1].total_divines(), Some(15.0));
+        assert_eq!(points[0].divine_rate_chaos, 10.0);
+        assert_eq!(points[1].divine_rate_chaos, 20.0);
+    }
+
+    #[test]
+    fn saving_many_writes_everything_in_one_call() {
+        let (_dir, mut store) = store();
+        let clock = FakeClock::new(1_700_000_000_000);
+        let snapshots: Vec<Snapshot> = (0..5)
+            .map(|index| {
+                snapshot(
+                    clock.now() + i64::from(index) * 1_800_000,
+                    10.0,
+                    vec![item("Chaos Orb", 10 + index as u64, 1.0)],
+                )
+            })
+            .collect();
+        assert_eq!(store.save_snapshots(&snapshots).unwrap(), 5);
+        assert_eq!(
+            store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
+            5
+        );
+    }
+}

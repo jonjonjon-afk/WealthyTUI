@@ -1,7 +1,8 @@
-//! Temporary Milestone 1 smoke screen. It proves the terminal guard works; it is **not** the
-//! product UI (that arrives in Milestone 3 and replaces this module).
+//! Temporary Milestone 1/2 smoke screen. It proves the terminal guard works and shows the database
+//! path; it is **not** the product UI (that arrives in Milestone 3 and replaces this module).
 
 use std::io;
+use std::path::Path;
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -9,10 +10,12 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph, Wrap};
 
+use crate::aggregate::RangeSummary;
 use crate::model::StashData;
-use crate::money::{format_quantity, format_rate, format_value};
+use crate::money::{format_divines, format_quantity, format_rate, format_value};
 
 /// Draw the stub and block until the user presses q/Esc/Ctrl+C.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     terminal: &mut DefaultTerminal,
     data: &StashData,
@@ -20,12 +23,25 @@ pub fn run(
     source: &str,
     game: &str,
     league: &str,
+    database: &Path,
+    summaries: &[RangeSummary],
 ) -> io::Result<()> {
     let total_chaos: f64 = data.items.iter().map(|item| item.total_chaos()).sum();
+    let range_line = summaries
+        .iter()
+        .map(|summary| {
+            let rate = summary
+                .divines_per_hour
+                .map(|value| format!("{}/h", format_divines(value)))
+                .unwrap_or_else(|| "n/a".to_owned());
+            format!("{} {}", summary.range.label(), rate)
+        })
+        .collect::<Vec<_>>()
+        .join(" · ");
 
     loop {
         terminal.draw(|frame| {
-            let block = Block::bordered().title(" stash-tui · Milestone 1 smoke screen ");
+            let block = Block::bordered().title(" stash-tui · Milestone 2 smoke screen ");
             let lines = vec![
                 Line::from(Span::styled(
                     format!("{source} · {game} · {league}"),
@@ -42,6 +58,8 @@ pub fn run(
                     format_quantity(data.items.len() as u64),
                     format_rate(chaos_per_divine)
                 )),
+                Line::from(format!("db: {}", database.display())),
+                Line::from(format!("d/h: {range_line}")),
                 Line::from(""),
                 Line::from("The real UI arrives in Milestone 3. Press q or Esc to quit."),
             ];

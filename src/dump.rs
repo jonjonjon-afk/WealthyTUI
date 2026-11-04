@@ -1,27 +1,29 @@
-//! Plain-text dump used by `--dump` (the Milestone 1 gate) and by e2e smoke tests.
+//! Plain-text dump used by `--dump` and by smoke tests.
 //!
-//! This is not the TUI. It prints one table and exits, which proves the core works before any
-//! terminal code runs.
+//! This is not the TUI. It prints one table, the database path it wrote to, and the four range
+//! summaries, then exits.
 
+use std::path::Path;
+
+use crate::aggregate::RangeSummary;
 use crate::model::{Game, StashData};
-use crate::money::{format_quantity, format_value};
+use crate::money::{format_divines, format_quantity, format_value};
 
-/// Render the dump. Deterministic for a given [`StashData`] and rate.
-pub fn render(
-    data: &StashData,
-    chaos_per_divine: f64,
-    source: &str,
-    game: Game,
-    league: &str,
-) -> String {
-    let mut rows: Vec<&crate::model::StashItem> = data.items.iter().collect();
-    rows.sort_by(|left, right| {
-        right
-            .total_chaos()
-            .total_cmp(&left.total_chaos())
-            .then_with(|| left.name.cmp(&right.name))
-    });
+/// Everything the dump needs, so the signature does not grow one argument at a time.
+pub struct DumpContext<'a> {
+    pub data: &'a StashData,
+    pub chaos_per_divine: f64,
+    pub source: &'a str,
+    pub game: Game,
+    pub league: &'a str,
+    pub database: &'a Path,
+    pub snapshot_id: i64,
+    pub summaries: &'a [RangeSummary],
+}
 
+/// Render the dump. Deterministic for a given context.
+pub fn render(context: &DumpContext<'_>) -> String {
+    let rows = sorted_rows(context.data);
     let total_chaos: f64 = rows.iter().map(|item| item.total_chaos()).sum();
     let quantities: Vec<String> = rows
         .iter()
@@ -29,11 +31,11 @@ pub fn render(
         .collect();
     let units: Vec<String> = rows
         .iter()
-        .map(|item| format_value(item.unit_price_chaos, chaos_per_divine))
+        .map(|item| format_value(item.unit_price_chaos, context.chaos_per_divine))
         .collect();
     let totals: Vec<String> = rows
         .iter()
-        .map(|item| format_value(item.total_chaos(), chaos_per_divine))
+        .map(|item| format_value(item.total_chaos(), context.chaos_per_divine))
         .collect();
 
     let name_width = rows
@@ -74,15 +76,28 @@ pub fn render(
         .max(5);
 
     let mut out = String::new();
-    out.push_str("stash-tui dump — synthetic data, no network\n");
+    let flavour = if context.source == "mock" {
+        "synthetic mock data, no network"
+    } else {
+        "provider data"
+    };
+    out.push_str(&format!("stash-tui dump — {flavour}\n"));
     out.push_str(&format!(
-        "source={source}  game={game}  league={league}  divine_rate={}c  items={}\n",
-        crate::money::format_rate(chaos_per_divine),
+        "source={}  game={}  league={}  divine_rate={}c  items={}\n",
+        context.source,
+        context.game,
+        context.league,
+        crate::money::format_rate(context.chaos_per_divine),
         rows.len()
+    ));
+    out.push_str(&format!("database: {}\n", context.database.display()));
+    out.push_str(&format!(
+        "snapshot: id={} taken_at={}\n",
+        context.snapshot_id, context.data.read_at
     ));
     out.push_str(&format!(
         "total: {} ({})\n\n",
-        format_value(total_chaos, chaos_per_divine),
+        format_value(total_chaos, context.chaos_per_divine),
         format_value(total_chaos, 0.0)
     ));
 
@@ -106,15 +121,48 @@ pub fn render(
     out.push_str(&format!(
         "{} items across {} tabs\n",
         format_quantity(rows.len() as u64),
-        data.tabs.len()
+        context.data.tabs.len()
     ));
+    out.push_str("ranges:\n");
+    for summary in context.summaries {
+        let current = summary
+            .current_divines
+            .map(format_divines)
+            .unwrap_or_else(|| "n/a".to_owned());
+        let per_hour = summary
+            .divines_per_hour
+            .map(|rate| format!("{}/h", format_divines(rate)))
+            .unwrap_or_else(|| "n/a".to_owned());
+        let plural = if summary.snapshot_count == 1 { "" } else { "s" };
+        out.push_str(&format!(
+            "  {:<8}  {:>10}  {:>12}  ({} snapshot{})\n",
+            summary.range.label(),
+            current,
+            per_hour,
+            summary.snapshot_count,
+            plural
+        ));
+    }
     out
+}
+
+fn sorted_rows(data: &StashData) -> Vec<&crate::model::StashItem> {
+    let mut rows: Vec<&crate::model::StashItem> = data.items.iter().collect();
+    rows.sort_by(|left, right| {
+        right
+            .total_chaos()
+            .total_cmp(&left.total_chaos())
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    rows
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::StashItem;
+    use crate::aggregate::{Range, summarize};
+    use crate::model::{SnapshotPoint, StashItem, StashTab};
+    use std::path::{Path, PathBuf};
 
     fn item(name: &str, tab: &str, quantity: u64, unit_price_chaos: f64) -> StashItem {
         StashItem {
@@ -134,15 +182,43 @@ mod tests {
                 item("Divine Orb", "$$$", 8, 394.0),
                 item("Scroll of Wisdom", "dump", 433, 0.2),
             ],
-            tabs: vec![],
+            tabs: vec![StashTab {
+                id: "$$$".to_owned(),
+                name: "$$$".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 2,
+            }],
             synced_at: 0,
-            read_at: 0,
+            read_at: 1_700_000_000_000,
+        }
+    }
+
+    fn context<'a>(
+        data: &'a StashData,
+        database: &'a Path,
+        summaries: &'a [RangeSummary],
+    ) -> DumpContext<'a> {
+        DumpContext {
+            data,
+            chaos_per_divine: 394.0,
+            source: "mock",
+            game: Game::Poe1,
+            league: "Allflame",
+            database,
+            snapshot_id: 7,
+            summaries,
         }
     }
 
     #[test]
     fn rows_are_sorted_by_total_descending() {
-        let rendered = render(&data(), 394.0, "mock", Game::Poe1, "Allflame");
+        let data = data();
+        let summaries: Vec<RangeSummary> = Range::ALL
+            .iter()
+            .map(|range| summarize(&[], *range))
+            .collect();
+        let rendered = render(&context(&data, Path::new("/tmp/mock.sqlite3"), &summaries));
         let divine = rendered.find("Divine Orb").unwrap();
         let chaos = rendered.find("Chaos Orb").unwrap();
         let scroll = rendered.find("Scroll of Wisdom").unwrap();
@@ -152,7 +228,12 @@ mod tests {
 
     #[test]
     fn numbers_use_the_money_module_and_thousands_separators() {
-        let rendered = render(&data(), 394.0, "mock", Game::Poe1, "Allflame");
+        let data = data();
+        let summaries: Vec<RangeSummary> = Range::ALL
+            .iter()
+            .map(|range| summarize(&[], *range))
+            .collect();
+        let rendered = render(&context(&data, Path::new("/tmp/mock.sqlite3"), &summaries));
         assert!(rendered.contains("1,356"), "{rendered}");
         assert!(rendered.contains("8d"), "{rendered}");
         assert!(rendered.contains("394c"), "{rendered}");
@@ -160,8 +241,14 @@ mod tests {
     }
 
     #[test]
-    fn header_names_source_game_and_league() {
-        let rendered = render(&data(), 394.0, "mock", Game::Poe1, "Allflame");
+    fn header_names_source_game_league_database_and_snapshot() {
+        let data = data();
+        let summaries: Vec<RangeSummary> = Range::ALL
+            .iter()
+            .map(|range| summarize(&[], *range))
+            .collect();
+        let database = PathBuf::from("/tmp/mock.sqlite3");
+        let rendered = render(&context(&data, &database, &summaries));
         assert!(rendered.contains("source=mock"));
         assert!(rendered.contains("game=poe1"));
         assert!(rendered.contains("league=Allflame"));
@@ -169,6 +256,27 @@ mod tests {
             rendered.contains("synthetic"),
             "synthetic data must be labelled"
         );
+        assert!(rendered.contains("database: /tmp/mock.sqlite3"));
+        assert!(rendered.contains("snapshot: id=7"));
+    }
+
+    #[test]
+    fn ranges_show_na_below_two_snapshots() {
+        let data = data();
+        let clock_points = vec![SnapshotPoint {
+            id: 1,
+            taken_at: 1_700_000_000_000,
+            total_chaos: 394.0,
+            divine_rate_chaos: 394.0,
+        }];
+        let summaries: Vec<RangeSummary> = Range::ALL
+            .iter()
+            .map(|range| summarize(&clock_points, *range))
+            .collect();
+        let rendered = render(&context(&data, Path::new("/tmp/mock.sqlite3"), &summaries));
+        assert!(rendered.contains("ranges:"), "{rendered}");
+        assert!(rendered.contains("n/a"), "{rendered}");
+        assert!(rendered.contains("1 snapshot)"), "{rendered}");
     }
 
     #[test]
@@ -179,7 +287,11 @@ mod tests {
             synced_at: 0,
             read_at: 0,
         };
-        let rendered = render(&empty, 394.0, "mock", Game::Poe2, "Standard");
+        let summaries: Vec<RangeSummary> = Range::ALL
+            .iter()
+            .map(|range| summarize(&[], *range))
+            .collect();
+        let rendered = render(&context(&empty, Path::new("/tmp/mock.sqlite3"), &summaries));
         assert!(rendered.contains("0 items"));
     }
 }

@@ -22,6 +22,7 @@ import pty
 import select
 import struct
 import sys
+import tempfile
 import termios
 import time
 
@@ -121,7 +122,8 @@ def report(name: str, argv: list[str], extra_env: dict[str, str], keys: bytes, e
 
 def main() -> int:
     binary = sys.argv[1] if len(sys.argv) > 1 else "target/debug/stash-tui"
-    argv = [binary, "--source", "mock"]
+    scratch = tempfile.mkdtemp(prefix="stash-tui-pty-")
+    argv = [binary, "--source", "mock", "--db", os.path.join(scratch, "pty.sqlite3")]
 
     normal = report("normal quit (q)", argv, {}, b"q", expect_code=0, expect_panic=False)
     panic = report(

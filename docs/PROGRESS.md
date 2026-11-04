@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 1 complete, waiting for approval before M2).
+Last updated: 2026-11-04 (Milestone 2 complete, waiting for approval before M3).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -11,122 +11,113 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | Milestone | State | Evidence |
 |---|---|---|
 | M0 Recon and plan | done | `docs/evidence/M0.md`, `docs/api-notes.md` |
-| M1 Skeleton and core domain | **done, awaiting approval** | `docs/evidence/M1.md` (commit `8b429de`) |
-| M2 Storage and aggregation | not started | — |
-| M3 Static UI | not started | — |
+| M1 Skeleton and core domain | done (`8b429de`) | `docs/evidence/M1.md` |
+| M2 Storage and aggregation | **done, awaiting approval** | `docs/evidence/M2.md` |
+| M3 Static UI | not started (user installs tmux first) | — |
 | M4 Interaction | not started | — |
 | M5 Sync and error handling | not started | — |
 | M6 Real providers | not started (fixtures deferred by the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` is green (38 tests). `make e2e` is green (dump + PTY terminal-restore checks).
+`make check` green: **73 tests**, 0 failed. `make e2e` green. `--dump` writes a real SQLite snapshot
+and prints the four range summaries.
 
 ---
 
-## M1 — what exists now
+## M2 — what exists now
 
 | Module | Purpose |
 |---|---|
-| `src/money.rs` | the only place money is converted/formatted (SPEC §6 + golden rules) |
-| `src/model.rs` | `Game`, `Source`, `StashItem`, `StashTab`, `StashData`, `PriceData`, `Snapshot`, `Timestamp` |
-| `src/clock.rs` | `Clock` trait, `SystemClock`, `FakeClock` |
-| `src/providers/mod.rs` | `StashProvider` / `PriceProvider` traits, `LoadRequest`, typed `ProviderError`, runtime selection |
-| `src/providers/mock.rs` | seeded, deterministic mock stash + rate, drift by hour |
-| `src/cli.rs` | all SPEC §7 flags; `--source poe1|live` currently fail with a typed M6 error |
-| `src/logging.rs` | `tracing` file logging under the platform data dir (never stdout) |
-| `src/terminal.rs` | ratatui init, mouse capture, drop guard, panic hook |
-| `src/stub_ui.rs` | temporary M1 smoke screen (replaced in M3); debug-only panic test hook |
-| `src/dump.rs` | `--dump` plain-text table |
-| `src/main.rs` | wiring only |
+| `src/paths.rs` | one DB per source (`mock.sqlite3`, `poe1.sqlite3`, `live.sqlite3`) + `--db` override |
+| `src/store.rs` | rusqlite (bundled), versioned migrations, snapshot write/read, points query |
+| `src/aggregate.rs` | Lifetime/1D/7D/30D, each snapshot at its own rate, breakdown top 11 + Other |
+| `src/demo.rs` | `--demo-history` backfill on aligned 30-minute steps |
+| `src/dump.rs` | table + database path + range summaries |
+| `src/main.rs` | provider → optional demo backfill → save snapshot → ranges → dump/TUI |
 
-Tests: 31 unit + 3 binary (`tests/cli_dump.rs`) + 4 golden (`tests/format.rs`).
+Schema v1 (`PRAGMA user_version = 1`):
 
-### Findings / decisions made while building M1
+- `snapshots(id, taken_at, game, league, divine_rate_chaos)` with
+  `UNIQUE(taken_at, game, league)`;
+- `snapshot_items(snapshot_id, name, tab, category, quantity, unit_price_chaos, icon_url)`;
+- `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count)`;
+- indexes on `(game, league, taken_at)` and the child tables.
 
-1. **Exactly one divine renders as chaos.** The golden row `Thunderstorm - 20/0 | 394c | 394c` is
-   exactly 1.0 divine at the implied 394c rate, so SPEC §6 (“the screenshot examples win”) forces the
-   divine branch to be `> 1.0`, not `>= 1.0`. Pinned by a named test and documented in `money.rs`.
-2. **Divine Orb is the rate anchor in mock data.** Its unit price is exactly the game rate (no
-   drift), so its displayed unit is chaos (`9.6c` at a 9.61c rate) but its total is `Nd`. That is the
-   same rule as the screenshot, not a bug.
-3. **Mock prices are defined as a fraction of one divine**, then multiplied by the game rate, so the
-   same catalogue is plausible in PoE 1 and PoE 2.
-4. **`--source poe1`/`live` fail loudly in M1** instead of falling back to mock data (A11 spirit).
-5. **`tracing-subscriber` was added** as the formatter/`EnvFilter` companion to `tracing` +
-   `tracing-appender`. It is not a stack swap; `tracing` cannot log to a file without a subscriber.
-6. **No tmux in this environment**, so the PTY fallback allowed by AGENTS.md is implemented in
-   `scripts/pty_smoke.py` with the Python standard library (no new Rust dependencies). It proves
-   alternate-screen and mouse-capture enter/leave on normal quit and on panic (exit 101).
-7. **The user's screenshot is gitignored** because it shows personal tab names; the golden values are
-   encoded in tests instead.
-8. **Q5 note honoured:** golden tests use the values from the screenshot, not poe.ninja prices.
+### Decisions made in M2
+
+1. **Duplicate timestamps replace the snapshot atomically** (delete header, cascade children,
+   re-insert). Out-of-order inserts are fine: reads always `ORDER BY taken_at`.
+2. **Ranges are anchored at the latest snapshot**, with an inclusive lower bound. This keeps 1D/7D/30D
+   meaningful when the data is stale, and makes the boundary rule testable.
+3. **Every snapshot keeps its own divine rate**; aggregation converts each point with that rate and
+   never recomputes old points.
+4. **`--demo-history` is deterministic and idempotent**: timestamps snap down to the 30-minute grid,
+   historical quantities scale 65 %→100 % and prices 90 %→100 %, with a few deterministic drops.
+   Divine/Chaos orbs keep their fixed prices. Re-running in the same slot replaces the same rows.
+5. **`--dump` writes a snapshot** (it is a read + observation, like the future Sync button). This is
+   how the gate proves storage end-to-end.
+6. **Data isolation is structural, not disciplinary**: the path is derived from `--source`, the
+   provider is built *before* the DB is opened (so a failed live run creates nothing), and
+   integration tests run the binary with a private `XDG_DATA_HOME`.
+7. **The divine boundary is a named epsilon**: `money::DIVINE_DISPLAY_EPSILON = 1e-9`,
+   display in divines only when `value > rate * (1 + epsilon)`; tests cover below/inside/outside and
+   exact 1.0.
+8. **`STASH_TUI_TEST_PANIC` is debug-only**; `grep` evidence shows it is absent from the release
+   binary (M2 evidence §6).
+9. **Per-item quantity and unit price are stored now** so the "at constant prices" figure needs no
+   schema change; it is not rendered yet (approved).
 
 ### Gate evidence
 
-See `docs/evidence/M1.md`: full `make check` output, the 38 test results, the dump output, the
-`--source live` failure, the CLI help and the PTY restore check.
+`docs/evidence/M2.md`: full `make check` output (73 tests), the 1e-9 tolerance, the SQLite queries
+(1,441 snapshots / 40,348 item rows / 11,528 tab rows), the n/a and 30-day range output, the
+`--mock-divine-rate 394` output, the data-isolation run, and the release-binary grep.
 
 ---
 
-## M2 plan (next)
+## M3 plan (next)
 
-- `rusqlite` (bundled) store in the platform data dir; versioned migrations.
-- Tables: `snapshots(id, taken_at, game, league, divine_rate_chaos)`,
-  `snapshot_items(snapshot_id, name, tab, category, quantity, unit_price_chaos, icon_url)`, plus the
-  approved `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count)`.
-- Write snapshots from mock data; read the latest; range queries.
-- Aggregation: total, Lifetime/1D/7D/30D, `d/h = (last − first) ÷ hours` using each snapshot's own
-  rate; `n/a` for < 2 snapshots; negative deltas allowed; rate-change test.
-- Breakdown: top 11 categories + Other, value order, percentage mode.
-- `--demo-history 30d` backfill on a fake clock (~30 min cadence).
-- Gate: tests over a fake 30-day timeline prove all ranges and rates; `n/a`, negative deltas and a
-  rate change are covered.
-
-## M3 plan
-
-- Static UI from mock data, responsive layout, too-small screen (< 80×30).
+- Ask/confirm tmux is installed. Screen captures must be **rendered content**, not escape-sequence
+  checks (user note, M2 approval).
+- Real UI: wealth panel (big number, Total/Hourly toggle, Lifetime/1D/7D/30D, chart), breakdown
+  (4×3 cells, divines/percentage), tab chips (horizontal wrapping), toolbar (search/filters/sync/
+  status), table (checkbox, name, tab, qty, price, total), status bar.
+- Responsive layout: 110×100 primary; 100×60 and 130×90; clear "terminal too small" below 80×30.
 - `insta` snapshots at 110×100, 100×60, 130×90, 60×20, reviewed by eye.
-- `make demo` capture via the PTY harness (tmux when available).
+- `make demo` drives `--demo-history 30d`, captured via tmux into `docs/evidence/M3-screen.txt`.
+- Range selection should use the M2 aggregation as-is; no new money formatting outside `money`.
 
 ## M4 plan
 
-- Hit-test registry; mouse + keyboard for every control; sorting, scrolling, search, filters, tab
-  chips, checkboxes, range/mode toggles; snapshots view.
-- Input tests for every control, no-op clicks, wheel; e2e captures each change.
+- Hit-test registry, mouse + keyboard for every control, sorting/scrolling/search/filters, snapshots
+  view, e2e captures each change.
 
 ## M5 plan
 
-- Background sync task + channel; spinner; **60 s between `/stash` reads, 5 min between real sync
-  POSTs, auto-sync off with 5 min minimum, exponential backoff on 429/5xx, no retry on auth errors**
-  (approved; AGENTS.md updated).
-- Sync button: always reads if >= 60 s; only POSTs if >= 5 min.
-- All fault kinds + degraded states; slow-sync responsiveness test.
+- Background sync + channel, spinner, 60 s read / 5 min real-sync throttle, auto-sync off,
+  exponential backoff, no auth retries, all fault kinds and degraded states.
 
 ## M6 plan
 
-- `PoeNinjaProvider` (PoE 1 + PoE 2) with 5-minute disk cache + ETag; limited concurrency.
-- `WealthyExileProvider` port, quarantined, typed errors; redacted fixtures + wiremock flows.
-- Name matching v1: one representative price per name; parse ` - L/Q` and `co`, match exact
-  level/quality/corrupted first, then name-only with a warning; variants pick highest `listingCount`.
-- `snapshot_tabs` degraded mode: tabID only, no colour.
-- `Poe1FixtureProvider`; config/credential loading (0600); `make live-smoke`.
-- Live PoE 2 blocked with the exact observed error if Wealthy Exile has no PoE 2 stash (Q3).
+- `PoeNinjaProvider` (PoE 1 + PoE 2, 5-minute cache + ETag), `WealthyExileProvider` port,
+  redacted fixtures + wiremock, name matching (level/quality/corrupted first), config/credentials
+  0600, `make live-smoke`. Fixtures are still deferred; do not read `/tmp/opencode/we-capture`.
 
 ## M7 plan
 
-- Ask about the terminal first; icons only if supported; `--no-icons`.
-- Constant-prices figure (deferred from M2), README verified literally, final `EVIDENCE.md`.
+- Terminal question first; icons only if supported; constant-prices figure; README; final evidence.
 
 ---
 
 ## Risks / watch list
 
-- **Site drift**: all live parsing is unofficial and will be fixture-covered.
-- **PoE 2 on Wealthy Exile is still unconfirmed**; the typed error path must stay honest.
-- **Large response**: PoE 1 `SkillGem` is 2.8 MB / 5,410 lines; cache and parse once.
-- **Tab data**: M6 needs the authenticated HTML before coloured chips/per-row tabs can be real.
-- **Spec vs screenshot**: follow the SPEC's horizontal tab chips (approved).
+- **Chart rendering without a date crate**: M3 needs axis labels; either implement a small UTC
+  civil-date helper or ask before adding a dependency.
+- **UI money formatting**: everything must go through `money`; percentages are not money and get
+  their own formatter in `ui`.
+- **Site drift** and **PoE 2 on Wealthy Exile** remain open for M6.
+- **Demo realism**: growth is synthetic scaling, clearly labelled; not market history.
 
 ## Next action
 
-**Stop and report.** Waiting for approval before Milestone 2.
+**Stop and report.** Waiting for approval before Milestone 3 (and for tmux to be installed).
