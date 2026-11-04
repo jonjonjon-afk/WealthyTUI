@@ -105,9 +105,10 @@ def report(name: str, argv: list[str], extra_env: dict[str, str], keys: bytes, e
         "restore_after_enter": output.find(LEAVE_ALT) > output.find(ENTER_ALT) >= 0,
         "marker": MARKER in output,
         "exit_code": code == expect_code,
-        "panic_message": (b"deliberate panic" in output) if expect_panic else True,
     }
-    if not expect_panic:
+    if expect_panic:
+        checks["panic_message"] = b"deliberate panic" in output
+    else:
         checks["quit_key_seen"] = sent
     ok = all(checks.values())
     print(f"{name}: {'ok' if ok else 'FAIL'} exit={code}")

@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 0 complete, waiting for approval before M1).
+Last updated: 2026-11-04 (Milestone 1 complete, waiting for approval before M2).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -10,144 +10,123 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 
 | Milestone | State | Evidence |
 |---|---|---|
-| M0 Recon and plan | **done, awaiting approval** | `docs/evidence/M0.md`, `docs/api-notes.md` |
-| M1 Skeleton and core domain | not started | — |
+| M0 Recon and plan | done | `docs/evidence/M0.md`, `docs/api-notes.md` |
+| M1 Skeleton and core domain | **done, awaiting approval** | `docs/evidence/M1.md` (commit `8b429de`) |
 | M2 Storage and aggregation | not started | — |
 | M3 Static UI | not started | — |
 | M4 Interaction | not started | — |
 | M5 Sync and error handling | not started | — |
-| M6 Real providers | not started | — |
+| M6 Real providers | not started (fixtures deferred by the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-**No app code exists yet.** Nothing in this file claims that the app works.
+`make check` is green (38 tests). `make e2e` is green (dump + PTY terminal-restore checks).
 
 ---
 
-## M0 goal (one sentence)
+## M1 — what exists now
 
-Read the reference implementation, verify what is knowable about the Wealthy Exile and poe.ninja
-APIs without credentials, and write the three planning documents plus an explicit fixture request.
+| Module | Purpose |
+|---|---|
+| `src/money.rs` | the only place money is converted/formatted (SPEC §6 + golden rules) |
+| `src/model.rs` | `Game`, `Source`, `StashItem`, `StashTab`, `StashData`, `PriceData`, `Snapshot`, `Timestamp` |
+| `src/clock.rs` | `Clock` trait, `SystemClock`, `FakeClock` |
+| `src/providers/mod.rs` | `StashProvider` / `PriceProvider` traits, `LoadRequest`, typed `ProviderError`, runtime selection |
+| `src/providers/mock.rs` | seeded, deterministic mock stash + rate, drift by hour |
+| `src/cli.rs` | all SPEC §7 flags; `--source poe1|live` currently fail with a typed M6 error |
+| `src/logging.rs` | `tracing` file logging under the platform data dir (never stdout) |
+| `src/terminal.rs` | ratatui init, mouse capture, drop guard, panic hook |
+| `src/stub_ui.rs` | temporary M1 smoke screen (replaced in M3); debug-only panic test hook |
+| `src/dump.rs` | `--dump` plain-text table |
+| `src/main.rs` | wiring only |
 
-## M0 plan / what was done
+Tests: 31 unit + 3 binary (`tests/cli_dump.rs`) + 4 golden (`tests/format.rs`).
 
-- [x] Read `AGENTS.md` and `docs/SPEC.md` in full.
-- [x] The reference repo was **not** at `reference/poe-flip-lab`, so I cloned
-      `https://github.com/lksvn/poe-flip-lab` and checked out the pinned commit
-      `45478dfd2980d17a71105f63472df13c2b1c5c37` (“fix: update Wealthy Exile stash sync integration”).
-      It is a nested git checkout; `reference/` must be gitignored in M1.
-- [x] Read the backend (`server/providers/*.ts`, `server/scheduler.ts`, `server/database.ts`,
-      `server/types.ts`, `server/env.ts`, `server/index.ts`), the tests, the wiki docs, and the
-      wealth-chart model. Ran the reference's own test suite (21/21 pass) to confirm the parser logic
-      I am porting is actually green at that commit.
-- [x] Verified poe.ninja endpoints live: leagues, exchange overview, item overview, both games.
-      Recorded exact fields, units, and the divine-rate derivation in `docs/api-notes.md`.
-- [x] Verified Wealthy Exile's unauthenticated behaviour and discovered the real auth mechanism
-      (official PoE OAuth → `session` cookie), which the SPEC flagged as unknown.
-- [x] Wrote `docs/api-notes.md`, `docs/OPEN_QUESTIONS.md`, this file, `docs/EVIDENCE.md`,
-      `docs/evidence/M0.md` and a re-runnable recon script `docs/evidence/m0-recon.sh`.
-- [x] Renamed the documentation directory `Docs/` → `docs/` so it matches every path in AGENTS/SPEC
-      (content unchanged; see OPEN_QUESTIONS Q1).
+### Findings / decisions made while building M1
 
-### M0 findings that change the plan
+1. **Exactly one divine renders as chaos.** The golden row `Thunderstorm - 20/0 | 394c | 394c` is
+   exactly 1.0 divine at the implied 394c rate, so SPEC §6 (“the screenshot examples win”) forces the
+   divine branch to be `> 1.0`, not `>= 1.0`. Pinned by a named test and documented in `money.rs`.
+2. **Divine Orb is the rate anchor in mock data.** Its unit price is exactly the game rate (no
+   drift), so its displayed unit is chaos (`9.6c` at a 9.61c rate) but its total is `Nd`. That is the
+   same rule as the screenshot, not a bug.
+3. **Mock prices are defined as a fraction of one divine**, then multiplied by the game rate, so the
+   same catalogue is plausible in PoE 1 and PoE 2.
+4. **`--source poe1`/`live` fail loudly in M1** instead of falling back to mock data (A11 spirit).
+5. **`tracing-subscriber` was added** as the formatter/`EnvFilter` companion to `tracing` +
+   `tracing-appender`. It is not a stack swap; `tracing` cannot log to a file without a subscriber.
+6. **No tmux in this environment**, so the PTY fallback allowed by AGENTS.md is implemented in
+   `scripts/pty_smoke.py` with the Python standard library (no new Rust dependencies). It proves
+   alternate-screen and mouse-capture enter/leave on normal quit and on panic (exit 101).
+7. **The user's screenshot is gitignored** because it shows personal tab names; the golden values are
+   encoded in tests instead.
+8. **Q5 note honoured:** golden tests use the values from the screenshot, not poe.ninja prices.
 
-1. **Wealthy Exile auth is GGG OAuth.** `/stash` → 307 `/login` → 307
-   `pathofexile.com/oauth/authorize?client_id=wealthyexile…` with scopes for stashes. We will reuse
-   the resulting browser `session` cookie; we will not implement OAuth.
-2. **The legacy `/api/stash` JSON route is 404.** Everything must go through the HTML page.
-3. **poe.ninja now has a documented API.** No more guessing: exchange overview for currency +
-   divine rate in both games, item overview for items. PoE 2 has no stash-currency endpoint.
-4. **Divine rate is derivable without a second request**: PoE 2 `core.rates.chaos` (divine primary),
-   PoE 1 divine line `primaryValue` (chaos primary). Today: 9.61c and 394.2c.
-5. **League ids are not URL slugs**: `Forbidden Rites`, not `forbiddenrites`.
-6. **poe.ninja has an outlier problem**: one `listingCount: 1` unique at 44,485,000 divine. Needs a
-   sanity filter in the price layer, otherwise one item can dominate the wealth total.
-7. **Tab names/colours are not in the flight payload** the reference parses; only `tabID` is. We need
-   a fixture to find where the site keeps tabs. This is the main reason M6 is blocked on the user.
+### Gate evidence
+
+See `docs/evidence/M1.md`: full `make check` output, the 38 test results, the dump output, the
+`--source live` failure, the CLI help and the PTY restore check.
 
 ---
 
-## M1 plan (next, after approval)
+## M2 plan (next)
 
-- `cargo new --lib stash_tui` + binary in the same package; commit `Cargo.lock`.
-- Modules: `money`, `model`, `clock`, `providers` (trait + `MockProvider`), `app`, `ui`, `input`.
-- `money` with the SPEC §6 rules and all golden examples in `tests/format.rs`.
-- `Clock` trait; `SystemClock` + `FakeClock` for tests.
-- `clap` flags: `--game`, `--source`, `--league`, `--seed`, `--demo-history`, `--inject-fault`, `--dump`.
-- Terminal guard + panic hook (`ratatui`/`crossterm`), logging to file via `tracing-appender`.
-- Makefile targets: `check`, `demo`, `e2e`, `live-smoke`.
-- Gate: `make check` green, golden tests pass, `cargo run -- --source mock --dump` prints the table.
-
-## M2 plan
-
-- rusqlite schema + versioned migrations (`snapshots`, `snapshot_items`, and a proposed
-  `snapshot_tabs` for colours — OPEN_QUESTIONS Q4).
-- Snapshot write path, range queries (Lifetime/1D/7D/30D), `d/h` = `(last−first) ÷ hours` in divines
-  using each snapshot's own rate, `n/a` for <2 snapshots, negative deltas allowed.
-- Breakdown (top 11 + Other), percentage mode.
-- `--demo-history 30d` backfill with a fake clock.
+- `rusqlite` (bundled) store in the platform data dir; versioned migrations.
+- Tables: `snapshots(id, taken_at, game, league, divine_rate_chaos)`,
+  `snapshot_items(snapshot_id, name, tab, category, quantity, unit_price_chaos, icon_url)`, plus the
+  approved `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count)`.
+- Write snapshots from mock data; read the latest; range queries.
+- Aggregation: total, Lifetime/1D/7D/30D, `d/h = (last − first) ÷ hours` using each snapshot's own
+  rate; `n/a` for < 2 snapshots; negative deltas allowed; rate-change test.
+- Breakdown: top 11 categories + Other, value order, percentage mode.
+- `--demo-history 30d` backfill on a fake clock (~30 min cadence).
+- Gate: tests over a fake 30-day timeline prove all ranges and rates; `n/a`, negative deltas and a
+  rate change are covered.
 
 ## M3 plan
 
-- Layout that adapts from 100×60 to 160×120; too-small screen below 80×30.
-- Panels: wealth (number, chart, Total/Hourly, range), breakdown (4×3), tab chips (wrapping),
-  toolbar (search/filters/sync/status), table, status bar.
-- `insta` snapshots at 110×100, 100×60, 130×90, 60×20; review by eye.
+- Static UI from mock data, responsive layout, too-small screen (< 80×30).
+- `insta` snapshots at 110×100, 100×60, 130×90, 60×20, reviewed by eye.
+- `make demo` capture via the PTY harness (tmux when available).
 
 ## M4 plan
 
-- Hit-test registry filled during render; mouse → topmost `(Rect, Action)`.
-- Keyboard equivalent for every control; wheel + PageUp/PageDown; header sort cycling; search;
-  filter popup; tab chips; row + header checkboxes; snapshots view.
-- Input tests for every control, no-op clicks, wheel over table; e2e tmux script.
+- Hit-test registry; mouse + keyboard for every control; sorting, scrolling, search, filters, tab
+  chips, checkboxes, range/mode toggles; snapshots view.
+- Input tests for every control, no-op clicks, wheel; e2e captures each change.
 
 ## M5 plan
 
-- Background sync task + channel; spinner; 60 s read throttle; 5 min real-sync cooldown; backoff.
-- Error surface: expired session, 429, 5xx, timeout, malformed, empty, partial tabs, stale marker.
-- `--inject-fault auth|ratelimit|timeout|malformed|partial` on the mock source.
-- Tests assert events are processed while a deliberately slow sync runs.
+- Background sync task + channel; spinner; **60 s between `/stash` reads, 5 min between real sync
+  POSTs, auto-sync off with 5 min minimum, exponential backoff on 429/5xx, no retry on auth errors**
+  (approved; AGENTS.md updated).
+- Sync button: always reads if >= 60 s; only POSTs if >= 5 min.
+- All fault kinds + degraded states; slow-sync responsiveness test.
 
 ## M6 plan
 
-- `PoeNinjaProvider` (PoE1 + PoE2) with 5-minute disk cache, ETag, sequential/limited concurrency.
-- `WealthyExileProvider` port, quarantined, typed errors; redacted fixtures + `wiremock` flows
-  (401/429/500/timeout/malformed/empty/partial).
-- `Poe1FixtureProvider` (synthetic stash + real PoE 1 prices); config/credential loading (0600).
-- `make live-smoke` (`cargo test -- --ignored`).
-- Gate: fixtures pass; `--source poe1` runs on real PoE 1 prices; PoE 2 live is blocked with the exact
-  observed error unless credentials + endpoints exist.
+- `PoeNinjaProvider` (PoE 1 + PoE 2) with 5-minute disk cache + ETag; limited concurrency.
+- `WealthyExileProvider` port, quarantined, typed errors; redacted fixtures + wiremock flows.
+- Name matching v1: one representative price per name; parse ` - L/Q` and `co`, match exact
+  level/quality/corrupted first, then name-only with a warning; variants pick highest `listingCount`.
+- `snapshot_tabs` degraded mode: tabID only, no colour.
+- `Poe1FixtureProvider`; config/credential loading (0600); `make live-smoke`.
+- Live PoE 2 blocked with the exact observed error if Wealthy Exile has no PoE 2 stash (Q3).
 
 ## M7 plan
 
-- Ask which terminal (icons protocol); `ratatui-image` only if supported; `--no-icons`.
-- README verified literally; final `docs/EVIDENCE.md`.
+- Ask about the terminal first; icons only if supported; `--no-icons`.
+- Constant-prices figure (deferred from M2), README verified literally, final `EVIDENCE.md`.
 
 ---
 
-## Decisions taken in M0 (please ratify)
-
-| # | Decision | Rationale |
-|---|---|---|
-| D1 | Reuse the browser `session` cookie; do not implement OAuth | out of scope, needs a registered GGG client; cookie is what the reference uses |
-| D2 | poe.ninja exchange overview is the divine-rate source | works for both games; matches the golden `394c` |
-| D3 | Wealthy Exile supplies quantity/tab/category/fallback price; poe.ninja supplies prices/rate | matches the provider split in AGENTS |
-| D4 | Accept league ids and slug-normalised ids; default to `leagues[0]` | API ids are not URL slugs |
-| D5 | Ignore single-listing extreme prices, fall back to the stash price | observed 44M-divine outlier |
-| D6 | Add `snapshot_tabs` for colour/order | SPEC schema cannot render coloured chips |
-| D7 | Read `/stash` at most every 60 s; trigger a real sync at most every 5 min | SPEC/AGENTS vs reference/upstream politeness |
-
 ## Risks / watch list
 
-- **Site drift**: the whole live path is unofficial. Every parser gets a recorded fixture so a change
-  is one failing test, not a crash.
-- **PoE 2 on Wealthy Exile is unconfirmed.** If it does not exist, `--source live --game poe2` must
-  fail with a clear message (A11) and the mock/PoE 1 paths carry the demo.
-- **Large responses**: PoE 1 `SkillGem` is 2.8 MB / 5,410 lines; cache and parse once, not per sync.
-- **Tab data** is the one hole that needs a real capture before M6.
-- **Spec vs screenshot**: the screenshot has a vertical tab sidebar; the SPEC requires a wrapping
-  horizontal chip row. SPEC wins (see OPEN_QUESTIONS Q11).
+- **Site drift**: all live parsing is unofficial and will be fixture-covered.
+- **PoE 2 on Wealthy Exile is still unconfirmed**; the typed error path must stay honest.
+- **Large response**: PoE 1 `SkillGem` is 2.8 MB / 5,410 lines; cache and parse once.
+- **Tab data**: M6 needs the authenticated HTML before coloured chips/per-row tabs can be real.
+- **Spec vs screenshot**: follow the SPEC's horizontal tab chips (approved).
 
 ## Next action
 
-**Stop and wait for the user.** Need: approval of M0, answers to Q1–Q11, and fixtures F1–F6
-(`docs/OPEN_QUESTIONS.md`).
+**Stop and report.** Waiting for approval before Milestone 2.

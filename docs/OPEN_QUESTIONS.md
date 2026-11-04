@@ -1,9 +1,36 @@
 # OPEN QUESTIONS — stash-tui
 
-Last updated: 2026-11-04 (end of Milestone 0).
+Last updated: 2026-11-04 (end of Milestone 1).
 
 Each question has a **proposed default**. If you answer “use the defaults”, I will implement the
 proposal and record it in `docs/PROGRESS.md`. Items marked **BLOCKING** stop the milestone named.
+
+## Resolution status (2026-11-04)
+
+The user approved the defaults with notes and authorised Milestone 1:
+
+| Question | Resolution |
+|---|---|
+| Q1 docs casing | keep `docs/` lowercase — **done** |
+| Q2 git | `git init` in M1, `.gitignore` as proposed, commits local only — **done** (no push) |
+| Q3 PoE 2 on Wealthy Exile | build live game-agnostically; if no PoE 2 route, return the typed "provider does not expose PoE2 stashes yet" error with the observed evidence |
+| Q4 tabs | `snapshot_tabs` approved; if only `tabID` exists show the id, no colour, degraded state |
+| Q5 price authority | poe.ninja prices + Wealthy Exile fallback; golden tests use the screenshot/fixture values, **not** poe.ninja recomputation |
+| Q6 divine rate | poe.ninja exchange overview is authoritative — **implemented in M1 money/rate plumbing** |
+| Q7 throttles | 60 s between `/stash` reads, 5 min between real sync POSTs, auto-sync off (min 5 min), exponential backoff, no auth retries; Sync always reads if >= 60 s and POSTs only if >= 5 min. **AGENTS.md updated.** |
+| Q8 outliers | approved; named constants + log every rejection + keep raw value with a "low confidence" marker |
+| Q9 name matching | v1: one representative price per name; parse ` - L/Q` and `co`; exact match first, then name-only with a warning; variants pick highest `listingCount`; defer link/variant display |
+| Q10 timestamps | approved (show `lastSynced`, "a few seconds ago" → now) |
+| Q11 chips | follow the SPEC: horizontal wrapping chips, no sidebar |
+| Q12 constant prices | store data in M2, render later (M7) |
+| Q13 league | approved (id, then slug-normalised, default `leagues[0]`) |
+| Q14 terminal/icons | deferred to M7 |
+
+Fixtures A1–A6 are **not needed until M6**. The user will capture and redact them locally and say
+when they are ready. Until then I will not read anything under `/tmp/opencode/we-capture`.
+
+Questions below are kept as the decision record; their proposals are now the agreed defaults unless
+marked otherwise.
 
 ---
 
