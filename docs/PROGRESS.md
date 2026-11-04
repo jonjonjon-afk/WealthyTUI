@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-04 (Milestone 4.1 complete, waiting for approval before M5).
+Last updated: 2026-11-04 (Milestone 5 complete, waiting for approval before M6).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -16,12 +16,13 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M2.1 Range anchor / min span / v2 totals | done (`8bbe5fc`) | `docs/evidence/M2.1.md` |
 | M3 Static UI | done | `docs/evidence/M3.md`, snapshots, tmux captures |
 | M4 Interaction | done | `docs/evidence/M4.md`, mouse e2e captures |
-| M4.1 Drill-in and review fixes | **done, awaiting approval** | `docs/evidence/M4.1.md` |
+| M4.1 Drill-in and review fixes | done | `docs/evidence/M4.1.md` |
+| M5 Sync, errors, integrity | **done, awaiting approval** | `docs/evidence/M5.md`, faults, `docs/ERRORS.md` |
 | M5 Sync and error handling | not started | — |
 | M6 Real providers | not started (fixtures deferred to the user) | — |
 | M7 Icons, polish, handover | not started | — |
 
-`make check` green: **142 tests**, 0 failed. `make e2e` green, including real SGR mouse clicks and before/after diffs in tmux.
+`make check` green: **170 tests**, 0 failed. `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -102,29 +103,22 @@ active the UI marks the d/h as `filtered` because history is not stored per cate
 
 ---
 
-## M5 plan (next)
+## M5 — sync, errors and integrity (done)
 
-- `SyncError` enum: `AuthExpired`, `RateLimited{retry_after}`, `Timeout`, `Server(status)`,
-  `Malformed(reason)`, `Empty`, `PartialTabs{ok,failed}`, `Unavailable`, `ThrottledLocal{wait}`.
-  AuthExpired on **both** HTTP 401 and redirect to `/login`. One readable status line each; no raw
-  bodies/cookies/secrets in UI or logs.
-- **Integrity**: failed/empty/partial syncs must not make a wealth dip.
-  - failure/empty: write no snapshot, keep the last good data;
-  - partial: carry forward failed tabs from the previous snapshot, mark them stale, show
-    `11/12 tabs synced (Gem Stash stale)`;
-  - suspicious (zero items after many, or >90 % total drop): do not write, show
-    "suspicious sync result ignored".
-  Test each on a FakeClock timeline; d/h and chart unchanged.
-- Concurrency: one sync at a time (second press = message), transactional write, quit during sync
-  exits promptly without corrupting the DB.
-- Responsiveness: `--mock-sync-delay <secs>`; process range/resize/scroll while syncing; redraw on
-  change or ~10 Hz spinner tick, no busy loop.
-- Throttles with FakeClock: 60 s reads, 5 min real POSTs, `next sync in 42s`, Retry-After backoff,
-  no auth retries; named connect/total timeout constants.
-- Preserve selection after sync: tab, exclusions by **name+tab**, search, sort, clamped scroll.
-- `--inject-fault auth|ratelimit|timeout|malformed|partial|empty`: test + insta snapshot + real tmux
-  capture each, readable error with last good data.
-- Stale > 1 h marker; status messages expire after a named duration.
+- Typed `SyncError` + `docs/ERRORS.md`; a test fails if a variant or its status text is undocumented.
+- Background worker (`sync.rs`) with a channel; the TUI polls at ~10 Hz and never blocks. Single
+  sync at a time; transactional snapshot write; quit cancels/joins and leaves history intact.
+- Integrity: failure/empty/suspicious write nothing; partial carries failed tabs forward, marks
+  them stale and the snapshot partial. Tests assert points and the 1D summary are unchanged.
+- `--mock-sync-delay`; throttles 60 s/5 min with `Retry-After` and exponential 5xx backoff, no auth
+  retry; status message TTL 8 s; stale marker >1 h.
+- Six fault kinds have a unit test, insta snapshot and real tmux capture with last good data.
+- `--mock-items 5000`: sort 3.03 ms, normal 110×100 frame 15.78 ms, filters+search frame 10.63 ms.
+
+Deferred: optional auto-sync timer (default off), real HTTP client (M6), and the `/login` redirect
+rule remains **UNVERIFIED** until a real expired-session capture.
+
+---
 
 ## M6 plan
 

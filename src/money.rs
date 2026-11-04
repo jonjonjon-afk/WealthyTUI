@@ -7,6 +7,10 @@
 //! The one subtle rule: a value of exactly one divine is rendered as chaos (`394c`), because the
 //! golden row "Thunderstorm - 20/0 ... 394c | 394c" does exactly that at the implied 394c rate.
 //! Hence the divine branch uses `divines > 1.0`, not `>=`.
+//!
+//! **One-decimal tie rule:** every one-decimal rendering rounds ties **away from zero** (4.25c →
+//! `4.3c`, 0.25d → `0.3d`). Rust's default float formatter rounds ties to even, which would show
+//! `4.2c`; `round_half_away` is applied first so the displayed money rule is explicit and stable.
 
 /// Boundary for switching display to divines.
 ///
@@ -43,7 +47,7 @@ pub fn format_value(chaos: f64, chaos_per_divine: f64) -> String {
     if valid_rate(chaos_per_divine) {
         let divines = magnitude / chaos_per_divine;
         if divines > 1.0 + DIVINE_DISPLAY_EPSILON {
-            let body = trim_trailing_zeros(&format!("{divines:.1}"));
+            let body = trim_trailing_zeros(&format!("{:.1}", round_half_away(divines, 1)));
             return format!("{sign}{body}d");
         }
     }
@@ -60,7 +64,7 @@ pub fn format_divines(divines: f64) -> String {
     let sign = if divines < 0.0 { "-" } else { "" };
     let magnitude = divines.abs();
     let body = if magnitude >= 0.1 {
-        trim_trailing_zeros(&format!("{magnitude:.1}"))
+        trim_trailing_zeros(&format!("{:.1}", round_half_away(magnitude, 1)))
     } else {
         two_significant_digits(magnitude)
     };
@@ -88,13 +92,19 @@ pub fn format_quantity(quantity: u64) -> String {
     out
 }
 
+/// Round a value at `decimals` places, with exact ties rounded away from zero.
+fn round_half_away(value: f64, decimals: u32) -> f64 {
+    let factor = 10f64.powi(decimals as i32);
+    value.signum() * ((value.abs() * factor) + 0.5).floor() / factor
+}
+
 fn format_chaos_abs(magnitude: f64) -> String {
     if magnitude >= 10.0 {
         // Whole chaos orbs, as in `126c` and `46c`.
-        format!("{magnitude:.0}")
+        format!("{:.0}", round_half_away(magnitude, 0))
     } else if magnitude >= 0.1 {
-        // One decimal, as in `4.3c`, `1c`, `0.2c`.
-        trim_trailing_zeros(&format!("{magnitude:.1}"))
+        // One decimal, as in `4.3c`, `1c`, `0.2c`; ties go away from zero.
+        trim_trailing_zeros(&format!("{:.1}", round_half_away(magnitude, 1)))
     } else {
         // Two significant digits, as in `0.0061c`.
         two_significant_digits(magnitude)
@@ -204,6 +214,19 @@ mod tests {
         assert_eq!(format_rate(394.0), "394");
         assert_eq!(format_rate(9.61), "9.61");
         assert_eq!(format_rate(0.0), "n/a");
+    }
+
+    #[test]
+    fn one_decimal_ties_round_half_away_from_zero() {
+        // Rust's default formatter would round 4.25 to 4.2 (ties to even); money must show 4.3.
+        println!("4.25c  -> {}", format_value(4.25, RATE));
+        println!("0.25d  -> {}", format_divines(0.25));
+        println!("-4.25c -> {}", format_value(-4.25, RATE));
+        println!("126.5c -> {}", format_value(126.5, RATE));
+        assert_eq!(format_value(4.25, RATE), "4.3c");
+        assert_eq!(format_divines(0.25), "0.3d");
+        assert_eq!(format_value(-4.25, RATE), "-4.3c");
+        assert_eq!(format_value(126.5, RATE), "127c");
     }
 
     #[test]

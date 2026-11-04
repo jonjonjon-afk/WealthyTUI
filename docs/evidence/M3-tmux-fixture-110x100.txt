@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │15.4d  n/a  ·  all tabs                          ││11.7d         2.5d          212c          205c           │
-│Synced 2 min ago                                 ││Currency      Skill Gems    Div. Cards    Scarabs        │
+│Synced just now                                  ││Currency      Skill Gems    Div. Cards    Scarabs        │
 │n/a — need at least 2 snapshots in this range    ││100c                                                     │
 │                                                 ││Maps                                                     │
 │                                                 ││                                                         │
@@ -36,7 +36,7 @@
 │[x]   The Coward's Trial                                              Map Stash        1      100c      100c│
 │[x]   Prismatic Catalyst                                              Currency …       1       84c       84c│
 │[x]   Automation - 1/23 corrupted                                     Gem Stash        1       77c       77c│
-│[x]   Chromatic Orb                                                   Currency …      16      4.2c       68c│
+│[x]   Chromatic Orb                                                   Currency …      16      4.3c       68c│
 │[x]   Scarab of Wisp                                                  Fragment …       2       34c       68c│
 │                                                                                                            │
 │                                                                                                            │

@@ -78,6 +78,11 @@ const MIGRATIONS: &[&str] = &[
           AND snapshot_items.tab = snapshot_tabs.name
     ), 0);
     "#,
+    // v3 — partial snapshots and stale carried-forward tabs.
+    r#"
+    ALTER TABLE snapshots ADD COLUMN partial INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE snapshot_tabs ADD COLUMN stale INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 /// Latest schema version this build knows about.
@@ -212,6 +217,17 @@ impl Store {
         Ok(by_tab)
     }
 
+    pub fn latest_snapshot(
+        &self,
+        game: Game,
+        league: &str,
+    ) -> Result<Option<Snapshot>, StoreError> {
+        let Some(point) = self.latest_point(game, league)? else {
+            return Ok(None);
+        };
+        self.load_snapshot(point.id)
+    }
+
     pub fn latest_point(
         &self,
         game: Game,
@@ -225,7 +241,7 @@ impl Store {
         let header = self
             .conn
             .query_row(
-                "SELECT taken_at, game, league, divine_rate_chaos FROM snapshots WHERE id = ?1",
+                "SELECT taken_at, game, league, divine_rate_chaos, partial FROM snapshots WHERE id = ?1",
                 params![id],
                 |row| {
                     Ok((
@@ -233,11 +249,12 @@ impl Store {
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
                         row.get::<_, f64>(3)?,
+                        row.get::<_, i64>(4)? != 0,
                     ))
                 },
             )
             .optional()?;
-        let Some((taken_at, game, league, divine_rate_chaos)) = header else {
+        let Some((taken_at, game, league, divine_rate_chaos, partial)) = header else {
             return Ok(None);
         };
         let game = Game::parse(&game).unwrap_or(Game::Poe2);
@@ -260,7 +277,7 @@ impl Store {
             .collect::<Result<Vec<_>, _>>()?;
 
         let mut tab_statement = self.conn.prepare(
-            "SELECT tab_id, name, colour, position, item_count, total_chaos \
+            "SELECT tab_id, name, colour, position, item_count, total_chaos, stale \
              FROM snapshot_tabs WHERE snapshot_id = ?1 ORDER BY position ASC",
         )?;
         let tabs = tab_statement
@@ -272,6 +289,7 @@ impl Store {
                     position: u32::try_from(row.get::<_, i64>(3)?).unwrap_or(0),
                     item_count: u64::try_from(row.get::<_, i64>(4)?).unwrap_or(0),
                     total_chaos: row.get(5)?,
+                    stale: row.get::<_, i64>(6)? != 0,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -284,6 +302,7 @@ impl Store {
             divine_rate_chaos,
             items,
             tabs,
+            partial,
         }))
     }
 }
@@ -300,14 +319,15 @@ fn insert_snapshot(
     )?;
     let total_chaos: f64 = snapshot.items.iter().map(|item| item.total_chaos()).sum();
     transaction.execute(
-        "INSERT INTO snapshots(taken_at, game, league, divine_rate_chaos, total_chaos) \
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO snapshots(taken_at, game, league, divine_rate_chaos, total_chaos, partial) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             snapshot.taken_at,
             snapshot.game.as_str(),
             snapshot.league,
             snapshot.divine_rate_chaos,
-            total_chaos
+            total_chaos,
+            snapshot.partial as i64
         ],
     )?;
     let id = transaction.last_insert_rowid();
@@ -330,8 +350,8 @@ fn insert_snapshot(
     drop(item_statement);
 
     let mut tab_statement = transaction.prepare(
-        "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count, total_chaos) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count, total_chaos, stale) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?;
     for tab in &snapshot.tabs {
         // Compute from items rather than trusting the caller's field.
@@ -348,7 +368,8 @@ fn insert_snapshot(
             tab.colour,
             i64::from(tab.position),
             tab.item_count.min(i64::MAX as u64) as i64,
-            tab_total
+            tab_total,
+            tab.stale as i64
         ])?;
     }
     drop(tab_statement);
@@ -400,7 +421,9 @@ mod tests {
                 position: 1,
                 item_count: 1,
                 total_chaos: tab_total,
+                stale: false,
             }],
+            partial: false,
         }
     }
 
@@ -601,6 +624,7 @@ mod tests {
                 position: 0,
                 item_count: 2,
                 total_chaos: 0.0,
+                stale: false,
             },
             StashTab {
                 id: "dump".to_owned(),
@@ -609,6 +633,7 @@ mod tests {
                 position: 1,
                 item_count: 0,
                 total_chaos: 0.0,
+                stale: false,
             },
         ];
         let mut dump_item = item("Scroll of Wisdom", 3, 0.2);
@@ -654,8 +679,8 @@ mod tests {
             .unwrap();
         }
 
-        let store = Store::open(&path).expect("upgrade v1 -> v2");
-        assert_eq!(store.schema_version().unwrap(), 2);
+        let store = Store::open(&path).expect("upgrade v1 -> v3");
+        assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
         let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
         assert_eq!(points[0].total_chaos, 50.0);
         let loaded = store.load_snapshot(points[0].id).unwrap().unwrap();
@@ -678,6 +703,7 @@ mod tests {
                 position: 0,
                 item_count: 1,
                 total_chaos: 0.0,
+                stale: false,
             },
             StashTab {
                 id: "misc".to_owned(),
@@ -686,6 +712,7 @@ mod tests {
                 position: 1,
                 item_count: 1,
                 total_chaos: 0.0,
+                stale: false,
             },
         ];
         first.items[0].tab = "Misc Stash".to_owned();
@@ -695,6 +722,26 @@ mod tests {
         let by_tab = store.tab_points(Game::Poe2, "Forbidden Rites").unwrap();
         assert_eq!(by_tab["Misc Stash"][0].total_chaos, 10.0);
         assert_eq!(by_tab["Currency Stash"][0].total_chaos, 20.0);
+    }
+
+    #[test]
+    fn snapshot_write_is_one_transaction() {
+        let (_dir, mut store) = store();
+        store
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER fail_item BEFORE INSERT ON snapshot_items \
+                 BEGIN SELECT RAISE(ABORT, 'forced failure'); END;",
+            )
+            .unwrap();
+        let result =
+            store.save_snapshot(&snapshot(1_700_000_000_000, 10.0, vec![item("A", 1, 10.0)]));
+        assert!(result.is_err());
+        let rows: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM snapshots", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 0, "the failed snapshot must be rolled back");
     }
 
     #[test]

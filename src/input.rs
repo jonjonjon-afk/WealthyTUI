@@ -156,6 +156,7 @@ mod tests {
                 position: 0,
                 item_count: 2,
                 total_chaos: 404.0,
+                stale: false,
             },
             crate::model::StashTab {
                 id: "gem".to_owned(),
@@ -164,6 +165,7 @@ mod tests {
                 position: 1,
                 item_count: 0,
                 total_chaos: 0.0,
+                stale: false,
             },
         ];
         let clock = FakeClock::new(1_800_000_000_000);

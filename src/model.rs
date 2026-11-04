@@ -93,6 +93,9 @@ pub struct StashTab {
     /// Total value of the tab in chaos-equivalent, as stored with the snapshot.
     #[serde(default)]
     pub total_chaos: f64,
+    /// True when this tab was carried forward from the previous snapshot after a partial sync.
+    #[serde(default)]
+    pub stale: bool,
 }
 
 /// One row of the stash.
@@ -163,6 +166,9 @@ pub struct Snapshot {
     pub divine_rate_chaos: f64,
     pub items: Vec<StashItem>,
     pub tabs: Vec<StashTab>,
+    /// True when some tabs are stale carried-forward data.
+    #[serde(default)]
+    pub partial: bool,
 }
 
 #[cfg(test)]

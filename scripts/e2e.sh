@@ -93,6 +93,11 @@ if command -v tmux >/dev/null 2>&1; then
         exit 1
     fi
     tmux kill-session -t stash-e2e-m41 2>/dev/null || true
+
+    # M5: every injected fault shows a readable error while keeping the last good data.
+    if ! python3 scripts/tmux_faults.py docs/evidence "$PWD/target/debug/stash-tui"; then
+        exit 1
+    fi
 else
     echo "e2e: tmux unavailable; real screen captures skipped" >&2
 fi

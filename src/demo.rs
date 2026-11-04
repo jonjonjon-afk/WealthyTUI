@@ -60,6 +60,7 @@ pub fn backfill(
             divine_rate_chaos: prices.chaos_per_divine,
             items: stash.items,
             tabs: stash.tabs,
+            partial: false,
         });
         taken_at += DEMO_STEP_MS;
     }

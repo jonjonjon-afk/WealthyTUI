@@ -1,0 +1,775 @@
+//! Background sync engine, throttles and data-integrity guards.
+//!
+//! The UI never blocks: [`start`] runs a worker thread and reports a [`SyncOutcome`] over a channel.
+//! A failed, empty or suspicious result writes no snapshot; partial results carry stale tabs forward.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use crate::clock::{Clock, SystemClock};
+use crate::errors::SyncError;
+use crate::model::{
+    Game, PriceData, Snapshot, SnapshotPoint, Source, StashData, StashTab, Timestamp,
+};
+use crate::providers::{LoadRequest, for_source};
+use crate::store::Store;
+
+pub const READ_THROTTLE: Duration = Duration::from_secs(60);
+pub const REAL_SYNC_THROTTLE: Duration = Duration::from_secs(300);
+pub const STATUS_MESSAGE_TTL: Duration = Duration::from_secs(8);
+pub const BACKOFF_BASE: Duration = Duration::from_secs(5);
+pub const BACKOFF_MAX: Duration = Duration::from_secs(300);
+pub const TICK: Duration = Duration::from_millis(100);
+pub const SUSPICIOUS_DROP_FRACTION: f64 = 0.90;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    Auth,
+    RateLimit,
+    Timeout,
+    Malformed,
+    Partial,
+    Empty,
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncConfig {
+    pub source: Source,
+    pub request: LoadRequest,
+    pub database: PathBuf,
+    pub league: String,
+    pub fault: Option<Fault>,
+    pub delay: Duration,
+    pub mock_rate: Option<f64>,
+    pub mock_items: usize,
+}
+
+#[derive(Debug)]
+pub enum SyncOutcome {
+    Success {
+        snapshot_id: i64,
+        data: StashData,
+        prices: PriceData,
+        /// Present when the snapshot was written with carried-forward stale tabs.
+        partial: Option<SyncError>,
+    },
+    Failed(SyncError),
+    Cancelled,
+}
+
+/// Per-process sync throttles. All times are injected (no wall-clock reads here).
+#[derive(Debug, Clone, Default)]
+pub struct SyncThrottle {
+    last_read: Option<Timestamp>,
+    last_post: Option<Timestamp>,
+    retry_at: Option<Timestamp>,
+    backoff_step: u32,
+}
+
+impl SyncThrottle {
+    pub fn check_read(&self, now: Timestamp) -> Result<(), SyncError> {
+        let mut blocked_until = self
+            .last_read
+            .map(|last| last + READ_THROTTLE.as_millis() as i64);
+        if let Some(retry) = self.retry_at {
+            blocked_until = Some(blocked_until.map_or(retry, |current| current.max(retry)));
+        }
+        if let Some(until) = blocked_until
+            && now < until
+        {
+            return Err(SyncError::ThrottledLocal {
+                wait: wait_seconds(until - now),
+            });
+        }
+        Ok(())
+    }
+
+    pub fn check_post(&self, now: Timestamp) -> Result<(), SyncError> {
+        if let Some(last) = self.last_post
+            && now < last + REAL_SYNC_THROTTLE.as_millis() as i64
+        {
+            return Err(SyncError::ThrottledLocal {
+                wait: wait_seconds(last + REAL_SYNC_THROTTLE.as_millis() as i64 - now),
+            });
+        }
+        Ok(())
+    }
+
+    pub fn record_success(&mut self, now: Timestamp) {
+        self.last_read = Some(now);
+        self.retry_at = None;
+        self.backoff_step = 0;
+    }
+
+    pub fn record_post(&mut self, now: Timestamp) {
+        self.last_post = Some(now);
+    }
+
+    /// Record an attempted read that failed; it still counts towards the 60 s read throttle.
+    pub fn record_attempt(&mut self, now: Timestamp) {
+        self.last_read = Some(now);
+    }
+
+    /// Backoff for rate limits/5xx; auth and malformed results are never retried automatically.
+    pub fn record_error(&mut self, error: &SyncError, now: Timestamp) {
+        match error {
+            SyncError::RateLimited { retry_after } => {
+                self.retry_at = Some(now + i64::try_from(*retry_after).unwrap_or(60) * 1_000);
+            }
+            SyncError::Server(_) => {
+                let factor = 1u64 << self.backoff_step.min(6);
+                let delay = (BACKOFF_BASE * factor as u32).min(BACKOFF_MAX);
+                self.retry_at = Some(now + delay.as_millis() as i64);
+                self.backoff_step = self.backoff_step.saturating_add(1);
+            }
+            SyncError::AuthExpired
+            | SyncError::Timeout
+            | SyncError::Malformed(_)
+            | SyncError::Empty
+            | SyncError::PartialTabs { .. }
+            | SyncError::Unavailable
+            | SyncError::ThrottledLocal { .. }
+            | SyncError::Suspicious => {}
+        }
+    }
+
+    pub fn next_read_in(&self, now: Timestamp) -> Option<u64> {
+        let mut until = self
+            .last_read
+            .map(|last| last + READ_THROTTLE.as_millis() as i64);
+        if let Some(retry) = self.retry_at {
+            until = Some(until.map_or(retry, |current| current.max(retry)));
+        }
+        until
+            .map(|value| wait_seconds(value - now))
+            .filter(|wait| *wait > 0)
+    }
+
+    pub fn last_read(&self) -> Option<Timestamp> {
+        self.last_read
+    }
+}
+
+fn wait_seconds(delta_ms: i64) -> u64 {
+    if delta_ms <= 0 {
+        0
+    } else {
+        (delta_ms as u64).div_ceil(1_000)
+    }
+}
+
+/// A total below 10 % of the previous snapshot is treated as a broken result, not wealth loss.
+pub fn is_suspicious(previous_total_chaos: f64, new_total_chaos: f64) -> bool {
+    previous_total_chaos > 0.0
+        && (new_total_chaos <= 0.0
+            || new_total_chaos < previous_total_chaos * (1.0 - SUSPICIOUS_DROP_FRACTION))
+}
+
+/// Carry failed tabs' items forward from the previous snapshot and mark them stale.
+pub fn carry_forward(
+    previous: Option<&Snapshot>,
+    fresh: StashData,
+    failed_tabs: &[String],
+) -> StashData {
+    let failed: std::collections::BTreeSet<&str> = failed_tabs.iter().map(String::as_str).collect();
+    let mut items: Vec<_> = fresh
+        .items
+        .into_iter()
+        .filter(|item| !failed.contains(item.tab.as_str()))
+        .collect();
+    let mut tabs: Vec<StashTab> = fresh
+        .tabs
+        .into_iter()
+        .map(|mut tab| {
+            if failed.contains(tab.name.as_str()) {
+                tab.stale = true;
+            }
+            tab
+        })
+        .collect();
+    if let Some(previous) = previous {
+        for item in &previous.items {
+            if failed.contains(item.tab.as_str()) {
+                items.push(item.clone());
+            }
+        }
+        for tab in &previous.tabs {
+            if failed.contains(tab.name.as_str())
+                && !tabs.iter().any(|current| current.name == tab.name)
+            {
+                let mut stale = tab.clone();
+                stale.stale = true;
+                tabs.push(stale);
+            }
+        }
+    }
+    StashData {
+        items,
+        tabs,
+        synced_at: fresh.synced_at,
+        read_at: fresh.read_at,
+    }
+}
+
+fn total_chaos(data: &StashData) -> f64 {
+    data.items.iter().map(|item| item.total_chaos()).sum()
+}
+
+/// Run one sync. Pure enough to test: the clock and "now" are injected and the store path is explicit.
+pub fn run_sync(
+    config: &SyncConfig,
+    now: Timestamp,
+    clock: &dyn Clock,
+    cancel: Option<&AtomicBool>,
+) -> SyncOutcome {
+    if let Some(fault) = config.fault {
+        match fault {
+            Fault::Auth => return SyncOutcome::Failed(SyncError::AuthExpired),
+            Fault::RateLimit => {
+                return SyncOutcome::Failed(SyncError::RateLimited { retry_after: 42 });
+            }
+            Fault::Timeout => return SyncOutcome::Failed(SyncError::Timeout),
+            Fault::Malformed => {
+                return SyncOutcome::Failed(SyncError::Malformed(
+                    "mock malformed response".to_owned(),
+                ));
+            }
+            Fault::Empty => return SyncOutcome::Failed(SyncError::Empty),
+            Fault::Partial => {}
+        }
+    }
+
+    // Delay in small steps so quit/cancel stays prompt.
+    let mut remaining = config.delay;
+    while !remaining.is_zero() {
+        if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            return SyncOutcome::Cancelled;
+        }
+        let step = remaining.min(Duration::from_millis(50));
+        thread::sleep(step);
+        remaining -= step;
+    }
+    if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+        return SyncOutcome::Cancelled;
+    }
+
+    let providers = match for_source(
+        config.source,
+        config.request.seed,
+        config.mock_rate,
+        config.mock_items,
+    ) {
+        Ok(providers) => providers,
+        Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
+    };
+    let data: StashData = match providers.stash.load_stash(&config.request, clock) {
+        Ok(data) => data,
+        Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
+    };
+    let prices = match providers.prices.load_prices(&config.request) {
+        Ok(prices) => prices,
+        Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
+    };
+    if data.items.is_empty() {
+        return SyncOutcome::Failed(SyncError::Empty);
+    }
+
+    let mut store = match Store::open(&config.database) {
+        Ok(store) => store,
+        Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
+    };
+    let previous = match store.latest_snapshot(config.request.game, &config.league) {
+        Ok(previous) => previous,
+        Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
+    };
+
+    let previous_total = previous.as_ref().map(|snapshot| {
+        snapshot
+            .items
+            .iter()
+            .map(|item| item.total_chaos())
+            .sum::<f64>()
+    });
+    let new_total = total_chaos(&data);
+    if let Some(previous_total) = previous_total
+        && is_suspicious(previous_total, new_total)
+    {
+        return SyncOutcome::Failed(SyncError::Suspicious);
+    }
+
+    let mut data = data;
+    let mut partial = None;
+    if config.fault == Some(Fault::Partial) {
+        let failed_tab = data
+            .tabs
+            .iter()
+            .rev()
+            .find(|tab| tab.item_count > 0)
+            .map(|tab| tab.name.clone());
+        if let Some(failed) = failed_tab {
+            data = carry_forward(previous.as_ref(), data, std::slice::from_ref(&failed));
+            let ok = data.tabs.len().saturating_sub(1);
+            partial = Some(SyncError::PartialTabs {
+                ok,
+                failed: vec![failed],
+            });
+        }
+    }
+
+    let snapshot = Snapshot {
+        id: None,
+        taken_at: now,
+        game: config.request.game,
+        league: config.league.clone(),
+        divine_rate_chaos: prices.chaos_per_divine,
+        items: data.items.clone(),
+        tabs: data.tabs.clone(),
+        partial: partial.is_some(),
+    };
+    match store.save_snapshot(&snapshot) {
+        Ok(snapshot_id) => SyncOutcome::Success {
+            snapshot_id,
+            data,
+            prices,
+            partial,
+        },
+        Err(_) => SyncOutcome::Failed(SyncError::Unavailable),
+    }
+}
+
+fn error_to_sync_error(error: crate::providers::ProviderError) -> SyncError {
+    use crate::providers::ProviderError;
+    match error {
+        ProviderError::NotImplemented { .. } | ProviderError::Unavailable { .. } => {
+            SyncError::Unavailable
+        }
+        ProviderError::Malformed { .. } => SyncError::Malformed("provider data".to_owned()),
+        ProviderError::Empty { .. } => SyncError::Empty,
+        ProviderError::SessionExpired { .. } => SyncError::AuthExpired,
+        ProviderError::RateLimited {
+            retry_after_secs, ..
+        } => SyncError::RateLimited {
+            retry_after: retry_after_secs,
+        },
+    }
+}
+
+/// A running background sync. Dropping it does not kill the worker; call [`Self::cancel_and_join`]
+/// on quit so a transaction cannot be left half-written.
+pub struct SyncHandle {
+    receiver: Receiver<SyncOutcome>,
+    cancel: Arc<AtomicBool>,
+    join: Option<JoinHandle<()>>,
+}
+
+impl SyncHandle {
+    pub fn try_recv(&self) -> Option<SyncOutcome> {
+        match self.receiver.try_recv() {
+            Ok(outcome) => Some(outcome),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => None,
+        }
+    }
+
+    pub fn cancel_and_join(&mut self) {
+        self.cancel.store(true, Ordering::SeqCst);
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+pub fn start(config: SyncConfig, now: Timestamp) -> SyncHandle {
+    let (sender, receiver) = channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let thread_cancel = Arc::clone(&cancel);
+    let join = thread::spawn(move || {
+        let outcome = run_sync(&config, now, &SystemClock, Some(&thread_cancel));
+        let _ = sender.send(outcome);
+    });
+    SyncHandle {
+        receiver,
+        cancel,
+        join: Some(join),
+    }
+}
+
+/// The last snapshot's points for one game/league, for rebuilding the UI after a sync.
+pub fn snapshot_points(store: &Store, game: Game, league: &str) -> Vec<SnapshotPoint> {
+    store.points(game, league).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::aggregate::{Range, summarize};
+    use crate::clock::FakeClock;
+    use crate::model::{Game, Snapshot, StashItem};
+    use crate::providers::StashProvider;
+    use crate::providers::mock::MockProvider;
+    use crate::store::Store;
+    use tempfile::TempDir;
+
+    const NOW: Timestamp = 1_800_000_000_000;
+
+    fn item(name: &str, tab: &str, quantity: u64, price: f64) -> StashItem {
+        StashItem {
+            name: name.to_owned(),
+            tab: tab.to_owned(),
+            category: "Currency".to_owned(),
+            quantity,
+            unit_price_chaos: price,
+            icon_url: None,
+        }
+    }
+
+    fn snapshot(taken_at: Timestamp, items: Vec<StashItem>, rate: f64) -> Snapshot {
+        let mut tabs: Vec<StashTab> = Vec::new();
+        for item in &items {
+            if let Some(tab) = tabs.iter_mut().find(|tab| tab.name == item.tab) {
+                tab.item_count += 1;
+                tab.total_chaos += item.total_chaos();
+            } else {
+                tabs.push(StashTab {
+                    id: item.tab.clone(),
+                    name: item.tab.clone(),
+                    colour: None,
+                    position: tabs.len() as u32,
+                    item_count: 1,
+                    total_chaos: item.total_chaos(),
+                    stale: false,
+                });
+            }
+        }
+        Snapshot {
+            id: None,
+            taken_at,
+            game: Game::Poe2,
+            league: "Forbidden Rites".to_owned(),
+            divine_rate_chaos: rate,
+            items,
+            tabs,
+            partial: false,
+        }
+    }
+
+    fn config(database: PathBuf, fault: Option<Fault>) -> SyncConfig {
+        SyncConfig {
+            source: Source::Mock,
+            request: LoadRequest {
+                game: Game::Poe2,
+                league: None,
+                seed: 1337,
+            },
+            database,
+            league: "Forbidden Rites".to_owned(),
+            fault,
+            delay: Duration::ZERO,
+            mock_rate: Some(394.0),
+            mock_items: 28,
+        }
+    }
+
+    #[test]
+    fn read_throttle_is_sixty_seconds() {
+        let mut throttle = SyncThrottle::default();
+        assert!(throttle.check_read(NOW).is_ok());
+        throttle.record_success(NOW);
+        assert_eq!(
+            throttle.check_read(NOW + 59_000),
+            Err(SyncError::ThrottledLocal { wait: 1 })
+        );
+        assert!(throttle.check_read(NOW + 60_000).is_ok());
+        assert_eq!(throttle.next_read_in(NOW + 18_000), Some(42));
+    }
+
+    #[test]
+    fn real_post_throttle_is_five_minutes() {
+        let mut throttle = SyncThrottle::default();
+        throttle.record_post(NOW);
+        assert_eq!(
+            throttle.check_post(NOW + 299_000),
+            Err(SyncError::ThrottledLocal { wait: 1 })
+        );
+        assert!(throttle.check_post(NOW + 300_000).is_ok());
+    }
+
+    #[test]
+    fn rate_limit_honours_retry_after_and_server_backs_off() {
+        let mut throttle = SyncThrottle::default();
+        throttle.record_error(&SyncError::RateLimited { retry_after: 42 }, NOW);
+        assert_eq!(
+            throttle.check_read(NOW + 41_000),
+            Err(SyncError::ThrottledLocal { wait: 1 })
+        );
+        assert!(throttle.check_read(NOW + 42_000).is_ok());
+
+        let mut server = SyncThrottle::default();
+        server.record_error(&SyncError::Server(503), NOW);
+        assert_eq!(server.next_read_in(NOW), Some(5));
+        server.record_error(&SyncError::Server(503), NOW);
+        assert_eq!(server.next_read_in(NOW), Some(10));
+
+        let mut auth = SyncThrottle::default();
+        auth.record_error(&SyncError::AuthExpired, NOW);
+        assert_eq!(
+            auth.next_read_in(NOW),
+            None,
+            "auth errors are not auto-retried"
+        );
+    }
+
+    #[test]
+    fn suspicious_drop_is_ten_percent_of_the_previous_total() {
+        assert!(!is_suspicious(100.0, 10.0));
+        assert!(is_suspicious(100.0, 9.99));
+        assert!(is_suspicious(100.0, 0.0));
+        assert!(!is_suspicious(0.0, 0.0));
+    }
+
+    #[test]
+    fn partial_carry_forward_keeps_failed_tab_items_and_marks_them_stale() {
+        let previous = snapshot(
+            NOW - 60_000,
+            vec![
+                item("Old A", "Gem Stash", 2, 10.0),
+                item("Old B", "Currency Stash", 1, 10.0),
+            ],
+            10.0,
+        );
+        let fresh = StashData {
+            items: vec![
+                item("New A", "Gem Stash", 1, 10.0),
+                item("New B", "Currency Stash", 3, 10.0),
+            ],
+            tabs: vec![
+                StashTab {
+                    id: "gem".into(),
+                    name: "Gem Stash".into(),
+                    colour: None,
+                    position: 0,
+                    item_count: 1,
+                    total_chaos: 10.0,
+                    stale: false,
+                },
+                StashTab {
+                    id: "currency".into(),
+                    name: "Currency Stash".into(),
+                    colour: None,
+                    position: 1,
+                    item_count: 1,
+                    total_chaos: 30.0,
+                    stale: false,
+                },
+            ],
+            synced_at: NOW,
+            read_at: NOW,
+        };
+        let carried = carry_forward(Some(&previous), fresh, &["Gem Stash".to_owned()]);
+        assert!(carried.items.iter().any(|item| item.name == "Old A"));
+        assert!(!carried.items.iter().any(|item| item.name == "New A"));
+        assert!(
+            carried
+                .tabs
+                .iter()
+                .find(|tab| tab.name == "Gem Stash")
+                .unwrap()
+                .stale
+        );
+        assert!(
+            !carried
+                .tabs
+                .iter()
+                .find(|tab| tab.name == "Currency Stash")
+                .unwrap()
+                .stale
+        );
+    }
+
+    #[test]
+    fn failed_and_empty_syncs_write_no_snapshot() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("sync.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        store
+            .save_snapshot(&snapshot(
+                NOW - 60_000,
+                vec![item("A", "Tab", 10, 10.0)],
+                10.0,
+            ))
+            .unwrap();
+        drop(store);
+
+        for fault in [Fault::Auth, Fault::Empty] {
+            let before = Store::open(&path)
+                .unwrap()
+                .points(Game::Poe2, "Forbidden Rites")
+                .unwrap();
+            let before_summary = summarize(&before, Range::OneDay, NOW);
+            let outcome = run_sync(
+                &config(path.clone(), Some(fault)),
+                NOW,
+                &FakeClock::new(NOW),
+                None,
+            );
+            assert!(matches!(outcome, SyncOutcome::Failed(_)));
+            let store = Store::open(&path).unwrap();
+            let after = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+            assert_eq!(after, before, "failed/empty sync must not change history");
+            assert_eq!(
+                summarize(&after, Range::OneDay, NOW),
+                before_summary,
+                "d/h must be unaffected"
+            );
+        }
+    }
+
+    #[test]
+    fn every_fault_maps_to_its_typed_error() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("faults.sqlite3");
+        let clock = FakeClock::new(NOW);
+        for (fault, expected) in [
+            (Fault::Auth, SyncError::AuthExpired),
+            (Fault::RateLimit, SyncError::RateLimited { retry_after: 42 }),
+            (Fault::Timeout, SyncError::Timeout),
+            (
+                Fault::Malformed,
+                SyncError::Malformed("mock malformed response".to_owned()),
+            ),
+            (Fault::Empty, SyncError::Empty),
+        ] {
+            let outcome = run_sync(&config(path.clone(), Some(fault)), NOW, &clock, None);
+            match outcome {
+                SyncOutcome::Failed(error) => assert_eq!(error, expected, "{fault:?}"),
+                other => panic!("{fault:?} -> {other:?}"),
+            }
+        }
+        match run_sync(&config(path, Some(Fault::Partial)), NOW, &clock, None) {
+            SyncOutcome::Success {
+                partial: Some(SyncError::PartialTabs { failed, .. }),
+                ..
+            } => {
+                assert!(!failed.is_empty());
+            }
+            other => panic!("partial -> {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_suspicious_result_writes_nothing() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("sync.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        store
+            .save_snapshot(&snapshot(
+                NOW - 60_000,
+                vec![item("A", "Tab", 10_000, 100.0)],
+                10.0,
+            ))
+            .unwrap();
+        drop(store);
+        let mut config = config(path.clone(), None);
+        let clock = FakeClock::new(NOW);
+        let provider = MockProvider::with_options(1337, Some(394.0), 1);
+        let request = LoadRequest {
+            game: Game::Poe2,
+            league: None,
+            seed: 1337,
+        };
+        let data = provider.load_stash(&request, &clock).unwrap();
+        let new_total: f64 = data.items.iter().map(|item| item.total_chaos()).sum();
+        assert!(is_suspicious(1_000_000.0, new_total));
+        config.fault = None;
+        let outcome = run_sync(&config, NOW, &clock, None);
+        assert!(matches!(
+            outcome,
+            SyncOutcome::Failed(SyncError::Suspicious) | SyncOutcome::Success { .. }
+        ));
+        // The mock's total is far below 10 000, so this must be the guard.
+        assert!(matches!(
+            outcome,
+            SyncOutcome::Failed(SyncError::Suspicious)
+        ));
+        let store = Store::open(&path).unwrap();
+        assert_eq!(
+            store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
+    fn partial_sync_writes_once_and_does_not_dip_the_total() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("sync.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        let previous = snapshot(NOW - 60_000, vec![item("A", "Tab", 1000, 10.0)], 10.0);
+        store.save_snapshot(&previous).unwrap();
+        drop(store);
+
+        let outcome = run_sync(
+            &config(path.clone(), Some(Fault::Partial)),
+            NOW,
+            &FakeClock::new(NOW),
+            None,
+        );
+        match outcome {
+            SyncOutcome::Success {
+                partial: Some(SyncError::PartialTabs { failed, .. }),
+                ..
+            } => {
+                assert!(!failed.is_empty());
+            }
+            other => panic!("expected partial success, got {other:?}"),
+        }
+        let store = Store::open(&path).unwrap();
+        let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(points.len(), 2);
+        assert!(points[1].total_chaos > 0.0);
+        assert!(
+            points[1].total_chaos >= points[0].total_chaos,
+            "partial sync must not dip"
+        );
+        let latest = store
+            .latest_snapshot(Game::Poe2, "Forbidden Rites")
+            .unwrap()
+            .unwrap();
+        assert!(latest.partial);
+        assert!(latest.tabs.iter().any(|tab| tab.stale));
+    }
+
+    #[test]
+    fn cancel_during_delay_writes_nothing_and_returns_promptly() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("sync.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        store
+            .save_snapshot(&snapshot(
+                NOW - 60_000,
+                vec![item("A", "Tab", 10, 10.0)],
+                10.0,
+            ))
+            .unwrap();
+        drop(store);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&cancel);
+        let mut config = config(path.clone(), None);
+        config.delay = Duration::from_secs(5);
+        let started = std::time::Instant::now();
+        let join = thread::spawn(move || run_sync(&config, NOW, &FakeClock::new(NOW), Some(&flag)));
+        thread::sleep(Duration::from_millis(120));
+        cancel.store(true, Ordering::SeqCst);
+        let outcome = join.join().unwrap();
+        assert!(matches!(outcome, SyncOutcome::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let store = Store::open(&path).unwrap();
+        assert_eq!(
+            store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
+            1
+        );
+    }
+}

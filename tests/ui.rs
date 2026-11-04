@@ -159,7 +159,7 @@ fn every_control_registers_a_hit_rect() {
     assert!(
         actions
             .iter()
-            .any(|action| matches!(action, Action::ToggleRow(_)))
+            .any(|action| matches!(action, Action::ToggleRow(_, _)))
     );
 }
 
@@ -215,6 +215,7 @@ fn long_names_and_wide_characters_are_truncated_by_display_width() {
         position: 99,
         item_count: 1,
         total_chaos: 126.0,
+        stale: false,
     });
 
     // A wide character must never occupy the last column (it would be split).
@@ -339,7 +340,9 @@ fn non_default_state_snapshots() {
             position: 0,
             item_count: 1,
             total_chaos: 394.0,
+            stale: false,
         }],
+        partial: false,
     });
     let (screen, _) = render(&drill, 110, 100);
     assert!(screen.contains("VIEWING SNAPSHOT"), "{screen}");
@@ -417,10 +420,16 @@ fn mouse_clicks_reach_every_control() {
     assert!(state.sort.descending);
 
     // Row checkbox, select-all, Sync, search.
-    let name = state.visible_items()[0].name.clone();
+    let row = state.visible_items()[0].clone();
+    let name = row.name.clone();
+    let tab = row.tab.clone();
     let (_, hits) = render(&state, 110, 100);
-    click_action(&mut state, &hits, &Action::ToggleRow(name.clone()));
-    assert!(state.is_excluded(&name));
+    click_action(
+        &mut state,
+        &hits,
+        &Action::ToggleRow(name.clone(), tab.clone()),
+    );
+    assert!(state.is_excluded(&name, &tab));
     click_action(&mut state, &hits, &Action::ToggleAll);
     click_action(&mut state, &hits, &Action::Sync);
     assert!(state.status_message.is_some());
@@ -485,7 +494,9 @@ fn snapshot_view_renders_read_only_with_a_back_button() {
             position: 0,
             item_count: 1,
             total_chaos: 394.0,
+            stale: false,
         }],
+        partial: false,
     });
     let (screen, hits) = render(&state, 110, 100);
     assert!(screen.contains("VIEWING SNAPSHOT"), "{screen}");
@@ -523,7 +534,9 @@ fn selecting_a_snapshot_loads_it_directly_from_sqlite() {
             position: 0,
             item_count: 1,
             total_chaos: 30.0,
+            stale: false,
         }],
+        partial: false,
     };
     let id = store.save_snapshot(&snapshot).unwrap();
     let mut state = state_for(Source::Mock);
@@ -538,8 +551,10 @@ fn selecting_a_snapshot_loads_it_directly_from_sqlite() {
 #[test]
 fn chart_exclusion_note_and_single_synced_line() {
     let mut state = state_for(Source::Mock);
-    let first = state.visible_items()[0].name.clone();
-    state.excluded.insert(first);
+    let first = state.visible_items()[0].clone();
+    state
+        .excluded
+        .insert((first.name.clone(), first.tab.clone()));
     let (screen, _) = render(&state, 110, 100);
     assert!(
         screen.contains("chart: all rows (row exclusions ignored)"),
@@ -561,13 +576,14 @@ fn padded_checkbox_and_row_cursor_are_visible() {
     state.row_cursor = 1;
     let (screen, hits) = render(&state, 110, 100);
     let name = state.visible_items()[1].name.clone();
+    let tab = state.visible_items()[1].tab.clone();
     assert!(
         screen
             .lines()
             .any(|line| line.contains('▸') && line.contains(&name)),
         "row cursor marker missing for {name}"
     );
-    let rect = action_rect(&hits, &Action::ToggleRow(name.clone()));
+    let rect = action_rect(&hits, &Action::ToggleRow(name.clone(), tab.clone()));
     assert!(rect.width >= 5, "checkbox hit rect should be padded");
     let mouse = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -576,7 +592,111 @@ fn padded_checkbox_and_row_cursor_are_visible() {
         modifiers: KeyModifiers::NONE,
     };
     stash_tui::input::handle_mouse(&mut state, mouse, &hits);
-    assert!(state.is_excluded(&name));
+    assert!(state.is_excluded(&name, &tab));
+}
+
+#[test]
+fn input_is_processed_while_a_slow_sync_runs() {
+    use stash_tui::sync::{self, SyncConfig};
+    use std::time::{Duration, Instant};
+    let mut state = state_for(Source::Mock);
+    state.now = NOW;
+    let dir = tempfile::tempdir().unwrap();
+    let config = SyncConfig {
+        source: Source::Mock,
+        request: stash_tui::providers::LoadRequest {
+            game: Game::Poe2,
+            league: None,
+            seed: 1337,
+        },
+        database: dir.path().join("slow.sqlite3"),
+        league: "Forbidden Rites".to_owned(),
+        fault: None,
+        delay: Duration::from_secs(3),
+        mock_rate: Some(RATE),
+        mock_items: 28,
+    };
+    let mut handle = sync::start(config, NOW);
+    let started = Instant::now();
+    assert!(!stash_tui::input::handle_key(
+        &mut state,
+        ratatui::crossterm::event::KeyEvent::new(
+            ratatui::crossterm::event::KeyCode::Char('2'),
+            ratatui::crossterm::event::KeyModifiers::NONE,
+        ),
+    ));
+    stash_tui::input::handle_key(
+        &mut state,
+        ratatui::crossterm::event::KeyEvent::new(
+            ratatui::crossterm::event::KeyCode::PageDown,
+            ratatui::crossterm::event::KeyModifiers::NONE,
+        ),
+    );
+    assert_eq!(state.range, Range::OneDay);
+    assert!(state.scroll > 0);
+    let before_resize = state.scroll;
+    state.clamp_viewport(4);
+    assert!(state.scroll <= before_resize);
+    assert!(started.elapsed() < Duration::from_secs(1));
+    handle.cancel_and_join();
+}
+
+#[test]
+fn syncing_state_has_a_spinner() {
+    let mut state = state_for(Source::Mock);
+    state.syncing = true;
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains("Syncing…"), "{screen}");
+}
+
+#[test]
+fn fault_state_snapshots() {
+    use stash_tui::errors::SyncError;
+    let cases = [
+        ("auth", SyncError::AuthExpired),
+        ("ratelimit", SyncError::RateLimited { retry_after: 42 }),
+        ("timeout", SyncError::Timeout),
+        (
+            "malformed",
+            SyncError::Malformed("unexpected field".to_owned()),
+        ),
+        ("empty", SyncError::Empty),
+    ];
+    for (name, error) in cases {
+        let mut state = state_for(Source::Mock);
+        state.status_error = Some(error.status_text());
+        let (screen, _) = render(&state, 110, 100);
+        assert!(screen.contains("Divine Orb"), "last good data must remain");
+        assert!(screen.contains(&error.status_text()), "{screen}");
+        insta::assert_snapshot!(format!("fault_{name}_110x100"), screen);
+    }
+
+    let mut partial = state_for(Source::Mock);
+    partial.status_message = Some(
+        SyncError::PartialTabs {
+            ok: 11,
+            failed: vec!["Gem Stash".to_owned()],
+        }
+        .status_text(),
+    );
+    let (screen, _) = render(&partial, 110, 100);
+    assert!(
+        screen.contains("11/12 tabs synced (Gem Stash stale)"),
+        "{screen}"
+    );
+    assert!(screen.contains("Divine Orb"), "last good data must remain");
+    insta::assert_snapshot!("fault_partial_110x100", screen);
+}
+
+#[test]
+fn stale_marker_appears_after_one_hour() {
+    let mut state = state_for(Source::Mock);
+    state.synced_at = NOW - 3_600_001;
+    let (stale, _) = render(&state, 110, 100);
+    assert!(stale.contains("STALE >1h"), "{stale}");
+    state.synced_at = NOW - 3_600_000;
+    let (fresh, _) = render(&state, 110, 100);
+    assert!(!fresh.contains("STALE >1h"), "{fresh}");
 }
 
 #[test]

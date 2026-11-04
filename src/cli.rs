@@ -46,6 +46,10 @@ pub struct Cli {
     #[arg(long, value_enum, value_name = "KIND")]
     pub inject_fault: Option<FaultArg>,
 
+    /// Delay each mock sync by this many seconds (responsiveness tests).
+    #[arg(long, default_value_t = 0.0, value_parser = parse_sync_delay)]
+    pub mock_sync_delay: f64,
+
     /// Print a plain-text table and exit instead of starting the TUI.
     #[arg(long)]
     pub dump: bool,
@@ -90,6 +94,17 @@ impl From<SourceArg> for Source {
             SourceArg::Live => Source::Live,
         }
     }
+}
+
+fn parse_sync_delay(value: &str) -> Result<f64, String> {
+    let seconds: f64 = value
+        .trim()
+        .parse()
+        .map_err(|_| "expected a number of seconds".to_owned())?;
+    if !seconds.is_finite() || !(0.0..=120.0).contains(&seconds) {
+        return Err("--mock-sync-delay must be between 0 and 120 seconds".to_owned());
+    }
+    Ok(seconds)
 }
 
 fn parse_mock_items(value: &str) -> Result<usize, String> {
@@ -138,6 +153,21 @@ pub enum FaultArg {
     Malformed,
     #[value(name = "partial")]
     Partial,
+    #[value(name = "empty")]
+    Empty,
+}
+
+impl FaultArg {
+    pub fn fault(self) -> crate::sync::Fault {
+        match self {
+            Self::Auth => crate::sync::Fault::Auth,
+            Self::Ratelimit => crate::sync::Fault::RateLimit,
+            Self::Timeout => crate::sync::Fault::Timeout,
+            Self::Malformed => crate::sync::Fault::Malformed,
+            Self::Partial => crate::sync::Fault::Partial,
+            Self::Empty => crate::sync::Fault::Empty,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -185,6 +215,7 @@ mod tests {
             ("timeout", FaultArg::Timeout),
             ("malformed", FaultArg::Malformed),
             ("partial", FaultArg::Partial),
+            ("empty", FaultArg::Empty),
         ] {
             let cli = Cli::try_parse_from(["stash-tui", "--inject-fault", text]).unwrap();
             assert_eq!(cli.inject_fault, Some(expected));
@@ -225,5 +256,7 @@ mod tests {
         assert!(Cli::try_parse_from(["stash-tui", "--source", "nope"]).is_err());
         assert!(Cli::try_parse_from(["stash-tui", "--game", "poe3"]).is_err());
         assert!(Cli::try_parse_from(["stash-tui", "--inject-fault", "panic"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--mock-sync-delay", "-1"]).is_err());
+        assert!(Cli::try_parse_from(["stash-tui", "--mock-sync-delay", "2.5"]).is_ok());
     }
 }

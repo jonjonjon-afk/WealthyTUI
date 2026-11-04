@@ -4,9 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::aggregate::{self, CategorySlice, Range, RangeSummary, summarize};
+use crate::errors::SyncError;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
 };
+use crate::sync::{STATUS_MESSAGE_TTL, SyncThrottle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartMode {
@@ -149,7 +151,7 @@ pub enum Action {
     Sort(SortColumn),
     CycleSort,
     ReverseSort,
-    ToggleRow(String),
+    ToggleRow(String, String),
     ToggleAll,
     MoveCursor(i32),
     ToggleCursor,
@@ -203,7 +205,7 @@ pub struct AppState {
     pub search_focused: bool,
     pub filters: Filters,
     pub filters_open: bool,
-    pub excluded: BTreeSet<String>,
+    pub excluded: BTreeSet<(String, String)>,
     pub scroll: usize,
     pub row_cursor: usize,
     pub selected_snapshot: Option<i64>,
@@ -211,6 +213,9 @@ pub struct AppState {
     pub historical: Option<Snapshot>,
     pub status_error: Option<String>,
     pub status_message: Option<String>,
+    pub status_message_until: Option<Timestamp>,
+    pub sync_throttle: SyncThrottle,
+    pub pending_sync: bool,
     pub source: String,
     pub game: Game,
     pub league: String,
@@ -219,6 +224,7 @@ pub struct AppState {
     pub synced_at: Timestamp,
     pub now: Timestamp,
     pub syncing: bool,
+    pub spinner: u8,
 }
 
 impl AppState {
@@ -262,6 +268,9 @@ impl AppState {
             historical: None,
             status_error: None,
             status_message: None,
+            status_message_until: None,
+            sync_throttle: SyncThrottle::default(),
+            pending_sync: false,
             source: meta.source,
             game: meta.game,
             league: meta.league,
@@ -270,6 +279,7 @@ impl AppState {
             synced_at: meta.synced_at,
             now: meta.now,
             syncing: false,
+            spinner: 0,
         }
     }
 
@@ -321,6 +331,7 @@ impl AppState {
         self.scroll = 0;
         self.row_cursor = 0;
         self.status_message = None;
+        self.status_message_until = None;
         self.status_error = None;
     }
 
@@ -330,7 +341,7 @@ impl AppState {
         self.selected_tab = None;
         self.scroll = 0;
         self.row_cursor = 0;
-        self.status_message = Some("Back to live data".to_owned());
+        self.set_message("Back to live data", self.now);
     }
 
     /// Points used by the chart and range summary for the current tab selection.
@@ -418,7 +429,7 @@ impl AppState {
         let items: Vec<StashItem> = self
             .visible_items()
             .into_iter()
-            .filter(|item| !self.excluded.contains(&item.name))
+            .filter(|item| !self.is_excluded(&item.name, &item.tab))
             .cloned()
             .collect();
         aggregate::breakdown(&items, self.view_rate())
@@ -427,7 +438,7 @@ impl AppState {
     pub fn visible_total_chaos(&self) -> f64 {
         self.visible_items()
             .into_iter()
-            .filter(|item| !self.excluded.contains(&item.name))
+            .filter(|item| !self.is_excluded(&item.name, &item.tab))
             .map(|item| item.total_chaos())
             .sum()
     }
@@ -436,8 +447,83 @@ impl AppState {
         crate::money::to_divines(self.visible_total_chaos(), self.view_rate())
     }
 
-    pub fn is_excluded(&self, name: &str) -> bool {
-        self.excluded.contains(name)
+    pub fn is_excluded(&self, name: &str, tab: &str) -> bool {
+        self.excluded.contains(&(name.to_owned(), tab.to_owned()))
+    }
+
+    pub fn set_message(&mut self, message: impl Into<String>, now: Timestamp) {
+        self.status_message = Some(message.into());
+        self.status_message_until = Some(now + STATUS_MESSAGE_TTL.as_millis() as i64);
+    }
+
+    pub fn expire_status(&mut self, now: Timestamp) {
+        if self.status_message_until.is_some_and(|until| until <= now) {
+            self.status_message = None;
+            self.status_message_until = None;
+        }
+    }
+
+    fn set_history(&mut self, history: History, now: Timestamp) {
+        self.summaries = Range::ALL
+            .iter()
+            .map(|range| summarize(&history.all, *range, now))
+            .collect();
+        self.tab_summaries = history
+            .by_tab
+            .iter()
+            .map(|(tab, points)| {
+                let summaries = Range::ALL
+                    .iter()
+                    .map(|range| summarize(points, *range, now))
+                    .collect();
+                (tab.clone(), summaries)
+            })
+            .collect();
+        self.history = history;
+        self.now = now;
+    }
+
+    pub fn apply_sync_success(
+        &mut self,
+        data: StashData,
+        prices: PriceData,
+        history: History,
+        now: Timestamp,
+        partial: Option<SyncError>,
+    ) {
+        self.data = data;
+        self.prices = prices;
+        self.set_history(history, now);
+        self.synced_at = now;
+        self.syncing = false;
+        self.pending_sync = false;
+        self.status_error = None;
+        self.sync_throttle.record_success(now);
+        if let Some(partial) = partial {
+            self.set_message(partial.status_text(), now);
+        } else {
+            self.set_message("Synced just now", now);
+        }
+        if let Some(tab) = &self.selected_tab
+            && !self
+                .data
+                .tabs
+                .iter()
+                .any(|candidate| candidate.name == *tab)
+        {
+            self.selected_tab = None;
+        }
+    }
+
+    pub fn apply_sync_failure(&mut self, error: SyncError, now: Timestamp) {
+        self.syncing = false;
+        self.pending_sync = false;
+        self.now = now;
+        self.status_error = Some(error.status_text());
+        self.status_message = None;
+        self.status_message_until = None;
+        self.sync_throttle.record_error(&error, now);
+        self.sync_throttle.record_attempt(now);
     }
 
     /// Clamp scroll/cursor after a resize or a filter change. `capacity` is the number of visible
@@ -534,23 +620,24 @@ pub fn update(state: &mut AppState, action: Action) {
             };
         }
         Action::ReverseSort => state.sort.descending = !state.sort.descending,
-        Action::ToggleRow(name) => {
-            if !state.excluded.remove(&name) {
-                state.excluded.insert(name);
+        Action::ToggleRow(name, tab) => {
+            let key = (name, tab);
+            if !state.excluded.remove(&key) {
+                state.excluded.insert(key);
             }
         }
         Action::ToggleAll => {
-            let visible: Vec<String> = state
+            let visible: Vec<(String, String)> = state
                 .visible_items()
                 .iter()
-                .map(|item| item.name.clone())
+                .map(|item| (item.name.clone(), item.tab.clone()))
                 .collect();
-            let all_included = visible.iter().all(|name| !state.excluded.contains(name));
-            for name in visible {
+            let all_included = visible.iter().all(|key| !state.excluded.contains(key));
+            for key in visible {
                 if all_included {
-                    state.excluded.insert(name);
+                    state.excluded.insert(key);
                 } else {
-                    state.excluded.remove(&name);
+                    state.excluded.remove(&key);
                 }
             }
         }
@@ -590,8 +677,10 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::ToggleCursor => {
             if let Some(item) = state.visible_items().get(state.row_cursor) {
-                let name = item.name.clone();
-                update(state, Action::ToggleRow(name));
+                update(
+                    state,
+                    Action::ToggleRow(item.name.clone(), item.tab.clone()),
+                );
             }
         }
         Action::SetCursor(index) => {
@@ -660,14 +749,24 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::SelectSnapshot(id) => {
             state.pending_snapshot = Some(id);
-            state.status_message = Some(format!("Loading snapshot {id}…"));
+            state.set_message(format!("Loading snapshot {id}…"), state.now);
         }
         Action::ExitSnapshot => state.exit_snapshot(),
         Action::Sync => {
             if state.is_historical() {
-                state.status_message = Some("Sync is disabled while viewing a snapshot".to_owned());
+                state.set_message("Sync is disabled while viewing a snapshot", state.now);
+            } else if state.syncing {
+                state.set_message("A sync is already running", state.now);
             } else {
-                state.status_message = Some("Sync arrives in Milestone 5".to_owned());
+                match state.sync_throttle.check_read(state.now) {
+                    Err(error) => state.set_message(error.status_text(), state.now),
+                    Ok(()) => {
+                        state.pending_sync = true;
+                        state.syncing = true;
+                        state.status_error = None;
+                        state.set_message("Syncing…", state.now);
+                    }
+                }
             }
         }
     }
@@ -769,7 +868,9 @@ mod tests {
     fn excluding_a_row_removes_it_from_the_total_and_breakdown() {
         let mut state = state();
         let before = state.visible_total_chaos();
-        state.excluded.insert("Divine Orb".to_owned());
+        state
+            .excluded
+            .insert(("Divine Orb".to_owned(), "Currency Stash".to_owned()));
         assert_eq!(before - state.visible_total_chaos(), 394.0);
         let breakdown_total: f64 = state.breakdown().iter().map(|slice| slice.chaos).sum();
         assert!((breakdown_total - state.visible_total_chaos()).abs() < 1e-9);
@@ -789,6 +890,127 @@ mod tests {
         assert_eq!(state.visible_items().len(), 2);
         state.filters.tab = Some("Misc Stash".to_owned());
         assert_eq!(state.visible_items().len(), 0);
+    }
+
+    #[test]
+    fn a_second_sync_press_is_a_noop_and_throttle_shows_a_countdown() {
+        let mut state = state();
+        state.now = 1_800_000_000_000;
+        state.syncing = true;
+        update(&mut state, Action::Sync);
+        assert!(!state.pending_sync);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("already running")
+        );
+        state.syncing = false;
+        state.sync_throttle.record_success(state.now);
+        update(&mut state, Action::Sync);
+        assert!(!state.pending_sync);
+        assert_eq!(state.status_message.as_deref(), Some("Next sync in 60s"));
+    }
+
+    #[test]
+    fn status_messages_expire_after_the_named_ttl() {
+        let mut state = state();
+        state.now = 1_800_000_000_000;
+        state.set_message("hello", state.now);
+        state.expire_status(state.now + 1_000);
+        assert_eq!(state.status_message.as_deref(), Some("hello"));
+        state.expire_status(state.now + crate::sync::STATUS_MESSAGE_TTL.as_millis() as i64 + 1);
+        assert_eq!(state.status_message, None);
+    }
+
+    #[test]
+    fn applying_a_success_preserves_selection_and_updates_history() {
+        let mut state = state();
+        state.selected_tab = Some("Currency Stash".to_owned());
+        state.data.tabs = vec![StashTab {
+            id: "currency".to_owned(),
+            name: "Currency Stash".to_owned(),
+            colour: None,
+            position: 0,
+            item_count: 2,
+            total_chaos: 404.0,
+            stale: false,
+        }];
+        state.search = "orb".to_owned();
+        state.sort = SortState {
+            column: SortColumn::Name,
+            descending: false,
+        };
+        state.scroll = 1;
+        state
+            .excluded
+            .insert(("Divine Orb".to_owned(), "Currency Stash".to_owned()));
+        state.syncing = true;
+        state.now = 1_800_000_000_000;
+
+        let data = state.data.clone();
+        let prices = state.prices.clone();
+        let history = History::default();
+        state.scroll = 100;
+        state.apply_sync_success(data, prices, history, state.now, None);
+        state.clamp_viewport(2);
+        assert!(state.scroll <= 1, "scroll must clamp after a sync");
+
+        assert_eq!(state.selected_tab.as_deref(), Some("Currency Stash"));
+        assert_eq!(state.search, "orb");
+        assert!(state.is_excluded("Divine Orb", "Currency Stash"));
+        assert_eq!(state.sort.column, SortColumn::Name);
+        assert!(!state.syncing);
+        assert_eq!(state.status_message.as_deref(), Some("Synced just now"));
+        assert!(state.status_error.is_none());
+    }
+
+    #[test]
+    fn a_failed_sync_keeps_the_last_good_data_and_shows_the_typed_error() {
+        let mut state = state();
+        let before = state.data.clone();
+        state.syncing = true;
+        state.now = 1_800_000_000_000;
+        state.apply_sync_failure(SyncError::AuthExpired, state.now);
+        assert_eq!(state.data, before);
+        assert!(!state.syncing);
+        assert_eq!(
+            state.status_error.as_deref(),
+            Some("Session expired — update WEALTHY_EXILE_COOKIE")
+        );
+    }
+
+    #[test]
+    fn a_failed_sync_still_throttles_the_next_read() {
+        let mut state = state();
+        state.now = 1_800_000_000_000;
+        state.apply_sync_failure(SyncError::AuthExpired, state.now);
+        update(&mut state, Action::Sync);
+        assert!(!state.pending_sync);
+        assert_eq!(state.status_message.as_deref(), Some("Next sync in 60s"));
+    }
+
+    #[test]
+    fn a_partial_sync_sets_the_readable_partial_message() {
+        let mut state = state();
+        state.now = 1_800_000_000_000;
+        let data = state.data.clone();
+        let prices = state.prices.clone();
+        state.apply_sync_success(
+            data,
+            prices,
+            History::default(),
+            state.now,
+            Some(SyncError::PartialTabs {
+                ok: 11,
+                failed: vec!["Gem Stash".to_owned()],
+            }),
+        );
+        assert_eq!(
+            state.status_message.as_deref(),
+            Some("11/12 tabs synced (Gem Stash stale)")
+        );
     }
 
     #[test]
@@ -821,7 +1043,9 @@ mod tests {
                 position: 0,
                 item_count: 1,
                 total_chaos: 100.0,
+                stale: false,
             }],
+            partial: false,
         };
         state.show_snapshot(snapshot);
         assert!(state.is_historical());
@@ -855,14 +1079,17 @@ mod tests {
         update(&mut state, Action::CycleSort);
         assert_eq!(state.sort.column, SortColumn::Name);
         update(&mut state, Action::ReverseSort);
-        update(&mut state, Action::ToggleRow("Divine Orb".to_owned()));
-        assert!(state.is_excluded("Divine Orb"));
+        update(
+            &mut state,
+            Action::ToggleRow("Divine Orb".to_owned(), "Currency Stash".to_owned()),
+        );
+        assert!(state.is_excluded("Divine Orb", "Currency Stash"));
         update(&mut state, Action::ToggleAll);
         assert!(
             state
                 .visible_items()
                 .iter()
-                .all(|item| !state.is_excluded(&item.name)),
+                .all(|item| !state.is_excluded(&item.name, &item.tab)),
             "a partial selection selects all first"
         );
         update(&mut state, Action::ToggleAll);
@@ -870,7 +1097,7 @@ mod tests {
             state
                 .visible_items()
                 .iter()
-                .all(|item| state.is_excluded(&item.name))
+                .all(|item| state.is_excluded(&item.name, &item.tab))
         );
     }
 }

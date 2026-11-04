@@ -176,6 +176,7 @@ impl Poe1FixtureProvider {
                     position: position as u32,
                     item_count: tab_items.len() as u64,
                     total_chaos: tab_items.iter().map(|item| item.total_chaos()).sum(),
+                    stale: false,
                 }
             })
             .collect();

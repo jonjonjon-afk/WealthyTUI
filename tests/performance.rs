@@ -13,18 +13,16 @@ use stash_tui::{FakeClock, ui};
 
 const NOW: Timestamp = 1_800_000_000_000;
 
-#[test]
-fn five_thousand_items_sort_and_one_frame_render() {
+fn state_with(items: usize) -> AppState {
     let clock = FakeClock::new(NOW);
     let request = LoadRequest {
         game: Game::Poe2,
         league: None,
         seed: 1337,
     };
-    let provider = MockProvider::with_options(1337, Some(394.0), 5_000);
+    let provider = MockProvider::with_options(1337, Some(394.0), items);
     let data = provider.load_stash(&request, &clock).expect("mock data");
-    assert_eq!(data.items.len(), 5_000);
-
+    assert_eq!(data.items.len(), items);
     let total: f64 = data.items.iter().map(|item| item.total_chaos()).sum();
     let points = vec![
         SnapshotPoint {
@@ -40,7 +38,7 @@ fn five_thousand_items_sort_and_one_frame_render() {
             divine_rate_chaos: 394.0,
         },
     ];
-    let state = AppState::new(
+    AppState::new(
         data,
         PriceData {
             chaos_per_divine: 394.0,
@@ -58,34 +56,41 @@ fn five_thousand_items_sort_and_one_frame_render() {
             synced_at: NOW,
             now: NOW,
         },
-    );
+    )
+}
 
-    let started = Instant::now();
-    let rows = state.visible_items();
-    let sort_time = started.elapsed();
-    assert_eq!(rows.len(), 5_000);
-
+fn frame_time(state: &AppState) -> Duration {
     let backend = TestBackend::new(110, 100);
     let mut terminal = Terminal::new(backend).expect("terminal");
     let mut hits = stash_tui::hit::HitRegistry::new();
     let started = Instant::now();
     terminal
-        .draw(|frame| ui::render(&state, &mut hits, frame))
+        .draw(|frame| ui::render(state, &mut hits, frame))
         .expect("draw");
-    let render_time = started.elapsed();
+    started.elapsed()
+}
 
-    println!(
-        "5000 items: sort {:?}, one 110x100 frame {:?}",
-        sort_time, render_time
-    );
+#[test]
+fn five_thousand_items_sort_and_one_frame_render() {
+    let state = state_with(5_000);
+    let started = Instant::now();
+    let rows = state.visible_items();
+    let sort_time = started.elapsed();
+    assert_eq!(rows.len(), 5_000);
+    let render_time = frame_time(&state);
+    println!("5000 items: sort {sort_time:?}, one 110x100 frame {render_time:?}");
+    assert!(sort_time < Duration::from_secs(2));
+    assert!(render_time < Duration::from_secs(2));
+}
 
-    // Generous CI guard; the measured numbers are reported in docs/evidence/M4.1.md.
-    assert!(
-        sort_time < Duration::from_secs(2),
-        "sort took {sort_time:?}"
-    );
-    assert!(
-        render_time < Duration::from_secs(2),
-        "render took {render_time:?}"
-    );
+#[test]
+fn five_thousand_items_with_filters_open_and_search() {
+    let mut state = state_with(5_000);
+    state.search = "orb".to_owned();
+    state.filters_open = true;
+    state.filters.min_input = "0".to_owned();
+    state.filters.commit_min();
+    let render_time = frame_time(&state);
+    println!("5000 items, filters open + search: one 110x100 frame {render_time:?}");
+    assert!(render_time < Duration::from_secs(2));
 }

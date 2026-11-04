@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-04 (end of M4.1).
+Last updated: 2026-11-04 (end of M5).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -44,6 +44,15 @@ Last updated: 2026-11-04 (end of M4.1).
 | M4.1-G3 | Robustness (focus, boundaries, right/middle, resize, modal, chart note) | named tests in `docs/evidence/M4.1.md` §C | `cargo test` | pass | 2026-11-04 |
 | M4.1-G4 | `--mock-items 5000` measured | `five_thousand_items_sort_and_one_frame_render` | `cargo test --test performance -- --nocapture` | sort 2.32 ms, frame 15.19 ms | 2026-11-04 |
 | M4.1-G5 | Fixture review + privacy | fixture tests listed in `M4.1.md` §D | `cargo test` | pass | 2026-11-04 |
+| M5-G1 | Typed SyncError + documented rows | `every_variant_has_a_documented_row`, `auth_expired_covers_401_and_the_login_redirect` | `cargo test` | pass | 2026-11-04 |
+| M5-G2 | No wealth dips on failed/empty/partial/suspicious | `failed_and_empty_syncs_write_no_snapshot`, `a_suspicious_result_writes_nothing`, `partial_sync_writes_once_and_does_not_dip_the_total` | `cargo test` | pass; points + 1D summary unchanged | 2026-11-04 |
+| M5-G3 | Single sync, atomic write, prompt quit | app/sync/store tests | `cargo test` | pass | 2026-11-04 |
+| M5-G4 | Responsive during slow sync | `input_is_processed_while_a_slow_sync_runs`; 10 Hz poll | `cargo test` | pass | 2026-11-04 |
+| M5-G5 | Throttles, Retry-After, backoff | throttle tests | `cargo test` | pass | 2026-11-04 |
+| M5-G6 | Selection preserved; scroll clamped | `applying_a_success_preserves_selection_and_updates_history` | `cargo test` | pass | 2026-11-04 |
+| M5-G7 | Six faults: test + insta + tmux capture | `every_fault_maps_to_its_typed_error`; `ui__fault_*.snap`; `M5-fault-*.txt` | `cargo test`; `make e2e` | pass | 2026-11-04 |
+| M5-G8 | Stale >1 h; expiring messages | `stale_marker_appears_after_one_hour`, `status_messages_expire_after_the_named_ttl` | `cargo test` | pass | 2026-11-04 |
+| M5-G9 | 5000-item performance incl. filters+search | performance tests | `cargo test --test performance -- --nocapture` | 3.03/15.78/10.63 ms | 2026-11-04 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -52,8 +61,8 @@ Last updated: 2026-11-04 (end of M4.1).
 | A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle | `cargo test`; `cargo test --test ui` | **pass** (percentage mode rendered; interaction M4) | 2026-11-04 |
 | A7 | Table columns, sorting, search, filters | interaction tests + tmux sort/scroll captures | `cargo test`; `make e2e` | **pass except icon/glyph** (icons M7) | 2026-11-04 |
 | A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/M1.md` §3) | 2026-11-04 |
-| A9 | Sync works, non-blocking, rate-limited, success/failure | — | — | not started (M5) | — |
-| A10 | All fault kinds readable, last good data kept | — | — | not started (M5) | — |
+| A9 | Sync works, non-blocking, rate-limited, success/failure | sync/app/tui tests; fault captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
+| A10 | All fault kinds readable, last good data kept | `every_fault_maps_to_its_typed_error`; six captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A11 | mock and poe1 flows; live fails clearly when unavailable | `the_poe1_fixture_works_offline`, `the_live_source_fails_loudly_and_without_writing_data` | `cargo test --test cli_dump` | **pass**: mock + poe1 fixture offline; live fails clearly | 2026-11-04 |
 | A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
 | A13 | No secrets in repo | tracked-file scan | `git ls-files \| grep -Ei '…'`, `git grep` (output in `docs/evidence/M1.md` §7) | pass; no credentials/screenshots/db/logs tracked | 2026-11-04 |
@@ -66,5 +75,6 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M3-screen.txt`, `docs/evidence/M3-tmux-*.txt`, `docs/evidence/M4.md`,
 `docs/evidence/M4-check.txt`, `docs/evidence/M4-e2e.txt`, `docs/evidence/M4-e2e-*.txt`,
 `docs/evidence/M4.1.md`, `docs/evidence/M4.1-check.txt`, `docs/evidence/M4.1-e2e.txt`,
-`docs/evidence/M4.1-e2e-*.txt`, `tests/snapshots/`,
+`docs/evidence/M4.1-e2e-*.txt`, `docs/evidence/M5.md`, `docs/evidence/M5-check.txt`,
+`docs/evidence/M5-e2e.txt`, `docs/evidence/M5-fault-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

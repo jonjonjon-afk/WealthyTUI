@@ -513,7 +513,11 @@ fn chip_rows(state: &AppState, width: usize) -> Vec<Vec<(usize, u16)>> {
     }];
     for tab in state.tabs() {
         chips.push(Chip {
-            label: tab.name.clone(),
+            label: if tab.stale {
+                format!("{}*", tab.name)
+            } else {
+                tab.name.clone()
+            },
             selected: state.selected_tab.as_deref() == Some(tab.name.as_str()),
             colour: tab.colour.as_deref().and_then(parse_colour),
             action: Action::SelectTab(Some(tab.name.clone())),
@@ -568,7 +572,11 @@ fn render_tabs(
     }];
     for tab in state.tabs() {
         chips.push(Chip {
-            label: tab.name.clone(),
+            label: if tab.stale {
+                format!("{}*", tab.name)
+            } else {
+                tab.name.clone()
+            },
             selected: state.selected_tab.as_deref() == Some(tab.name.as_str()),
             colour: tab.colour.as_deref().and_then(parse_colour),
             action: Action::SelectTab(Some(tab.name.clone())),
@@ -668,13 +676,16 @@ fn render_toolbar(
     frame.render_widget(Paragraph::new(filters), filters_rect);
     hits.push(filters_rect, Action::ToggleFilters);
 
-    let sync_label = if state.is_historical() {
-        "[Sync disabled]"
+    let sync_label: String = if state.is_historical() {
+        "[Sync disabled]".to_owned()
     } else if state.syncing {
-        "[⟳ Syncing…]"
+        let frames = ['|', '/', '-', '\\'];
+        let frame = frames[usize::from(state.spinner) % frames.len()];
+        format!("[{frame} Syncing…]")
     } else {
-        "[⟳ Sync]"
+        "[⟳ Sync]".to_owned()
     };
+    let sync_label = sync_label.as_str();
     let sync_width = display_width(sync_label) as u16;
     let sync_x = area.x + area.width.saturating_sub(sync_width);
     let sync_y = area.y + area.height - 1;
@@ -723,7 +734,7 @@ fn render_table(
     // Checkbox column header (select all) then the sortable columns.
     let included = items
         .iter()
-        .filter(|item| !state.is_excluded(&item.name))
+        .filter(|item| !state.is_excluded(&item.name, &item.tab))
         .count();
     let checkbox_marker = if items.is_empty() || included == 0 {
         "[ ]"
@@ -784,14 +795,17 @@ fn render_table(
                 Rect::new(inner.x + checkbox, y, 1, 1),
             );
         }
-        let checkbox_text = if state.is_excluded(&item.name) {
+        let checkbox_text = if state.is_excluded(&item.name, &item.tab) {
             "[ ]"
         } else {
             "[x]"
         };
         let checkbox_rect = Rect::new(inner.x, y, checkbox, 1);
         frame.render_widget(Paragraph::new(checkbox_text), checkbox_rect);
-        hits.push(checkbox_rect, Action::ToggleRow(item.name.clone()));
+        hits.push(
+            checkbox_rect,
+            Action::ToggleRow(item.name.clone(), item.tab.clone()),
+        );
 
         let name_text = pad_display(&item.name, name as usize);
         let tab_text = pad_display(&item.tab, tab as usize);

@@ -306,7 +306,15 @@ cooldown between sync requests (`Math.max(5, WEALTHY_EXILE_SYNC_COOLDOWN_MINUTES
 | RSC/HTML shape change | typed error from the parser; must never panic | design rule |
 | Sync action not found | "sync action could not be discovered" | `[REF 45478df:server/providers/wealthyExile.ts:280]` |
 
-### 2.5 What is still unknown on this side
+### 2.5 Auth-expiry detection — partially UNVERIFIED
+
+M0 observed an unauthenticated `GET /stash` returning `307 location: /login`. It is
+**UNVERIFIED** whether an *expired authenticated* session uses the same redirect (vs HTTP 401).
+The M5 implementation treats **both** 401 and a 3xx whose `Location` contains `/login` as
+`SyncError::AuthExpired`, isolated in `errors::redirect_to_login` so it is a one-line change after a
+real capture. No real expired-session response has been captured yet.
+
+### 2.6 What is still unknown on this side
 
 - Whether the authenticated page still contains the table + flight items described in §2.2 (the
   reference was updated 2026-08-22; today is 2026-11-04). **UNVERIFIED.**
