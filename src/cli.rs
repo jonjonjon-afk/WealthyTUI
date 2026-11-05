@@ -46,7 +46,7 @@ pub struct Cli {
     #[arg(long, value_name = "PATH")]
     pub db: Option<PathBuf>,
 
-    /// Make the mock source misbehave on demand (Milestone 5).
+    /// Make the mock source misbehave on demand.
     #[arg(long, value_enum, value_name = "KIND")]
     pub inject_fault: Option<FaultArg>,
 
@@ -62,7 +62,7 @@ pub struct Cli {
     #[arg(long)]
     pub dump: bool,
 
-    /// Disable category icons (icons arrive in Milestone 7).
+    /// Disable item icons and use coloured glyphs.
     #[arg(long)]
     pub no_icons: bool,
 }
