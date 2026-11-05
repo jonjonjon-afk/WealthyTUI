@@ -4,7 +4,9 @@
 check:
 	cargo fmt --check
 	cargo clippy --all-targets -- -D warnings
-	cargo test
+	@set -eu; cfg=$$(mktemp -d); home=$$(mktemp -d); \
+		trap 'rm -rf "$$cfg" "$$home"' EXIT; \
+		XDG_CONFIG_HOME=$$cfg HOME=$$home cargo test
 
 fmt:
 	cargo fmt
@@ -13,7 +15,9 @@ lint:
 	cargo clippy --all-targets -- -D warnings
 
 test:
-	cargo test
+	@set -eu; cfg=$$(mktemp -d); home=$$(mktemp -d); \
+		trap 'rm -rf "$$cfg" "$$home"' EXIT; \
+		XDG_CONFIG_HOME=$$cfg HOME=$$home cargo test
 
 demo:
 	cargo run -- --source mock --demo-history 30d
@@ -23,4 +27,4 @@ e2e:
 
 # Real network; never part of check.
 live-smoke:
-	cargo test -- --ignored
+	STASH_TUI_LIVE_SMOKE=1 cargo test -- --ignored

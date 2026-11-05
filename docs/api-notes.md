@@ -357,7 +357,7 @@ real capture. No real expired-session response has been captured yet.
 7. **Tabs.** The SPEC's schema has `snapshot_items(... tab ...)` but no tab colour/order. Coloured
    chips need more than that. Proposed addition (needs approval, Q4):
    `snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count)`.
-8. **Sync intervals.** SPEC/AGENTS: minimum 60 s between manual syncs, auto-sync ≥ 5 min. Reference:
+8. **Sync intervals.** SPEC/AGENTS: minimum 60 s between manual syncs; **manual only, no auto-sync**. Reference:
    5 min for triggering Wealthy Exile→GGG sync, 10 min for reading the page. Proposal: 60 s for
    reading `/stash`, 5 min for triggering a real sync, both configurable; exponential backoff on
    429/5xx. Needs approval (Q7).

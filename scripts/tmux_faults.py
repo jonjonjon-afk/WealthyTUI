@@ -32,7 +32,7 @@ def main() -> int:
         session = f"stash-fault-{kind}"
         database = f"target/e2e/fault-{kind}.sqlite3"
         subprocess.run(
-            [BINARY, "--source", "mock", "--db", database, "--dump"],
+            [BINARY, "--no-icons", "--source", "mock", "--db", database, "--dump"],
             check=True,
             stdout=subprocess.DEVNULL,
         )
@@ -48,7 +48,7 @@ def main() -> int:
                 "110",
                 "-y",
                 "100",
-                f"exec {BINARY} --source mock --db {database} --inject-fault {kind} --mock-sync-delay 0.2",
+                f"exec {BINARY} --no-icons --source mock --db {database} --inject-fault {kind} --mock-sync-delay 0.2",
             ],
             check=True,
         )

@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-05 (end of M6.1; authenticated live read still pending).
+Last updated: 2026-11-05 (end of M7; final report).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -71,6 +71,14 @@ Last updated: 2026-11-05 (end of M6.1; authenticated live read still pending).
 | M6.1-G6 | poe.ninja 304 + `If-None-Match` | `a_304_reuses_the_cached_body_and_sends_if_none_match` | `cargo test --lib a_304` | pass | 2026-11-05 |
 | M6.1-G7 | No account identifiers in fixtures/snapshots | `docs/evidence/M6.1-identifiers.txt` | Python scan of 184 files | 0 matches | 2026-11-05 |
 | M6.1-G8 | State of authenticated live reads + first-run commands | `M6.1.md` §5–6 | — | app has made none; commands prepared | 2026-11-05 |
+| M7-G1 | Auto-sync removed; manual only | `docs/SPEC.md`, `AGENTS.md`, README | `grep -rni "auto.sync"` | only “no auto-sync” statements | 2026-11-05 |
+| M7-G2 | Tests never resolve real HOME/XDG | `tests/isolation_guard.rs`; `make check` temp env | `cargo test --test isolation_guard`; `make check` | guard fails outside temp, passes in check | 2026-11-05 |
+| M7-G3 | Live league from the stash, `--league` wins | `the_stash_league_is_read_from_the_tabs_not_assumed`, `the_stash_league_wins_unless_the_cli_overrides_it`, `a_request_league_overrides_the_first_ninja_league_without_fetching` | `cargo test` | pass; fixture league is not leagues[0] | 2026-11-05 |
+| M7-G4 | Kitty icons lazy/cached/allowlisted/cleared | 4 icon tests, 2 UI tests, icon frame test | `cargo test`; `cargo test --test performance icon_frames -- --nocapture` | pass; cold 5.8 ms / warm 5.5 ms | 2026-11-05 |
+| M7-G5 | `db compact` policy, backup, VACUUM, unchanged ranges | `compact::tests`, `db_compact` | `cargo test`; 90-day run | 94,360 rows dropped; 12.5 MB → 5.0 MB | 2026-11-05 |
+| M7-G6 | README quick-start followed literally | `M7-readme-quickstart.txt` | `cargo build --release`; 30d demo in tmux | pass | 2026-11-05 |
+| M7-G7 | Clean-clone gate | `M7-clean-clone.txt` | `git clone … && make check && make e2e` | pass | 2026-11-05 |
+| M7-G8 | Final report format (§10) | `docs/evidence/M7.md` | — | filled; unverified list + PoE2 switch steps | 2026-11-05 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -84,7 +92,7 @@ Last updated: 2026-11-05 (end of M6.1; authenticated live read still pending).
 | A11 | mock and poe1 flows; live fails clearly when unavailable | mock/poe1 runs + live PoE2 typed error + no-cookie error | `cargo test`; manual runs | **pass** (PoE1 real prices; live PoE2 typed; live auth needs cookie) | 2026-11-04 |
 | A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
 | A13 | No secrets/account identifiers in fixtures or snapshots | 184-file scan + tracked-file check | `python3` scan (`M6.1-identifiers.txt`); `git ls-files` | pass; 0 identifier/cookie matches; no credentials/db/logs tracked | 2026-11-05 |
-| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` | `make check && make e2e` | **partial**: 222 tests green, e2e green; complete at M7 | 2026-11-05 |
+| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 237 tests, e2e green; see `M7-clean-clone.txt` | 2026-11-05 |
 
 Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
@@ -98,5 +106,6 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M5.1-check.txt`, `docs/evidence/M5.1-e2e.txt`, `docs/evidence/M6.md`, `docs/evidence/M6-check.txt`,
 `docs/evidence/M6-e2e.txt`, `docs/evidence/M6-poe1-*.txt`, `docs/evidence/M6-live-errors.txt`,
 `docs/evidence/M6-performance.txt`, `docs/evidence/M6.1.md`, `docs/evidence/M6.1-check.txt`,
-`docs/evidence/M6.1-e2e.txt`, `docs/evidence/M6.1-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
+`docs/evidence/M6.1-e2e.txt`, `docs/evidence/M6.1-*.txt`, `docs/evidence/M7.md`,
+`docs/evidence/M7-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

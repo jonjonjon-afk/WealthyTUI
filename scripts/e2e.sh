@@ -4,6 +4,11 @@
 #  2. PTY terminal-restore check (quit and panic)
 #  3. real tmux screen captures of the running app at 110x100 and 53x116
 set -euo pipefail
+
+# Never resolve the real user config/home while driving the binary.
+export XDG_CONFIG_HOME="$(mktemp -d)"
+export HOME="$(mktemp -d)"
+trap 'rm -rf "$XDG_CONFIG_HOME" "$HOME"' EXIT
 cd "$(dirname "$0")/.."
 
 cargo build --quiet
@@ -38,7 +43,7 @@ capture_tmux() {
     tmux kill-session -t "$name" 2>/dev/null || true
     # Run the binary directly so a slow login shell (fastfetch etc.) cannot eat the capture.
     tmux new-session -d -s "$name" -x "$width" -y "$height" \
-        "exec $PWD/target/debug/stash-tui $args"
+        "exec $PWD/target/debug/stash-tui --no-icons $args"
     tmux set-option -t "$name" status off
     local tries=0
     while [ "$tries" -lt 40 ]; do

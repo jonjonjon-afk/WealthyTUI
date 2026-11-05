@@ -452,6 +452,7 @@ impl StashProvider for MockProvider {
             // Pretend Wealthy Exile last synced 90 seconds ago.
             synced_at: now.saturating_sub(90_000),
             read_at: now,
+            league: None,
         })
     }
 }

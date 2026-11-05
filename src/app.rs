@@ -194,6 +194,7 @@ pub struct StateMeta {
 
 #[derive(Debug, Clone)]
 pub struct PendingSuspicion {
+    pub league: String,
     pub data: StashData,
     pub prices: PriceData,
     pub total_chaos: f64,
@@ -588,6 +589,7 @@ impl AppState {
         self.syncing = false;
         self.pending_sync = false;
         self.now = now;
+        self.league = pending.league.clone();
         let total_chaos = pending.total_chaos;
         let previous_total_chaos = pending.previous_total_chaos;
         self.suspicious = Some(pending);
@@ -900,6 +902,7 @@ mod tests {
             tabs: vec![],
             synced_at: 0,
             read_at: 0,
+            league: None,
         };
         AppState::new(
             data,
@@ -1147,6 +1150,7 @@ mod tests {
         let prices = state.prices.clone();
         state.apply_sync_suspicious(
             PendingSuspicion {
+                league: state.league.clone(),
                 data,
                 prices,
                 total_chaos: 10.0,

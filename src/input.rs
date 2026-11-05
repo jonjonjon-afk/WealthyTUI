@@ -176,6 +176,7 @@ mod tests {
                 tabs,
                 synced_at: 0,
                 read_at: clock.now(),
+                league: None,
             },
             PriceData {
                 chaos_per_divine: 394.0,

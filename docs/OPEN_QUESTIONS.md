@@ -17,7 +17,7 @@ The user approved the defaults with notes and authorised Milestone 1:
 | Q4 tabs | `snapshot_tabs` approved; if only `tabID` exists show the id, no colour, degraded state |
 | Q5 price authority | poe.ninja prices + Wealthy Exile fallback; golden tests use the screenshot/fixture values, **not** poe.ninja recomputation |
 | Q6 divine rate | poe.ninja exchange overview is authoritative — **implemented in M1 money/rate plumbing** |
-| Q7 throttles | 60 s between `/stash` reads, 5 min between real sync POSTs, auto-sync off (min 5 min), exponential backoff, no auth retries; Sync always reads if >= 60 s and POSTs only if >= 5 min. **AGENTS.md updated.** |
+| Q7 throttles | 60 s between `/stash` reads, 5 min between real sync POSTs, **manual only (no auto-sync)**, exponential backoff, no auth retries; Sync always reads if >= 60 s and POSTs only if >= 5 min. **AGENTS.md updated.** |
 | Q8 outliers | approved; named constants + log every rejection + keep raw value with a "low confidence" marker |
 | Q9 name matching | v1: one representative price per name; parse ` - L/Q` and `co`; exact match first, then name-only with a warning; variants pick highest `listingCount`; defer link/variant display |
 | Q10 timestamps | approved (show `lastSynced`, "a few seconds ago" → now) |
@@ -188,7 +188,7 @@ recompute old snapshots with a new rate.
 `AGENTS.md` says 60 s minimum between manual syncs; the reference uses 5 min for triggering a real
 Wealthy Exile→GGG sync and 10 min for reads; the SPEC says auto-sync default off, minimum 5 min.
 **Proposal:** 60 s minimum between `/stash` **reads**; 5 min minimum between **real sync POSTs**
-(configurable); auto-sync off, minimum 5 min; exponential backoff (5 s → 10 s → 20 s … capped) on
+(configurable); manual only, no auto-sync; exponential backoff (5 s → 10 s → 20 s … capped) on
 429/5xx; no retry on auth errors. OK?
 
 ### Q8. Outlier prices

@@ -1,0 +1,22 @@
+$ ./target/debug/stash-tui --source mock --demo-history 90d --db /tmp/opencode/m7db2/demo.sqlite3 --dump
+(seeded 4321 snapshots; dump table omitted)
+$ ls -l /tmp/opencode/m7db2/demo.sqlite3
+-rw-r--r-- 1 wps wps 12496896 Nov  5 01:10 /tmp/opencode/m7db2/demo.sqlite3
+$ ./target/debug/stash-tui --db /tmp/opencode/m7db2/demo.sqlite3 db compact
+database: /tmp/opencode/m7db2/demo.sqlite3
+size_before_bytes: 12496896
+snapshots: 4321
+detail: keep 951 snapshots, drop 3370 snapshots (94360 item rows)
+dry run: pass --apply to compact
+$ ./target/debug/stash-tui --db /tmp/opencode/m7db2/demo.sqlite3 db compact --apply
+database: /tmp/opencode/m7db2/demo.sqlite3
+size_before_bytes: 12496896
+snapshots: 4321
+detail: keep 951 snapshots, drop 3370 snapshots (94360 item rows)
+backup: /tmp/opencode/m7db2/demo.sqlite3.bak-2026-11-05-00-10
+deleted_item_rows: 94360
+size_after_bytes: 5001216
+compacted
+$ ls -l /tmp/opencode/m7db2/demo.sqlite3 /tmp/opencode/m7db2/*.bak-*
+-rw-r--r-- 1 wps wps  5001216 Nov  5 01:10 /tmp/opencode/m7db2/demo.sqlite3
+-rw-r--r-- 1 wps wps 12496896 Nov  5 01:10 /tmp/opencode/m7db2/demo.sqlite3.bak-2026-11-05-00-10

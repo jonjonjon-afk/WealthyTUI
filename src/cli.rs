@@ -74,12 +74,27 @@ pub enum Command {
         #[command(subcommand)]
         action: AuthCommand,
     },
+    /// Database maintenance (manual only; never touches the TUI).
+    Db {
+        #[command(subcommand)]
+        action: DbCommand,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
 pub enum AuthCommand {
     /// One GET /stash with the Wealthy Exile cookie; prints OK/EXPIRED/NO_CREDENTIAL/UNEXPECTED.
     Check,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
+pub enum DbCommand {
+    /// Dry-run by default; pass --apply to back up, drop old item detail and VACUUM.
+    Compact {
+        /// Actually modify the database. Without this flag only the plan is printed.
+        #[arg(long)]
+        apply: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -228,6 +243,32 @@ mod tests {
                 action: AuthCommand::Check
             })
         ));
+    }
+
+    #[test]
+    fn db_compact_parses_dry_run_and_apply() {
+        let dry = Cli::try_parse_from(["stash-tui", "db", "compact"]).unwrap();
+        assert_eq!(
+            dry.command,
+            Some(Command::Db {
+                action: DbCommand::Compact { apply: false }
+            })
+        );
+        let apply = Cli::try_parse_from([
+            "stash-tui",
+            "--db",
+            "/tmp/x.sqlite3",
+            "db",
+            "compact",
+            "--apply",
+        ])
+        .unwrap();
+        assert_eq!(
+            apply.command,
+            Some(Command::Db {
+                action: DbCommand::Compact { apply: true }
+            })
+        );
     }
 
     #[test]

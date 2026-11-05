@@ -1,21 +1,21 @@
 ┌ Wealth ───────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        │
-│130.3d  0.067d/h  ·  all tabs                      │
-│Synced 5 min ago · read 5 min ago                  │
+│129.9d  0.062d/h  ·  all tabs                      │
+│Synced 13 min ago · read 13 min ago                │
 │132.9d│                                          ⣀⣀│
-│      │                          ⣀⣀⣀⣀⣀⣄⡤⠴⠶⠶⠶⠚⠓⠙⠉⠉⠁⠁│
-│      │        ⢀⣀⢀⢀⡀⣀⣀⣠⣤⡤⠤⠤⠶⠦⠖⠒⠓⠉⠁⠈⠁⠁              │
-│      │⣀⢀⣠⣀⣠⣴⠛⠋⠉⠉⠉⠁⠉⠁ ⠉                            │
+│      │                          ⣀⣀⣀⣀⣠⣠⣤⠴⠶⠶⠖⠚⠛⠛⠉⠉⠉⠁│
+│      │        ⢀⡀⢀⣀⡀⣀⣄⣤⣀⡤⠤⠴⠴⠴⠒⠒⠛⠉⠁⠈⠈⠁              │
+│      │⡀⣀⣠⣀⣄⣴⠚⠋⠋⠉⠉⠉⠈  ⠁                            │
 │116.3d│⠉⠉⠁                                         │
 │      └────────────────────────────────────────────│
-│ Oct 28                                      Nov 04│
+│ Oct 29                                      Nov 05│
 └───────────────────────────────────────────────────┘
 ┌ Breakdown ────────────────────────────────────────┐
 │[Divines]  Percentage                              │
-│90.3d Currency   16.2d Fragments  8.1d Essences    │
-│5.5d Delirium O… 5.4d Skill Gems  1.4d Maps        │
-│1.4d Scarabs     8.7c Tablets     5.4c Uniq. Armo… │
-│5.3c Div. Cards  0.057c Uniq. We…                  │
+│90.3d Currency   15.8d Fragments  8.1d Essences    │
+│5.7d Delirium O… 5.4d Skill Gems  1.4d Maps        │
+│1.4d Scarabs     8.4c Tablets     5.2c Div. Cards  │
+│5.1c Uniq. Armo… 0.057c Uniq. We…                  │
 │                                                   │
 │                                                   │
 │                                                   │
@@ -30,31 +30,31 @@
 │[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│
 │[x]  ▸Chaos Orb       Curre…    720      1c   74.9d│
-│[x]   Breach Splinter Fragm…  3,557  0.029c   10.8d│
+│[x]   Breach Splinter Fragm…  3,557  0.028c   10.4d│
 │[x]   Divine Orb      Curre…      7    9.6c      7d│
 │[x]   Simulacrum Spl… Fragm…    230    0.2c    4.8d│
-│[x]   Perfect Essenc… Essen…      4    8.3c    3.5d│
-│[x]   Uncut Skill Ge… Gem S…      5    5.7c      3d│
-│[x]   Greater Essenc… Essen…     14      2c    2.9d│
-│[x]   Liquid Emotion… Delir…     69    0.4c    2.8d│
-│[x]   Liquid Emotion… Delir…     25      1c    2.7d│
+│[x]   Perfect Essenc… Essen…      4    8.5c    3.5d│
+│[x]   Uncut Skill Ge… Gem S…      5    5.9c    3.1d│
+│[x]   Liquid Emotion… Delir…     69    0.4c    2.9d│
+│[x]   Liquid Emotion… Delir…     25    1.1c    2.8d│
+│[x]   Greater Essenc… Essen…     14    1.9c    2.8d│
 │[x]   Artificer's Orb Curre…    103    0.2c    2.1d│
-│[x]   Thunderstorm -… Gem S…      2      1d    2.1d│
+│[x]   Thunderstorm -… Gem S…      2    9.2c    1.9d│
+│[x]   Orb of Annulme… Curre…     15    1.2c    1.8d│
 │[x]   Essence of the… Essen…     61    0.3c    1.8d│
-│[x]   Orb of Annulme… Curre…     15    1.1c    1.8d│
 │[x]   Waystone (Tier… Map S…     28    0.5c    1.4d│
 │[x]   Harvest Scarab… Fragm…      4    3.3c    1.4d│
-│[x]   Regal Orb       Curre…    308  0.038c    1.2d│
 │[x]   Exalted Orb     Curre…    833  0.014c    1.2d│
-│[x]   Prismatic Cata… Misc …      5      2c    1.1d│
-│[x]   Precursor Tabl… Map S…      3    2.9c    8.7c│
-│[x]   Expedition Log… Fragm…      4    1.4c    5.5c│
-│[x]   The Journalist  Misc …      1    5.3c    5.3c│
-│[x]   Morior Invictus Uniqu…      1      5c      5c│
+│[x]   Regal Orb       Curre…    308  0.037c    1.2d│
+│[x]   Prismatic Cata… Misc …      5      2c      1d│
+│[x]   Precursor Tabl… Map S…      3    2.8c    8.4c│
+│[x]   Expedition Log… Fragm…      4    1.4c    5.6c│
+│[x]   The Journalist  Misc …      1    5.2c    5.2c│
+│[x]   Morior Invictus Uniqu…      1    4.7c    4.7c│
 │[x]   Rogue's Marker  Misc … 27,544 0.0001…    4.1c│
-│[x]   Scroll of Wisd… Misc …    688  0.005c    3.4c│
-│[x]   Uncut Support … Gem S…      4    0.8c    3.4c│
-│[x]   Chromatic Orb   Misc …     19    0.1c      2c│
+│[x]   Uncut Support … Gem S…      4    0.9c    3.4c│
+│[x]   Scroll of Wisd… Misc …    688 0.0049c    3.4c│
+│[x]   Chromatic Orb   Misc …     19    0.1c    2.1c│
 │[x]   The Three Drag… Uniqu…      2    0.2c    0.4c│
 │[x]   Widowhail       Uniqu…      4  0.014c  0.057c│
 │                                                   │

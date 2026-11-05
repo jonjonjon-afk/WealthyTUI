@@ -129,6 +129,9 @@ pub struct StashData {
     pub synced_at: Timestamp,
     /// When *we* read it.
     pub read_at: Timestamp,
+    /// League reported by the provider for this stash, when it knows one.
+    #[serde(default)]
+    pub league: Option<String>,
 }
 
 /// Prices from a [`crate::providers::PriceProvider`].

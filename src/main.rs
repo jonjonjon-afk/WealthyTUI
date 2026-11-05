@@ -10,10 +10,12 @@ use clap::Parser;
 
 use stash_tui::aggregate::{self, Range, RangeSummary};
 use stash_tui::app::{Action, AppState, History, StateMeta};
-use stash_tui::cli::{AuthCommand, Cli, Command};
+use stash_tui::cli::{AuthCommand, Cli, Command, DbCommand};
+use stash_tui::compact;
 use stash_tui::dump::{self, DumpContext};
 use stash_tui::errors::SyncError;
 use stash_tui::hit::HitRegistry;
+use stash_tui::icons::IconRuntime;
 use stash_tui::model::{Game, PriceData, Snapshot, Source, StashData};
 use stash_tui::providers::wealthy::{WealthyConfig, WealthyExileProvider};
 use stash_tui::providers::{LoadRequest, MockProvider, for_source};
@@ -48,6 +50,57 @@ fn run_auth_check() -> Result<ExitCode> {
     })
 }
 
+fn run_db_compact(database: Option<&std::path::Path>, apply: bool) -> Result<ExitCode> {
+    let path = match database {
+        Some(path) => path.to_path_buf(),
+        // Maintenance targets the real database by default; pass --db for anything else.
+        None => paths::database_path(Source::Live, None)?,
+    };
+    if !path.exists() {
+        bail!("database {} does not exist", path.display());
+    }
+    let before_size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+    let now = SystemClock.now();
+    let store = Store::open(&path)?;
+    let plan = compact::plan(&store, now)?;
+
+    println!("database: {}", path.display());
+    println!("size_before_bytes: {before_size}");
+    println!("snapshots: {}", plan.snapshots);
+    println!(
+        "detail: keep {} snapshots, drop {} snapshots ({} item rows)",
+        plan.detail_keep, plan.detail_drop, plan.item_rows
+    );
+    if !apply {
+        println!("dry run: pass --apply to compact");
+        return Ok(ExitCode::SUCCESS);
+    }
+    if plan.item_rows == 0 {
+        println!("nothing to compact");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    drop(store);
+    let backup = compact::backup_path(&path, now);
+    std::fs::copy(&path, &backup).with_context(|| {
+        format!(
+            "could not back up {} to {}",
+            path.display(),
+            backup.display()
+        )
+    })?;
+    println!("backup: {}", backup.display());
+
+    let mut store = Store::open(&path)?;
+    let deleted = compact::apply(&mut store, &plan)?;
+    store.vacuum()?;
+    let after_size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+    println!("deleted_item_rows: {deleted}");
+    println!("size_after_bytes: {after_size}");
+    println!("compacted");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run(cli: Cli) -> Result<ExitCode> {
     if matches!(
         cli.command,
@@ -56,6 +109,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
         })
     ) {
         return run_auth_check();
+    }
+    if let Some(Command::Db {
+        action: DbCommand::Compact { apply },
+    }) = cli.command.clone()
+    {
+        return run_db_compact(cli.db.as_deref(), apply);
     }
 
     let game = Game::from(cli.game);
@@ -135,7 +194,16 @@ fn run(cli: Cli) -> Result<ExitCode> {
             Box::new(SystemClock)
         };
         let stash = providers.stash.load_stash(&request, clock.as_ref())?;
-        let prices = providers.prices.load_prices(&request)?;
+        let league = sync::effective_league(
+            request.league.as_deref(),
+            stash.league.as_deref(),
+            request.league(),
+        );
+        let price_request = LoadRequest {
+            league: Some(league.clone()),
+            ..request.clone()
+        };
+        let prices = providers.prices.load_prices(&price_request)?;
         let mut store = Store::open(&database)?;
         if let Some(days) = cli.demo_history {
             let mock = MockProvider::with_options(cli.seed, cli.mock_divine_rate, cli.mock_items);
@@ -211,41 +279,58 @@ fn run(cli: Cli) -> Result<ExitCode> {
         demo::backfill(&mut store, &mock, &request, now, days)?;
     }
 
+    let mut league = league;
+    if request.league.is_none()
+        && let Some(stored) = store.latest_league(game)?
+    {
+        league = stored;
+    }
     let latest = store.latest_snapshot(game, &league)?;
-    let (data, prices, synced_at, read_at, snapshot_id, initial_error) = match latest {
+    let (data, prices, synced_at, read_at, snapshot_id, league, initial_error) = match latest {
         Some(snapshot) => {
             let data = StashData {
                 items: snapshot.items,
                 tabs: snapshot.tabs,
                 synced_at: snapshot.taken_at,
                 read_at: snapshot.taken_at,
+                league: Some(snapshot.league.clone()),
             };
             let prices = PriceData {
                 chaos_per_divine: snapshot.divine_rate_chaos,
                 prices: Default::default(),
             };
             let id = snapshot.id.unwrap_or(0);
-            (data, prices, snapshot.taken_at, snapshot.taken_at, id, None)
+            (
+                data,
+                prices,
+                snapshot.taken_at,
+                snapshot.taken_at,
+                id,
+                snapshot.league,
+                None,
+            )
         }
         None => match sync::run_sync(&sync_config, now, &SystemClock, None) {
             SyncOutcome::Success {
                 snapshot_id,
+                league,
                 data,
                 prices,
                 ..
             } => {
                 let (synced_at, read_at) = (data.synced_at, data.read_at);
-                (data, prices, synced_at, read_at, snapshot_id, None)
+                (data, prices, synced_at, read_at, snapshot_id, league, None)
             }
             SyncOutcome::NoNewData {
                 snapshot_id,
+                league,
                 data,
                 prices,
                 taken_at,
                 ..
             } => {
                 let read_at = data.read_at;
-                (data, prices, taken_at, read_at, snapshot_id, None)
+                (data, prices, taken_at, read_at, snapshot_id, league, None)
             }
             SyncOutcome::Failed(error) => (
                 StashData {
@@ -253,6 +338,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     tabs: Vec::new(),
                     synced_at: now,
                     read_at: now,
+                    league: Some(league.clone()),
                 },
                 PriceData {
                     chaos_per_divine: 1.0,
@@ -261,6 +347,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 now,
                 now,
                 0,
+                league.clone(),
                 Some(error),
             ),
             SyncOutcome::Suspicious { .. } => (
@@ -269,6 +356,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     tabs: Vec::new(),
                     synced_at: now,
                     read_at: now,
+                    league: Some(league.clone()),
                 },
                 PriceData {
                     chaos_per_divine: 1.0,
@@ -277,6 +365,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 now,
                 now,
                 0,
+                league.clone(),
                 Some(SyncError::Suspicious),
             ),
             SyncOutcome::Cancelled => bail!("initial sync was cancelled"),
@@ -312,11 +401,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
     }
 
     let mut hits: HitRegistry<Action> = HitRegistry::new();
+    // Query the graphics protocol before the alternate screen is entered.
+    let mut icons = if cli.no_icons {
+        IconRuntime::disabled()
+    } else {
+        IconRuntime::detect(paths::data_dir().map(|dir| dir.join("cache").join("icons")))
+    };
     let mut session = terminal::Session::init().context("could not initialise the terminal")?;
     let result = tui::run(
         &mut session.terminal,
         &mut state,
         &mut hits,
+        &mut icons,
         &store,
         sync_config,
     );

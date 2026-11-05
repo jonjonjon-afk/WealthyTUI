@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-05 (M6.1 complete; awaiting approval before M7).
+Last updated: 2026-11-05 (M7 complete; final report).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -21,9 +21,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M5.1 Suspicious retry + credentials | **done** | `docs/evidence/M5.1.md` |
 | M6 Real providers | **done; live-auth checks unverified** | `docs/evidence/M6.md` |
 | M6.1 Cookie file, auth check, snapshot semantics | **done** | `docs/evidence/M6.1.md` |
-| M7 Icons, polish, handover | not started | — |
+| M7 Icons, retention, README, final report | **done** | `docs/evidence/M7.md` |
 
-`make check` green: **222 tests**, 0 failed, 1 manual/ignored real-capture replay. `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **237 tests**, 0 failed, 1 manual/ignored real-capture replay. `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -116,8 +116,8 @@ active the UI marks the d/h as `filtered` because history is not stored per cate
 - Six fault kinds have a unit test, insta snapshot and real tmux capture with last good data.
 - `--mock-items 5000`: sort 3.03 ms, normal 110×100 frame 15.78 ms, filters+search frame 10.63 ms.
 
-Deferred: optional auto-sync timer (default off), real HTTP client (M6), and the `/login` redirect
-rule remains **UNVERIFIED** until a real expired-session capture.
+Deferred: real HTTP client (M6); the `/login` redirect rule was verified by the M6 capture. Sync is
+**manual only — no auto-sync**.
 
 ---
 
@@ -158,13 +158,47 @@ route/account switching.
 Remaining live gaps: real authenticated read, cookie lifetime, account/game switching, sync
 action/POST body.
 
-## M7 plan
+## M7 — icons, retention, README, final report (done)
 
-- Terminal/icon question; icons only if supported; constant-prices figure; README; final evidence.
-- **Retention / downsampling**: prune or downsample old snapshots so the DB does not grow without
-  bound (every sync adds a snapshot; item rows dominate). Decide the window (e.g. 30 days full,
-  daily rollups beyond) and add a migration/tool. Range queries already use precomputed totals;
-  keep that invariant when downsampling.
+### Housekeeping
+
+- Removed auto-sync from `docs/SPEC.md` and `AGENTS.md`; sync is manual only (`s`/button) and there is
+  no config option. `docs/api-notes.md`, `docs/OPEN_QUESTIONS.md` and the README say the same.
+- Tests never resolve the real HOME/XDG: `make check`/`make test` set both to temp dirs;
+  `tests/isolation_guard.rs` fails if a test process resolves the config dir outside a temp dir.
+  E2E/PTY scripts set temp HOME/XDG and pass `--no-icons`.
+- Live league: `StashData.league` is parsed from the Wealthy Exile tabs. Precedence is
+  `--league` > stash-reported league > game default. Both prices and snapshot keys use the effective
+  league; the status bar and dump header show it. Fixture `league-mismatch.html` and tests cover a
+  stash league that is not the first poe.ninja league.
+
+### Icons (Kitty)
+
+- `src/icons.rs`: protocol queried once before the alternate screen (`KITTY_WINDOW_ID` / graphics
+  `TERM`/`TERM_PROGRAM`; tmux, plain terminals, `--no-icons` and Halfblocks use glyphs).
+- One 2-cell icon per row; visible rows only. Four worker threads fetch/decode/resize/encode off the
+  UI thread; 8-job in-flight cap; 2 MiB cap; 3 s connect / 8 s total timeouts; redirects NONE;
+  `https` + `web.poecdn.com` allowlist; no cookies/credentials. Disk cache by two 64-bit URL hashes.
+- `begin_frame` clears the previous image rects, so scroll/resize/mode/popup/status changes leave no
+  Kitty ghosts. Images are never drawn while Filters or an error status is shown.
+- Frame time (debug, 110×100, 80 rows): cold/glyph 5.8 ms avg (6.8 ms max), warm/all-icons 5.5 ms
+  avg (5.5 ms max), below the 50 ms budget.
+- E2E/tmux uses `--no-icons`; the manual Kitty checklist is in the README.
+
+### Retention
+
+- `stash-tui db compact` (dry-run) / `--apply`: keeps all detail for 7 days, hourly detail for 30
+  days, daily detail beyond; headers, `snapshots.total_chaos` and per-tab totals stay forever;
+  first/last detail always kept. Apply backs up the DB, deletes item rows in one transaction, then
+  VACUUMs with WAL checkpoints.
+- 90-day demo DB: 4,321 snapshots, 94,360 item rows dropped, 12,496,896 → 5,001,216 bytes; backup
+  kept. Tests prove Lifetime/30D/7D/1D summaries are unchanged and first/last detail survives.
+
+### README and final evidence
+
+- `README.md`: install/build, cookie helper, config/env, every flag, full key/mouse map, Kitty notes,
+  tests, sources, sync semantics, troubleshooting, 11 December PoE2 checklist.
+- `docs/evidence/M7.md` is the final report; `docs/EVIDENCE.md` has A1–A14 rows.
 
 ---
 
@@ -180,5 +214,6 @@ action/POST body.
 
 ## Next action
 
-**Stop and report M6.1.** Waiting for approval before M7. The user's first read-only live run
-(`auth check`, then `--source live --game poe1 --dump`) will close the authenticated-read gap.
+**Stop and report M7.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
+Kitty icon check (I cannot see the terminal), a real authenticated live read, a real sync POST, and
+live PoE2 availability.

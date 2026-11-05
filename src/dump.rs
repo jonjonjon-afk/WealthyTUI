@@ -201,6 +201,7 @@ mod tests {
             }],
             synced_at: 0,
             read_at: 1_700_000_000_000,
+            league: None,
         }
     }
 
@@ -299,6 +300,7 @@ mod tests {
             tabs: vec![],
             synced_at: 0,
             read_at: 0,
+            league: None,
         };
         let summaries: Vec<RangeSummary> = Range::ALL
             .iter()

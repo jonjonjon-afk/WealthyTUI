@@ -13,6 +13,7 @@ use stash_tui::app::{AppState, History, StateMeta};
 use stash_tui::credentials::Secret;
 use stash_tui::errors::SyncError;
 use stash_tui::hit::HitRegistry;
+use stash_tui::icons::IconRuntime;
 use stash_tui::model::{Game, PriceData, StashData, StashItem, StashTab, Timestamp};
 use stash_tui::providers::wealthy::{WealthyConfig, WealthyExileProvider};
 use stash_tui::providers::{LoadRequest, StashProvider};
@@ -62,6 +63,7 @@ fn render_status(status: String) -> String {
         }],
         synced_at: now,
         read_at: now,
+        league: None,
     };
     let mut state = AppState::new(
         data,
@@ -86,7 +88,7 @@ fn render_status(status: String) -> String {
     let mut terminal = Terminal::new(backend).unwrap();
     let mut hits = HitRegistry::new();
     terminal
-        .draw(|frame| stash_tui::ui::render(&state, &mut hits, frame))
+        .draw(|frame| stash_tui::ui::render(&state, &mut hits, &mut IconRuntime::disabled(), frame))
         .unwrap();
     terminal.backend().to_string()
 }

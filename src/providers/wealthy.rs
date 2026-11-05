@@ -392,6 +392,7 @@ struct TabInfo {
     name: String,
     colour: Option<String>,
     position: u32,
+    league: Option<String>,
 }
 
 pub fn parse_stash(html: &str, now: Timestamp) -> Result<StashData, ProviderError> {
@@ -440,11 +441,13 @@ pub fn parse_stash(html: &str, now: Timestamp) -> Result<StashData, ProviderErro
         });
     }
     rows.sort_by(|left, right| right.total_chaos().total_cmp(&left.total_chaos()));
+    let league = tabs.values().find_map(|tab| tab.league.clone());
     Ok(StashData {
         items: rows,
         tabs: tab_rows,
         synced_at: parse_last_synced(html).unwrap_or(now),
         read_at: now,
+        league,
     })
 }
 
@@ -515,12 +518,14 @@ fn parse_tabs(html: &str) -> Result<BTreeMap<String, TabInfo>, ProviderError> {
             .and_then(Value::as_str)
             .map(|value| format!("#{value}"));
         let position = tab.get("position").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let league = tab.get("league").and_then(Value::as_str).map(str::to_owned);
         tabs.insert(
             id,
             TabInfo {
                 name: name.to_owned(),
                 colour,
                 position,
+                league,
             },
         );
     }
@@ -764,6 +769,17 @@ mod tests {
         assert!(data.items.len() > 500);
         assert_eq!(data.tabs.len(), 9);
         assert!(data.items.iter().any(|item| item.name == "Divine Orb"));
+    }
+
+    #[test]
+    fn the_stash_league_is_read_from_the_tabs_not_assumed() {
+        let data = parse_stash(
+            include_str!("../../tests/fixtures/wealthy/league-mismatch.html"),
+            1_800_000_000_000,
+        )
+        .expect("league fixture parses");
+        assert_eq!(data.league.as_deref(), Some("TestLeague"));
+        assert!(data.tabs.iter().all(|tab| tab.name != "TestLeague"));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use ratatui::crossterm::event::{self, Event};
 
 use crate::app::{Action, AppState};
 use crate::hit::HitRegistry;
+use crate::icons::IconRuntime;
 use crate::model::Timestamp;
 use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
@@ -31,7 +32,7 @@ pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Ti
         return false;
     };
     let game = state.game;
-    let league = state.league.clone();
+    let league = pending.league.clone();
     match sync::write_snapshot_if_new(
         store,
         &pending.data,
@@ -45,6 +46,7 @@ pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Ti
             state.snapshot_id = match written {
                 sync::SnapshotWrite::Written(id) | sync::SnapshotWrite::AlreadyCurrent(id) => id,
             };
+            state.league = league.clone();
             let history = crate::app::History {
                 all: store.points(game, &league).unwrap_or_default(),
                 by_tab: store.tab_points(game, &league).unwrap_or_default(),
@@ -65,11 +67,13 @@ pub fn run(
     terminal: &mut DefaultTerminal,
     state: &mut AppState,
     hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
     store: &Store,
     config: SyncConfig,
 ) -> io::Result<()> {
     let mut handle: Option<SyncHandle> = None;
     loop {
+        icons.poll();
         load_pending_snapshot(state, store);
 
         if state.pending_sync && handle.is_none() {
@@ -86,6 +90,7 @@ pub fn run(
             match finished {
                 SyncOutcome::Success {
                     snapshot_id,
+                    league,
                     data,
                     prices,
                     partial,
@@ -95,15 +100,16 @@ pub fn run(
                 } => {
                     let history = crate::app::History {
                         all: store
-                            .points(config.request.game, &config.league)
+                            .points(config.request.game, &league)
                             .unwrap_or_default(),
                         by_tab: store
-                            .tab_points(config.request.game, &config.league)
+                            .tab_points(config.request.game, &league)
                             .unwrap_or_default(),
                     };
                     state.price_stats = price_stats;
                     state.provider_warning = provider_warning;
                     state.snapshot_id = snapshot_id;
+                    state.league = league;
                     state.apply_sync_success(
                         data,
                         prices,
@@ -122,6 +128,7 @@ pub fn run(
                 }
                 SyncOutcome::NoNewData {
                     snapshot_id,
+                    league,
                     data,
                     prices,
                     taken_at,
@@ -130,6 +137,7 @@ pub fn run(
                 } => {
                     state.price_stats = price_stats;
                     state.provider_warning = provider_warning;
+                    state.league = league;
                     state.apply_sync_no_new_data(data, prices, snapshot_id, taken_at, now);
                     if let Ok(size) = terminal.size() {
                         state.clamp_viewport(crate::ui::table_capacity(
@@ -140,6 +148,7 @@ pub fn run(
                     }
                 }
                 SyncOutcome::Suspicious {
+                    league,
                     data,
                     prices,
                     total_chaos,
@@ -149,6 +158,7 @@ pub fn run(
                     provider_warning,
                 } => state.apply_sync_suspicious(
                     crate::app::PendingSuspicion {
+                        league,
                         data,
                         prices,
                         total_chaos,
@@ -183,7 +193,7 @@ pub fn run(
             state.spinner = state.spinner.wrapping_add(1);
         }
 
-        terminal.draw(|frame| ui::render(state, hits, frame))?;
+        terminal.draw(|frame| ui::render(state, hits, icons, frame))?;
 
         // Debug-build self-test for the panic hook: the PTY e2e script sets this to prove the
         // terminal (raw mode, alternate screen, mouse capture) is restored after a panic.

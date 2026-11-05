@@ -286,7 +286,10 @@ impl PoeNinjaProvider {
         HttpCache::new(self.cache_dir.clone(), self.base_url.clone())
     }
 
-    fn resolve_league(&self) -> Result<String, ProviderError> {
+    fn resolve_league(&self, requested: Option<&str>) -> Result<String, ProviderError> {
+        if let Some(league) = requested {
+            return Ok(league.to_owned());
+        }
         if let Some(league) = &self.league {
             return Ok(league.clone());
         }
@@ -310,7 +313,7 @@ impl PoeNinjaProvider {
 
 impl PriceProvider for PoeNinjaProvider {
     fn load_prices(&self, request: &LoadRequest) -> Result<PriceData, ProviderError> {
-        let league = self.resolve_league()?;
+        let league = self.resolve_league(request.league.as_deref())?;
         let cache = self.cache()?;
         let game = self.game.as_str();
         let league_query = url_escape(&league);
@@ -528,6 +531,48 @@ mod tests {
         };
         assert!(!cache.fresh(&stale));
         assert!(CACHE_TTL >= Duration::from_secs(300));
+    }
+
+    #[test]
+    fn a_request_league_overrides_the_first_ninja_league_without_fetching() {
+        use std::sync::mpsc;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (stop_tx, stop_rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (uri, server) = runtime.block_on(async {
+                let server = MockServer::start().await;
+                Mock::given(method("GET"))
+                    .and(path("/poe1/api/economy/leagues"))
+                    .respond_with(
+                        ResponseTemplate::new(200).set_body_string("[{\"id\":\"Allflame\"}]"),
+                    )
+                    .expect(0)
+                    .mount(&server)
+                    .await;
+                (server.uri(), server)
+            });
+            ready_tx.send(uri).unwrap();
+            let _ = stop_rx.recv();
+            runtime.block_on(async {
+                server.verify().await;
+            });
+        });
+        let uri = ready_rx.recv().unwrap();
+        let provider =
+            PoeNinjaProvider::new(Game::Poe1, None).with_base(uri, dir.path().to_path_buf());
+        assert_eq!(
+            provider
+                .resolve_league(Some("TestLeague"))
+                .expect("explicit league"),
+            "TestLeague"
+        );
+        let _ = stop_tx.send(());
+        handle.join().unwrap();
     }
 
     #[test]

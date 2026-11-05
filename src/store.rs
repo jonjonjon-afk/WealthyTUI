@@ -20,6 +20,15 @@ pub enum StoreError {
     },
 }
 
+/// A snapshot header without item detail, used by compaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotHeader {
+    pub id: i64,
+    pub taken_at: Timestamp,
+    pub game: Game,
+    pub league: String,
+}
+
 /// Migration steps, applied in order and recorded in `PRAGMA user_version`.
 ///
 /// Never edit an existing step; append a new one.
@@ -236,6 +245,18 @@ impl Store {
         Ok(self.points(game, league)?.into_iter().next_back())
     }
 
+    /// The league of the most recently stored snapshot for a game, if any.
+    pub fn latest_league(&self, game: Game) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT league FROM snapshots WHERE game = ?1 ORDER BY taken_at DESC, id DESC LIMIT 1",
+                params![game.as_str()],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     /// Load one complete snapshot (items and tabs included).
     pub fn load_snapshot(&self, id: i64) -> Result<Option<Snapshot>, StoreError> {
         let header = self
@@ -304,6 +325,78 @@ impl Store {
             tabs,
             partial,
         }))
+    }
+
+    /// Every snapshot header in the database, oldest first.
+    pub fn snapshot_headers(&self) -> Result<Vec<SnapshotHeader>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT id, taken_at, game, league FROM snapshots ORDER BY taken_at ASC, id ASC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            let game: String = row.get(2)?;
+            Ok(SnapshotHeader {
+                id: row.get(0)?,
+                taken_at: row.get(1)?,
+                game: Game::parse(&game).unwrap_or(Game::Poe2),
+                league: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Number of stored item rows per snapshot id.
+    pub fn item_counts(&self) -> Result<BTreeMap<i64, usize>, StoreError> {
+        let mut statement = self
+            .conn
+            .prepare("SELECT snapshot_id, COUNT(*) FROM snapshot_items GROUP BY snapshot_id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)? as usize))
+        })?;
+        let mut counts = BTreeMap::new();
+        for row in rows {
+            let (id, count) = row?;
+            counts.insert(id, count);
+        }
+        Ok(counts)
+    }
+
+    /// Delete item detail for the given snapshots in one transaction. Headers and tab totals stay.
+    pub fn delete_item_detail(&mut self, ids: &[i64]) -> Result<usize, StoreError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let transaction = self.conn.transaction()?;
+        let mut deleted = 0;
+        {
+            let mut statement =
+                transaction.prepare("DELETE FROM snapshot_items WHERE snapshot_id = ?1")?;
+            for id in ids {
+                deleted += statement.execute(params![id])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(deleted)
+    }
+
+    /// `(page_count, freelist_count)` for diagnostics and compaction evidence.
+    pub fn page_stats(&self) -> Result<(i64, i64), StoreError> {
+        let pages = self
+            .conn
+            .query_row("PRAGMA page_count", [], |row| row.get(0))?;
+        let free = self
+            .conn
+            .query_row("PRAGMA freelist_count", [], |row| row.get(0))?;
+        Ok((pages, free))
+    }
+
+    /// Reclaim free pages after compaction. Must run outside a transaction.
+    pub fn vacuum(&self) -> Result<(), StoreError> {
+        // The connection uses WAL. A checkpoint before and after VACUUM lets SQLite shrink the main
+        // file instead of leaving the rebuilt pages in the WAL.
+        self.conn.execute_batch(
+            "PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);",
+        )?;
+        Ok(())
     }
 }
 

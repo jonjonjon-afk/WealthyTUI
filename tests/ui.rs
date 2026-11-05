@@ -10,6 +10,7 @@ use ratatui::backend::TestBackend;
 use stash_tui::aggregate::Range;
 use stash_tui::app::{Action, AppState, ChartMode, History, SortColumn, StateMeta, ViewMode};
 use stash_tui::hit::HitRegistry;
+use stash_tui::icons::IconRuntime;
 use stash_tui::model::{Game, PriceData, SnapshotPoint, Source, Timestamp};
 use stash_tui::providers::{LoadRequest, MockProvider, Poe1FixtureProvider, StashProvider};
 use stash_tui::text::display_width;
@@ -91,11 +92,20 @@ fn state_for(source: Source) -> AppState {
 }
 
 fn render(state: &AppState, width: u16, height: u16) -> (String, HitRegistry<Action>) {
+    render_with_icons(state, width, height, &mut IconRuntime::disabled())
+}
+
+fn render_with_icons(
+    state: &AppState,
+    width: u16,
+    height: u16,
+    icons: &mut IconRuntime,
+) -> (String, HitRegistry<Action>) {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).unwrap();
     let mut hits = HitRegistry::new();
     terminal
-        .draw(|frame| ui::render(state, &mut hits, frame))
+        .draw(|frame| ui::render(state, &mut hits, icons, frame))
         .unwrap();
     let raw = terminal.backend().to_string();
     let mut lines = Vec::new();
@@ -225,7 +235,7 @@ fn long_names_and_wide_characters_are_truncated_by_display_width() {
     let mut terminal = Terminal::new(backend).unwrap();
     let mut hits = HitRegistry::new();
     terminal
-        .draw(|frame| ui::render(&state, &mut hits, frame))
+        .draw(|frame| ui::render(&state, &mut hits, &mut IconRuntime::disabled(), frame))
         .unwrap();
     let buffer = terminal.backend().buffer();
     for row in 0..116 {
@@ -571,6 +581,80 @@ fn chart_exclusion_note_and_single_synced_line() {
     assert!(screen.contains("game=poe2"), "{screen}");
 }
 
+fn halfblock_protocol() -> ratatui_image::protocol::Protocol {
+    use ratatui::layout::Size;
+    use ratatui_image::Resize;
+    use ratatui_image::picker::Picker;
+    let image = image::RgbaImage::from_pixel(2, 1, image::Rgba([200, 30, 30, 255]));
+    Picker::halfblocks()
+        .new_protocol(
+            image::DynamicImage::ImageRgba8(image),
+            Size::new(2, 1),
+            Resize::Fit(None),
+        )
+        .expect("protocol")
+}
+
+#[test]
+fn the_icon_column_falls_back_to_coloured_glyphs() {
+    let mut state = state_for(Source::Mock);
+    state.data.items[0].icon_url = Some("https://web.poecdn.com/icon.png".to_owned());
+    let mut icons = IconRuntime::glyph_column();
+    let (screen, _) = render_with_icons(&state, 110, 100, &mut icons);
+    assert!(screen.contains('◆'), "{screen}");
+    insta::assert_snapshot!("icons_110x100", screen);
+}
+
+#[test]
+fn images_are_not_drawn_under_the_filters_popup() {
+    let mut state = state_for(Source::Mock);
+    let url = "https://web.poecdn.com/icon.png";
+    for item in &mut state.data.items {
+        item.icon_url = Some(url.to_owned());
+    }
+    let mut icons = IconRuntime::glyph_column();
+    icons.cache_protocol(url, halfblock_protocol());
+
+    let (_, hits) = render_with_icons(&state, 110, 100, &mut icons);
+    let rect = *icons.drawn_rects().first().expect("image drawn");
+    assert!(matches!(
+        hits.find(rect.x, rect.y),
+        Some(Action::SetCursor(_))
+    ));
+
+    state.filters_open = true;
+    let _ = render_with_icons(&state, 110, 100, &mut icons);
+    assert!(
+        icons.drawn_rects().is_empty(),
+        "no image may be drawn under the popup"
+    );
+
+    state.filters_open = false;
+    state.status_error = Some("Session expired".to_owned());
+    let _ = render_with_icons(&state, 110, 100, &mut icons);
+    assert!(
+        icons.drawn_rects().is_empty(),
+        "no image may be drawn under a status overlay"
+    );
+
+    state.status_error = None;
+    let _ = render_with_icons(&state, 110, 100, &mut icons);
+    let _ = icons.drawn_rects().first().copied().expect("image drawn");
+    state.scroll = 2;
+    let _ = render_with_icons(&state, 110, 100, &mut icons);
+    assert!(
+        !icons.drawn_rects().is_empty(),
+        "scrolling keeps drawing the newly visible rows"
+    );
+
+    state.view = ViewMode::Snapshots;
+    let _ = render_with_icons(&state, 110, 100, &mut icons);
+    assert!(
+        icons.drawn_rects().is_empty(),
+        "leaving the table clears images"
+    );
+}
+
 #[test]
 fn live_state_shows_both_clocks_and_the_re_read_hint() {
     let mut state = state_for(Source::Poe1);
@@ -675,6 +759,7 @@ fn suspicious_result_has_a_manual_accept_button() {
     let prices = state.prices.clone();
     state.apply_sync_suspicious(
         stash_tui::app::PendingSuspicion {
+            league: state.league.clone(),
             data,
             prices,
             total_chaos: 10.0,
@@ -700,6 +785,7 @@ fn accepting_a_suspicious_result_writes_it_manually() {
     let prices = state.prices.clone();
     state.apply_sync_suspicious(
         stash_tui::app::PendingSuspicion {
+            league: state.league.clone(),
             data,
             prices,
             total_chaos: 10.0,

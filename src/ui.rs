@@ -13,6 +13,7 @@ use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Paragraph}
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{Action, AppState, BreakdownMode, ChartMode, SortColumn, ViewMode};
 use crate::hit::HitRegistry;
+use crate::icons::{ICON_WIDTH, IconRuntime};
 use crate::money;
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
 use crate::timefmt;
@@ -50,9 +51,17 @@ pub fn table_capacity(state: &AppState, width: u16, height: u16) -> usize {
     inner.height.saturating_sub(2) as usize
 }
 
-pub fn render(state: &AppState, hits: &mut HitRegistry<Action>, frame: &mut Frame<'_>) {
+pub fn render(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
+    frame: &mut Frame<'_>,
+) {
     hits.clear();
     let area = frame.area();
+    // Clear last frame's image cells first: this is what prevents Kitty ghosts on scroll, resize
+    // and mode changes. Popups never get images drawn under them.
+    icons.begin_frame(frame, !state.filters_open && state.status_error.is_none());
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
         render_too_small(area, frame);
         return;
@@ -99,7 +108,7 @@ pub fn render(state: &AppState, hits: &mut HitRegistry<Action>, frame: &mut Fram
     if state.view == ViewMode::Snapshots {
         render_snapshots(state, hits, frame, chunks[3]);
     } else {
-        render_table(state, hits, frame, chunks[3]);
+        render_table(state, hits, icons, frame, chunks[3]);
     }
     render_status(state, frame, chunks[4]);
     if state.filters_open {
@@ -166,8 +175,15 @@ fn render_wealth(
 
     let mut y = inner.y;
     if let Some(snapshot) = &state.historical {
+        let compacted = snapshot.items.is_empty()
+            && snapshot.tabs.iter().map(|tab| tab.total_chaos).sum::<f64>() > 0.0;
+        let suffix = if compacted {
+            " · item detail compacted"
+        } else {
+            ""
+        };
         let label = format!(
-            "VIEWING SNAPSHOT {} · read-only",
+            "VIEWING SNAPSHOT {} · read-only{suffix}",
             timefmt::format_utc(snapshot.taken_at)
         );
         let label = truncate_display(&label, inner.width as usize);
@@ -738,6 +754,7 @@ fn render_toolbar(
 fn render_table(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
@@ -752,14 +769,15 @@ fn render_table(
     hits.push(inner, Action::ScrollTarget);
 
     let checkbox = 5u16;
+    let icon = if icons.show_column() { ICON_WIDTH } else { 0 };
     let tab = if inner.width >= 70 { 10 } else { 6 };
     let quantity = if inner.width >= 60 { 7 } else { 6 };
     let price = if inner.width >= 70 { 9 } else { 7 };
     let total = if inner.width >= 70 { 9 } else { 7 };
-    let gaps = 5u16;
+    let gaps = 5u16 + u16::from(icon > 0);
     let name = inner
         .width
-        .saturating_sub(checkbox + tab + quantity + price + total + gaps)
+        .saturating_sub(checkbox + icon + tab + quantity + price + total + gaps)
         .max(4);
 
     // Checkbox column header (select all) then the sortable columns.
@@ -789,6 +807,9 @@ fn render_table(
         (SortColumn::Total, total),
     ];
     let mut x = inner.x + checkbox + 1;
+    if icon > 0 {
+        x += icon + 1;
+    }
     for (column, width) in columns {
         let header = if column == state.sort.column {
             let arrow = if state.sort.descending { "▼" } else { "▲" };
@@ -817,6 +838,15 @@ fn render_table(
 
     let visible_rows = (inner.height - 2) as usize;
     let start = state.scroll.min(items.len().saturating_sub(1));
+    if !state.filters_open {
+        icons.ensure_visible(
+            items
+                .iter()
+                .skip(start)
+                .take(visible_rows)
+                .filter_map(|item| item.icon_url.as_deref()),
+        );
+    }
     for (offset, item) in items.iter().skip(start).take(visible_rows).enumerate() {
         let index = start + offset;
         let y = inner.y + 2 + offset as u16;
@@ -861,7 +891,16 @@ fn render_table(
             Span::raw(" "),
             Span::raw(total_text),
         ]);
-        let row_x = inner.x + checkbox + 1;
+        let mut row_x = inner.x + checkbox + 1;
+        if icon > 0 {
+            icons.draw(
+                frame,
+                Rect::new(row_x, y, icon, 1),
+                item.icon_url.as_deref(),
+                icon_colour(&item.category),
+            );
+            row_x += icon + 1;
+        }
         hits.push(
             Rect::new(
                 inner.x + checkbox,
@@ -873,7 +912,7 @@ fn render_table(
         );
         frame.render_widget(
             Paragraph::new(line),
-            Rect::new(row_x, y, inner.width.saturating_sub(checkbox + 1), 1),
+            Rect::new(row_x, y, inner.width.saturating_sub(row_x - inner.x), 1),
         );
     }
 
@@ -883,6 +922,18 @@ fn render_table(
                 .style(Style::default().fg(Color::Gray)),
             Rect::new(inner.x, inner.y + 2, inner.width, 1),
         );
+    }
+}
+
+fn icon_colour(category: &str) -> Color {
+    match category {
+        "Currency" | "Allflame embers" => Color::Yellow,
+        "Skill gems" | "Uncut gems" => Color::Cyan,
+        "Maps" | "Unique maps" | "Tablets" => Color::Red,
+        "Divination cards" => Color::Magenta,
+        "Essences" | "Scarabs" | "Fragments" => Color::Green,
+        "Unique weapons" | "Unique armours" | "Unique accessories" => Color::LightRed,
+        _ => Color::Gray,
     }
 }
 

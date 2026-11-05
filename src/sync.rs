@@ -64,6 +64,7 @@ pub struct PriceStats {
 pub enum SyncOutcome {
     Success {
         snapshot_id: i64,
+        league: String,
         data: StashData,
         prices: PriceData,
         /// Present when the snapshot was written with carried-forward stale tabs.
@@ -76,6 +77,7 @@ pub enum SyncOutcome {
     /// Wealthy Exile's `lastSynced` is not newer than the stored snapshot. No row is written.
     NoNewData {
         snapshot_id: i64,
+        league: String,
         data: StashData,
         prices: PriceData,
         taken_at: Timestamp,
@@ -84,6 +86,7 @@ pub enum SyncOutcome {
     },
     /// Held in memory only. Never written until confirmed or manually accepted.
     Suspicious {
+        league: String,
         data: StashData,
         prices: PriceData,
         total_chaos: f64,
@@ -254,6 +257,7 @@ pub fn carry_forward(
         tabs,
         synced_at: fresh.synced_at,
         read_at: fresh.read_at,
+        league: None,
     }
 }
 
@@ -340,6 +344,11 @@ pub fn write_snapshot_if_new(
     write_snapshot(store, data, prices, taken_at, game, league, partial).map(SnapshotWrite::Written)
 }
 
+/// `--league` wins, then the league the stash provider reports, then the game default.
+pub fn effective_league(requested: Option<&str>, reported: Option<&str>, fallback: &str) -> String {
+    requested.or(reported).unwrap_or(fallback).to_owned()
+}
+
 /// Wealthy Exile observations are stamped with its own `lastSynced`; other sources read now.
 fn observation_time(provider_name: &str, data: &StashData, now: Timestamp) -> Timestamp {
     if provider_name == "wealthy-exile" {
@@ -409,7 +418,16 @@ pub fn run_sync(
         Ok(data) => data,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
     };
-    let prices = match providers.prices.load_prices(&config.request) {
+    let league = effective_league(
+        config.request.league.as_deref(),
+        data.league.as_deref(),
+        &config.league,
+    );
+    let price_request = LoadRequest {
+        league: Some(league.clone()),
+        ..config.request.clone()
+    };
+    let prices = match providers.prices.load_prices(&price_request) {
         Ok(prices) => prices,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
     };
@@ -426,7 +444,7 @@ pub fn run_sync(
         Ok(store) => store,
         Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
     };
-    let previous = match store.latest_snapshot(config.request.game, &config.league) {
+    let previous = match store.latest_snapshot(config.request.game, &league) {
         Ok(previous) => previous,
         Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
     };
@@ -448,6 +466,7 @@ pub fn run_sync(
             .is_some_and(|pending| within_confirm_tolerance(pending, new_total));
         if !confirmed {
             return SyncOutcome::Suspicious {
+                league: league.clone(),
                 data,
                 prices,
                 total_chaos: new_total,
@@ -485,7 +504,7 @@ pub fn run_sync(
             &prices,
             taken_at,
             config.request.game,
-            &config.league,
+            &league,
             partial.is_some(),
         )
     } else {
@@ -495,7 +514,7 @@ pub fn run_sync(
             &prices,
             taken_at,
             config.request.game,
-            &config.league,
+            &league,
             partial.is_some(),
         )
         .map(SnapshotWrite::Written)
@@ -503,6 +522,7 @@ pub fn run_sync(
     match write {
         Ok(SnapshotWrite::Written(snapshot_id)) => SyncOutcome::Success {
             snapshot_id,
+            league,
             data,
             prices,
             partial,
@@ -512,6 +532,7 @@ pub fn run_sync(
         },
         Ok(SnapshotWrite::AlreadyCurrent(snapshot_id)) => SyncOutcome::NoNewData {
             snapshot_id,
+            league,
             data,
             prices,
             taken_at,
@@ -759,6 +780,7 @@ mod tests {
             ],
             synced_at: NOW,
             read_at: NOW,
+            league: None,
         };
         let carried = carry_forward(Some(&previous), fresh, &["Gem Stash".to_owned()]);
         assert!(carried.items.iter().any(|item| item.name == "Old A"));
@@ -881,6 +903,7 @@ mod tests {
             tabs: latest.tabs.clone(),
             synced_at: latest.taken_at,
             read_at: clock.now(),
+            league: None,
         };
         let prices = PriceData {
             chaos_per_divine: 400.0,
@@ -914,12 +937,26 @@ mod tests {
     }
 
     #[test]
+    fn the_stash_league_wins_unless_the_cli_overrides_it() {
+        assert_eq!(
+            effective_league(None, Some("TestLeague"), "Allflame"),
+            "TestLeague"
+        );
+        assert_eq!(
+            effective_league(Some("Override"), Some("TestLeague"), "Allflame"),
+            "Override"
+        );
+        assert_eq!(effective_league(None, None, "Allflame"), "Allflame");
+    }
+
+    #[test]
     fn wealthy_observations_use_last_synced_while_mock_uses_now() {
         let data = StashData {
             items: vec![item("Divine Orb", "Currency Stash", 1, 400.0)],
             tabs: vec![],
             synced_at: NOW - 600_000,
             read_at: NOW,
+            league: None,
         };
         assert_eq!(observation_time("wealthy-exile", &data, NOW), NOW - 600_000);
         assert_eq!(observation_time("mock", &data, NOW), NOW);
@@ -937,6 +974,7 @@ mod tests {
             tabs: vec![],
             synced_at: 0,
             read_at: 0,
+            league: None,
         };
         let mut prices = PriceData {
             chaos_per_divine: 399.0,

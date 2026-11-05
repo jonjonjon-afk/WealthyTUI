@@ -7,6 +7,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
 use stash_tui::app::{AppState, History, StateMeta};
+use stash_tui::icons::IconRuntime;
 use stash_tui::model::{Game, PriceData, SnapshotPoint, Timestamp};
 use stash_tui::providers::{LoadRequest, MockProvider, StashProvider};
 use stash_tui::{FakeClock, ui};
@@ -67,7 +68,7 @@ fn frame_time(state: &AppState) -> Duration {
     let mut hits = stash_tui::hit::HitRegistry::new();
     let started = Instant::now();
     terminal
-        .draw(|frame| ui::render(state, &mut hits, frame))
+        .draw(|frame| ui::render(state, &mut hits, &mut IconRuntime::disabled(), frame))
         .expect("draw");
     started.elapsed()
 }
@@ -181,4 +182,58 @@ fn three_thousand_item_stash_parse_write_and_render() {
     assert!(parse_time < Duration::from_secs(5));
     assert!(write_time < Duration::from_secs(5));
     assert!(render_time < Duration::from_secs(2));
+}
+
+fn frame_time_with_icons(state: &AppState, icons: &mut IconRuntime) -> Duration {
+    let backend = TestBackend::new(110, 100);
+    let mut terminal = Terminal::new(backend).expect("terminal");
+    let mut hits = stash_tui::hit::HitRegistry::new();
+    let started = Instant::now();
+    terminal
+        .draw(|frame| ui::render(state, &mut hits, icons, frame))
+        .expect("draw");
+    started.elapsed()
+}
+
+#[test]
+fn icon_frames_are_bounded_cold_and_warm() {
+    use ratatui::layout::Size;
+    use ratatui_image::Resize;
+    use ratatui_image::picker::Picker;
+
+    let mut state = state_with(80);
+    let picker = Picker::halfblocks();
+    let image = image::RgbaImage::from_pixel(2, 1, image::Rgba([200, 30, 30, 255]));
+    let mut warm = IconRuntime::glyph_column();
+    for (index, item) in state.data.items.iter_mut().enumerate() {
+        let url = format!("https://web.poecdn.com/icon-{index}.png");
+        item.icon_url = Some(url.clone());
+        let protocol = picker
+            .new_protocol(
+                image::DynamicImage::ImageRgba8(image.clone()),
+                Size::new(2, 1),
+                Resize::Fit(None),
+            )
+            .expect("protocol");
+        warm.cache_protocol(url, protocol);
+    }
+    let mut cold = IconRuntime::glyph_column();
+
+    let mut cold_times = Vec::new();
+    let mut warm_times = Vec::new();
+    for _ in 0..5 {
+        cold_times.push(frame_time_with_icons(&state, &mut cold));
+        warm_times.push(frame_time_with_icons(&state, &mut warm));
+    }
+    let average = |times: &[Duration]| times.iter().sum::<Duration>() / times.len() as u32;
+    let maximum = |times: &[Duration]| *times.iter().max().unwrap();
+    println!(
+        "icons 80 rows: cold glyph frame avg {:?} max {:?}; warm image frame avg {:?} max {:?}",
+        average(&cold_times),
+        maximum(&cold_times),
+        average(&warm_times),
+        maximum(&warm_times)
+    );
+    assert!(maximum(&cold_times) < Duration::from_millis(50));
+    assert!(maximum(&warm_times) < Duration::from_millis(50));
 }

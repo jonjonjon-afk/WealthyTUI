@@ -1,0 +1,7 @@
+$ cargo test --lib the_stash_league -- --nocapture
+test sync::tests::the_stash_league_wins_unless_the_cli_overrides_it ... ok
+test providers::wealthy::tests::the_stash_league_is_read_from_the_tabs_not_assumed ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 187 filtered out; finished in 0.00s
+$ cargo test --lib request_league_overrides -- --nocapture
+test providers::poeninja::tests::a_request_league_overrides_the_first_ninja_league_without_fetching ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 188 filtered out; finished in 0.00s

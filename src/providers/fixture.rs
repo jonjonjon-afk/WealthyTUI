@@ -185,6 +185,7 @@ impl Poe1FixtureProvider {
             tabs,
             synced_at: 0, // filled per request
             read_at: 0,
+            league: None,
         }
     }
 }
