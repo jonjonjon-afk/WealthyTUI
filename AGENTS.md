@@ -59,6 +59,7 @@ Every behaviour in `docs/SPEC.md` has at least one automated test. Use these lay
 6. **End-to-end**: `scripts/e2e.sh` launches the built binary in `tmux new-session -d -x 110 -y 100`, waits, sends keys and SGR mouse sequences with `tmux send-keys -l`, and saves `tmux capture-pane -p` output. If tmux is unavailable, use a PTY crate plus a terminal-emulator crate such as `vt100` in a Rust integration test. Check the captures for expected text.
 7. **Fault injection for bugfixing**: `--inject-fault auth|ratelimit|timeout|malformed|partial` makes the mock source misbehave on demand so error UI can be developed and tested without the real APIs.
 8. **Golden data**: the screenshot-derived rows in `docs/SPEC.md` (section "Golden examples") must be encoded as a test fixture and asserted exactly.
+9. **Test isolation.** Tests must never resolve the real `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` or open the real credential files/databases. `make check` sets those roots to fresh temp dirs; `tests/isolation_guard.rs` fails if a test process resolves the config directory outside a temp dir. Subprocess tests set temp env explicitly and remove cookie variables.
 
 A bug fix starts with a failing test that reproduces it. Commit the test with the fix.
 
