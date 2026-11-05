@@ -98,7 +98,7 @@ Last updated: 2026-11-05 (end of M7.1; poe.ninja API update).
 | A11 | mock and poe1 flows; live fails clearly when unavailable | mock/poe1 runs + live PoE2 typed error + no-cookie error | `cargo test`; manual runs | **pass** (PoE1 real prices; live PoE2 typed; live auth needs cookie) | 2026-11-04 |
 | A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
 | A13 | No secrets/account identifiers in fixtures or snapshots | 205-file scan + tracked-file check | `python3` scan (`M7-identifiers.txt`; `M6.1-identifiers.txt`); `git ls-files` | pass; 0 identifier/cookie matches; no credentials/db/logs tracked | 2026-11-05 |
-| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 239 tests, e2e green; see `M7-clean-clone.txt` | 2026-11-05 |
+| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 239 tests, e2e green; see `M7.1-clean-clone.txt` | 2026-11-05 |
 
 Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
