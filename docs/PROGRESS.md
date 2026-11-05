@@ -155,8 +155,8 @@ route/account switching.
 - No authenticated live read has been made by the app. Commands for the user's first read-only run
   are in `docs/evidence/M6.1.md` §6.
 
-Remaining live gaps: real authenticated read, cookie lifetime, account/game switching, sync
-action/POST body.
+Remaining live gaps: complete authenticated dump/range transcript (the user's `auth check`
+succeeded), cookie lifetime, account/game switching, sync action/POST body.
 
 ## M7 — icons, retention, README, final report (done)
 
@@ -215,5 +215,5 @@ action/POST body.
 ## Next action
 
 **Stop and report M7.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
-Kitty icon check (I cannot see the terminal), a real authenticated live read, a real sync POST, and
-live PoE2 availability.
+Kitty icon check (I cannot see the terminal), a complete authenticated dump/range transcript (the
+user's `auth check` succeeded), a real sync POST, and live PoE2 availability.

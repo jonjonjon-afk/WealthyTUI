@@ -79,6 +79,7 @@ Last updated: 2026-11-05 (end of M7; final report).
 | M7-G6 | README quick-start followed literally | `M7-readme-quickstart.txt` | `cargo build --release`; 30d demo in tmux | pass | 2026-11-05 |
 | M7-G7 | Clean-clone gate | `M7-clean-clone.txt` | `git clone … && make check && make e2e` | pass | 2026-11-05 |
 | M7-G8 | Final report format (§10) | `docs/evidence/M7.md` | — | filled; unverified list + PoE2 switch steps | 2026-11-05 |
+| M7-G9 | First authenticated read-only live check | user's `auth check` + partial dump | manual (user) | `OK lastSynced=2026-11-04T22:17:34Z tabs=9 items=528`; full dump truncated by a shell grep error | 2026-11-05 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
