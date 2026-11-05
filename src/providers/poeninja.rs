@@ -25,39 +25,70 @@ pub const USER_AGENT: &str = "stash-tui/0.1 (local Path of Exile wealth viewer)"
 
 const POE1_EXCHANGE: &[&str] = &[
     "Currency",
-    "DivinationCard",
     "Fragment",
-    "Scarab",
-    "Essence",
+    "Runegraft",
+    "AllflameEmber",
+    "Tattoo",
+    "Omen",
+    "DjinnCoin",
+    "Ducat",
+    "EnshroudingCrystal",
+    "DivinationCard",
+    "Artifact",
     "Oil",
     "DeliriumOrb",
+    "Scarab",
+    "Astrolabe",
     "Fossil",
     "Resonator",
+    "Essence",
 ];
 const POE1_ITEMS: &[&str] = &[
+    "Wombgift",
+    "Corpse",
+    "Incubator",
     "UniqueWeapon",
     "UniqueArmour",
     "UniqueAccessory",
+    "UniqueFlask",
     "UniqueJewel",
+    "ForbiddenJewel",
+    "ShrineBelt",
+    "UniqueTincture",
+    "UniqueRelic",
     "SkillGem",
-    "Map",
-    "BaseType",
+    "ImbuedGem",
     "ClusterJewel",
+    "Map",
+    "BlightedMap",
+    "BlightRavagedMap",
+    "UniqueMap",
+    "ValdoMap",
+    "Invitation",
+    "Memory",
+    "IncursionTemple",
+    "ScryingOrb",
+    "BaseType",
+    "Flask",
+    "Beast",
+    "Vial",
 ];
+/// The docs expose a stash-based currency overview for Path of Exile 1 only.
+const POE1_STASH_CURRENCY: &[&str] = &["Currency", "Fragment"];
 const POE2_EXCHANGE: &[&str] = &[
     "Currency",
     "Fragments",
+    "Abyss",
+    "UncutGems",
+    "LineageSupportGems",
     "Essences",
+    "SoulCores",
+    "Idols",
     "Runes",
     "Ritual",
     "Expedition",
     "Delirium",
     "Breach",
-    "UncutGems",
-    "LineageSupportGems",
-    "SoulCores",
-    "Idols",
-    "Abyss",
     "Verisium",
 ];
 const POE2_ITEMS: &[&str] = &[
@@ -323,6 +354,7 @@ impl PriceProvider for PoeNinjaProvider {
         };
         let mut prices = BTreeMap::new();
         let mut rate = None;
+        let mut item_primary: Option<String> = None;
         for (index, kind) in exchange.iter().enumerate() {
             let path = format!(
                 "/{game}/api/economy/exchange/current/overview?league={league_query}&type={kind}"
@@ -352,6 +384,7 @@ impl PriceProvider for PoeNinjaProvider {
                 .cloned()
                 .unwrap_or_default();
             if *kind == "Currency" {
+                item_primary = primary.map(str::to_owned);
                 let divine = lines
                     .iter()
                     .find(|line| line.get("id").and_then(Value::as_str) == Some("divine"));
@@ -400,6 +433,33 @@ impl PriceProvider for PoeNinjaProvider {
                 }
             }
         }
+        if self.game == Game::Poe1 {
+            for (index, kind) in POE1_STASH_CURRENCY.iter().enumerate() {
+                let path = format!(
+                    "/poe1/api/economy/stash/current/currency/overview?league={league_query}&type={kind}"
+                );
+                let value = cache.fetch(&format!("poe1-stash-currency-{index}-{kind}"), &path)?;
+                for line in value
+                    .get("lines")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    let Some(name) = line.get("currencyTypeName").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let Some(value) = line.get("chaosEquivalent").and_then(Value::as_f64) else {
+                        continue;
+                    };
+                    if value > 0.0 {
+                        // Exchange values stay authoritative for the divine rate and known names.
+                        // The stash-currency methodology can differ materially (observed 321.5c vs
+                        // 411.2c for a Divine Orb), so use it only to fill names the exchange lacks.
+                        prices.entry(normalise(name)).or_insert(value);
+                    }
+                }
+            }
+        }
         for (index, kind) in items.iter().enumerate() {
             let path = format!(
                 "/{game}/api/economy/stash/current/item/overview?league={league_query}&type={kind}"
@@ -412,22 +472,14 @@ impl PriceProvider for PoeNinjaProvider {
                 .unwrap_or_default();
             let category_prices: Vec<f64> = lines
                 .iter()
-                .filter_map(|line| {
-                    line.get("chaosValue").and_then(Value::as_f64).or_else(|| {
-                        let primary = line.get("primaryValue")?.as_f64()?;
-                        Some(primary * rate?)
-                    })
-                })
+                .filter_map(|line| item_chaos_price(line, item_primary.as_deref(), rate))
                 .collect();
             let median = median_of(&category_prices);
             for line in lines {
                 let Some(name) = line.get("name").and_then(Value::as_str) else {
                     continue;
                 };
-                let price = line.get("chaosValue").and_then(Value::as_f64).or_else(|| {
-                    let primary = line.get("primaryValue")?.as_f64()?;
-                    Some(primary * rate?)
-                });
+                let price = item_chaos_price(&line, item_primary.as_deref(), rate);
                 let listings = line.get("listingCount").and_then(Value::as_u64);
                 if let Some(price) = price
                     && price > 0.0
@@ -453,6 +505,28 @@ impl PriceProvider for PoeNinjaProvider {
             chaos_per_divine: rate,
             prices,
         })
+    }
+}
+
+/// PoE 1 item lines carry `chaosValue` (and `divineValue`); PoE 2 lines carry `primaryValue` in the
+/// league's primary reference currency. Only multiply when that primary is divine.
+fn item_chaos_price(
+    line: &Value,
+    primary: Option<&str>,
+    chaos_per_divine: Option<f64>,
+) -> Option<f64> {
+    if let Some(chaos) = line.get("chaosValue").and_then(Value::as_f64) {
+        return Some(chaos);
+    }
+    if let Some(divine) = line.get("divineValue").and_then(Value::as_f64)
+        && let Some(rate) = chaos_per_divine
+    {
+        return Some(divine * rate);
+    }
+    let value = line.get("primaryValue").and_then(Value::as_f64)?;
+    match primary {
+        Some("divine") => Some(value * chaos_per_divine.unwrap_or(1.0)),
+        _ => Some(value),
     }
 }
 
@@ -531,6 +605,198 @@ mod tests {
         };
         assert!(!cache.fresh(&stale));
         assert!(CACHE_TTL >= Duration::from_secs(300));
+    }
+
+    #[test]
+    fn documented_categories_and_poe1_stash_currency_are_used() {
+        use std::sync::{Arc, Mutex};
+        use wiremock::matchers::method;
+        use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+        fn run(game: Game) -> (PriceData, Vec<String>) {
+            let dir = tempfile::tempdir().unwrap();
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let seen = Arc::clone(&requests);
+            let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+            let (stop_tx, stop_rx) = std::sync::mpsc::channel();
+            let handle = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Runtime::new().unwrap();
+                let (uri, server) = runtime.block_on(async {
+                    let server = MockServer::start().await;
+                    Mock::given(method("GET"))
+                        .respond_with(move |request: &Request| {
+                            let url = request.url.to_string();
+                            seen.lock().unwrap().push(url.clone());
+                            let path = request.url.path();
+                            let query = request.url.query().unwrap_or("");
+                            let poe1 = game == Game::Poe1;
+                            let body = if path.contains("/exchange/current/overview") {
+                                if query.contains("type=Currency") {
+                                    if poe1 {
+                                        include_str!("../../tests/fixtures/poeninja/exchange_currency_poe1.json")
+                                    } else {
+                                        include_str!("../../tests/fixtures/poeninja/exchange_currency_poe2.json")
+                                    }
+                                } else {
+                                    "{\"lines\":[]}"
+                                }
+                            } else if path.contains("/stash/current/currency/overview") {
+                                if poe1 && query.contains("type=Currency") {
+                                    include_str!("../../tests/fixtures/poeninja/stash_currency_poe1.json")
+                                } else {
+                                    "{\"lines\":[]}"
+                                }
+                            } else if path.contains("/stash/current/item/overview") {
+                                if poe1 && query.contains("type=UniqueWeapon") {
+                                    include_str!("../../tests/fixtures/poeninja/item_unique_weapon_poe1.json")
+                                } else if !poe1 && query.contains("type=UniqueWeapons") {
+                                    include_str!("../../tests/fixtures/poeninja/item_unique_weapon_poe2.json")
+                                } else {
+                                    "{\"lines\":[]}"
+                                }
+                            } else {
+                                "[]"
+                            };
+                            ResponseTemplate::new(200).set_body_string(body)
+                        })
+                        .mount(&server)
+                        .await;
+                    (server.uri(), server)
+                });
+                ready_tx.send(uri).unwrap();
+                let _ = stop_rx.recv();
+                drop(server);
+            });
+            let uri = ready_rx.recv().unwrap();
+            let provider =
+                PoeNinjaProvider::new(game, None).with_base(uri, dir.path().to_path_buf());
+            let request = LoadRequest {
+                game,
+                league: Some("TestLeague".to_owned()),
+                seed: 1,
+            };
+            let prices = provider.load_prices(&request).expect("prices");
+            let _ = stop_tx.send(());
+            handle.join().unwrap();
+            let urls = requests.lock().unwrap().clone();
+            (prices, urls)
+        }
+
+        let (poe1, poe1_urls) = run(Game::Poe1);
+        assert_eq!(poe1.chaos_per_divine, 399.0);
+        assert_eq!(
+            poe1.prices.get("divine-orb"),
+            Some(&399.0),
+            "exchange stays authoritative for a known currency"
+        );
+        assert_eq!(
+            poe1.prices.get("sacred-orb"),
+            Some(&50.0),
+            "stash currency fills a name the exchange lacks"
+        );
+        assert_eq!(poe1.prices.get("doomsower"), Some(&5.0));
+        assert!(poe1_urls.iter().any(|url| url.contains("type=Runegraft")));
+        assert!(poe1_urls.iter().any(|url| url.contains("type=Wombgift")));
+        assert_eq!(
+            poe1_urls
+                .iter()
+                .filter(|url| url.contains("/stash/current/currency/overview"))
+                .count(),
+            2,
+            "PoE1 fetches both documented stash-currency categories"
+        );
+
+        let (poe2, poe2_urls) = run(Game::Poe2);
+        assert_eq!(poe2.chaos_per_divine, 9.61);
+        assert_eq!(poe2.prices.get("divine-orb"), Some(&9.61));
+        assert!((poe2.prices.get("thunderstorm-20-0").copied().unwrap() - 4.805).abs() < 1e-9);
+        assert!(poe2_urls.iter().any(|url| url.contains("type=Abyss")));
+        assert!(
+            poe2_urls
+                .iter()
+                .any(|url| url.contains("type=UniqueWeapons"))
+        );
+        assert!(
+            !poe2_urls
+                .iter()
+                .any(|url| url.contains("/stash/current/currency/overview")),
+            "the docs expose stash currency for PoE1 only"
+        );
+    }
+
+    #[test]
+    #[ignore = "real poe.ninja network; run with make live-smoke"]
+    fn real_poe1_market_returns_prices() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = PoeNinjaProvider::new(Game::Poe1, None)
+            .with_base("https://poe.ninja".to_owned(), dir.path().to_path_buf());
+        let request = LoadRequest {
+            game: Game::Poe1,
+            league: Some("Allflame".to_owned()),
+            seed: 1,
+        };
+        let started = std::time::Instant::now();
+        let prices = provider.load_prices(&request).expect("real PoE1 prices");
+        println!(
+            "real poe1: chaos_per_divine={} names={} in {:?}",
+            prices.chaos_per_divine,
+            prices.prices.len(),
+            started.elapsed()
+        );
+        assert!(prices.chaos_per_divine > 0.0);
+        assert!(
+            prices.prices.len() > 1_000,
+            "only {} names",
+            prices.prices.len()
+        );
+        assert!(prices.prices.contains_key("divine-orb"));
+    }
+
+    #[test]
+    #[ignore = "real poe.ninja network; run with make live-smoke"]
+    fn real_poe2_market_returns_prices() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = PoeNinjaProvider::new(Game::Poe2, None)
+            .with_base("https://poe.ninja".to_owned(), dir.path().to_path_buf());
+        let request = LoadRequest {
+            game: Game::Poe2,
+            league: Some("Forbidden Rites".to_owned()),
+            seed: 1,
+        };
+        let started = std::time::Instant::now();
+        let prices = provider.load_prices(&request).expect("real PoE2 prices");
+        println!(
+            "real poe2: chaos_per_divine={} names={} in {:?}",
+            prices.chaos_per_divine,
+            prices.prices.len(),
+            started.elapsed()
+        );
+        assert!(prices.chaos_per_divine > 0.0);
+        assert!(
+            prices.prices.len() > 100,
+            "only {} names",
+            prices.prices.len()
+        );
+        assert!(prices.prices.contains_key("divine-orb"));
+    }
+
+    #[test]
+    fn item_prices_use_the_game_specific_value_fields() {
+        let poe1 = serde_json::json!({"divineValue": 2.0});
+        assert_eq!(
+            item_chaos_price(&poe1, Some("chaos"), Some(400.0)),
+            Some(800.0)
+        );
+        let poe2_divine = serde_json::json!({"primaryValue": 0.5});
+        assert_eq!(
+            item_chaos_price(&poe2_divine, Some("divine"), Some(10.0)),
+            Some(5.0)
+        );
+        let poe2_chaos = serde_json::json!({"primaryValue": 0.5});
+        assert_eq!(
+            item_chaos_price(&poe2_chaos, Some("chaos"), Some(10.0)),
+            Some(0.5)
+        );
     }
 
     #[test]

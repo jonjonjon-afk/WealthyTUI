@@ -1,7 +1,7 @@
 stash-tui dump — synthetic mock data, no network
 source=mock  game=poe2  league=Forbidden Rites  divine_rate=9.61c  items=28
 database: target/e2e/demo.sqlite3
-snapshot: id=50 taken_at=1793836800000
+snapshot: id=50 taken_at=1793838600000
 total: 129.9d (1249c)
 
 NAME                           TAB             CATEGORY             QTY      UNIT   TOTAL

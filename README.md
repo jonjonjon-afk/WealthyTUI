@@ -113,6 +113,24 @@ recommended while Wealthy Exile's private sync action is unverified.
 
 Each source has its own database under the platform data directory unless you pass `--db`.
 
+### Prices
+
+PoE 1 and PoE 2 prices come from the documented poe.ninja economy endpoints
+(<https://poe.ninja/docs/api>), cached on disk for 5 minutes with ETag/If-Modified-Since:
+
+- exchange overview for the divine rate and currency values;
+- stash item overview for uniques, gems, maps, cards, etc.;
+- PoE 1 only: the stash currency overview fills currency/fragment names the exchange lacks.
+
+The stash currency endpoint uses a different methodology from the exchange: on 2026-11-05 it quoted
+Divine Orb at 321.5c while the exchange quoted 411.2c. The app keeps the exchange value for known
+names so a Divine Orb still displays as 1d; the stash endpoint is a fallback, not an override. PoE 2
+currency is exchange-only because the docs expose no PoE 2 stash-currency endpoint.
+
+A live Sync re-reads Wealthy Exile's `lastSynced` and refreshes poe.ninja prices. If the stash has
+not changed, the UI updates with the fresh prices but no new history snapshot is written (the
+M6.1 duplicate rule). Historical snapshots keep the prices they were recorded with.
+
 ### Flags
 
 | Flag | Meaning |

@@ -1,6 +1,6 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│12.4d  n/a  ·  all tabs                          ││10.8d         399c          182c          100c           │
+│12.4d  n/a  ·  all tabs                          ││10.8d         399c          182c          80c            │
 │Synced 2 min ago · read just now                 ││Currency      Skill Gems    Scarabs       Maps           │
 │n/a — need at least 2 snapshots in this range    ││0.5c                                                     │
 │                                                 ││Div. Cards                                               │
@@ -29,15 +29,15 @@
 │[x]   Vivid Crystallised Lifeforce                                    Currency …   1,356      0.2c      291c│
 │[x]   Harvest Scarab of Doubling                                      Fragment …       1      114c      114c│
 │[x]   Prismatic Catalyst                                              Currency …       1      108c      108c│
-│[x]   The Coward's Trial                                              Map Stash        1      100c      100c│
 │[x]   Chromatic Orb                                                   Currency …      16      5.8c       93c│
+│[x]   The Coward's Trial                                              Map Stash        1       80c       80c│
 │[x]   Scarab of Wisp                                                  Fragment …       2       34c       68c│
 │[x]   Scroll of Wisdom                                                Currency …     433    0.032c       14c│
 │[x]   Rogue's Marker                                                  Currency …  48,213  0.00018c      8.8c│
 │[x]   Less Duration Support                                           Gem Stash        1      2.8c      2.8c│
 │[x]   Automation - 1/23 corrupted                                     Gem Stash        1      1.8c      1.8c│
 │[x]   The Journalist                                                  Divinatio…       1      0.5c      0.5c│
-│[x]   Thunderstorm - 20/0                                             Gem Stash        1     0.04c     0.04c│
+│[x]   Thunderstorm - 20/0                                             Gem Stash        1     0.03c     0.03c│
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

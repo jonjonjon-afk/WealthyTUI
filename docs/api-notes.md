@@ -121,6 +121,8 @@ Important: for the **same** PoE 1 league, poe.ninja's *stash* currency overview 
 `340.2c` while the *exchange* overview quoted `394.2c`. `[LIVE 2026-11-04]` Two different
 methodologies. **Use the exchange overview** for the divine rate: it is the trade-based price, it
 exists for both games, and its `394.2c` matches the golden screenshot's implied `394c` (SPEC §6).
+M7.1 keeps the exchange value for known names and uses the stash-currency endpoint only to fill
+names the exchange lacks; see §8.
 
 ### 1.4 Item overview
 
@@ -462,3 +464,73 @@ redacted capture; `[UNVERIFIED]` = needs the user's first real read.
 | Duplicate live read | if `lastSynced` is not newer than the stored snapshot, no row is written and the UI says `no new data from Wealthy Exile since <UTC>` | `[CODE]`, FakeClock test |
 | UI clocks | `Wealthy Exile synced X ago · read Y ago`, plus `Sync re-reads Wealthy Exile's last sync` for the live source | `[CODE]`, UI test + snapshots |
 | Real authenticated read by the app | **none yet** | `[UNVERIFIED]` |
+
+
+---
+
+## 8. M7.1 poe.ninja API update (2026-11-05)
+
+Source: <https://poe.ninja/docs/api> `[OFFICIAL DOCS 2026-11-05]`. The supported public surface is
+the economy endpoints only; builds/profiles remain closed. There is no versioning or SLA, and the
+docs ask clients to cache (roughly 5 minutes, ETag), send a descriptive User-Agent, and not poll
+faster than the data refreshes (PoE 1 ~15 min, PoE 2 ~1 h). Our client keeps the 5-minute
+ETag/If-Modified-Since cache and descriptive UA; it is a single-user local app, not a proxy service.
+
+### Endpoints implemented
+
+| Endpoint | Games | Use |
+|---|---|---|
+| `/{game}/api/economy/leagues` | 1 + 2 | fallback when `--league` is absent |
+| `/{game}/api/economy/exchange/current/overview?league=&type=` | 1 + 2 | currency rate + exchange values |
+| `/{game}/api/economy/stash/current/item/overview?league=&type=` | 1 + 2 | unique/gem/map/etc. values |
+| `/poe1/api/economy/stash/current/currency/overview?league=&type=` | **PoE 1 only** | fills currency/fragment names the exchange lacks |
+
+The docs explicitly say the stash-currency endpoint is PoE 1 only; PoE 2 currency is served by the
+exchange overview. We therefore do **not** call a PoE 2 stash-currency endpoint. `[OFFICIAL DOCS]`
+
+### Category lists
+
+The code now requests the full documented lists, not the earlier subset:
+
+- PoE 1 exchange (18): `Currency, Fragment, Runegraft, AllflameEmber, Tattoo, Omen, DjinnCoin,
+  Ducat, EnshroudingCrystal, DivinationCard, Artifact, Oil, DeliriumOrb, Scarab, Astrolabe, Fossil,
+  Resonator, Essence`.
+- PoE 1 items (28): `Wombgift, Corpse, Incubator, UniqueWeapon, UniqueArmour, UniqueAccessory,
+  UniqueFlask, UniqueJewel, ForbiddenJewel, ShrineBelt, UniqueTincture, UniqueRelic, SkillGem,
+  ImbuedGem, ClusterJewel, Map, BlightedMap, BlightRavagedMap, UniqueMap, ValdoMap, Invitation,
+  Memory, IncursionTemple, ScryingOrb, BaseType, Flask, Beast, Vial`.
+- PoE 2 exchange (14): `Currency, Fragments, Abyss, UncutGems, LineageSupportGems, Essences,
+  SoulCores, Idols, Runes, Ritual, Expedition, Delirium, Breach, Verisium`.
+- PoE 2 items (9): `UniqueWeapons, UniqueArmours, UniqueAccessories, UniqueFlasks, UniqueCharms,
+  UniqueJewels, UniqueSanctumRelics, UniqueTablets, PrecursorTablets`.
+
+### Value policy (why the stash-currency endpoint does not override)
+
+M7.1 live same-minute check (`M7.1-live-market.txt`):
+
+| Source | Divine Orb in chaos |
+|---|---|
+| Exchange overview | **411.2c** |
+| Stash currency `chaosEquivalent` | **321.5c** |
+| Stash currency `receive.value` | 388.0c |
+
+If the stash `chaosEquivalent` replaced the exchange value while `chaos_per_divine` stayed at the
+exchange 411.2c, a Divine Orb would display as **0.78d** instead of 1d and every divine total would
+be understated. The provider therefore:
+
+1. uses the exchange overview for `chaos_per_divine` and for any name it contains;
+2. uses the PoE 1 stash-currency overview only as a fallback for currency/fragment names missing
+   from the exchange;
+3. uses PoE 1 item `chaosValue`, then `divineValue × chaos_per_divine`;
+4. uses PoE 2 item `primaryValue × chaos_per_divine` only when `core.primary == "divine"`; if the
+   primary is chaos, it uses `primaryValue` unchanged.
+
+### Live smoke (2026-11-05)
+
+```text
+real poe1: chaos_per_divine=411.2 names=4910 in 2.58s
+real poe2: chaos_per_divine=9.32  names=1072 in 1.28s
+```
+
+Both ran with a fresh temp cache and only poe.ninja (no credentials). The 90-day/live database is
+not touched. `[LIVE 2026-11-05]`

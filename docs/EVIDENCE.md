@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-05 (end of M7; final report).
+Last updated: 2026-11-05 (end of M7.1; poe.ninja API update).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -80,6 +80,11 @@ Last updated: 2026-11-05 (end of M7; final report).
 | M7-G7 | Clean-clone gate | `M7-clean-clone.txt` | `git clone … && make check && make e2e` | pass | 2026-11-05 |
 | M7-G8 | Final report format (§10) | `docs/evidence/M7.md` | — | filled; unverified list + PoE2 switch steps | 2026-11-05 |
 | M7-G9 | First authenticated read-only live check | user's `auth check` + partial dump | manual (user) | `OK lastSynced=2026-11-04T22:17:34Z tabs=9 items=528`; full dump truncated by a shell grep error | 2026-11-05 |
+| M7.1-G1 | Official poe.ninja API read; full category lists | `POE1_EXCHANGE`, `POE1_ITEMS`, `POE2_EXCHANGE`, `POE2_ITEMS`; `documented_categories...` | `cargo test --lib documented_categories` | pass | 2026-11-05 |
+| M7.1-G2 | PoE1 stash-currency endpoint as fallback | `documented_categories...` (Sacred Orb fills, Divine stays exchange) | `cargo test` | pass; 2 requests, no override | 2026-11-05 |
+| M7.1-G3 | PoE2 item primary conversion; no PoE2 stash currency | `item_prices_use_the_game_specific_value_fields`; request-count assertion | `cargo test` | pass | 2026-11-05 |
+| M7.1-G4 | Real live market smoke | `real_poe1_market_returns_prices`, `real_poe2_market_returns_prices` | `make live-smoke` | pass: 4,910/1,072 names, 411.2/9.32c | 2026-11-05 |
+| M7.1-G5 | User live DB and Kitty icons | `/tmp/stash-tui-live-read.sqlite3` aggregate; user confirmation | manual | Allflame, 528 items, 8 tabs, 9042.9c; icons look correct | 2026-11-05 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -93,7 +98,7 @@ Last updated: 2026-11-05 (end of M7; final report).
 | A11 | mock and poe1 flows; live fails clearly when unavailable | mock/poe1 runs + live PoE2 typed error + no-cookie error | `cargo test`; manual runs | **pass** (PoE1 real prices; live PoE2 typed; live auth needs cookie) | 2026-11-04 |
 | A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
 | A13 | No secrets/account identifiers in fixtures or snapshots | 205-file scan + tracked-file check | `python3` scan (`M7-identifiers.txt`; `M6.1-identifiers.txt`); `git ls-files` | pass; 0 identifier/cookie matches; no credentials/db/logs tracked | 2026-11-05 |
-| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 237 tests, e2e green; see `M7-clean-clone.txt` | 2026-11-05 |
+| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 239 tests, e2e green; see `M7-clean-clone.txt` | 2026-11-05 |
 
 Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
@@ -108,5 +113,5 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M6-e2e.txt`, `docs/evidence/M6-poe1-*.txt`, `docs/evidence/M6-live-errors.txt`,
 `docs/evidence/M6-performance.txt`, `docs/evidence/M6.1.md`, `docs/evidence/M6.1-check.txt`,
 `docs/evidence/M6.1-e2e.txt`, `docs/evidence/M6.1-*.txt`, `docs/evidence/M7.md`,
-`docs/evidence/M7-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
+`docs/evidence/M7.1.md`, `docs/evidence/M7.1-*.txt`, `docs/evidence/M7-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

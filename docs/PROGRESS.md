@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-05 (M7 complete; final report).
+Last updated: 2026-11-05 (M7.1 poe.ninja API update).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -22,8 +22,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M6 Real providers | **done; live-auth checks unverified** | `docs/evidence/M6.md` |
 | M6.1 Cookie file, auth check, snapshot semantics | **done** | `docs/evidence/M6.1.md` |
 | M7 Icons, retention, README, final report | **done** | `docs/evidence/M7.md` |
+| M7.1 poe.ninja API update | **done** | `docs/evidence/M7.1.md` |
 
-`make check` green: **237 tests**, 0 failed, 1 manual/ignored real-capture replay. `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **239 tests**, 0 failed, 3 ignored (real-capture replay + two real-market smokes). `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -212,8 +213,23 @@ succeeded), cookie lifetime, account/game switching, sync action/POST body.
 - **Site drift** and **PoE 2 on Wealthy Exile** remain open.
 - **The 53×116 assumption** should be confirmed by the user (columns × rows).
 
+## M7.1 — poe.ninja API update (done)
+
+- Read the official <https://poe.ninja/docs/api>; the supported surface is economy only.
+- Code now requests the full documented category lists for both games.
+- Added the PoE 1 stash-currency overview (`Currency`, `Fragment`) as a **fallback** for names the
+  exchange lacks. It is not an override: live same-minute Divine Orb was exchange 411.2c vs stash
+  321.5c; overriding would display 0.78d per Divine Orb. PoE 2 has **no** stash-currency endpoint per
+  the docs; PoE 2 currency is exchange-only.
+- PoE 2 item `primaryValue` is multiplied by `chaos_per_divine` only when `core.primary == "divine"`;
+  PoE 1 item `divineValue` is a fallback when `chaosValue` is absent.
+- Wiremock covers both games, the new categories and the exact stash-currency request counts.
+- Real market smoke: PoE1 4,910 names @ 411.2c in 2.58s; PoE2 1,072 names @ 9.32c in 1.28s.
+- User's `/tmp/stash-tui-live-read.sqlite3`: Allflame, 1 snapshot, 528 items, 8 tabs, 9042.9c.
+- Kitty icons confirmed by eye; scroll/popup/resize checklist still nice to verify.
+
 ## Next action
 
-**Stop and report M7.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
+**Stop and report M7.1.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
 Kitty icon check (I cannot see the terminal), a complete authenticated dump/range transcript (the
 user's `auth check` succeeded), a real sync POST, and live PoE2 availability.

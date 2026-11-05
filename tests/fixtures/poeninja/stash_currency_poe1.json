@@ -1,0 +1,39 @@
+{
+  "lines": [
+    {
+      "currencyTypeName": "Divine Orb",
+      "detailsId": "divine-orb",
+      "chaosEquivalent": 401.0,
+      "pay": {},
+      "receive": {}
+    },
+    {
+      "currencyTypeName": "Chaos Orb",
+      "detailsId": "chaos-orb",
+      "chaosEquivalent": 1.0,
+      "pay": {},
+      "receive": {}
+    },
+    {
+      "currencyTypeName": "Sacred Orb",
+      "detailsId": "sacred-orb",
+      "chaosEquivalent": 50.0,
+      "pay": {},
+      "receive": {}
+    }
+  ],
+  "currencyDetails": [
+    {
+      "id": 1,
+      "name": "Divine Orb",
+      "icon": "https://example.invalid/divine.png",
+      "tradeId": "divine"
+    },
+    {
+      "id": 2,
+      "name": "Chaos Orb",
+      "icon": "https://example.invalid/chaos.png",
+      "tradeId": "chaos"
+    }
+  ]
+}

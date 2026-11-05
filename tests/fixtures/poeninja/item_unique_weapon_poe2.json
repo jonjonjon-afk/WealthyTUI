@@ -1,0 +1,4 @@
+{"lines": [
+  {"id": 1, "itemId": "thunderstorm", "name": "Thunderstorm - 20/0", "baseType": "Wand", "category": "Skill gem", "primaryValue": 0.5, "listingCount": 5, "icon": "https://example.invalid/gem.png"},
+  {"id": 2, "itemId": "doomsower", "name": "Doomsower", "baseType": "Sword", "category": "Unique weapon", "primaryValue": 0.01, "listingCount": 9, "icon": "https://example.invalid/sword.png"}
+]}
