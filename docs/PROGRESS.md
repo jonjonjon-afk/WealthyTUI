@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-05 (M7.3 poe.ninja 5xx resilience).
+Last updated: 2026-11-05 (M7.4 no-new-data/read-only wording).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -25,6 +25,7 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M7.1 poe.ninja API update | **done** | `docs/evidence/M7.1.md` |
 | M7.2 Session/login prompt | **done** | `docs/evidence/M7.2.md` |
 | M7.3 poe.ninja 5xx resilience | **done** | `docs/evidence/M7.3.md` |
+| M7.4 no-new-data/read-only wording | **done** | `docs/evidence/M7.4.md` |
 
 `make check` green: **248 tests**, 0 failed, 3 ignored (real-capture replay + two real-market smokes). `make e2e` green, including real mouse interactions and six fault captures.
 
@@ -251,8 +252,15 @@ succeeded), cookie lifetime, account/game switching, sync action/POST body.
 - Tests: skipped category still syncs, transient Currency 500 retry, provider label.
 - Real live dump after the fix: 528 items, 9,555c, 22.8d, rate 418.3c.
 
+## M7.4 — clarify “no new data” and read-only warnings (done)
+
+- “no new data” now says to trigger a sync on wealthyexile.com; the persistent warning says the app
+  re-reads the last site sync and points at `s` instead of `--allow-sync-post`.
+- Both are informational: the site’s `lastSynced` is unchanged; prices are refreshed in memory.
+- No logic change; `make check` 248 passed / 3 ignored and e2e green.
+
 ## Next action
 
-**Stop and report M7.3.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
+**Stop and report M7.4.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
 Kitty icon check (I cannot see the terminal), a complete authenticated dump/range transcript (the
 user's `auth check` succeeded), a real sync POST, and live PoE2 availability.

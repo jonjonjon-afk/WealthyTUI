@@ -136,6 +136,13 @@ A live Sync re-reads Wealthy Exile's `lastSynced` and refreshes poe.ninja prices
 not changed, the UI updates with the fresh prices but no new history snapshot is written (the
 M6.1 duplicate rule). Historical snapshots keep the prices they were recorded with.
 
+When the site has not synced a new stash yet, the status says
+`no new data from Wealthy Exile since …` and then `Read-only: re-reads Wealthy Exile's last sync;
+trigger a new site sync, then press s`. This is informational, not an error. Go to
+<https://wealthyexile.com/stash>, trigger a sync there, wait for `lastSynced` to update, then press
+`s` in the app. Do not use `--allow-sync-post` for normal syncing; it is an unverified upstream POST
+and is disabled by default.
+
 ### Flags
 
 | Flag | Meaning |

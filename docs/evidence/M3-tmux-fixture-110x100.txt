@@ -1,6 +1,6 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│12.3d  n/a  ·  all tabs                          ││10.7d         399c          182c          80c            │
+│12.3d  n/a  ·  all tabs                          ││10.7d         398c          182c          80c            │
 │Synced 2 min ago · read just now                 ││Currency      Skill Gems    Scarabs       Maps           │
 │n/a — need at least 2 snapshots in this range    ││0.5c                                                     │
 │                                                 ││Div. Cards                                               │
@@ -34,7 +34,7 @@
 │[x]   Scarab of Wisp                                                  Fragment …       2       34c       68c│
 │[x]   Scroll of Wisdom                                                Currency …     433   0.0092c        4c│
 │[x]   Rogue's Marker                                                  Currency …  48,213 0.000078c      3.7c│
-│[x]   Less Duration Support                                           Gem Stash        1      2.8c      2.8c│
+│[x]   Less Duration Support                                           Gem Stash        1      2.6c      2.6c│
 │[x]   Automation - 1/23 corrupted                                     Gem Stash        1      1.8c      1.8c│
 │[x]   The Journalist                                                  Divinatio…       1      0.5c      0.5c│
 │[x]   Thunderstorm - 20/0                                             Gem Stash        1     0.03c     0.03c│

@@ -1,0 +1,33 @@
+scripts/e2e.sh
+e2e: dump ok (43 lines in docs/evidence/e2e-dump.txt)
+e2e: demo history ok (5 range lines in docs/evidence/e2e-demo.txt)
+normal quit (q): ok exit=0
+  alt_screen_on=yes alt_screen_off=yes mouse_on=yes mouse_off=yes restore_after_enter=yes marker=yes exit_code=yes quit_key_seen=yes
+panic restore: ok exit=101
+  alt_screen_on=yes alt_screen_off=yes mouse_on=yes mouse_off=yes restore_after_enter=yes marker=yes exit_code=yes panic_message=yes
+e2e: tmux 110x100 capture ok (100 lines in docs/evidence/M3-tmux-mock-110x100.txt)
+e2e: tmux 53x116 capture ok (116 lines in docs/evidence/M3-tmux-mock-53x116.txt)
+e2e: tmux 110x100 capture ok (100 lines in docs/evidence/M3-tmux-fixture-110x100.txt)
+M4 capture: docs/evidence/M4-e2e-initial.txt
+M4 capture: docs/evidence/M4-e2e-30d.txt
+M4 click 30D: ok
+M4 capture: docs/evidence/M4-e2e-7d.txt
+M4 click 7D: ok
+M4 capture: docs/evidence/M4-e2e-sort.txt
+M4 header sort: ok (│[x] -> │[x])
+M4 capture: docs/evidence/M4-e2e-tab.txt
+M4 tab chip: ok (▸Gem Stash)
+M4 capture: docs/evidence/M4-e2e-scroll.txt
+M4 wheel scroll: ok (│[x] -> │[x])
+M4.1 checkbox: 44 diff lines -> docs/evidence/M4.1-e2e-checkbox.diff
+M4.1 search: 89 diff lines -> docs/evidence/M4.1-e2e-search.diff
+M4.1 filters-open: 27 diff lines -> docs/evidence/M4.1-e2e-filters-open.diff
+M4.1 filters-close: 27 diff lines -> docs/evidence/M4.1-e2e-filters-close.diff
+M4.1 snapshot-drill: 106 diff lines -> docs/evidence/M4.1-e2e-snapshot-drill.diff
+M4.1 snapshot-back: 103 diff lines -> docs/evidence/M4.1-e2e-snapshot-back.diff
+M5 fault auth: ok -> docs/evidence/M5-fault-auth.txt
+M5 fault ratelimit: ok -> docs/evidence/M5-fault-ratelimit.txt
+M5 fault timeout: ok -> docs/evidence/M5-fault-timeout.txt
+M5 fault malformed: ok -> docs/evidence/M5-fault-malformed.txt
+M5 fault empty: ok -> docs/evidence/M5-fault-empty.txt
+M5 fault partial: ok -> docs/evidence/M5-fault-partial.txt

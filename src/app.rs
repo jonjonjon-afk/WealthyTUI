@@ -593,7 +593,7 @@ impl AppState {
         self.sync_throttle.record_success(now);
         self.set_message(
             format!(
-                "no new data from Wealthy Exile since {}",
+                "no new data from Wealthy Exile since {} (trigger a sync on wealthyexile.com)",
                 crate::timefmt::format_utc(taken_at)
             ),
             now,
@@ -1135,7 +1135,9 @@ mod tests {
         state.apply_sync_no_new_data(data, prices, 7, now - 3_600_000, now);
         assert_eq!(
             state.status_message.as_deref(),
-            Some("no new data from Wealthy Exile since 2027-01-15 07:00")
+            Some(
+                "no new data from Wealthy Exile since 2027-01-15 07:00 (trigger a sync on wealthyexile.com)"
+            )
         );
         assert_eq!(state.visible_total_divines(), before);
         assert_eq!(state.snapshot_id, 7);

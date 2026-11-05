@@ -371,13 +371,12 @@ impl StashProvider for WealthyExileProvider {
                     self.set_warning(Some("Stash sync requested; read again shortly".to_owned()));
                 } else {
                     self.set_warning(Some(
-                        "Read-only: sync POST disabled (pass --allow-sync-post)".to_owned(),
+                        "Read-only: re-reads Wealthy Exile's last sync; trigger a new site sync, then press s".to_owned(),
                     ));
                 }
             }
             None => self.set_warning(Some(
-                "Read-only: sync action not discovered; refresh from the Wealthy Exile site"
-                    .to_owned(),
+                "Read-only: re-reads Wealthy Exile's last sync".to_owned(),
             )),
         }
         Ok(parsed)
