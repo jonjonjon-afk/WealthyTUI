@@ -8,6 +8,7 @@ use ratatui::crossterm::event::{self, Event};
 use crate::app::{Action, AppState};
 use crate::hit::HitRegistry;
 use crate::icons::IconRuntime;
+use crate::login;
 use crate::model::Timestamp;
 use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
@@ -183,6 +184,44 @@ pub fn run(
                 Err(error) => {
                     state.accept_suspicious = false;
                     state.status_error = Some(format!("Could not open the database: {error}"));
+                }
+            }
+        }
+
+        if state.open_login_requested {
+            state.open_login_requested = false;
+            let now = crate::SystemClock.now();
+            if login::open_login_page() {
+                state.set_message("Opened wealthyexile.com/stash in your browser", now);
+            } else {
+                state.status_error = Some(
+                    "Could not open a browser; visit https://wealthyexile.com/stash".to_owned(),
+                );
+            }
+        }
+
+        if let Some(mode) = state.save_cookie_requested.take() {
+            let now = crate::SystemClock.now();
+            if login::cookie_helper_path().is_none() {
+                state.status_error =
+                    Some("scripts/we_cookie.py was not found; run the helper manually".to_owned());
+            } else {
+                crate::terminal::suspend(terminal)?;
+                let result = login::run_cookie_helper(mode);
+                crate::terminal::resume(terminal)?;
+                match result {
+                    Ok(status) if status.success() => {
+                        state.session_prompt = None;
+                        state.set_message("Cookie updated — retrying", now);
+                        crate::app::update(state, Action::Sync);
+                    }
+                    Ok(_) => {
+                        state.status_error =
+                            Some("Cookie helper failed; check its output".to_owned());
+                    }
+                    Err(error) => {
+                        state.status_error = Some(format!("Could not run cookie helper: {error}"));
+                    }
                 }
             }
         }

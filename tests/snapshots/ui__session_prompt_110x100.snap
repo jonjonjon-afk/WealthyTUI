@@ -1,0 +1,104 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
+│56.4d  0.024d/h  ·  all tabs                     ││17.1d         15.5d         8.1d          5.5d           │
+│Wealthy Exile synced 2 min ago · read 1 min ago  ││Currency      Fragments     Essences      Delirium Orbs  │
+│Sync re-reads Wealthy Exile's last sync          ││5.3d          1.4d          1.4d          357c           │
+│57.5d│                                           ││Skill Gems    Scarabs       Maps          Tablets        │
+│     │                                          ⣀││221c          217c          2.4c                         │
+│     │                                    ⣀⡠⠤⠒⠊⠉ ││Div. Cards    Uniq. Armours Uniq. Weapons                │
+│     │                            ⢀⣀⠤⠤⠒⠒⠉⠉       ││                                                         │
+│     │                     ⢀⣀⡠⠤⠔⠒⠉⠁              ││                                                         │
+│     │              ⢀⣀⠤⠔⠒⠊⠉⠁                     ││                                                         │
+│     │       ⢀⣀⡠⠤⠔⠒⠉⠁                            ││                                                         │
+│     │ ⣀⡠⠤⠒⠊⠉⠁                                   ││                                                         │
+│     │⠉                                          ││                                                         │
+│51.1d│                                           ││                                                         │
+│     └───────────────────────────────────────────││                                                         │
+│Jan 08                                     Jan 15││                                                         │
+└─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
+ Delirium Stash     Essence Stash                                                                             
+[Tabs]  Snapshots                                                                                             
+[ / Search… ] [Filters]                                                                               [⟳ Sync]
+┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│[x]   Name                                                            Tab        Qty     Price     Total▼   │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│[x]  ▸Breach Splinter                                                 Fragment …   3,557      1.2c     10.4d│
+│[x]   Divine Orb                                                      Currency …       7      394c        7d│
+│[x]   Simulacrum Splinter                                             Fragment …     230      7.6c      4.4d│
+│[x]   Perfect Essence of Flames                                       Essence S…       4      345c      3.5d│
+│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      236c        3d│
+│[x]   Greater Essence of Haste                                        Essence S…      14       78c      2.8d│
+│[x]   Liquid Emotion (Guilt)                                          Delirium …      25       44c      2.8d│
+│[x]   Liquid Emotion (Ire)                                            Delirium …      69       16c      2.7d│
+│[x]   Artificer's Orb                                                 Currency …     103      7.9c      2.1d│
+│[x]   Thunderstorm - 20/0                                             Gem Stash        2      382c      1.9d│
+│[x]   Orb of Annulment                                                Currency …      15       49c      1.9d│
+│[x]   Essence of the Body                                             Essence S…      61       12c      1.8d│
+│[x]   Chaos Orb                                                       Currency …     720        1c      1.8d│
+│[x]   Harvest Scarab of Doubling                                      Fragment …       4      142c      1.4d│
+│[x]   Waystone (Tier 15)                                              Map Stash       28       19c      1.4d│
+│[x]   Regal Orb                                                       Currency …     308      1.5c      1.2d│
+│[x]   Exalted Orb                                                     Currency …     833      0.6c      1.2d│
+│[x]   Prismatic Catalyst                                              Misc Stash       5       81c        1d│
+│[x]   Precursor Tablet (Irradiated)                                   Map Stash        3      119c      357c│
+│[x]   Expedition┌ Wealthy Exile login ─────────────────────────────────────────────────────┐   60c      242c│
+│[x]   The Journa│Wealthy Exile did not accept the saved cookie.                            │  221c      221c│
+│[x]   Morior Inv│Log in at https://wealthyexile.com/stash                                  │  201c      201c│
+│[x]   Rogue's Ma│                                                                          │.0059c      163c│
+│[x]   Scroll of │Save the new cookie (re-read on retry):                                   │  0.2c      140c│
+│[x]   Uncut Supp│  python3 scripts/we_cookie.py --write   # Firefox                        │   35c      139c│
+│[x]   Chromatic │  python3 scripts/we_cookie.py --paste   # any browser                    │  4.2c       81c│
+│[x]   The Three │                                                                          │  7.8c       16c│
+│[x]   Widowhail │[c] Save Firefox  [v] Paste cookie                                        │  0.6c      2.4c│
+│                │[o] Open site  [r] Retry sync  [Esc] Close                                │                │
+│                │                                                                          │                │
+│                └──────────────────────────────────────────────────────────────────────────┘                │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+stash-tui · source=live · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /tmp/stash-tui-e…

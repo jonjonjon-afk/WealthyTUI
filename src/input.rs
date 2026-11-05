@@ -17,6 +17,22 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return true;
     }
 
+    if state.session_prompt.is_some() {
+        let action = match key.code {
+            KeyCode::Esc => Some(Action::CloseSessionPrompt),
+            KeyCode::Char('o') => Some(Action::OpenLoginPage),
+            KeyCode::Char('c') => Some(Action::SaveCookie(crate::login::CookieSaveMode::Firefox)),
+            KeyCode::Char('v') => Some(Action::SaveCookie(crate::login::CookieSaveMode::Paste)),
+            KeyCode::Char('r') => Some(Action::RetrySession),
+            KeyCode::Char('q') => return true,
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
     if state.filters_open {
         let action = match key.code {
             KeyCode::Esc => Some(Action::ToggleFilters),
@@ -79,6 +95,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char('o') => Some(Action::CycleSort),
         KeyCode::Char('r') => Some(Action::ReverseSort),
         KeyCode::Char('s') => Some(Action::Sync),
+        KeyCode::Char('L') if state.is_live() => Some(Action::OpenSessionPrompt),
         KeyCode::Char('y') => Some(Action::AcceptSuspicious),
         KeyCode::Char('a') => Some(Action::ToggleAll),
         KeyCode::Down => Some(Action::MoveCursor(1)),
@@ -198,6 +215,33 @@ mod tests {
 
     fn key(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn the_login_prompt_keys_work() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        state.open_session_prompt("test");
+        assert!(!handle_key(&mut state, key(KeyCode::Char('o'))));
+        assert!(state.open_login_requested);
+        handle_key(&mut state, key(KeyCode::Char('c')));
+        assert_eq!(
+            state.save_cookie_requested,
+            Some(crate::login::CookieSaveMode::Firefox)
+        );
+        handle_key(&mut state, key(KeyCode::Char('v')));
+        assert_eq!(
+            state.save_cookie_requested,
+            Some(crate::login::CookieSaveMode::Paste)
+        );
+        handle_key(&mut state, key(KeyCode::Esc));
+        assert!(state.session_prompt.is_none());
+
+        handle_key(&mut state, key(KeyCode::Char('L')));
+        assert!(state.session_prompt.is_some());
+        handle_key(&mut state, key(KeyCode::Char('r')));
+        assert!(state.session_prompt.is_none());
+        assert!(state.pending_sync);
     }
 
     #[test]

@@ -61,7 +61,10 @@ pub fn render(
     let area = frame.area();
     // Clear last frame's image cells first: this is what prevents Kitty ghosts on scroll, resize
     // and mode changes. Popups never get images drawn under them.
-    icons.begin_frame(frame, !state.filters_open && state.status_error.is_none());
+    icons.begin_frame(
+        frame,
+        !state.filters_open && state.session_prompt.is_none() && state.status_error.is_none(),
+    );
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
         render_too_small(area, frame);
         return;
@@ -113,6 +116,107 @@ pub fn render(
     render_status(state, frame, chunks[4]);
     if state.filters_open {
         render_filters(state, hits, frame, area);
+    }
+    if state.session_prompt.is_some() {
+        render_session_prompt(state, hits, frame, area);
+    }
+}
+
+fn render_session_prompt(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let Some(prompt) = &state.session_prompt else {
+        return;
+    };
+    let width = area.width.saturating_sub(6).clamp(40, 76);
+    let height = 12u16.min(area.height.saturating_sub(2));
+    if area.width < 40 || area.height < height {
+        return;
+    }
+    let popup = Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + (area.height - height) / 2,
+        width,
+        height,
+    );
+    frame.render_widget(Clear, popup);
+    hits.push(popup, Action::CloseSessionPrompt);
+    let block = Block::bordered()
+        .title(" Wealthy Exile login ")
+        .border_style(Style::default().fg(Color::Yellow));
+    let inner = block.inner(popup);
+    frame.render_widget(block, popup);
+    if inner.width < 10 || inner.height < 6 {
+        return;
+    }
+    let line = |text: &str| truncate_display(text, inner.width as usize);
+    let lines = vec![
+        Line::from(Span::styled(
+            line(&prompt.reason),
+            Style::default().fg(Color::Yellow),
+        )),
+        Line::from(line("Log in at https://wealthyexile.com/stash")),
+        Line::from(""),
+        Line::from(line("Save the new cookie (re-read on retry):")),
+        Line::from(line("  python3 scripts/we_cookie.py --write   # Firefox")),
+        Line::from(line(
+            "  python3 scripts/we_cookie.py --paste   # any browser",
+        )),
+        Line::from(""),
+    ];
+    frame.render_widget(
+        Paragraph::new(lines),
+        Rect::new(inner.x, inner.y, inner.width, inner.height.min(7)),
+    );
+
+    let mut y = inner.y + 7;
+    if y >= inner.y + inner.height {
+        return;
+    }
+    let buttons: [(&str, Action, u16); 2] = [
+        (
+            "[c] Save Firefox",
+            Action::SaveCookie(crate::login::CookieSaveMode::Firefox),
+            16,
+        ),
+        (
+            "[v] Paste cookie",
+            Action::SaveCookie(crate::login::CookieSaveMode::Paste),
+            16,
+        ),
+    ];
+    let mut x = inner.x;
+    for (label, action, width) in buttons {
+        if x + width > inner.x + inner.width {
+            break;
+        }
+        let rect = Rect::new(x, y, width, 1);
+        frame.render_widget(Paragraph::new(label), rect);
+        hits.push(rect, action);
+        x += width + 2;
+    }
+    y += 1;
+    if y < inner.y + inner.height {
+        let open = "[o] Open site";
+        let retry = "[r] Retry sync";
+        let close = "[Esc] Close";
+        let mut x = inner.x;
+        for (label, action, width) in [
+            (open, Action::OpenLoginPage, 13u16),
+            (retry, Action::RetrySession, 14),
+            (close, Action::CloseSessionPrompt, 11),
+        ] {
+            if x + width > inner.x + inner.width {
+                break;
+            }
+            let rect = Rect::new(x, y, width, 1);
+            frame.render_widget(Paragraph::new(label), rect);
+            hits.push(rect, action);
+            x += width + 2;
+        }
     }
 }
 

@@ -1,0 +1,22 @@
+$ tmux: ./target/debug/stash-tui --source live --game poe2 --no-icons --db /tmp/.../live.db
+(press L -> login prompt)
+│                ┌ Wealthy Exile login ─────────────────────────────────────────────────────┐                │
+│                │Update the Wealthy Exile session cookie.                                  │                │
+│                │Log in at https://wealthyexile.com/stash                                  │                │
+│                │                                                                          │                │
+│                │Save the new cookie (re-read on retry):                                   │                │
+│                │  python3 scripts/we_cookie.py --write   # Firefox                        │                │
+│                │  python3 scripts/we_cookie.py --paste   # any browser                    │                │
+│                │                                                                          │                │
+│                │[c] Save Firefox  [v] Paste cookie                                        │                │
+│                │[o] Open site  [r] Retry sync  [Esc] Close                                │                │
+│                │                                                                          │                │
+│                └──────────────────────────────────────────────────────────────────────────┘                │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+(press c -> fake helper runs, TUI resumes and retries)
+helper ran: yes
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ERROR: Wealthy Exile is unavailable — check your connection · q quit

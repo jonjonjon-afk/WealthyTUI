@@ -6,7 +6,7 @@ variant below has a row and that the text matches the code.
 
 | Variant | Status-bar text | What the user should do |
 |---|---|---|
-| `AuthExpired` | `Session expired — update WEALTHY_EXILE_COOKIE` | Log in to Wealthy Exile and copy the fresh session cookie into `WEALTHY_EXILE_COOKIE`. |
+| `AuthExpired` | `Session expired — press L for login help` | Press `L` in the app (or run `stash-tui auth login`), log in at wealthyexile.com/stash, save the cookie with `scripts/we_cookie.py`, then retry. |
 | `RateLimited` | `Rate limited — retrying in 42s` | Wait for the retry delay; the next sync is blocked until then. |
 | `Timeout` | `Sync timed out — try again` | Check the connection and press Sync again. |
 | `Server` | `Wealthy Exile server error (HTTP 503)` | Wait and retry; the server or upstream is failing. |

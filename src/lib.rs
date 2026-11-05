@@ -18,6 +18,7 @@ pub mod hit;
 pub mod icons;
 pub mod input;
 pub mod logging;
+pub mod login;
 pub mod model;
 pub mod money;
 pub mod paths;

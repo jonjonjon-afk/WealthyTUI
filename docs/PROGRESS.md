@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-05 (M7.1 poe.ninja API update).
+Last updated: 2026-11-05 (M7.2 session/login prompt).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -23,8 +23,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M6.1 Cookie file, auth check, snapshot semantics | **done** | `docs/evidence/M6.1.md` |
 | M7 Icons, retention, README, final report | **done** | `docs/evidence/M7.md` |
 | M7.1 poe.ninja API update | **done** | `docs/evidence/M7.1.md` |
+| M7.2 Session/login prompt | **done** | `docs/evidence/M7.2.md` |
 
-`make check` green: **239 tests**, 0 failed, 3 ignored (real-capture replay + two real-market smokes). `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **245 tests**, 0 failed, 3 ignored (real-capture replay + two real-market smokes). `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -228,8 +229,19 @@ succeeded), cookie lifetime, account/game switching, sync action/POST body.
 - User's `/tmp/stash-tui-live-read.sqlite3`: Allflame, 1 snapshot, 528 items, 8 tabs, 9042.9c.
 - Kitty icons confirmed by eye; scroll/popup/resize checklist still nice to verify.
 
+## M7.2 — session/login prompt (done)
+
+- On `AuthExpired`, the app auto-opens a **Wealthy Exile login** modal and the status text points at
+  `L`. `L` reopens it; `o` opens the site; `c`/`v` suspend the TUI and run the cookie helper
+  (`--write`/`--paste`); `r` retries; `Esc` closes.
+- A successful helper run resumes the TUI, closes the modal and re-syncs automatically with the
+  credential re-read from disk.
+- `stash-tui auth login` opens the site and prints the helper commands from a normal terminal.
+- Tested with fake helper and fake `xdg-open`; the real interactive paste and real browser opening
+  are left for the user.
+
 ## Next action
 
-**Stop and report M7.1.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
+**Stop and report M7.2.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
 Kitty icon check (I cannot see the terminal), a complete authenticated dump/range transcript (the
 user's `auth check` succeeded), a real sync POST, and live PoE2 availability.

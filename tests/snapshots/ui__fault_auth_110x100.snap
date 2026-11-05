@@ -46,18 +46,18 @@ expression: screen
 │[x]   Exalted Orb                                                     Currency …     833      0.6c      1.2d│
 │[x]   Prismatic Catalyst                                              Misc Stash       5       81c        1d│
 │[x]   Precursor Tablet (Irradiated)                                   Map Stash        3      119c      357c│
-│[x]   Expedition Logbook                                              Fragment …       4       60c      242c│
-│[x]   The Journalist                                                  Misc Stash       1      221c      221c│
-│[x]   Morior Invictus                                                 Unique St…       1      201c      201c│
-│[x]   Rogue's Marker                                                  Misc Stash  27,544   0.0059c      163c│
-│[x]   Scroll of Wisdom                                                Misc Stash     688      0.2c      140c│
-│[x]   Uncut Support Gem (Level 18)                                    Gem Stash        4       35c      139c│
-│[x]   Chromatic Orb                                                   Misc Stash      19      4.2c       81c│
-│[x]   The Three Dragons                                               Unique St…       2      7.8c       16c│
-│[x]   Widowhail                                                       Unique St…       4      0.6c      2.4c│
-│                                                                                                            │
-│                                                                                                            │
-│                                                                                                            │
+│[x]   Expedition┌ Wealthy Exile login ─────────────────────────────────────────────────────┐   60c      242c│
+│[x]   The Journa│Wealthy Exile did not accept the saved cookie.                            │  221c      221c│
+│[x]   Morior Inv│Log in at https://wealthyexile.com/stash                                  │  201c      201c│
+│[x]   Rogue's Ma│                                                                          │.0059c      163c│
+│[x]   Scroll of │Save the new cookie (re-read on retry):                                   │  0.2c      140c│
+│[x]   Uncut Supp│  python3 scripts/we_cookie.py --write   # Firefox                        │   35c      139c│
+│[x]   Chromatic │  python3 scripts/we_cookie.py --paste   # any browser                    │  4.2c       81c│
+│[x]   The Three │                                                                          │  7.8c       16c│
+│[x]   Widowhail │[c] Save Firefox  [v] Paste cookie                                        │  0.6c      2.4c│
+│                │[o] Open site  [r] Retry sync  [Esc] Close                                │                │
+│                │                                                                          │                │
+│                └──────────────────────────────────────────────────────────────────────────┘                │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
@@ -101,4 +101,4 @@ expression: screen
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-ERROR: Session expired — update WEALTHY_EXILE_COOKIE · q quit
+ERROR: Session expired — press L for login help · q quit

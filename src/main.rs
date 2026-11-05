@@ -39,6 +39,20 @@ fn main() -> ExitCode {
 }
 
 /// One read-only GET; no database path is even computed.
+fn run_auth_login() -> Result<ExitCode> {
+    println!("Log in at {}", stash_tui::login::LOGIN_URL);
+    if stash_tui::login::open_login_page() {
+        println!("Opened it in your browser.");
+    } else {
+        println!("Could not open a browser; open the URL manually.");
+    }
+    println!("Then save the cookie; the app re-reads it on the next sync:");
+    println!("  python3 scripts/we_cookie.py --write   # Firefox");
+    println!("  python3 scripts/we_cookie.py --paste   # any browser");
+    println!("Check it with: stash-tui auth check");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run_auth_check() -> Result<ExitCode> {
     let provider = WealthyExileProvider::new(WealthyConfig::new(Game::Poe1, false))?;
     let result = stash_tui::auth::check(&provider, &SystemClock);
@@ -109,6 +123,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
         })
     ) {
         return run_auth_check();
+    }
+    if matches!(
+        cli.command,
+        Some(Command::Auth {
+            action: AuthCommand::Login
+        })
+    ) {
+        return run_auth_login();
     }
     if let Some(Command::Db {
         action: DbCommand::Compact { apply },
@@ -394,6 +416,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
     );
     if let Some(error) = initial_error {
         state.status_error = Some(error.status_text());
+        if error == SyncError::AuthExpired {
+            state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+        }
     }
     if sync_config.fault.is_some() {
         // Fault demos load the last good snapshot first, then trigger the failing sync.

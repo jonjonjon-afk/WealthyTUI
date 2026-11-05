@@ -321,7 +321,7 @@ fn non_default_state_snapshots() {
     insta::assert_snapshot!("state_stale_110x100", screen);
 
     let mut error = base.clone();
-    error.status_error = Some("Session expired — update WEALTHY_EXILE_COOKIE".to_owned());
+    error.status_error = Some("Session expired — press L for login help".to_owned());
     let (screen, _) = render(&error, 110, 100);
     assert!(screen.contains("ERROR:"), "{screen}");
     assert!(
@@ -638,6 +638,15 @@ fn images_are_not_drawn_under_the_filters_popup() {
     );
 
     state.status_error = None;
+    state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+    let _ = render_with_icons(&state, 110, 100, &mut icons);
+    assert!(
+        icons.drawn_rects().is_empty(),
+        "no image may be drawn under the login prompt"
+    );
+    state.session_prompt = None;
+
+    state.status_error = None;
     let _ = render_with_icons(&state, 110, 100, &mut icons);
     let _ = icons.drawn_rects().first().copied().expect("image drawn");
     state.scroll = 2;
@@ -653,6 +662,41 @@ fn images_are_not_drawn_under_the_filters_popup() {
         icons.drawn_rects().is_empty(),
         "leaving the table clears images"
     );
+}
+
+#[test]
+fn the_login_prompt_renders_and_is_clickable() {
+    let mut state = state_for(Source::Mock);
+    state.source = "live".to_owned();
+    state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+    let (screen, hits) = render(&state, 110, 100);
+    for expected in [
+        "Wealthy Exile login",
+        "wealthyexile.com/stash",
+        "[c] Save Firefox",
+        "[v] Paste cookie",
+        "[o] Open site",
+        "[r] Retry sync",
+        "[Esc] Close",
+    ] {
+        assert!(screen.contains(expected), "missing {expected:?}:\n{screen}");
+    }
+    for action in [
+        Action::OpenLoginPage,
+        Action::SaveCookie(stash_tui::login::CookieSaveMode::Firefox),
+        Action::SaveCookie(stash_tui::login::CookieSaveMode::Paste),
+        Action::RetrySession,
+        Action::CloseSessionPrompt,
+    ] {
+        assert!(
+            hits.iter().any(|(_, hit)| *hit == action),
+            "missing hit rect for {action:?}"
+        );
+    }
+    insta::assert_snapshot!("session_prompt_110x100", screen);
+
+    let (small, _) = render(&state, 53, 116);
+    assert!(small.contains("Wealthy Exile login"), "{small}");
 }
 
 #[test]
@@ -863,7 +907,11 @@ fn fault_state_snapshots() {
     ];
     for (name, error) in cases {
         let mut state = state_for(Source::Mock);
-        state.status_error = Some(error.status_text());
+        if error == SyncError::AuthExpired {
+            state.apply_sync_failure(error.clone(), state.now);
+        } else {
+            state.status_error = Some(error.status_text());
+        }
         let (screen, _) = render(&state, 110, 100);
         assert!(screen.contains("Divine Orb"), "last good data must remain");
         assert!(screen.contains(&error.status_text()), "{screen}");

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::aggregate::{self, CategorySlice, Range, RangeSummary, summarize};
 use crate::errors::SyncError;
+use crate::login::CookieSaveMode;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
 };
@@ -175,6 +176,11 @@ pub enum Action {
     ClearFilters,
     SelectSnapshot(i64),
     ExitSnapshot,
+    OpenSessionPrompt,
+    CloseSessionPrompt,
+    OpenLoginPage,
+    SaveCookie(CookieSaveMode),
+    RetrySession,
 }
 
 /// Static metadata that comes from the sync/store rather than from the stash itself.
@@ -202,6 +208,11 @@ pub struct PendingSuspicion {
     pub taken_at: Timestamp,
     pub price_stats: PriceStats,
     pub provider_warning: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionPrompt {
+    pub reason: String,
 }
 
 #[derive(Debug, Clone)]
@@ -234,6 +245,9 @@ pub struct AppState {
     pub pending_sync: bool,
     pub suspicious: Option<PendingSuspicion>,
     pub accept_suspicious: bool,
+    pub session_prompt: Option<SessionPrompt>,
+    pub open_login_requested: bool,
+    pub save_cookie_requested: Option<CookieSaveMode>,
     pub price_stats: PriceStats,
     pub provider_warning: Option<String>,
     pub source: String,
@@ -296,6 +310,9 @@ impl AppState {
             pending_sync: false,
             suspicious: None,
             accept_suspicious: false,
+            session_prompt: None,
+            open_login_requested: false,
+            save_cookie_requested: None,
             price_stats: PriceStats::default(),
             provider_warning: None,
             source: meta.source,
@@ -529,6 +546,7 @@ impl AppState {
         self.pending_sync = false;
         self.suspicious = None;
         self.accept_suspicious = false;
+        self.session_prompt = None;
         self.status_error = None;
         self.sync_throttle.record_success(now);
         if suspicious_confirmed {
@@ -570,6 +588,7 @@ impl AppState {
         self.pending_sync = false;
         self.suspicious = None;
         self.accept_suspicious = false;
+        self.session_prompt = None;
         self.status_error = None;
         self.sync_throttle.record_success(now);
         self.set_message(
@@ -590,6 +609,7 @@ impl AppState {
         self.pending_sync = false;
         self.now = now;
         self.league = pending.league.clone();
+        self.session_prompt = None;
         let total_chaos = pending.total_chaos;
         let previous_total_chaos = pending.previous_total_chaos;
         self.suspicious = Some(pending);
@@ -611,10 +631,24 @@ impl AppState {
         self.status_error = Some(error.status_text());
         self.status_message = None;
         self.status_message_until = None;
+        if error == SyncError::AuthExpired {
+            self.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+        }
         self.sync_throttle.record_error(&error, now);
         if error != SyncError::AuthExpired {
             self.sync_throttle.record_attempt(now);
         }
+    }
+
+    /// Show the login/session modal. Also used for an initial auth failure.
+    pub fn open_session_prompt(&mut self, reason: impl Into<String>) {
+        self.session_prompt = Some(SessionPrompt {
+            reason: reason.into(),
+        });
+        self.filters_open = false;
+        self.search_focused = false;
+        self.open_login_requested = false;
+        self.save_cookie_requested = None;
     }
 
     /// Clamp scroll/cursor after a resize or a filter change. `capacity` is the number of visible
@@ -851,6 +885,20 @@ pub fn update(state: &mut AppState, action: Action) {
             state.set_message(format!("Loading snapshot {id}…"), state.now);
         }
         Action::ExitSnapshot => state.exit_snapshot(),
+        Action::OpenSessionPrompt => {
+            state.open_session_prompt("Update the Wealthy Exile session cookie.");
+        }
+        Action::CloseSessionPrompt => state.session_prompt = None,
+        Action::OpenLoginPage => state.open_login_requested = true,
+        Action::SaveCookie(mode) => {
+            state.save_cookie_requested = Some(mode);
+            state.status_message = None;
+            state.status_error = None;
+        }
+        Action::RetrySession => {
+            state.session_prompt = None;
+            update(state, Action::Sync);
+        }
         Action::Sync => {
             if state.is_historical() {
                 state.set_message("Sync is disabled while viewing a snapshot", state.now);
@@ -1032,6 +1080,38 @@ mod tests {
     }
 
     #[test]
+    fn auth_failure_opens_the_login_prompt_and_retry_requests_a_sync() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        state.now = 1_800_000_000_000;
+        state.apply_sync_failure(SyncError::AuthExpired, state.now);
+        assert!(state.session_prompt.is_some());
+        assert_eq!(
+            state.status_error.as_deref(),
+            Some("Session expired — press L for login help")
+        );
+
+        update(&mut state, Action::CloseSessionPrompt);
+        assert!(state.session_prompt.is_none());
+
+        update(&mut state, Action::OpenSessionPrompt);
+        assert!(state.session_prompt.is_some());
+        update(&mut state, Action::OpenLoginPage);
+        assert!(state.open_login_requested);
+        update(
+            &mut state,
+            Action::SaveCookie(crate::login::CookieSaveMode::Paste),
+        );
+        assert_eq!(
+            state.save_cookie_requested,
+            Some(crate::login::CookieSaveMode::Paste)
+        );
+        update(&mut state, Action::RetrySession);
+        assert!(state.session_prompt.is_none());
+        assert!(state.pending_sync, "auth failures retry immediately");
+    }
+
+    #[test]
     fn live_sync_says_it_re_reads_the_last_sync() {
         let mut state = state();
         state.source = "live".to_owned();
@@ -1115,7 +1195,7 @@ mod tests {
         assert!(!state.syncing);
         assert_eq!(
             state.status_error.as_deref(),
-            Some("Session expired — update WEALTHY_EXILE_COOKIE")
+            Some("Session expired — press L for login help")
         );
     }
 

@@ -67,7 +67,7 @@ impl SyncError {
     /// Exactly one readable status-bar line. Never includes a response body.
     pub fn status_text(&self) -> String {
         match self {
-            Self::AuthExpired => "Session expired — update WEALTHY_EXILE_COOKIE".to_owned(),
+            Self::AuthExpired => "Session expired — press L for login help".to_owned(),
             Self::RateLimited { retry_after } => {
                 format!("Rate limited — retrying in {retry_after}s")
             }
@@ -93,7 +93,7 @@ impl SyncError {
     pub fn advice(&self) -> &'static str {
         match self {
             Self::AuthExpired => {
-                "Log in to Wealthy Exile and copy the fresh session cookie into WEALTHY_EXILE_COOKIE."
+                "Press L in the app (or run `stash-tui auth login`), log in, save the cookie with scripts/we_cookie.py, then retry."
             }
             Self::RateLimited { .. } => {
                 "Wait for the retry delay; the next sync is blocked until then."

@@ -67,6 +67,11 @@ Check it without writing a database:
 # or EXPIRED / NO_CREDENTIAL / UNEXPECTED status=...
 ```
 
+If the session expires, the app opens a **Wealthy Exile login** prompt automatically. It can open
+<https://wealthyexile.com/stash>, run the cookie helper (`[c]` Firefox, `[v]` hidden paste) while the
+TUI is suspended, and retry the sync after the cookie is saved. `stash-tui auth login` does the
+same from a normal terminal (opens the site and prints the helper commands).
+
 Credential precedence (first non-empty wins):
 
 1. `WEALTHY_EXILE_COOKIE_HEADER` — complete header
@@ -152,6 +157,7 @@ M6.1 duplicate rule). Historical snapshots keep the prices they were recorded wi
 Subcommands:
 
 - `stash-tui auth check` — one `GET /stash`, one line, no database.
+- `stash-tui auth login` — open the login page and print the cookie-helper commands.
 - `stash-tui db compact [--apply]` — dry-run by default; keeps 7 days of full item detail, hourly
   detail for 30 days, daily beyond, and always keeps totals. `--apply` backs up the database first,
   deletes old item rows in one transaction, then VACUUMs. Defaults to the live database; pass `--db`
@@ -179,6 +185,7 @@ There is no auto-sync setting.
 |---|---|
 | `q`, `Esc`, `Ctrl+C` | Quit (second `Esc` when search/filters are open) |
 | `s` | Sync / re-read Wealthy Exile's last sync |
+| `L` | Open the Wealthy Exile login prompt (live) |
 | `y` | Accept a held suspicious result |
 | `/` | Focus search; type to filter; `Enter`/`Esc` to blur |
 | `f` | Open/close Filters |
@@ -195,7 +202,8 @@ There is no auto-sync setting.
 | `Home` / `End` | Top / bottom |
 | `l` or `Esc` | Leave a historical snapshot view |
 
-In the Filters popup: `Esc` closes; digits/`.` edit the minimum value; `c` cycles category; `t`
+In the login prompt: `o` opens the site, `c` saves the Firefox cookie, `v` pastes a Cookie header,
+`r` retries, `Esc` closes. In the Filters popup: `Esc` closes; digits/`.` edit the minimum value; `c` cycles category; `t`
 cycles tab; `x` clears; `q` quits.
 
 ## Mouse map
@@ -241,7 +249,7 @@ frame ~5.5 ms, below the 50 ms budget.
 
 | Symptom | What to do |
 |---|---|
-| `EXPIRED` from `auth check` | Log in to Wealthy Exile again, re-run `scripts/we_cookie.py --write` or `--paste`, then `auth check` |
+| `EXPIRED` from `auth check` | Press `L` in the app (or run `stash-tui auth login`), log in, save the cookie with `scripts/we_cookie.py`, then retry |
 | `NO_CREDENTIAL` | The cookie file/env var is missing; see “Saving the cookie” |
 | `UNEXPECTED status=429` | Rate limited; wait for the backoff/`Retry-After` window |
 | Wrong league in the header/status | Pass `--league <id>`; live otherwise uses the league reported by the stash page |

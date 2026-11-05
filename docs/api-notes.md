@@ -223,7 +223,7 @@ legacy `/api/stash` route. `[REF 45478df:.env.example]` `[REF 45478df:README.md:
 is out of scope). We reuse the cookie the user's browser already has. The cookie is a credential:
 config file `0600` or an env var, never logged, never in fixtures. Env names:
 `WEALTHY_EXILE_COOKIE` (accept `WEALTHY_EXILE_TOKEN` as an alias) and `WEALTHY_EXILE_COOKIE_NAME`
-(default `session`). This matches the error text the SPEC asks for ("update WEALTHY_EXILE_COOKIE").
+(default `session`). The TUI status text now points at the login prompt (`L`); `auth check` still prints the typed status.
 
 The old `/api/stash` JSON route is **gone**: unauthenticated it now returns **404**, so the reference's
 legacy branch is dead code. `[LIVE 2026-11-04]`

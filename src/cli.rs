@@ -85,6 +85,8 @@ pub enum Command {
 pub enum AuthCommand {
     /// One GET /stash with the Wealthy Exile cookie; prints OK/EXPIRED/NO_CREDENTIAL/UNEXPECTED.
     Check,
+    /// Open the login page and print how to save a fresh cookie.
+    Login,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]

@@ -11,6 +11,7 @@ use std::sync::Once;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{DisableMouseCapture, EnableMouseCapture};
 use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{EnterAlternateScreen, enable_raw_mode};
 
 static PANIC_HOOK: Once = Once::new();
 
@@ -41,6 +42,24 @@ impl Drop for Session {
         let _ = ratatui::try_restore();
         tracing::debug!("terminal restored");
     }
+}
+
+/// Leave the TUI so an interactive child process (the cookie helper) can use the terminal.
+/// The panic hook and mouse capture are restored by [`resume`].
+pub fn suspend(terminal: &mut DefaultTerminal) -> io::Result<()> {
+    let _ = terminal;
+    execute!(stdout(), DisableMouseCapture)?;
+    ratatui::try_restore()
+}
+
+/// Re-enter the alternate screen/raw mode after [`suspend`].
+pub fn resume(terminal: &mut DefaultTerminal) -> io::Result<()> {
+    enable_raw_mode()?;
+    execute!(stdout(), EnterAlternateScreen)?;
+    execute!(stdout(), EnableMouseCapture)?;
+    terminal.clear()?;
+    terminal.hide_cursor()?;
+    Ok(())
 }
 
 /// Wrap ratatui's panic hook so mouse capture is disabled before its restore runs.
