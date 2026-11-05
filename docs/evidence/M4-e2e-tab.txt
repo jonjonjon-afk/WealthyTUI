@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │5.4d  0.0011d/h  ·  tab Gem Stash                ││5.4d                                                     │
-│Synced 13 min ago · read 13 min ago              ││Skill Gems                                               │
+│Synced 17 min ago · read 17 min ago              ││Skill Gems                                               │
 │5.6d │                                           ││                                                         │
 │     │                                           ││                                                         │
 │     │                     ⢰⡆⣀  ⡀  ⢀    ⡀⣀⡀⡀⡀⣿ ⣶⡀││                                                         │

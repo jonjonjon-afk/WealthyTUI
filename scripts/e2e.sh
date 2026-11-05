@@ -7,8 +7,9 @@ set -euo pipefail
 
 # Never resolve the real user config/home while driving the binary.
 export XDG_CONFIG_HOME="$(mktemp -d)"
+export XDG_DATA_HOME="$(mktemp -d)"
 export HOME="$(mktemp -d)"
-trap 'rm -rf "$XDG_CONFIG_HOME" "$HOME"' EXIT
+trap 'rm -rf "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$HOME"' EXIT
 cd "$(dirname "$0")/.."
 
 cargo build --quiet

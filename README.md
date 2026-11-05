@@ -33,8 +33,8 @@ make e2e     # tmux/PTY end-to-end captures under docs/evidence/
 make live-smoke   # real network, ignored tests; not part of check
 ```
 
-`make check` is the supported way to run the tests. It sets `XDG_CONFIG_HOME` and `HOME` to fresh
-temp directories; a guard test fails if a test process resolves the real config/home paths.
+`make check` is the supported way to run the tests. It sets `XDG_CONFIG_HOME`, `XDG_DATA_HOME`
+and `HOME` to fresh temp directories; a guard test fails if a test process resolves the real config/home paths.
 
 ---
 
