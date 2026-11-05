@@ -1,8 +1,9 @@
 //! Wealthy Exile login/session helpers.
 //!
-//! The app never reads browser cookie stores itself. It opens the site, and can run the user's
-//! `scripts/we_cookie.py` helper while the TUI is suspended so the helper can prompt for a Cookie
-//! header without echoing it. The app then re-reads the credential on the next sync.
+//! The primary browser login lives in [`crate::zen`]: it opens a tab in the running Zen Browser and
+//! reads only the Wealthy Exile `session`/`session-*` cookies from a read-only copy of the active
+//! profile database. This module keeps the manual `scripts/we_cookie.py` fallback and the
+//! default-browser helper.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};

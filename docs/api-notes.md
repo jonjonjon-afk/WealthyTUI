@@ -534,3 +534,160 @@ real poe2: chaos_per_divine=9.32  names=1072 in 1.28s
 
 Both ran with a fresh temp cache and only poe.ninja (no credentials). The 90-day/live database is
 not touched. `[LIVE 2026-11-05]`
+
+---
+
+## 9. M8 browser login investigation (2026-11-05)
+
+Source tags: `[LIVE 2026-11-05]` = observed in this session with the commands shown in
+`docs/evidence/M8-zen-login.md`. Cookie **values** were never printed or written to these notes.
+
+### 9.1 Why CDP is not used
+
+GGG's OAuth endpoint is behind Cloudflare:
+
+```text
+GET https://www.pathofexile.com/oauth/authorize?...  -> HTTP 403
+cf-mitigated: challenge
+server: cloudflare
+```
+
+With Chromium `156.0.8078.79`, both `--remote-debugging-port=0` and `--remote-debugging-pipe` made
+`navigator.webdriver === true`, and the challenge stayed on “Just a moment… / Performing security
+verification” for 65 s. Launching the same profile **without CDP** passed the challenge and reached
+`https://www.pathofexile.com/login?redir=...` with `cf_clearance` present. We deliberately do **not**
+patch `navigator.webdriver` or use stealth flags. `[LIVE 2026-11-05]`
+
+A generated MV3 extension loaded into a dedicated profile could read HttpOnly cookies via
+`chrome.cookies` and POST them to a loopback listener; that mechanism was verified with a local
+HttpOnly test cookie. It is not used for the shipped path because the user's running Zen Browser is
+the better fit. `[LIVE 2026-11-05]`
+
+### 9.2 Zen Browser facts
+
+- The browser wrapper is `/usr/bin/zen-browser` → `exec /opt/zen-browser-bin/zen-bin "$@"`.
+  **`/usr/bin/zen` is the Zen Language Compiler, not the browser.** `[LIVE 2026-11-05]`
+- `zen-browser --new-tab <url>` forwards to the already-running instance and exits 0; no new
+  top-level browser process was created. `[LIVE 2026-11-05]`
+- Active profile: `~/.zen/qbuay0mq.Default (release)`. It was identified by the `lock` symlink
+  `192.168.0.14:+4014` (PID 4014 is the running Zen parent) and by `installs.ini`'s `Default=`.
+  `profiles.ini` also contains a different profile marked `Default=1`, so the lock/installation
+  default is the reliable signal. `[LIVE 2026-11-05]`
+- `cookies.sqlite` is locked for direct SQLite reads while Zen runs
+  (`database is locked`). Copying `cookies.sqlite` plus `cookies.sqlite-wal` (and `-shm` when
+  present) into a private temp directory and reading the copy works. `[LIVE 2026-11-05]`
+
+### 9.3 The real session cookie
+
+Observed in the active Zen profile via a read-only copy; only name/attributes were selected:
+
+| Field | Value |
+|---|---|
+| host | `wealthyexile.com` |
+| name | **`session-Allflame-1`** |
+| path | `/` |
+| expiry | `1796236196081` ms → `2026-12-02T18:29:56Z` (persistent, not session-only) |
+| isHttpOnly | `0` |
+| isSecure | `0` |
+| value length | 295 characters (value not recorded) |
+
+This resolves the old `session` assumption: the site uses **per-league** session cookies named
+`session-<league>-<n>`. The app therefore reads every `session` / `session-*` cookie for
+`wealthyexile.com` and saves them as one complete Cookie header. The reference's `session` name is
+outdated. `[LIVE 2026-11-05]`
+
+The real end-to-end validation in this session:
+
+```text
+$ XDG_CONFIG_HOME=<temp> stash-tui --login-timeout 30 auth login
+Opening a tab in Zen Browser…
+Waiting for login in Zen (qbuay0mq.Default (release))…
+Found a Wealthy Exile session — validating…
+Session valid — saving…
+Session saved to <temp>/stash-tui/wealthy-exile.cookie
+
+$ ls -l <temp>/stash-tui/wealthy-exile.cookie
+-rw------- ... 315 bytes
+names: session-Allflame-1   value length: 295
+
+# 61 seconds later, to honour the 60 s /stash read rule:
+$ XDG_CONFIG_HOME=<temp> stash-tui auth check
+OK lastSynced=2026-11-05T18:41:40Z tabs=9 items=528
+```
+
+The live login used the already-valid Zen session. A fresh GGG login (Cloudflare + credentials +
+authorization) was not performed in this session; the user can run it with the tab that the login
+flow opens. That path remains `[UNVERIFIED live]`. `[LIVE 2026-11-05]` for the existing-session path.
+
+### 9.4 Fresh-login flow to verify manually
+
+1. `stash-tui auth login` (or `L`, then `b` in the TUI).
+2. A tab opens in the running Zen Browser at `https://wealthyexile.com/stash`.
+3. Complete Cloudflare, GGG login/MFA, and Wealthy Exile authorization in Zen.
+4. Wealthy Exile sets/refreshes a `session-*` cookie; the app validates it with one `GET /stash`.
+5. Only after validation does the app write `wealthy-exile.cookie` (0600), replacing the old file
+   atomically. The TUI then syncs from the already-read stash data.
+
+### 9.5 Requests and politeness
+
+- Browser login reads the Zen profile; it makes **no** HTTP request until it has a candidate cookie.
+- The database copy is private (`0700` directory, `0600` files) and deleted immediately after the
+  single query. The whole profile DB is copied transiently because the live file is locked, but the
+  query selects only `wealthyexile.com` rows named `session`/`session-*`. GGG cookies are never
+  selected or used.
+- Validation is exactly one `GET https://wealthyexile.com/stash` through the existing provider with
+  redirects disabled, no JS chunk download, no sync POST, and no database write.
+- The login worker defaults to a **60 s** minimum interval between validation attempts (including
+  retries after a transient failure and revalidation after an expired candidate). The TUI waits
+  rather than making a second read too soon.
+- The first post-login sync uses the validated `StashData` and does not call `/stash` again, so the
+  60 s read interval is respected. It still fetches poe.ninja prices.
+- The app never writes to Zen's profile and never closes the browser.
+
+### 9.6 Live site-sync action (M8.1, 2026-11-05)
+
+The stash page's own **Sync stash** button is a Next.js server action. The live page chunk
+(`/_next/static/chunks/app/(routes)/stash/page-54987572b03a7803.js`) contains:
+
+| Action | ID | Client call |
+|---|---|---|
+| `syncUser` | `7001717f091484e5b76feb4ef197a249d1d369972c` | `syncUser(priceThresholdPerStack, lastSynced, lastHourlySync)` |
+| `queueFullSync` | `600202c31094d9542682a75170dbbe2a3989faf534` | `queueFullSync(lastSynced, lastHourlySync)` |
+| `getQueuedSyncJobStatus` | `407da40c6500c44452d43dced4d999df0d9c8ba826` | `getQueuedSyncJobStatus(jobID)` |
+
+The page chunk is referenced from the RSC flight payload as
+`static/chunks/app/(routes)/stash/page-….js`; it is not in the initial `<script src>` list. Action
+discovery must therefore collect `static/chunks/` as well as `/_next/static/chunks/`, and must
+associate an id with its quoted label (several `createServerReference` calls are adjacent). `[LIVE 2026-11-05]`
+
+`syncUser` request used:
+
+```text
+POST https://wealthyexile.com/stash
+Accept: text/x-component
+Content-Type: text/plain;charset=UTF-8
+Next-Action: 7001717f091484e5b76feb4ef197a249d1d369972c
+Origin/Referer: https://wealthyexile.com
+Cookie: the saved Wealthy Exile session header
+
+[1,"$D2026-11-05T19:35:10.000Z","$D2025-01-15T04:09:34.000Z"]
+```
+
+It returned HTTP 200 and `1:{"jobID":11150327,"snapshotID":11139171,"requestedTabs":9,
+"failedTabCount":0,"startedAt":"$D2026-11-05T19:40:38.000Z",...}`. The inline sync completed within
+the request. `[LIVE 2026-11-05]`
+
+Limits observed:
+
+- The account's `premiumTier` is `null`. `queueFullSync` returned
+  `1:{"error":"Full stash sync requires Divine or Mirror premium."}`. The app therefore uses
+  `syncUser` for this account.
+- An early Rust attempt returned
+  `1:{"error":"Hourly sync just happened 2 years ago."}`. This was our bug: the live RSC payload
+  escapes quotes (`\"`), and the request body's timestamps ended with a trailing backslash. Fixing
+  `find_string_after` to stop at `\` as well as `"` produced a clean body and a successful live TUI
+  site sync. Genuine site errors are still surfaced verbatim (sanitized); the app never bypasses
+  them. `[LIVE 2026-11-05]`
+- The app locally enforces at least 5 minutes between site-sync POSTs (per process); the server's
+  cooldown remains authoritative. It waits at least 60 seconds between `/stash` reads while waiting
+  for a queued sync to advance `lastSynced`. `[LIVE 2026-11-05]`

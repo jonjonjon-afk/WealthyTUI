@@ -34,6 +34,11 @@ No trading or flipping analysis, no web UI, no multi-account support, no writing
 
 Tab chips wrap onto extra lines when they do not fit. Tab names keep their color from the stash if the data provides it.
 
+The tab/toggle row also carries a clickable `[PoE1|PoE2]` game switch (`g` on the keyboard). It
+reloads that game's latest snapshot from the same database, or starts a sync if none exists. The default run is live PoE1;
+Wealthy Exile's live provider currently exposes PoE1 only, so PoE2 live shows the typed
+"unavailable" state. `--source mock` supports both games offline.
+
 ## 5. Behaviour
 
 **Wealth panel.** Big number = total wealth of the current selection in divines. `Total|Hourly` switches the chart between wealth-over-time and divines-per-hour. Range toggle: Lifetime, 1D, 7D, 30D. Show `n/a` (not `0`) when there are fewer than 2 snapshots in range.
@@ -46,7 +51,7 @@ Tab chips wrap onto extra lines when they do not fit. Tab names keep their color
 
 **Table.** Columns: checkbox, Name (with icon or glyph), Tab, Qty, Price (unit), Total. Click a header to sort; click again to reverse; default sort is Total descending. The wheel and PageUp/PageDown scroll. The checkbox excludes a row from every total in the current view (header checkbox toggles all). Search filters by name (case-insensitive, substring). `Filters` opens a small popup with: min total value, category, tab. Keep it simple.
 
-**Sync button.** Triggers a re-sync of stash contents and prices, then writes a new snapshot. Shows `Syncing…` with a spinner, then `Synced just now`. On failure it shows a readable one-line error in the status bar (e.g. "Session expired — press L for login help") and keeps showing the last good data. On an expired/missing Wealthy Exile session, open a login prompt that opens the site, offers the cookie helper, and retries after the cookie is saved. Sync is **manual only** (key `s` or the Sync button); there is **no auto-sync** and no config option for it. Enforce the minimum interval between manual syncs.
+**Sync button.** On a live source, a manual Sync calls the **same Wealthy Exile server action as the site's own “Sync stash” button** (discovered from the current page's Next.js chunk), waits for the site sync to finish, then re-reads the new page and writes a snapshot. The initial load and `--dump` are read-only; `--no-site-sync` keeps manual Sync read-only. The site's own cooldown is authoritative: if it rejects the request, show its (sanitized) error and keep the last good data; never bypass the cooldown. Wait at least 60 seconds between `/stash` reads during and after the site sync. Shows `Syncing…` with a spinner, then `Synced just now`/`Wealthy Exile site sync completed`. On failure it shows a readable one-line error in the status bar and keeps showing the last good data. On an expired/missing Wealthy Exile session, open a login prompt that can open a tab in the running Zen Browser, let the user complete Cloudflare and GGG's official login/authorization, read only the Wealthy Exile `session`/`session-*` cookie(s) from the active Zen profile with a read-only database copy, validate them with one `GET /stash`, save the header atomically as `0600` only after validation, and then sync from the validated data. Manual cookie paste (`scripts/we_cookie.py`) remains available. The app never selects or uses GGG credentials or GGG cookies, never writes to the Zen profile, and never closes the browser. The read-only DB copy is private and deleted immediately after the single query. Sync is **manual only** (key `s` or the Sync button); the post-login sync is triggered by the explicit login action, and there is **no auto-sync timer** or config option for it.
 
 **Empty/degraded states.** No data yet; source unavailable (expected for PoE2 live before release); stale data (older than 1 h gets a visible marker); partial tab failure ("11/12 tabs synced"). None of these may panic.
 
@@ -78,7 +83,7 @@ Wealth panel: `23d`. Breakdown cells: `13d, 1.6d, 126c, 74c, 3.1d, 1.2d, 101c, 4
 
 ## 7. Data sources and modes
 
-`--game poe1|poe2` · `--source mock|poe1|live` · `--league <name>` · `--inject-fault <kind>` · `--demo-history 30d`
+`--game poe1|poe2` (default `poe1`) · `--source mock|poe1|live` (default `live`) · `--league <name>` · `--inject-fault <kind>` · `--demo-history 30d` · `--no-site-sync`
 
 | Source | Stash items | Prices | Purpose |
 |---|---|---|---|

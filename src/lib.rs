@@ -30,6 +30,7 @@ pub mod text;
 pub mod timefmt;
 pub mod tui;
 pub mod ui;
+pub mod zen;
 
 pub use clock::{Clock, FakeClock, SystemClock};
 pub use model::{

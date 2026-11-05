@@ -6,6 +6,7 @@ use ratatui::crossterm::event::{
 
 use crate::app::{Action, AppState, BreakdownMode, ChartMode, ViewMode};
 use crate::hit::HitRegistry;
+use crate::model::Game;
 
 /// Handle a key. Returns `true` when the app should quit.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
@@ -20,9 +21,10 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
     if state.session_prompt.is_some() {
         let action = match key.code {
             KeyCode::Esc => Some(Action::CloseSessionPrompt),
-            KeyCode::Char('o') => Some(Action::OpenLoginPage),
+            KeyCode::Char('b') => Some(Action::BrowserLogin),
             KeyCode::Char('c') => Some(Action::SaveCookie(crate::login::CookieSaveMode::Firefox)),
             KeyCode::Char('v') => Some(Action::SaveCookie(crate::login::CookieSaveMode::Paste)),
+            KeyCode::Char('x') => Some(Action::ClearCredentials),
             KeyCode::Char('r') => Some(Action::RetrySession),
             KeyCode::Char('q') => return true,
             _ => None,
@@ -95,6 +97,10 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char('o') => Some(Action::CycleSort),
         KeyCode::Char('r') => Some(Action::ReverseSort),
         KeyCode::Char('s') => Some(Action::Sync),
+        KeyCode::Char('g') => Some(Action::SetGame(match state.game {
+            Game::Poe1 => Game::Poe2,
+            Game::Poe2 => Game::Poe1,
+        })),
         KeyCode::Char('L') if state.is_live() => Some(Action::OpenSessionPrompt),
         KeyCode::Char('y') => Some(Action::AcceptSuspicious),
         KeyCode::Char('a') => Some(Action::ToggleAll),
@@ -222,8 +228,16 @@ mod tests {
         let mut state = state();
         state.source = "live".to_owned();
         state.open_session_prompt("test");
-        assert!(!handle_key(&mut state, key(KeyCode::Char('o'))));
-        assert!(state.open_login_requested);
+        assert!(!handle_key(&mut state, key(KeyCode::Char('b'))));
+        assert!(state.login_requested);
+        assert!(state.login_running());
+
+        // Escape cancels a running login rather than closing the modal immediately.
+        handle_key(&mut state, key(KeyCode::Esc));
+        assert!(state.cancel_login_requested);
+        state.cancel_login_requested = false;
+        state.login = Some(crate::app::LoginUi::Cancelled);
+
         handle_key(&mut state, key(KeyCode::Char('c')));
         assert_eq!(
             state.save_cookie_requested,
@@ -234,6 +248,9 @@ mod tests {
             state.save_cookie_requested,
             Some(crate::login::CookieSaveMode::Paste)
         );
+        handle_key(&mut state, key(KeyCode::Char('x')));
+        assert!(state.clear_credentials_requested);
+
         handle_key(&mut state, key(KeyCode::Esc));
         assert!(state.session_prompt.is_none());
 
@@ -270,6 +287,11 @@ mod tests {
         assert!(state.sort.descending);
         handle_key(&mut state, key(KeyCode::Char('s')));
         assert!(state.status_message.is_some());
+        state.syncing = false;
+        state.pending_sync = false;
+        handle_key(&mut state, key(KeyCode::Char('g')));
+        assert_eq!(state.pending_game, Some(Game::Poe1));
+        state.pending_game = None;
         handle_key(&mut state, key(KeyCode::Char('a')));
         assert!(state.excluded.len() == 2);
         handle_key(&mut state, key(KeyCode::Home));

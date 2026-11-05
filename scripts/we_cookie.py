@@ -6,7 +6,7 @@ writes to the file you choose (created with permissions 600).
 
 Typical use:
   python3 scripts/we_cookie.py                      # list cookie names/expiry found in your browsers
-  python3 scripts/we_cookie.py --write              # Firefox: save them to the default file
+  python3 scripts/we_cookie.py --write              # Firefox/Zen: save them to the default file
   python3 scripts/we_cookie.py --paste              # any browser: paste the Cookie header (hidden)
   xclip -o | python3 scripts/we_cookie.py --from-curl   # any browser: "Copy as cURL" then pipe
   python3 scripts/we_cookie.py --check              # test the saved cookie against the site (GET only)
@@ -206,7 +206,7 @@ def check(path, url):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--write", action="store_true", help="save cookies found in Firefox to the file")
+    ap.add_argument("--write", action="store_true", help="save cookies found in Firefox/Zen to the file")
     ap.add_argument("--paste", action="store_true", help="paste a Cookie header (hidden) and save it")
     ap.add_argument("--from-curl", action="store_true", help="read a 'Copy as cURL' command from stdin and save its cookie")
     ap.add_argument("--check", action="store_true", help="GET the stash page with the saved cookie and report")
@@ -229,7 +229,7 @@ def main():
 
     found, errors = find_cookies()
     if not found:
-        print("No wealthyexile.com cookies found in Firefox/Chrome-family profiles.")
+        print("No wealthyexile.com cookies found in Firefox/Zen/Chrome-family profiles.")
         print("Log in at https://wealthyexile.com/stash in your browser (close it afterwards if it is Chrome),")
         print("or use --paste / --from-curl. Session-only cookies are not stored on disk.")
         for e in errors:
@@ -259,7 +259,7 @@ def main():
         print(f"\nsaved {len(keep)} cookie(s) to {a.file} (permissions 600). Values were not printed.")
         print("Next: python3 scripts/we_cookie.py --check")
     else:
-        print("\nValues are never printed. To save them: --write (Firefox), or --paste / --from-curl (any browser).")
+        print("\nValues are never printed. To save them: --write (Firefox/Zen), or --paste / --from-curl (any browser).")
 
 
 if __name__ == "__main__":

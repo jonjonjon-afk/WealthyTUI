@@ -99,7 +99,7 @@ fn a_dump_persists_a_readable_snapshot_in_the_source_database() {
     let output = binary()
         .arg("--db")
         .arg(&db)
-        .args(["--source", "mock", "--dump"])
+        .args(["--source", "mock", "--game", "poe2", "--dump"])
         .output()
         .expect("run binary");
     assert!(output.status.success());

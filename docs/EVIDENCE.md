@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-05 (end of M7.4; no-new-data/read-only wording).
+Last updated: 2026-11-05 (M8.2 live PoE1 default + game toggle).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -95,6 +95,26 @@ Last updated: 2026-11-05 (end of M7.4; no-new-data/read-only wording).
 | M7.3-G4 | Real live dump after the fix | `M7.3-live-dump.txt` | manual, read-only | 528 items, 9,555c, 22.8d | 2026-11-05 |
 | M7.4-G1 | “no new data” and read-only warning explain the site-sync flow | `no_new_data_reports...`; provider warning text | `cargo test` | pass; no `--allow-sync-post` prompt | 2026-11-05 |
 | M7.4-G2 | Gate after wording change | `M7.4-check.txt`, `M7.4-e2e.txt` | `make check`; `make e2e` | 248 passed, 3 ignored; e2e green | 2026-11-05 |
+| M8-G1 | Active Zen profile discovered without reading other profiles | `profile_discovery_prefers_the_live_lock`, `live_zen_profile_is_discoverable` | `cargo test --lib zen::`; ignored live test | pass; `qbuay0mq.Default (release)` | 2026-11-05 |
+| M8-G2 | Only WE `session`/`session-*` cookies; locked DB read via copy | `reads_only_wealthy_session_cookies`, `rejects_values...`, `a_locked_wal_database_is_read_from_a_copy` | `cargo test --lib zen::` | pass; 18 tests | 2026-11-05 |
+| M8-G3 | Existing session validated, saved 0600, no value printed | live `auth login` with temp XDG; metadata check | `cargo run -- --login-timeout 30 auth login` | pass; `session-Allflame-1`, 315 bytes, 0600 | 2026-11-05 |
+| M8-G4 | Saved header works against the real endpoint | `auth check` after 61 s | `cargo run -- auth check` | `OK lastSynced=2026-11-05T18:41:40Z tabs=9 items=528` | 2026-11-05 |
+| M8-G5 | Logout clears files and reports env credentials | `auth logout` twice; no-credential check | `cargo run -- auth logout`; `auth check` | `removed ...`, `NO_SAVED_SESSION`, `NO_CREDENTIAL` | 2026-11-05 |
+| M8-G6 | Read-only loads never download Next.js chunks; explicit POST still works | `read_only_loads_never_fetch_next_chunks`, `an_explicit_sync_post_still_discovers_and_posts` | `cargo test --lib providers::wealthy::tests` | pass; 0/1 chunk request assertions | 2026-11-05 |
+| M8-G7 | Login modal phases, cancel, failure/retry | `the_login_prompt_shows_progress_and_cancel`, `the_login_prompt_shows_a_failure_and_a_retry_button` | `cargo test --test ui` | pass; snapshots reviewed | 2026-11-05 |
+| M8-G8 | Full gate | `M8-zen-login.md` | `make check` | 242 passed, 5 ignored, exit 0 | 2026-11-05 |
+| M8-G9 | Fresh GGG/Cloudflare login path | manual | `stash-tui auth login` | **pending user**: existing valid session used for the live run | 2026-11-05 |
+| M8.1-G1 | Site action discovery finds the page chunk and the right action | `page_chunks_are_found_in_the_flight_payload`, `the_action_id_is_associated_with_its_quoted_label` | `cargo test --lib providers::wealthy::tests` | pass | 2026-11-05 |
+| M8.1-G2 | Live `syncUser` POST body/response | live POST 19:40; `sync_result_variants_parse` | manual + `cargo test` | 200; 9 tabs, 0 failed, snapshotID | 2026-11-05 |
+| M8.1-G3 | Escaped timestamps do not get a trailing backslash | `escaped_sync_timestamps_have_no_trailing_backslash`; live TUI retry | `cargo test` | pass; live sync accepted after fix | 2026-11-05 |
+| M8.1-G4 | One TUI click triggers site sync and writes a new snapshot | temp DB: snapshot 1 19:40:38 → snapshot 2 19:59:46; 528 items | manual TUI run | pass | 2026-11-05 |
+| M8.1-G5 | Five-minute site-sync throttle | `live_site_sync_is_throttled_to_five_minutes` | `cargo test --lib app::tests` | pass | 2026-11-05 |
+| M8.1-G6 | Site sync success message | `a_site_sync_success_reports_completion` | `cargo test --lib app::tests` | pass | 2026-11-05 |
+| M8.1-G7 | Mock e2e remains green | `M8-zen-login.md` §6 | `make e2e` | exit 0 | 2026-11-05 |
+| M8.2-G1 | No-flag default is live PoE1 | `defaults_are_live_poe1_with_a_seed`; read-only dump header | `cargo test --lib cli::`; manual dump | source=wealthy-exile game=poe1 league=Allflame | 2026-11-05 |
+| M8.2-G2 | Game toggle renders and is clickable | `the_game_toggle_is_rendered_and_clickable` | `cargo test --test ui` | pass | 2026-11-05 |
+| M8.2-G3 | Switching loads the other game's snapshot | `switching_game_loads_that_games_latest_snapshot`, `switching_to_a_game_without_data_starts_empty` | `cargo test --lib tui::` | pass | 2026-11-05 |
+| M8.2-G4 | UI snapshots reviewed after the toggle | `ui__*_110x100.snap`, `ui__fixture_53x116.snap` | `cargo test --test ui` | pass; `[PoE1]`/`[PoE2]` visible | 2026-11-05 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -125,5 +145,5 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M6.1-e2e.txt`, `docs/evidence/M6.1-*.txt`, `docs/evidence/M7.md`,
 `docs/evidence/M7.1.md`, `docs/evidence/M7.1-*.txt`, `docs/evidence/M7.2.md`,
 `docs/evidence/M7.2-*.txt`, `docs/evidence/M7.3.md`, `docs/evidence/M7.3-*.txt`, `docs/evidence/M7.4.md`,
-`docs/evidence/M7.4-*.txt`, `docs/evidence/M7-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
-`docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.
+`docs/evidence/M7.4-*.txt`, `docs/evidence/M7-*.txt`, `docs/evidence/M8-zen-login.md`,
+`docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

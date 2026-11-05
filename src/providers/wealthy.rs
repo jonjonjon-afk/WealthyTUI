@@ -1,12 +1,15 @@
 //! Wealthy Exile stash reader. Parsing is quarantined here; failures are typed.
 //!
-//! Shapes are recorded in `docs/api-notes.md` from the approved capture. The sync POST is only used
-//! with `--allow-sync-post` and a discovered action id; otherwise the provider is read-only with a
-//! clear warning.
+//! Shapes are recorded in `docs/api-notes.md`. Site sync uses the same Next.js server action as the
+//! page's "Sync stash" button (discovered from the current page chunk) when enabled; otherwise the
+//! provider is read-only with a clear warning.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
+use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use reqwest::blocking::{Client, Response};
 use reqwest::header::COOKIE;
@@ -26,6 +29,12 @@ use super::{LoadRequest, ProviderError, StashProvider};
 pub const MAX_BODY_BYTES: u64 = 4 * 1024 * 1024;
 pub const USER_AGENT: &str = "stash-tui/0.1 (local Path of Exile wealth viewer)";
 const DEFAULT_BASE: &str = "https://wealthyexile.com";
+/// Keep `/stash` reads at least this far apart while waiting for a site sync.
+pub const SITE_RE_READ_DELAY: Duration = Duration::from_secs(60);
+/// The site's inline sync request can take longer than a normal page read.
+pub const SITE_SYNC_REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+/// Give a queued site sync this long to advance `lastSynced` before failing.
+pub const SITE_SYNC_WAIT_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone)]
 pub struct WealthyConfig {
@@ -33,6 +42,12 @@ pub struct WealthyConfig {
     pub allow_sync_post: bool,
     pub base_url: String,
     pub timeout: std::time::Duration,
+    /// Minimum delay between the initial read and the post-sync read.
+    pub re_read_delay: Duration,
+    /// How long to wait for a queued site sync to change `lastSynced`.
+    pub site_sync_timeout: Duration,
+    /// Set by the sync worker so a long wait can be cancelled on quit.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl WealthyConfig {
@@ -42,7 +57,15 @@ impl WealthyConfig {
             allow_sync_post,
             base_url: DEFAULT_BASE.to_owned(),
             timeout: TOTAL_TIMEOUT,
+            re_read_delay: SITE_RE_READ_DELAY,
+            site_sync_timeout: SITE_SYNC_WAIT_TIMEOUT,
+            cancel: None,
         }
+    }
+
+    pub fn with_cancel(mut self, cancel: Option<Arc<AtomicBool>>) -> Self {
+        self.cancel = cancel;
+        self
     }
 }
 
@@ -233,12 +256,33 @@ impl WealthyExileProvider {
         None
     }
 
+    /// Sleep in small chunks so quitting cancels a long site-sync wait promptly.
+    fn wait_for_re_read(&self, duration: Duration) -> Result<(), ProviderError> {
+        let mut remaining = duration;
+        while !remaining.is_zero() {
+            if self
+                .config
+                .cancel
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::SeqCst))
+            {
+                return Err(ProviderError::Cancelled {
+                    provider: "wealthy-exile",
+                });
+            }
+            let step = remaining.min(Duration::from_millis(100));
+            std::thread::sleep(step);
+            remaining -= step;
+        }
+        Ok(())
+    }
+
     fn post_sync(
         &self,
         html: &str,
         action: &str,
         credential: &Credentials,
-    ) -> Result<(), ProviderError> {
+    ) -> Result<SiteSyncResult, ProviderError> {
         let threshold = find_number_after(html, "priceThresholdPerStack").unwrap_or(0.0);
         let last = find_string_after(html, "lastSynced").unwrap_or_default();
         let hourly = find_string_after(html, "lastHourlySync").unwrap_or_default();
@@ -248,6 +292,7 @@ impl WealthyExileProvider {
         let response = self
             .client
             .post(&url)
+            .timeout(SITE_SYNC_REQUEST_TIMEOUT)
             .header("Accept", "text/x-component")
             .header("Content-Type", "text/plain;charset=UTF-8")
             .header("Next-Action", action)
@@ -325,32 +370,75 @@ pub fn is_login_page(html: &str) -> bool {
         || html.contains("Log in to Wealthy Exile")
 }
 
-pub fn parse_sync_result(flight: &str) -> Result<(), ProviderError> {
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SiteSyncResult {
+    pub job_id: Option<u64>,
+    pub snapshot_id: Option<u64>,
+    pub requested_tabs: Option<u64>,
+    pub failed_tab_count: Option<u64>,
+    pub started_at: Option<Timestamp>,
+}
+
+pub fn parse_sync_result(flight: &str) -> Result<SiteSyncResult, ProviderError> {
     for line in flight.lines() {
-        if let Some(payload) = line.strip_prefix("1:") {
-            let value: Value =
-                serde_json::from_str(payload).map_err(|error| ProviderError::Malformed {
-                    provider: "wealthy-exile",
-                    detail: error.to_string(),
-                })?;
-            if value.is_null()
-                || value.as_str() == Some("$undefined")
-                || value.get("jobID").is_some()
-            {
-                return Ok(());
-            }
-            if value.get("error").is_some() {
-                return Err(ProviderError::Malformed {
-                    provider: "wealthy-exile",
-                    detail: "sync error".to_owned(),
-                });
-            }
+        let Some(payload) = line.strip_prefix("1:") else {
+            continue;
+        };
+        let value: Value =
+            serde_json::from_str(payload).map_err(|error| ProviderError::Malformed {
+                provider: "wealthy-exile",
+                detail: error.to_string(),
+            })?;
+        if value.is_null() || value.as_str() == Some("$undefined") {
+            return Ok(SiteSyncResult::default());
+        }
+        if let Some(error) = value.get("error") {
+            let detail = error
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| "site sync rejected".to_owned());
+            return Err(ProviderError::Malformed {
+                provider: "wealthy-exile",
+                detail: format!("site sync: {}", sanitize_text(&detail, 160)),
+            });
+        }
+        let result = SiteSyncResult {
+            job_id: value.get("jobID").and_then(Value::as_u64),
+            snapshot_id: value.get("snapshotID").and_then(Value::as_u64),
+            requested_tabs: value.get("requestedTabs").and_then(Value::as_u64),
+            failed_tab_count: value.get("failedTabCount").and_then(Value::as_u64),
+            started_at: value
+                .get("startedAt")
+                .and_then(Value::as_str)
+                .and_then(|text| text.strip_prefix("$D"))
+                .and_then(timefmt::parse_iso8601),
+        };
+        if result.job_id.is_some()
+            || result.snapshot_id.is_some()
+            || result.requested_tabs.is_some()
+        {
+            return Ok(result);
         }
     }
     Err(ProviderError::Malformed {
         provider: "wealthy-exile",
         detail: "unreadable sync result".to_owned(),
     })
+}
+
+fn sanitize_text(text: &str, limit: usize) -> String {
+    text.chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .take(limit)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 impl StashProvider for WealthyExileProvider {
@@ -363,23 +451,55 @@ impl StashProvider for WealthyExileProvider {
         _request: &LoadRequest,
         clock: &dyn Clock,
     ) -> Result<StashData, ProviderError> {
-        let (html, credential, parsed) = self.read_page(clock)?;
-        match self.discover_action(&html, &credential) {
-            Some(action) => {
-                if self.config.allow_sync_post {
-                    self.post_sync(&html, &action, &credential)?;
-                    self.set_warning(Some("Stash sync requested; read again shortly".to_owned()));
-                } else {
-                    self.set_warning(Some(
-                        "Read-only: re-reads Wealthy Exile's last sync; trigger a new site sync, then press s".to_owned(),
-                    ));
-                }
-            }
-            None => self.set_warning(Some(
-                "Read-only: re-reads Wealthy Exile's last sync".to_owned(),
-            )),
+        let started = Instant::now();
+        let (html, credential, parsed_old) = self.read_page(clock)?;
+        if !self.config.allow_sync_post {
+            // Ordinary reads must not download JavaScript chunks or depend on Next.js action
+            // discovery. Only an explicit site-sync action does that.
+            self.set_warning(Some(
+                "Read-only: re-reads Wealthy Exile's last sync; trigger a new site sync, then press s"
+                    .to_owned(),
+            ));
+            return Ok(parsed_old);
         }
-        Ok(parsed)
+
+        let Some(action) = self.discover_action(&html, &credential) else {
+            self.set_warning(Some(
+                "Site sync action not found; read-only: re-reads Wealthy Exile's last sync"
+                    .to_owned(),
+            ));
+            return Ok(parsed_old);
+        };
+
+        // This is the same Next.js server action the site's "Sync stash" button calls:
+        // syncUser(priceThresholdPerStack, lastSynced, lastHourlySync).
+        let result = self.post_sync(&html, &action, &credential)?;
+        let deadline = Instant::now() + self.config.site_sync_timeout;
+        let mut last_read = started;
+        loop {
+            let elapsed = last_read.elapsed();
+            if elapsed < self.config.re_read_delay {
+                self.wait_for_re_read(self.config.re_read_delay - elapsed)?;
+            }
+            last_read = Instant::now();
+            let (_, _, parsed) = self.read_page(clock)?;
+            let advanced = parsed.synced_at > parsed_old.synced_at;
+            if result.snapshot_id.is_some() || advanced {
+                self.set_warning(result.failed_tab_count.and_then(|failed| {
+                    (failed > 0).then(|| {
+                        format!(
+                            "Wealthy Exile synced {failed} tab(s) with errors; some tabs may be stale"
+                        )
+                    })
+                }));
+                return Ok(parsed);
+            }
+            if Instant::now() >= deadline {
+                return Err(ProviderError::Timeout {
+                    provider: "wealthy-exile",
+                });
+            }
+        }
     }
 
     fn warning(&self) -> Option<String> {
@@ -646,29 +766,49 @@ fn parse_last_synced(html: &str) -> Option<Timestamp> {
 }
 
 fn find_sync_action(text: &str) -> Option<String> {
-    for needle in ["syncUser", "syncTabs"] {
-        let mut cursor = 0;
-        while let Some(relative) = text[cursor..].find(needle) {
-            let index = cursor + relative;
-            let start = index.saturating_sub(1_500);
-            let end = (index + 1_500).min(text.len());
-            let window = &text[start..end];
-            let bytes = window.as_bytes();
-            let mut position = 0;
-            while position < bytes.len() {
-                if bytes[position].is_ascii_hexdigit() {
-                    let begin = position;
-                    while position < bytes.len() && bytes[position].is_ascii_hexdigit() {
-                        position += 1;
-                    }
-                    if (40..=64).contains(&(position - begin)) {
-                        return Some(window[begin..position].to_owned());
-                    }
-                } else {
-                    position += 1;
-                }
+    // The page chunk contains several server references next to each other:
+    //   getQueuedSyncJobStatus, queueFullSync, syncUser
+    // Searching a wide window and taking the first hex id can select the wrong action. Associate
+    // the id with the quoted action name instead.
+    for label in ["syncUser", "syncTabs"] {
+        if let Some(id) = find_server_action(text, label) {
+            return Some(id);
+        }
+    }
+    None
+}
+
+fn find_server_action(text: &str, label: &str) -> Option<String> {
+    let needle = format!("\"{label}\"");
+    let mut cursor = 0;
+    while let Some(relative) = text[cursor..].find(&needle) {
+        let index = cursor + relative;
+        let window_start = index.saturating_sub(1_000);
+        let window = &text[window_start..index];
+        if let Some(marker) = window.rfind("createServerReference")
+            && let Some(id) = first_hex_id(&window[marker..])
+        {
+            return Some(id);
+        }
+        cursor = index + needle.len();
+    }
+    None
+}
+
+fn first_hex_id(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut position = 0;
+    while position < bytes.len() {
+        if bytes[position].is_ascii_hexdigit() {
+            let begin = position;
+            while position < bytes.len() && bytes[position].is_ascii_hexdigit() {
+                position += 1;
             }
-            cursor = index + needle.len();
+            if (40..=64).contains(&(position - begin)) {
+                return Some(text[begin..position].to_owned());
+            }
+        } else {
+            position += 1;
         }
     }
     None
@@ -676,27 +816,32 @@ fn find_sync_action(text: &str) -> Option<String> {
 
 fn javascript_assets(html: &str, base: &str) -> Vec<String> {
     let mut assets = BTreeSet::new();
-    let mut cursor = 0;
-    while let Some(relative) = html[cursor..].find("/_next/static/chunks/") {
-        let start = cursor + relative;
-        let rest = &html[start..];
-        let end = rest
-            .find(|character: char| {
-                character == '"'
-                    || character == '\''
-                    || character == '\\'
-                    || character.is_whitespace()
-            })
-            .unwrap_or(rest.len());
-        let mut path = rest[..end].replace("\\u0026", "&");
-        if let Some(query) = path.find("?dpl=") {
-            path.truncate(query);
+    for marker in ["/_next/static/chunks/", "static/chunks/"] {
+        let mut cursor = 0;
+        while let Some(relative) = html[cursor..].find(marker) {
+            let start = cursor + relative;
+            let rest = &html[start..];
+            let end = rest
+                .find(|character: char| {
+                    character == '"'
+                        || character == '\''
+                        || character == '\\'
+                        || character.is_whitespace()
+                })
+                .unwrap_or(rest.len());
+            let mut path = rest[..end].replace("\\u0026", "&");
+            if let Some(query) = path.find("?dpl=") {
+                path.truncate(query);
+            }
+            if !path.starts_with("/_next/") {
+                path = format!("/_next/{path}");
+            }
+            let url = format!("{}{}", base.trim_end_matches('/'), path);
+            if url.starts_with(base) {
+                assets.insert(url);
+            }
+            cursor = start + end;
         }
-        let url = format!("{}{}", base.trim_end_matches('/'), path);
-        if url.starts_with(base) {
-            assets.insert(url);
-        }
-        cursor = start + end;
     }
     assets.into_iter().collect()
 }
@@ -710,11 +855,9 @@ fn find_string_after(text: &str, key: &str) -> Option<String> {
         if let Some(index) = text.find(&pattern) {
             let start = index + pattern.len();
             let rest = &text[start..];
-            let end = rest
-                .find('"')
-                .or_else(|| rest.find("\\\""))
-                .unwrap_or(rest.len());
-            return Some(rest[..end].to_owned());
+            // The live RSC payload escapes quotes as `\"`, so the value also ends at a backslash.
+            let end = rest.find(['"', '\\']).unwrap_or(rest.len());
+            return Some(rest[..end].trim().to_owned());
         }
     }
     None
@@ -747,10 +890,99 @@ mod tests {
     }
 
     #[test]
+    fn the_action_id_is_associated_with_its_quoted_label() {
+        let status = "407da40c6500c44452d43dced4d999df0d9c8ba826";
+        let queue = "600202c31094d9542682a75170dbbe2a3989faf534";
+        let user = "7001717f091484e5b76feb4ef197a249d1d369972c";
+        let text = format!(
+            "a=(0,P.createServerReference)(\"{status}\",P.callServer,void 0,P.findSourceMapURL,\"getQueuedSyncJobStatus\");\
+             b=(0,P.createServerReference)(\"{queue}\",P.callServer,void 0,P.findSourceMapURL,\"queueFullSync\");\
+             c=(0,P.createServerReference)(\"{user}\",P.callServer,void 0,P.findSourceMapURL,\"syncUser\");"
+        );
+        assert_eq!(find_sync_action(&text), Some(user.to_owned()));
+        assert_eq!(
+            find_server_action(&text, "queueFullSync"),
+            Some(queue.to_owned())
+        );
+        assert_eq!(
+            find_server_action(&text, "getQueuedSyncJobStatus"),
+            Some(status.to_owned())
+        );
+    }
+
+    #[test]
+    fn page_chunks_are_found_in_the_flight_payload() {
+        let html = r#"1a:I[70694,["5740","static/chunks/app/(routes)/stash/page-abc.js?dpl=dpl_x"],"StashRoute"]
+            <script src="/_next/static/chunks/main-app-def.js"></script>"#;
+        let assets = javascript_assets(html, "https://wealthyexile.com");
+        assert!(
+            assets.iter().any(|asset| {
+                asset
+                    == "https://wealthyexile.com/_next/static/chunks/app/(routes)/stash/page-abc.js"
+            }),
+            "{assets:?}"
+        );
+        assert!(
+            assets.iter().any(
+                |asset| asset == "https://wealthyexile.com/_next/static/chunks/main-app-def.js"
+            ),
+            "{assets:?}"
+        );
+    }
+
+    #[test]
+    fn escaped_sync_timestamps_have_no_trailing_backslash() {
+        let html = r#"\"lastSynced\":\"$D2026-11-05T19:40:38.000Z\"#;
+        assert_eq!(
+            find_string_after(html, "lastSynced"),
+            Some("2026-11-05T19:40:38.000Z".to_owned())
+        );
+        let html = "\"lastSynced\":\"$D2026-11-05T19:40:38.000Z\"";
+        assert_eq!(
+            find_string_after(html, "lastSynced"),
+            Some("2026-11-05T19:40:38.000Z".to_owned())
+        );
+    }
+
+    #[test]
     fn sync_result_variants_parse() {
-        assert!(parse_sync_result("0:{}\n1:\"$undefined\"").is_ok());
-        assert!(parse_sync_result("0:{}\n1:{\"jobID\":7}").is_ok());
+        assert_eq!(
+            parse_sync_result("0:{}\n1:\"$undefined\"").unwrap(),
+            SiteSyncResult::default()
+        );
+        let job = parse_sync_result("0:{}\n1:{\"jobID\":7}").unwrap();
+        assert_eq!(job.job_id, Some(7));
+        let live = parse_sync_result(
+            "0:{}\n1:{\"jobID\":11150327,\"snapshotID\":11139171,\"requestedTabs\":9,\"failedTabCount\":0,\"startedAt\":\"$D2026-11-05T19:40:38.000Z\"}",
+        )
+        .unwrap();
+        assert_eq!(live.job_id, Some(11_150_327));
+        assert_eq!(live.snapshot_id, Some(11_139_171));
+        assert_eq!(live.requested_tabs, Some(9));
+        assert_eq!(live.failed_tab_count, Some(0));
+        assert_eq!(
+            live.started_at,
+            crate::timefmt::parse_iso8601("2026-11-05T19:40:38Z")
+        );
+        assert!(parse_sync_result("0:{}\n1:{\"error\":\"Please wait 5 minutes\"}").is_err());
         assert!(parse_sync_result("garbage").is_err());
+    }
+
+    #[test]
+    #[ignore = "reads the live Wealthy Exile page; run manually with --ignored --nocapture"]
+    fn live_discovered_action_and_body() {
+        let provider = WealthyExileProvider::new(WealthyConfig::new(Game::Poe1, false)).unwrap();
+        let clock = crate::SystemClock;
+        let (html, credential, _) = provider.read_page(&clock).expect("live page");
+        let action = provider
+            .discover_action(&html, &credential)
+            .expect("site sync action");
+        println!(
+            "action={action} threshold={:?} lastSynced={:?} lastHourlySync={:?}",
+            find_number_after(&html, "priceThresholdPerStack"),
+            find_string_after(&html, "lastSynced"),
+            find_string_after(&html, "lastHourlySync")
+        );
     }
 
     #[test]
@@ -1025,6 +1257,137 @@ mod tests {
                     data.tabs.iter().filter(|tab| tab.item_count == 0).count(),
                     1
                 );
+            },
+        );
+    }
+
+    const SUCCESS_SYNC_BODY: &str = "0:{}\n1:{\"jobID\":7,\"snapshotID\":8,\"requestedTabs\":3,\"failedTabCount\":0,\"startedAt\":\"$D2026-11-05T20:00:00.000Z\"}";
+
+    fn with_action_mock<F>(
+        allow_sync_post: bool,
+        post_body: &'static str,
+        second_read: bool,
+        check: F,
+    ) where
+        F: FnOnce(Result<StashData, ProviderError>, Option<String>),
+    {
+        use std::sync::mpsc;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (stop_tx, stop_rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (uri, server) = runtime.block_on(async {
+                let server = MockServer::start().await;
+                let mut html = include_str!("../../tests/fixtures/wealthy/stash.html").to_owned();
+                html.push_str("<script src=\"/_next/static/chunks/fake.js\"></script>");
+                let new_html = html.replace("2026-11-04T22:09:17", "2026-11-05T20:00:00");
+                Mock::given(method("GET"))
+                    .and(path("/stash"))
+                    .respond_with(ResponseTemplate::new(200).set_body_string(html))
+                    .up_to_n_times(1)
+                    .with_priority(1)
+                    .expect(1)
+                    .mount(&server)
+                    .await;
+                if allow_sync_post && second_read {
+                    Mock::given(method("GET"))
+                        .and(path("/stash"))
+                        .respond_with(ResponseTemplate::new(200).set_body_string(new_html))
+                        .with_priority(5)
+                        .expect(1)
+                        .mount(&server)
+                        .await;
+                }
+                Mock::given(method("GET"))
+                    .and(path("/_next/static/chunks/fake.js"))
+                    .respond_with(ResponseTemplate::new(200).set_body_string(
+                        "createServerReference(\"705819e5b8fc2f450800e4a2baaf2ef1a71d6287f9\",callServer,\"syncUser\")",
+                    ))
+                    .expect(if allow_sync_post { 1 } else { 0 })
+                    .mount(&server)
+                    .await;
+                if allow_sync_post {
+                    Mock::given(method("POST"))
+                        .and(path("/stash"))
+                        .respond_with(ResponseTemplate::new(200).set_body_string(post_body))
+                        .expect(1)
+                        .mount(&server)
+                        .await;
+                }
+                (server.uri(), server)
+            });
+            ready_tx.send(uri).unwrap();
+            let _ = stop_rx.recv();
+            runtime.block_on(async {
+                server.verify().await;
+            });
+        });
+        let uri = ready_rx.recv().unwrap();
+        let config = WealthyConfig {
+            game: Game::Poe1,
+            allow_sync_post,
+            base_url: uri,
+            timeout: std::time::Duration::from_secs(2),
+            re_read_delay: Duration::ZERO,
+            site_sync_timeout: Duration::from_secs(5),
+            cancel: None,
+        };
+        let provider = WealthyExileProvider::new(config)
+            .unwrap()
+            .with_cookie(Secret::new("test-cookie"));
+        let clock = crate::FakeClock::new(1_800_000_000_000);
+        let request = LoadRequest {
+            game: Game::Poe1,
+            league: None,
+            seed: 1,
+        };
+        let result = provider.load_stash(&request, &clock);
+        let warning = provider.warning();
+        check(result, warning);
+        let _ = stop_tx.send(());
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn read_only_loads_never_fetch_next_chunks() {
+        with_action_mock(false, SUCCESS_SYNC_BODY, false, |result, warning| {
+            let data = result.expect("read-only page parses");
+            assert_eq!(data.items.len(), 4);
+            let warning = warning.expect("read-only warning");
+            assert!(warning.starts_with("Read-only:"), "{warning}");
+        });
+    }
+
+    #[test]
+    fn an_explicit_site_sync_posts_then_reads_the_new_page() {
+        with_action_mock(true, SUCCESS_SYNC_BODY, true, |result, warning| {
+            let data = result.expect("site sync flow succeeds");
+            assert_eq!(
+                data.synced_at,
+                crate::timefmt::parse_iso8601("2026-11-05T20:00:00Z").unwrap(),
+                "the second read must be the post-sync page"
+            );
+            assert!(warning.is_none(), "{warning:?}");
+        });
+    }
+
+    #[test]
+    fn a_site_sync_rejection_keeps_its_reason() {
+        with_action_mock(
+            true,
+            "0:{}\n1:{\"error\":\"Hourly sync just happened 2 years ago.\"}",
+            false,
+            |result, warning| {
+                match result {
+                    Err(ProviderError::Malformed { detail, .. }) => {
+                        assert!(detail.contains("site sync"), "{detail}");
+                        assert!(detail.contains("Hourly sync"), "{detail}");
+                    }
+                    other => panic!("expected a site sync error, got {other:?}"),
+                }
+                assert!(warning.is_none());
             },
         );
     }

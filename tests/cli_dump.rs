@@ -35,7 +35,7 @@ fn dump_prints_a_table_and_exits() {
         "stash-tui dump",
         "synthetic",
         "source=mock",
-        "game=poe2",
+        "game=poe1",
         "database:",
         "snapshot: id=",
         "NAME",
@@ -115,13 +115,65 @@ fn auth_check_without_credentials_prints_no_credential_and_writes_no_db() {
 }
 
 #[test]
+fn auth_logout_removes_the_saved_file_and_reports_environment_credentials() {
+    let dir = TempDir::new().expect("tempdir");
+    let config = dir.path().join("stash-tui");
+    std::fs::create_dir_all(&config).expect("config dir");
+    let cookie = config.join("wealthy-exile.cookie");
+    std::fs::write(&cookie, "session-Allflame-1=fake\n").expect("cookie file");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .args(["auth", "logout"])
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .env("WEALTHY_EXILE_COOKIE", "super-secret")
+        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
+        .env_remove("WEALTHY_EXILE_TOKEN")
+        .output()
+        .expect("run binary");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = stdout(&output);
+    assert!(text.contains("removed"), "{text}");
+    assert!(
+        text.contains("environment credentials are still set"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("super-secret"),
+        "the value must not leak: {text}"
+    );
+    assert!(!cookie.exists());
+
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .args(["auth", "logout"])
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .env("WEALTHY_EXILE_COOKIE", "super-secret")
+        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
+        .env_remove("WEALTHY_EXILE_TOKEN")
+        .output()
+        .expect("run binary");
+    assert!(output.status.success());
+    let text = stdout(&output);
+    assert!(text.contains("NO_SAVED_SESSION"), "{text}");
+    assert!(
+        text.contains("environment credentials are still set"),
+        "{text}"
+    );
+}
+
+#[test]
 fn the_live_source_fails_loudly_and_without_writing_data() {
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("test.sqlite3");
     let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
         .arg("--db")
         .arg(&db)
-        .args(["--source", "live", "--dump"])
+        .args(["--source", "live", "--game", "poe2", "--dump"])
         .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
         .env_remove("WEALTHY_EXILE_COOKIE")
         .env_remove("WEALTHY_EXILE_TOKEN")

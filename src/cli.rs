@@ -15,11 +15,11 @@ pub struct Cli {
     pub command: Option<Command>,
 
     /// Game whose stash and prices to use.
-    #[arg(long, value_enum, default_value = "poe2")]
+    #[arg(long, value_enum, default_value = "poe1")]
     pub game: GameArg,
 
     /// Where the data comes from.
-    #[arg(long, value_enum, default_value = "mock")]
+    #[arg(long, value_enum, default_value = "live")]
     pub source: SourceArg,
 
     /// League id (for example "Forbidden Rites"). Defaults to the current league.
@@ -54,9 +54,17 @@ pub struct Cli {
     #[arg(long, default_value_t = 0.0, value_parser = parse_sync_delay)]
     pub mock_sync_delay: f64,
 
-    /// Allow the live provider to POST a real stash sync (read-only otherwise).
+    /// Do not trigger Wealthy Exile's own stash sync; only re-read the last sync.
     #[arg(long)]
-    pub allow_sync_post: bool,
+    pub no_site_sync: bool,
+
+    /// Zen profile directory for browser login (default: detect the active profile).
+    #[arg(long, value_name = "PATH")]
+    pub zen_profile: Option<PathBuf>,
+
+    /// Browser-login timeout in seconds (30..=1800).
+    #[arg(long, default_value_t = 300, value_parser = parse_login_timeout)]
+    pub login_timeout: u64,
 
     /// Print a plain-text table and exit instead of starting the TUI.
     #[arg(long)]
@@ -85,8 +93,10 @@ pub enum Command {
 pub enum AuthCommand {
     /// One GET /stash with the Wealthy Exile cookie; prints OK/EXPIRED/NO_CREDENTIAL/UNEXPECTED.
     Check,
-    /// Open the login page and print how to save a fresh cookie.
+    /// Open the login page in Zen Browser and save the validated session.
     Login,
+    /// Remove the saved Wealthy Exile session file(s).
+    Logout,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
@@ -181,6 +191,17 @@ fn parse_demo_window(value: &str) -> Result<u32, String> {
     Ok(days)
 }
 
+fn parse_login_timeout(value: &str) -> Result<u64, String> {
+    let seconds: u64 = value
+        .trim()
+        .parse()
+        .map_err(|_| "expected a whole number of seconds".to_owned())?;
+    if !(30..=1800).contains(&seconds) {
+        return Err("--login-timeout must be between 30 and 1800 seconds".to_owned());
+    }
+    Ok(seconds)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum FaultArg {
     #[value(name = "auth")]
@@ -215,18 +236,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_mock_poe2_with_a_seed() {
+    fn defaults_are_live_poe1_with_a_seed() {
         let cli = Cli::try_parse_from(["stash-tui"]).unwrap();
-        assert_eq!(cli.game, GameArg::Poe2);
-        assert_eq!(cli.source, SourceArg::Mock);
+        assert_eq!(cli.game, GameArg::Poe1);
+        assert_eq!(cli.source, SourceArg::Live);
         assert_eq!(cli.seed, 1337);
         assert_eq!(cli.mock_items, 28);
         assert!(!cli.dump);
-        assert_eq!(Game::from(cli.game), Game::Poe2);
+        assert!(!cli.no_site_sync);
+        assert_eq!(Game::from(cli.game), Game::Poe1);
+        assert!(
+            Cli::try_parse_from(["stash-tui", "--no-site-sync"])
+                .unwrap()
+                .no_site_sync
+        );
     }
 
     #[test]
-    fn auth_check_parses_with_and_without_global_flags() {
+    fn auth_commands_parse_with_and_without_global_flags() {
         let cli = Cli::try_parse_from(["stash-tui", "auth", "check"]).unwrap();
         assert_eq!(
             cli.command,
@@ -234,7 +261,10 @@ mod tests {
                 action: AuthCommand::Check
             })
         );
-        assert_eq!(cli.game, GameArg::Poe2, "global defaults still apply");
+        assert_eq!(cli.game, GameArg::Poe1, "global defaults still apply");
+        assert_eq!(cli.login_timeout, 300);
+        assert_eq!(cli.zen_profile, None);
+        assert!(!cli.no_site_sync, "site sync is on by default");
 
         let cli =
             Cli::try_parse_from(["stash-tui", "--db", "/tmp/example.sqlite3", "auth", "check"])
@@ -245,6 +275,43 @@ mod tests {
                 action: AuthCommand::Check
             })
         ));
+
+        let cli = Cli::try_parse_from([
+            "stash-tui",
+            "--zen-profile",
+            "/home/me/.zen/profile",
+            "--login-timeout",
+            "90",
+            "auth",
+            "login",
+        ])
+        .unwrap();
+        assert_eq!(
+            cli.command,
+            Some(Command::Auth {
+                action: AuthCommand::Login
+            })
+        );
+        assert_eq!(
+            cli.zen_profile.as_deref(),
+            Some(std::path::Path::new("/home/me/.zen/profile"))
+        );
+        assert_eq!(cli.login_timeout, 90);
+
+        let cli = Cli::try_parse_from(["stash-tui", "auth", "logout"]).unwrap();
+        assert_eq!(
+            cli.command,
+            Some(Command::Auth {
+                action: AuthCommand::Logout
+            })
+        );
+
+        assert!(
+            Cli::try_parse_from(["stash-tui", "--login-timeout", "1", "auth", "login"]).is_err()
+        );
+        assert!(
+            Cli::try_parse_from(["stash-tui", "--login-timeout", "9999", "auth", "login"]).is_err()
+        );
     }
 
     #[test]

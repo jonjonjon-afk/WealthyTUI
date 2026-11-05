@@ -13,6 +13,8 @@
 //! safe to include in tracing fields and error formatting.
 
 use std::fmt;
+use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
@@ -98,6 +100,13 @@ pub enum CredentialError {
     },
     #[error("credential file {path} is malformed: {reason}")]
     MalformedCookie { path: PathBuf, reason: &'static str },
+    #[error("could not save credential file {path}: {source}")]
+    Write {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("no credential path is available; set XDG_CONFIG_HOME or HOME")]
+    NoPath,
 }
 
 fn config_dir() -> Option<PathBuf> {
@@ -123,6 +132,223 @@ pub fn load_default() -> Result<Credentials, CredentialError> {
         cookie_path.as_deref(),
         legacy_path.as_deref(),
     )
+}
+
+/// The login flow only needs to save or clear the preferred credential file. The trait keeps the
+/// browser/cookie code independent of the on-disk format and makes the flow testable with a temp
+/// file.
+pub trait CredentialStore: Send + Sync {
+    fn save_header(&self, header: &Secret) -> Result<PathBuf, CredentialError>;
+    fn clear(&self) -> Result<(), CredentialError>;
+}
+
+/// The real `0600` credential file under the platform config directory.
+#[derive(Debug, Clone)]
+pub struct FileCredentialStore {
+    path: PathBuf,
+}
+
+impl FileCredentialStore {
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn default_store() -> Result<Self, CredentialError> {
+        default_cookie_path()
+            .map(Self::new)
+            .ok_or(CredentialError::NoPath)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl CredentialStore for FileCredentialStore {
+    fn save_header(&self, header: &Secret) -> Result<PathBuf, CredentialError> {
+        save_cookie_header(&self.path, header.expose())?;
+        Ok(self.path.clone())
+    }
+
+    fn clear(&self) -> Result<(), CredentialError> {
+        clear_cookie_file(&self.path)
+    }
+}
+
+/// Atomically write a complete Cookie header to `path` with mode `0600`.
+///
+/// The old file is never removed first: a temporary file is written in the same directory and
+/// renamed over the destination, so a failure leaves the previous valid session intact.
+pub fn save_cookie_header(path: &Path, header: &str) -> Result<(), CredentialError> {
+    let header = header.trim();
+    if header.is_empty() {
+        return Err(CredentialError::MalformedCookie {
+            path: path.to_path_buf(),
+            reason: "the header is empty",
+        });
+    }
+    if header.len() > 16 * 1024 {
+        return Err(CredentialError::MalformedCookie {
+            path: path.to_path_buf(),
+            reason: "the header is too long",
+        });
+    }
+    if header.chars().any(char::is_control) {
+        return Err(CredentialError::MalformedCookie {
+            path: path.to_path_buf(),
+            reason: "expected a single Cookie header line",
+        });
+    }
+    if !header.contains('=') {
+        return Err(CredentialError::MalformedCookie {
+            path: path.to_path_buf(),
+            reason: "expected name=value; name2=value2",
+        });
+    }
+
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty());
+    if let Some(parent) = parent {
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder
+            .create(parent)
+            .map_err(|source| CredentialError::Write {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+    }
+
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "wealthy-exile.cookie".to_owned());
+    let directory = parent.unwrap_or_else(|| Path::new("."));
+    let temp = match write_private_temp(directory, &file_name, header) {
+        Ok(temp) => temp,
+        Err(source) => {
+            return Err(CredentialError::Write {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+
+    if let Err(source) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(CredentialError::Write {
+            path: path.to_path_buf(),
+            source,
+        });
+    }
+    Ok(())
+}
+
+fn write_private_temp(directory: &Path, file_name: &str, header: &str) -> std::io::Result<PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..32 {
+        let temp = directory.join(format!(
+            ".{file_name}.tmp-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = match options.open(&temp) {
+            Ok(file) => file,
+            Err(source) if source.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(source) => return Err(source),
+        };
+        let result = (|| -> std::io::Result<()> {
+            file.write_all(header.as_bytes())?;
+            file.write_all(b"\n")?;
+            file.sync_all()?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            }
+            Ok(())
+        })();
+        if let Err(source) = result {
+            let _ = fs::remove_file(&temp);
+            return Err(source);
+        }
+        return Ok(temp);
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not create a unique temporary credential file",
+    ))
+}
+
+/// Remove a saved credential file. A missing file is not an error.
+pub fn clear_cookie_file(path: &Path) -> Result<(), CredentialError> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(CredentialError::Io {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClearedCredentials {
+    pub removed: Vec<PathBuf>,
+    /// Environment variables that still hold a credential. They cannot be unset for the process.
+    pub env_vars: Vec<&'static str>,
+}
+
+/// Remove both the preferred file and the legacy file. Environment credentials are reported but
+/// never modified.
+pub fn clear_default() -> Result<ClearedCredentials, CredentialError> {
+    let mut paths = Vec::new();
+    if let Some(path) = default_cookie_path() {
+        paths.push(path);
+    }
+    if let Some(path) = default_config_path() {
+        paths.push(path);
+    }
+    let (removed, env_vars) = clear_paths(&paths);
+    Ok(ClearedCredentials { removed, env_vars })
+}
+
+/// Testable clear path; no environment reads except the explicit `env` names below.
+pub fn clear_paths(paths: &[PathBuf]) -> (Vec<PathBuf>, Vec<&'static str>) {
+    let mut removed = Vec::new();
+    for path in paths {
+        if fs::symlink_metadata(path).is_ok() && clear_cookie_file(path).is_ok() {
+            removed.push(path.clone());
+        }
+    }
+    (removed, env_credential_names())
+}
+
+/// Environment credential variables that are currently set and non-empty. They take precedence
+/// over the saved file, so a successful login cannot override them.
+pub fn env_credential_names() -> Vec<&'static str> {
+    [
+        "WEALTHY_EXILE_COOKIE_HEADER",
+        "WEALTHY_EXILE_COOKIE",
+        "WEALTHY_EXILE_TOKEN",
+    ]
+    .into_iter()
+    .filter(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+    .collect()
 }
 
 /// Testable loader. `env`, `cookie_path` and `legacy_path` are injected; no global state.
@@ -429,5 +655,108 @@ mod tests {
         use clap::Parser;
         assert!(crate::cli::Cli::try_parse_from(["stash-tui", "--cookie", "x"]).is_err());
         assert!(crate::cli::Cli::try_parse_from(["stash-tui", "--token", "x"]).is_err());
+    }
+
+    #[test]
+    fn saving_a_header_is_private_and_replaces_the_old_value() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("nested/wealthy-exile.cookie");
+        save_cookie_header(&path, "session=first").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "session=first\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+
+        save_cookie_header(&path, "session=second").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "session=second\n");
+    }
+
+    #[test]
+    fn an_invalid_header_never_touches_the_old_file() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("wealthy-exile.cookie");
+        write_private(&path, "session=old\n");
+        for header in ["", "no-equals", "session=one\nsession=two"] {
+            let error = save_cookie_header(&path, header).unwrap_err();
+            assert!(
+                matches!(error, CredentialError::MalformedCookie { .. }),
+                "{header:?} -> {error:?}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                "session=old\n",
+                "the old credential must survive {header:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_save_failure_keeps_the_old_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("wealthy-exile.cookie");
+        write_private(&path, "session=old\n");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+        let result = save_cookie_header(&path, "session=new");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(matches!(result, Err(CredentialError::Write { .. })));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "session=old\n");
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "no temporary file is left behind"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_over_a_symlink_replaces_the_link_not_its_target() {
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("target");
+        write_private(&target, "do-not-touch");
+        let link = dir.path().join("wealthy-exile.cookie");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        save_cookie_header(&link, "session=new").unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "do-not-touch");
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "session=new\n");
+        assert!(
+            !std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+    }
+
+    #[test]
+    fn the_store_trait_saves_and_clears() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("wealthy-exile.cookie");
+        let store = FileCredentialStore::new(path.clone());
+        let saved = store.save_header(&Secret::new("session=abc")).unwrap();
+        assert_eq!(saved, path);
+        assert!(path.is_file());
+        store.clear().unwrap();
+        assert!(!path.exists());
+        store.clear().unwrap();
+    }
+
+    #[test]
+    fn clearing_reports_removed_files_and_ignores_missing_ones() {
+        let dir = TempDir::new().unwrap();
+        let first = dir.path().join("wealthy-exile.cookie");
+        let second = dir.path().join("credentials");
+        write_private(&first, "session=one\n");
+        write_private(&second, "COOKIE=two\n");
+        let missing = dir.path().join("missing");
+        let (removed, _env) = clear_paths(&[first.clone(), second.clone(), missing]);
+        assert_eq!(removed, vec![first.clone(), second]);
+        assert!(!first.exists());
+        assert!(clear_cookie_file(&first).is_ok(), "missing is not an error");
     }
 }

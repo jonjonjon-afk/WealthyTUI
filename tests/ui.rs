@@ -673,18 +673,20 @@ fn the_login_prompt_renders_and_is_clickable() {
     for expected in [
         "Wealthy Exile login",
         "wealthyexile.com/stash",
-        "[c] Save Firefox",
+        "[b] Log in with Zen",
         "[v] Paste cookie",
-        "[o] Open site",
+        "[c] Firefox cookie",
+        "[x] Forget session",
         "[r] Retry sync",
         "[Esc] Close",
     ] {
         assert!(screen.contains(expected), "missing {expected:?}:\n{screen}");
     }
     for action in [
-        Action::OpenLoginPage,
+        Action::BrowserLogin,
         Action::SaveCookie(stash_tui::login::CookieSaveMode::Firefox),
         Action::SaveCookie(stash_tui::login::CookieSaveMode::Paste),
+        Action::ClearCredentials,
         Action::RetrySession,
         Action::CloseSessionPrompt,
     ] {
@@ -697,6 +699,79 @@ fn the_login_prompt_renders_and_is_clickable() {
 
     let (small, _) = render(&state, 53, 116);
     assert!(small.contains("Wealthy Exile login"), "{small}");
+}
+
+#[test]
+fn the_game_toggle_is_rendered_and_clickable() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("[PoE2]"), "{screen}");
+    assert!(screen.contains(" PoE1 "), "{screen}");
+    let (rect, _) = hits
+        .iter()
+        .find(|(_, action)| *action == Action::SetGame(Game::Poe1))
+        .expect("PoE1 game hit rect");
+    let mouse = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: rect.x,
+        row: rect.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    assert_eq!(state.pending_game, Some(Game::Poe1));
+}
+
+#[test]
+fn the_login_prompt_shows_progress_and_cancel() {
+    let mut state = state_for(Source::Mock);
+    state.source = "live".to_owned();
+    state.now = NOW;
+    state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+    stash_tui::app::update(&mut state, Action::BrowserLogin);
+    state.apply_login_phase(stash_tui::zen::LoginPhase::WaitingForLogin {
+        profile: "qbuay0mq.Default (release)".to_owned(),
+    });
+    let (screen, hits) = render(&state, 110, 100);
+    for expected in [
+        "Waiting for login in Zen",
+        "qbuay0mq.Default (release)",
+        "[Esc] Cancel login",
+    ] {
+        assert!(screen.contains(expected), "missing {expected:?}:\n{screen}");
+    }
+    assert!(!screen.contains("[b] Log in with Zen"));
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::CancelLogin),
+        "missing cancel hit rect"
+    );
+    insta::assert_snapshot!("login_waiting_110x100", screen);
+}
+
+#[test]
+fn the_login_prompt_shows_a_failure_and_a_retry_button() {
+    let mut state = state_for(Source::Mock);
+    state.source = "live".to_owned();
+    state.now = NOW;
+    state.open_session_prompt("The saved cookie was rejected.");
+    state.apply_login_outcome(
+        stash_tui::zen::LoginOutcome::Failed("Wealthy Exile rejected the session".to_owned()),
+        NOW,
+    );
+    let (screen, hits) = render(&state, 110, 100);
+    for expected in [
+        "Login failed: Wealthy Exile rejected the session",
+        "[b] Log in with Zen",
+        "[x] Forget session",
+    ] {
+        assert!(screen.contains(expected), "missing {expected:?}:\n{screen}");
+    }
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::BrowserLogin),
+        "missing retry hit rect"
+    );
 }
 
 #[test]
@@ -762,6 +837,8 @@ fn input_is_processed_while_a_slow_sync_runs() {
         mock_items: 28,
         confirm_total: None,
         allow_sync_post: false,
+        preloaded_stash: None,
+        cancel: None,
     };
     let mut handle = sync::start(config, NOW);
     let started = Instant::now();

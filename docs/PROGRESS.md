@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-05 (M7.4 no-new-data/read-only wording).
+Last updated: 2026-11-05 (M8.2 live PoE1 default + clickable game toggle).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -26,8 +26,11 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M7.2 Session/login prompt | **done** | `docs/evidence/M7.2.md` |
 | M7.3 poe.ninja 5xx resilience | **done** | `docs/evidence/M7.3.md` |
 | M7.4 no-new-data/read-only wording | **done** | `docs/evidence/M7.4.md` |
+| M8 Zen browser login + login UX | **done; existing-session live path validated; fresh login manual** | `docs/evidence/M8-zen-login.md` |
+| M8.1 TUI-triggered Wealthy Exile site sync | **implemented; live one-click sync verified** | `docs/evidence/M8-zen-login.md` §6 |
+| M8.2 Live PoE1 default + clickable game toggle | **done** | `docs/evidence/M8-zen-login.md` §8 |
 
-`make check` green: **248 tests**, 0 failed, 3 ignored (real-capture replay + two real-market smokes). `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **242 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -264,3 +267,164 @@ succeeded), cookie lifetime, account/game switching, sync action/POST body.
 **Stop and report M7.4.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
 Kitty icon check (I cannot see the terminal), a complete authenticated dump/range transcript (the
 user's `auth check` succeeded), a real sync POST, and live PoE2 availability.
+
+## M8 — Zen browser login and session management (done; fresh login manual)
+
+The user's preferred flow: a tab in the **already-running Zen Browser**, let the user complete
+Cloudflare/GGG login, then read only the Wealthy Exile session cookie and validate it.
+
+### What changed
+
+- New `src/zen.rs`: active-profile discovery (`lock` PID + `installs.ini`/`profiles.ini`), a
+  read-only `cookies.sqlite` + WAL copy, a watcher that accepts only
+  `wealthyexile.com` cookies named `session`/`session-*`, a login worker with phases, timeout,
+  cancellation and retry, and a launcher that uses `zen-browser --new-tab` (never bare `zen`, which
+  is the Zen Language Compiler on this machine).
+- `credentials.rs`: `CredentialStore`/`FileCredentialStore`, atomic `0600` save (temp + rename,
+  symlink-safe), and `clear_default`/`auth logout`.
+- `auth.rs`: `SessionValidation` and `validate_candidate` (one `GET /stash`; `Empty` is a valid
+  session, not an auth failure).
+- `sync.rs`: optional `preloaded_stash`; the first post-login sync reuses the validated stash data
+  and does not make a second `/stash` request.
+- TUI: `b` starts the Zen login, the modal shows phases/spinner, `Esc` cancels, `x` forgets the saved
+  session, `v`/`c` keep the manual helper. The Sync button is disabled while the login runs.
+- CLI: `auth login` uses the same worker and prints phase lines; `auth logout` removes the saved
+  file(s); `auth check` is unchanged.
+- Bug fix: `WealthyExileProvider::load_stash` only calls `discover_action()` when
+  `allow_sync_post` is true. Ordinary reads no longer download Next.js chunks. Tests assert the
+  chunk endpoint is requested 0 times in read-only mode and once in explicit sync mode.
+
+### Findings
+
+- The real cookie is **`session-Allflame-1`** (per league), not `session`. It is persistent until
+  2026-12-02, not HttpOnly, not Secure, 295 characters. Only the name/attributes were read from the
+  live profile; the value was never printed.
+- Zen's `cookies.sqlite` is locked while running; a DB+WAL copy is readable.
+- CDP (`--remote-debugging-port` or `--remote-debugging-pipe`) makes `navigator.webdriver` true on
+  Chromium 156 and GGG's Cloudflare challenge does not complete. The shipped flow uses no CDP and no
+  stealth bypass.
+
+### Verification run in this session
+
+- `cargo test --lib zen::` — 20 tests pass, 1 ignored (profile, absolute override, cookie parsing,
+  locked WAL copy, launcher, worker success/expired/retry/save-failure/timeout/cancel, 60 s
+  validation interval).
+- `cargo test --lib zen::tests::live_zen_profile_is_discoverable -- --ignored --nocapture` —
+  discovered `qbuay0mq.Default (release)`, cookie names `["session-Allflame-1"]`, expiry
+  `1796236196081`.
+- `XDG_CONFIG_HOME=<temp> cargo run -- --login-timeout 30 auth login` — opened a Zen tab, validated
+  the existing session, saved a 0600 file `session-Allflame-1=...` (315 bytes; value not printed).
+- After 61 s: `XDG_CONFIG_HOME=<temp> cargo run -- auth check` —
+  `OK lastSynced=2026-11-05T18:41:40Z tabs=9 items=528`.
+- `auth logout` with a fake file: `removed <path>`; second run: `NO_SAVED_SESSION`.
+- `auth check` with no credentials: `NO_CREDENTIAL` and no DB.
+- `make check` green (see the evidence file for the full transcript).
+
+### Remaining manual check
+
+The fresh GGG login path (Cloudflare + credentials + authorization, then a new `session-*` cookie)
+was not exercised in this session because the existing Zen session was valid. Run:
+
+```text
+stash-tui auth login
+```
+
+Complete the tab, then confirm the TUI/CLI says “Session saved”, `auth check` says `OK`, and the
+cookie value changed from the old one. This is the only unverified part of M8.
+
+## Next action
+
+**Stop and report M8.1.** One-click TUI site sync is verified live (snapshot 1 → snapshot 2). The
+fresh GGG/Cloudflare login path still needs the user; everything else is covered by tests and the
+live existing-session validation.
+
+## M8.1 — TUI-triggered Wealthy Exile site sync
+
+The user's complaint: the site's Sync button and the TUI's Sync button were two manual actions.
+The TUI now calls the **same Next.js server action as the site's Sync stash button**, waits for the
+site sync, and re-reads the new snapshot.
+
+### What changed
+
+- Live page-chunk discovery now also finds `static/chunks/.../page-*.js` from the RSC flight payload.
+- Action discovery associates an id with its quoted label instead of taking the first nearby hex id.
+  The page chunk has `getQueuedSyncJobStatus`, `queueFullSync`, and `syncUser` adjacent.
+- `parse_sync_result` returns `SiteSyncResult` (`jobID`, `snapshotID`, `requestedTabs`,
+  `failedTabCount`, `startedAt`) and preserves the site's error text (sanitized).
+- `WealthyExileProvider::load_stash` with site sync enabled:
+  1. reads `/stash`;
+  2. discovers `syncUser`;
+  3. POSTs `[priceThresholdPerStack, lastSynced, lastHourlySync]` with `Next-Action`;
+  4. waits until at least 60 s after the first read (cancel-aware);
+  5. reads `/stash` again and returns the new data.
+- The initial load and `--dump` stay read-only. A manual TUI Sync triggers the site sync by default.
+- `--no-site-sync` restores the old read-only manual sync. The local 5-minute site-sync throttle is
+  enforced in `AppState`; the server's cooldown remains authoritative.
+- The sync worker shares its cancel flag with the provider so quitting during the long wait is
+  responsive.
+
+### Live findings (2026-11-05)
+
+- `syncUser` POST with `[1,"$D2026-11-05T19:35:10.000Z","$D2025-01-15T04:09:34.000Z"]` returned
+  HTTP 200 with `snapshotID`, `requestedTabs=9`, `failedTabCount=0`, `startedAt=19:40:38Z`.
+- `queueFullSync` is premium-only on this account:
+  `1:{"error":"Full stash sync requires Divine or Mirror premium."}`.
+- An early Rust attempt returned
+  `1:{"error":"Hourly sync just happened 2 years ago."}`. The cause was a trailing backslash in the
+  escaped `lastSynced`/`lastHourlySync` values; after fixing `find_string_after`, the live TUI sync
+  succeeded. Genuine site errors are shown as `Could not read stash data: site sync: ...` and the last
+  good snapshot is kept.
+- The TUI live attempt with the site rejecting is captured in `/tmp` (not committed); the external
+  cooldown must expire before a successful one-click TUI run.
+
+### Successful one-click run
+
+The first Rust attempt sent escaped timestamps with a trailing backslash, so the site rejected the
+malformed body. After `find_string_after` was fixed to stop at `\` as well as `"`, the live TUI test
+succeeded: with a temporary DB containing snapshot 1 at `19:40:38Z`, pressing `s` once produced
+snapshot 2 at `19:59:46Z` (528 items, rate 402.0, prices 415/113). The TUI stayed responsive and showed
+`Syncing…` during the POST + 60 s re-read.
+
+### Open
+
+- The site's cooldown/error text is shown verbatim (sanitized). A future improvement could parse the
+  site's "next sync available" countdown, but the client computes that from internal tab counts and it
+  is not present in the HTML.
+
+## M8.2 — live PoE1 default and clickable game toggle
+
+### Defaults
+
+`cargo run --release` (no flags) now defaults to `--source live --game poe1`. The previous defaults
+were `mock` + `poe2`. The real command was verified read-only with a temporary database:
+
+```text
+$ cargo run --quiet -- --db /tmp/m82-default.sqlite3 --dump
+stash-tui dump — provider data
+source=wealthy-exile  game=poe1  league=Allflame  divine_rate=402c  items=528
+database: /tmp/m82-default.sqlite3
+```
+
+`--source mock` remains the offline synthetic source; `--source poe1` remains the committed fixture.
+The initial load and `--dump` are still read-only; a manual TUI Sync triggers the site sync.
+
+### Game toggle
+
+The tab/toggle row now has `[PoE1|PoE2]` toggles registered in the hit registry. Clicking one:
+
+- loads that game's latest snapshot from the same database via `tui::state_for_game`, including its
+  own league, history and prices;
+- if there is no snapshot, starts a sync with the new game;
+- blocks while a sync or login is running;
+- preserves the source and site-sync setting.
+
+`g` toggles PoE1 ⇄ PoE2 from the keyboard; the same `Action::SetGame` path is used.
+
+`src/tui.rs` tests cover loading the other game's latest snapshot and the empty-state path. The UI
+test clicks the PoE1 hit rect and asserts `Action::SetGame(Poe1)`; all UI snapshots were reviewed
+after the new right-aligned game toggle.
+
+### Limitation
+
+Wealthy Exile's live provider currently exposes PoE1 only. Clicking PoE2 on `--source live` produces
+the provider's typed "unavailable" state; `--source mock` supports both games offline.

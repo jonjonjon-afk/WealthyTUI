@@ -115,11 +115,20 @@ From A1 I hope to extract names/colours directly. If not, send a screenshot of t
 (selected states, order, colours) and list the tab names in order. Note whether colours are the
 in-game tab colours (the ones you picked in game) or Wealthy Exile's own.
 
-### A5. Cookie facts (no secret)
+### A5. Cookie facts (resolved 2026-11-05, no secret)
 
-Tell me: the cookie **name** shown in DevTools → Application → Cookies for `wealthyexile.com`
-(I expect `session`), whether it is `HttpOnly`/`Secure`, and roughly how long it lasts. Do not send
-the value.
+Observed from the active Zen profile through a read-only copy; the value was not read into these
+notes:
+
+- name: `session-Allflame-1` (per-league pattern `session-<league>-<n>`, not `session`)
+- host/path: `wealthyexile.com` / `/`
+- expiry: `2026-12-02T18:29:56Z` (persistent; not session-only)
+- `isHttpOnly`: `0`; `isSecure`: `0`; value length: 295
+
+The app reads all `session`/`session-*` cookies and validates the resulting header with one
+`GET /stash`. A **fresh** GGG login (Cloudflare + credentials + authorization) is still the only
+manual check: run `stash-tui auth login`, complete the Zen tab, and confirm the cookie value
+changes and the session is saved.
 
 ### A6. Game support (F5, F6)
 

@@ -2,6 +2,7 @@
 //! No business logic here.
 
 use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -21,7 +22,8 @@ use stash_tui::providers::wealthy::{WealthyConfig, WealthyExileProvider};
 use stash_tui::providers::{LoadRequest, MockProvider, for_source};
 use stash_tui::store::Store;
 use stash_tui::sync::{self, SyncConfig, SyncOutcome};
-use stash_tui::{Clock, FakeClock, SystemClock, demo, logging, paths, terminal, tui};
+use stash_tui::zen::{self, LoginOutcome, ZenLoginConfig};
+use stash_tui::{Clock, FakeClock, SystemClock, credentials, demo, logging, paths, terminal, tui};
 
 fn main() -> ExitCode {
     // Keep the worker guard alive for the whole process.
@@ -38,18 +40,49 @@ fn main() -> ExitCode {
     }
 }
 
-/// One read-only GET; no database path is even computed.
-fn run_auth_login() -> Result<ExitCode> {
-    println!("Log in at {}", stash_tui::login::LOGIN_URL);
-    if stash_tui::login::open_login_page() {
-        println!("Opened it in your browser.");
-    } else {
-        println!("Could not open a browser; open the URL manually.");
+/// Open a tab in the running Zen Browser and wait for the Wealthy Exile session.
+fn run_auth_login(zen_profile: Option<PathBuf>, timeout_secs: u64) -> Result<ExitCode> {
+    let cookie_path = credentials::default_cookie_path()
+        .context("could not determine the config directory for the Wealthy Exile session")?;
+    let config = ZenLoginConfig::new(cookie_path)
+        .with_profile(zen_profile)
+        .with_timeout(Duration::from_secs(timeout_secs));
+    let outcome = zen::run_blocking(config, |phase| println!("{}", phase.status_text()));
+    match outcome {
+        LoginOutcome::Success { saved_path, .. } => {
+            println!("Session saved to {}", saved_path.display());
+            let env_vars = credentials::env_credential_names();
+            if !env_vars.is_empty() {
+                println!(
+                    "warning: environment credentials are still set and take precedence: {}",
+                    env_vars.join(", ")
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        other => {
+            println!("{}", other.status_text());
+            Ok(ExitCode::FAILURE)
+        }
     }
-    println!("Then save the cookie; the app re-reads it on the next sync:");
-    println!("  python3 scripts/we_cookie.py --write   # Firefox");
-    println!("  python3 scripts/we_cookie.py --paste   # any browser");
-    println!("Check it with: stash-tui auth check");
+}
+
+/// Remove the saved credential file(s). Environment credentials cannot be unset by this process.
+fn run_auth_logout() -> Result<ExitCode> {
+    let cleared = credentials::clear_default()?;
+    if cleared.removed.is_empty() {
+        println!("NO_SAVED_SESSION");
+    } else {
+        for path in &cleared.removed {
+            println!("removed {}", path.display());
+        }
+    }
+    if !cleared.env_vars.is_empty() {
+        println!(
+            "environment credentials are still set: {}",
+            cleared.env_vars.join(", ")
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -116,27 +149,20 @@ fn run_db_compact(database: Option<&std::path::Path>, apply: bool) -> Result<Exi
 }
 
 fn run(cli: Cli) -> Result<ExitCode> {
-    if matches!(
-        cli.command,
+    match cli.command.clone() {
         Some(Command::Auth {
-            action: AuthCommand::Check
-        })
-    ) {
-        return run_auth_check();
-    }
-    if matches!(
-        cli.command,
+            action: AuthCommand::Check,
+        }) => return run_auth_check(),
         Some(Command::Auth {
-            action: AuthCommand::Login
-        })
-    ) {
-        return run_auth_login();
-    }
-    if let Some(Command::Db {
-        action: DbCommand::Compact { apply },
-    }) = cli.command.clone()
-    {
-        return run_db_compact(cli.db.as_deref(), apply);
+            action: AuthCommand::Login,
+        }) => return run_auth_login(cli.zen_profile.clone(), cli.login_timeout),
+        Some(Command::Auth {
+            action: AuthCommand::Logout,
+        }) => return run_auth_logout(),
+        Some(Command::Db {
+            action: DbCommand::Compact { apply },
+        }) => return run_db_compact(cli.db.as_deref(), apply),
+        None => {}
     }
 
     let game = Game::from(cli.game);
@@ -186,6 +212,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     };
     let database = paths::database_path(source, cli.db.as_deref())?;
     let league = request.league().to_owned();
+    let site_sync = !cli.no_site_sync;
     let sync_config = SyncConfig {
         source,
         request: request.clone(),
@@ -196,19 +223,21 @@ fn run(cli: Cli) -> Result<ExitCode> {
         mock_rate: cli.mock_divine_rate,
         mock_items: cli.mock_items,
         confirm_total: None,
-        allow_sync_post: cli.allow_sync_post,
+        allow_sync_post: site_sync,
+        preloaded_stash: None,
+        cancel: None,
     };
-
     if cli.dump {
-        // Keep the non-interactive dump path synchronous and provider-first, so a failed live
-        // source cannot create a database.
+        // The non-interactive dump path stays read-only; only a manual TUI Sync triggers the
+        // site's full sync.
         let providers = for_source(
             source,
             cli.seed,
             cli.mock_divine_rate,
             cli.mock_items,
             game,
-            cli.allow_sync_post,
+            false,
+            None,
         )?;
         let clock: Box<dyn Clock> = if cli.demo_history.is_some() {
             Box::new(FakeClock::new(now))
@@ -307,6 +336,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
     {
         league = stored;
     }
+    // Loading existing data at startup must not trigger a site sync; only the manual Sync action
+    // does that.
+    let initial_config = SyncConfig {
+        allow_sync_post: false,
+        ..sync_config.clone()
+    };
     let latest = store.latest_snapshot(game, &league)?;
     let (data, prices, synced_at, read_at, snapshot_id, league, initial_error) = match latest {
         Some(snapshot) => {
@@ -332,7 +367,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 None,
             )
         }
-        None => match sync::run_sync(&sync_config, now, &SystemClock, None) {
+        None => match sync::run_sync(&initial_config, now, &SystemClock, None) {
             SyncOutcome::Success {
                 snapshot_id,
                 league,
@@ -414,6 +449,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             now,
         },
     );
+    state.site_sync = site_sync;
     if let Some(error) = initial_error {
         state.status_error = Some(error.status_text());
         if error == SyncError::AuthExpired {
@@ -432,6 +468,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
     } else {
         IconRuntime::detect(paths::data_dir().map(|dir| dir.join("cache").join("icons")))
     };
+    let login_config = ZenLoginConfig::new(
+        credentials::default_cookie_path()
+            .context("could not determine the config directory for the Wealthy Exile session")?,
+    )
+    .with_profile(cli.zen_profile.clone())
+    .with_timeout(Duration::from_secs(cli.login_timeout));
     let mut session = terminal::Session::init().context("could not initialise the terminal")?;
     let result = tui::run(
         &mut session.terminal,
@@ -440,6 +482,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         &mut icons,
         &store,
         sync_config,
+        login_config,
     );
     // Restore the terminal before reporting any error to stderr.
     drop(session);

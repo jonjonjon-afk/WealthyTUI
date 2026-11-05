@@ -5,8 +5,9 @@ Divines/hour, Lifetime / 1D / 7D / 30D ranges, a category breakdown, and a sorta
 Modelled on the Wealthy Exile stash page, but local and terminal-first.
 
 **Sync is manual only. There is no auto-sync timer or config option.** Press `s` or click the
-`[⟳ Sync]` button. With `--source live` the app **re-reads Wealthy Exile's last sync**; it does not
-trigger an upstream sync POST unless you explicitly pass `--allow-sync-post` (not recommended).
+`[⟳ Sync]` button. With `--source live`, the app calls the **same Next.js server action as Wealthy
+Exile's own “Sync stash” button**, waits for the site to finish, then re-reads the new snapshot. The
+site's own cooldown still applies. Pass `--no-site-sync` to keep manual Sync read-only.
 
 ---
 
@@ -38,19 +39,33 @@ and `HOME` to fresh temp directories; a guard test fails if a test process resol
 
 ---
 
-## Saving the Wealthy Exile cookie
+## Logging in with Zen Browser
 
-The live source needs a Wealthy Exile session cookie. Use the helper (it never prints cookie
-values, and writes the file with mode `0600`):
+The live source needs a Wealthy Exile session. The primary flow uses your **already-running Zen
+Browser**:
 
 ```bash
-python3 scripts/we_cookie.py              # list cookies found in Firefox/Chrome profiles
-python3 scripts/we_cookie.py --write      # Firefox: save the wealthyexile.com cookies
-python3 scripts/we_cookie.py --paste      # any browser: paste the Cookie header (hidden)
-xclip -o | python3 scripts/we_cookie.py --from-curl   # from "Copy as cURL"
+./target/release/stash-tui auth login
+# Opening a tab in Zen Browser…
+# Waiting for login in Zen (qbuay0mq.Default (release))…
+# Found a Wealthy Exile session — validating…
+# Session valid — saving…
+# Session saved to ~/.config/stash-tui/wealthy-exile.cookie
 ```
 
-The preferred file is:
+A tab opens at <https://wealthyexile.com/stash>. Complete Cloudflare and GGG's official login /
+authorization there. WealthyTUI then:
+
+- reads **only** the Wealthy Exile `session` / `session-*` cookies from the active Zen profile,
+  using a read-only copy of `cookies.sqlite` plus its WAL;
+- validates them with exactly one `GET /stash`;
+- writes the complete Cookie header atomically with mode `0600`, **only after validation**;
+- keeps the old file if the login fails, is cancelled, or times out.
+
+The app never selects or uses GGG credentials or GGG cookies, never writes to the Zen profile, and
+never closes the browser. The read-only DB copy is private (`0700`) and deleted immediately after the
+single query; only Wealthy Exile `session`/`session-*` rows are selected. The session cookie is
+per-league (for example `session-Allflame-1`). The preferred file is:
 
 ```text
 ~/.config/stash-tui/wealthy-exile.cookie
@@ -63,14 +78,32 @@ Check it without writing a database:
 
 ```bash
 ./target/release/stash-tui auth check
-# OK lastSynced=2026-11-04T22:17:34Z tabs=9 items=528
+# OK lastSynced=2026-11-05T18:41:40Z tabs=9 items=528
 # or EXPIRED / NO_CREDENTIAL / UNEXPECTED status=...
 ```
 
-If the session expires, the app opens a **Wealthy Exile login** prompt automatically. It can open
-<https://wealthyexile.com/stash>, run the cookie helper (`[c]` Firefox, `[v]` hidden paste) while the
-TUI is suspended, and retry the sync after the cookie is saved. `stash-tui auth login` does the
-same from a normal terminal (opens the site and prints the helper commands).
+Remove the saved file(s):
+
+```bash
+./target/release/stash-tui auth logout
+```
+
+`--zen-profile <PATH>` overrides active-profile detection; `--login-timeout <SECONDS>` sets the
+browser-wait timeout (default 300, range 30–1800). `STASH_TUI_ZEN_ROOT` can point at a non-standard
+Zen root.
+
+### Manual fallback
+
+If Zen is unavailable or the browser login cannot complete, the hidden paste helper still works
+(it never prints cookie values and writes the file with mode `0600`):
+
+```bash
+python3 scripts/we_cookie.py --paste      # any browser: paste the Cookie header (hidden)
+python3 scripts/we_cookie.py --write      # Firefox/Zen: save the wealthyexile.com cookies
+xclip -o | python3 scripts/we_cookie.py --from-curl   # from "Copy as cURL"
+```
+
+In the TUI, press `L`, then `v` for the hidden paste helper or `c` for the Firefox/Zen helper.
 
 Credential precedence (first non-empty wins):
 
@@ -89,24 +122,38 @@ cookie file, a database, or a log.
 ## Running
 
 ```bash
-# Synthetic data, no network
+# Default: real Wealthy Exile PoE1 stash, manual Sync triggers the site sync
+cargo run --release
+# or: ./target/release/stash-tui
+
+# Synthetic data, no network (both games)
 stash-tui --source mock
 
 # Offline screenshot-derived fixture, with live poe.ninja prices
 stash-tui --source poe1 --game poe1 --league Allflame
 
-# Real Wealthy Exile read (PoE1 only for now); manual sync, no POST
-stash-tui --source live --game poe1 --league Allflame
+# Read-only real Wealthy Exile re-read (no site sync)
+stash-tui --no-site-sync
 
-# Non-interactive table
-stash-tui --source mock --dump
+# Non-interactive table (default source/game is live PoE1)
+stash-tui --dump
 
 # Non-interactive live check without creating a database
 stash-tui auth check
 ```
 
-The live source is read-only by default. `--allow-sync-post` is an explicit opt-in and is not
-recommended while Wealthy Exile's private sync action is unverified.
+The TUI's tab/toggle row has a clickable **PoE1 / PoE2** switch. Switching loads that game's latest
+snapshot from the same database, or starts a sync if there is no data. Wealthy Exile's live provider
+currently exposes PoE1 only, so clicking PoE2 on `--source live` shows the provider's typed
+"unavailable" error; use `--source mock` to explore the PoE2 UI offline.
+
+The initial load and `--dump` are read-only. A **manual Sync** on `--source live` triggers Wealthy
+Exile's own sync action by default; `--no-site-sync` disables that. The app uses the site's own
+action and cooldown; it does not bypass either.
+
+The initial load and `--dump` are read-only. A **manual Sync** on `--source live` triggers Wealthy
+Exile's own sync action by default; `--no-site-sync` disables that. The app uses the site's own
+action and cooldown; it does not bypass either.
 
 ### Sources
 
@@ -132,23 +179,24 @@ Divine Orb at 321.5c while the exchange quoted 411.2c. The app keeps the exchang
 names so a Divine Orb still displays as 1d; the stash endpoint is a fallback, not an override. PoE 2
 currency is exchange-only because the docs expose no PoE 2 stash-currency endpoint.
 
-A live Sync re-reads Wealthy Exile's `lastSynced` and refreshes poe.ninja prices. If the stash has
-not changed, the UI updates with the fresh prices but no new history snapshot is written (the
-M6.1 duplicate rule). Historical snapshots keep the prices they were recorded with.
+A live Sync first triggers Wealthy Exile's own site sync (`syncUser`), waits for it to complete,
+then waits until at least 60 seconds have passed since the first `/stash` read before reading the
+new page. If the site is still cooling down, its error is shown in the status bar and the last good
+snapshot is kept. If the stash did not change, the UI updates with fresh prices but no new history
+snapshot is written (the M6.1 duplicate rule). Historical snapshots keep the prices they were
+recorded with.
 
-When the site has not synced a new stash yet, the status says
-`no new data from Wealthy Exile since …` and then `Read-only: re-reads Wealthy Exile's last sync;
-trigger a new site sync, then press s`. This is informational, not an error. Go to
-<https://wealthyexile.com/stash>, trigger a sync there, wait for `lastSynced` to update, then press
-`s` in the app. Do not use `--allow-sync-post` for normal syncing; it is an unverified upstream POST
-and is disabled by default.
+The site's cooldown is authoritative. If the status says something like
+`Could not read stash data: site sync: …`, wait for the site's cooldown and press `s` again, or use
+the site's own button. `--no-site-sync` keeps the old read-only behaviour: `s` re-reads the last
+site sync and tells you to trigger a sync on <https://wealthyexile.com/stash>.
 
 ### Flags
 
 | Flag | Meaning |
 |---|---|
-| `--game poe1\|poe2` | Game (default `poe2`) |
-| `--source mock\|poe1\|live` | Data source (default `mock`) |
+| `--game poe1\|poe2` | Game (default `poe1`) |
+| `--source mock\|poe1\|live` | Data source (default `live`) |
 | `--league <LEAGUE>` | Override the league. For live, the default is the league Wealthy Exile reports, then the game default |
 | `--db <PATH>` | Database file (defaults to one file per source) |
 | `--dump` | Print the table and exit instead of starting the TUI |
@@ -158,13 +206,16 @@ and is disabled by default.
 | `--mock-divine-rate <CHAOS>` | Override the mock divine rate |
 | `--inject-fault auth\|ratelimit\|timeout\|malformed\|partial\|empty` | Make the mock source fail on demand |
 | `--mock-sync-delay <SECONDS>` | Delay a mock sync (0–120) |
-| `--allow-sync-post` | Allow a live upstream sync POST; off by default |
+| `--no-site-sync` | Do not trigger Wealthy Exile's own site sync; manual Sync only re-reads |
+| `--zen-profile <PATH>` | Zen profile directory for browser login (default: detect the active profile) |
+| `--login-timeout <SECONDS>` | Browser-wait timeout (default 300, range 30–1800) |
 | `--no-icons` | Disable item icons even on a capable terminal |
 
 Subcommands:
 
 - `stash-tui auth check` — one `GET /stash`, one line, no database.
-- `stash-tui auth login` — open the login page and print the cookie-helper commands.
+- `stash-tui auth login` — open a Zen tab, wait for the login, validate and save the session.
+- `stash-tui auth logout` — remove the saved credential file(s); environment credentials are reported, not modified.
 - `stash-tui db compact [--apply]` — dry-run by default; keeps 7 days of full item detail, hourly
   detail for 30 days, daily beyond, and always keeps totals. `--apply` backs up the database first,
   deletes old item rows in one transaction, then VACUUMs. Defaults to the live database; pass `--db`
@@ -176,8 +227,11 @@ Subcommands:
 |---|---|
 | `WEALTHY_EXILE_COOKIE_HEADER` | Complete Cookie header (highest precedence) |
 | `WEALTHY_EXILE_COOKIE` | Header if it contains `;`, else a bare value |
-| `WEALTHY_EXILE_COOKIE_NAME` | Name for a bare value (default `session`) |
+| `WEALTHY_EXILE_COOKIE_NAME` | Name for a bare value (default `session`; the live site currently uses per-league names such as `session-Allflame-1`, so prefer a complete header) |
 | `WEALTHY_EXILE_TOKEN` | Legacy bare-value alias |
+| `STASH_TUI_ZEN_PROFILE` | Zen profile directory override |
+| `STASH_TUI_ZEN_ROOT` | Zen root override (default `~/.zen`) |
+| `STASH_TUI_ZEN_BROWSER` | Browser executable override (default `zen-browser`) |
 | `XDG_CONFIG_HOME` | Config root (the app uses `<root>/stash-tui/`) |
 | `XDG_DATA_HOME` | Data root (databases, logs, poe.ninja cache, icon cache) |
 | `RUST_LOG` | Log filter (default `info`); logs go to a file, never stdout |
@@ -191,7 +245,8 @@ There is no auto-sync setting.
 | Key | Action |
 |---|---|
 | `q`, `Esc`, `Ctrl+C` | Quit (second `Esc` when search/filters are open) |
-| `s` | Sync / re-read Wealthy Exile's last sync |
+| `s` | Sync (on live, also triggers Wealthy Exile's site sync by default) |
+| `g` | Toggle PoE1 ⇄ PoE2 |
 | `L` | Open the Wealthy Exile login prompt (live) |
 | `y` | Accept a held suspicious result |
 | `/` | Focus search; type to filter; `Enter`/`Esc` to blur |
@@ -209,14 +264,15 @@ There is no auto-sync setting.
 | `Home` / `End` | Top / bottom |
 | `l` or `Esc` | Leave a historical snapshot view |
 
-In the login prompt: `o` opens the site, `c` saves the Firefox cookie, `v` pastes a Cookie header,
-`r` retries, `Esc` closes. In the Filters popup: `Esc` closes; digits/`.` edit the minimum value; `c` cycles category; `t`
+In the login prompt: `b` logs in with the running Zen Browser, `v` pastes a Cookie header, `c` runs
+the Firefox/Zen helper, `x` forgets the saved session, `r` retries the sync, and `Esc` cancels a
+running login or closes. In the Filters popup: `Esc` closes; digits/`.` edit the minimum value; `c` cycles category; `t`
 cycles tab; `x` clears; `q` quits.
 
 ## Mouse map
 
 - Click a range/chart/breakdown toggle, tab chip, column header, checkbox, search box, Filters,
-  Sync, row, snapshot row, `[◀ Live]`, or `[Accept suspicious]`.
+  Sync, row, snapshot row, `[◀ Live]`, `[Accept suspicious]`, or the `[PoE1|PoE2]` game toggle.
 - Clicking a row selects it; clicking its checkbox includes/excludes it.
 - The wheel scrolls the table under the cursor (3 rows per notch).
 - Clicking empty space or outside a registered widget is a no-op.
@@ -289,4 +345,5 @@ frame ~5.5 ms, below the 50 ms budget.
 5. If it fails, send back: the exact `auth check` line, the dump header/error line, the league ids
    shown by the site, and whether the PoE2 stash page loads in a browser. Do **not** send the
    cookie.
-6. Only after a successful read should you consider `--allow-sync-post`; it remains off by default.
+6. A manual Sync triggers Wealthy Exile's own site sync by default. If you only want to re-read the
+   last site sync, pass `--no-site-sync`.

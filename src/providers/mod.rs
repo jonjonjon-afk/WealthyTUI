@@ -64,6 +64,8 @@ pub enum ProviderError {
         provider: &'static str,
         retry_after_secs: u64,
     },
+    #[error("{provider} request was cancelled")]
+    Cancelled { provider: &'static str },
 }
 
 /// Gives stash items with tab, quantity, unit price, category and optional icon.
@@ -111,6 +113,7 @@ pub fn for_source(
     mock_items: usize,
     game: Game,
     allow_sync_post: bool,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<ProviderSet, ProviderError> {
     match source {
         crate::model::Source::Mock => {
@@ -129,7 +132,7 @@ pub fn for_source(
             })
         }
         crate::model::Source::Live => {
-            let config = wealthy::WealthyConfig::new(game, allow_sync_post);
+            let config = wealthy::WealthyConfig::new(game, allow_sync_post).with_cancel(cancel);
             let provider = wealthy::WealthyExileProvider::new(config)?;
             Ok(ProviderSet {
                 stash: Box::new(provider),
@@ -148,7 +151,7 @@ mod tests {
     fn every_source_can_be_constructed() {
         for source in [Source::Mock, Source::Poe1, Source::Live] {
             assert!(
-                for_source(source, 1, None, 28, Game::Poe1, false).is_ok(),
+                for_source(source, 1, None, 28, Game::Poe1, false, None).is_ok(),
                 "{source:?}"
             );
         }

@@ -138,6 +138,9 @@ fn a_failing_request_keeps_the_cookie_out_of_the_log_and_the_ui() {
             allow_sync_post: false,
             base_url: uri,
             timeout: std::time::Duration::from_secs(2),
+            re_read_delay: std::time::Duration::ZERO,
+            site_sync_timeout: std::time::Duration::from_secs(5),
+            cancel: None,
         })
         .unwrap()
         .with_cookie_header(Secret::new(SECRET));

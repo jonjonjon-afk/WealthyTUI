@@ -11,9 +11,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Paragraph};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
-use crate::app::{Action, AppState, BreakdownMode, ChartMode, SortColumn, ViewMode};
+use crate::app::{Action, AppState, BreakdownMode, ChartMode, LoginUi, SortColumn, ViewMode};
 use crate::hit::HitRegistry;
 use crate::icons::{ICON_WIDTH, IconRuntime};
+use crate::model::Game;
 use crate::money;
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
 use crate::timefmt;
@@ -131,9 +132,9 @@ fn render_session_prompt(
     let Some(prompt) = &state.session_prompt else {
         return;
     };
-    let width = area.width.saturating_sub(6).clamp(40, 76);
-    let height = 12u16.min(area.height.saturating_sub(2));
-    if area.width < 40 || area.height < height {
+    let width = area.width.saturating_sub(6).clamp(48, 80);
+    let height = 16u16.min(area.height.saturating_sub(2));
+    if area.width < 48 || area.height < height {
         return;
     }
     let popup = Rect::new(
@@ -153,18 +154,36 @@ fn render_session_prompt(
         return;
     }
     let line = |text: &str| truncate_display(text, inner.width as usize);
+    let login = state.login.as_ref();
+    let running = login.is_some_and(LoginUi::is_running);
+    let failed = matches!(login, Some(LoginUi::Failed(_)));
+    let status = match login {
+        Some(login) => login.status_text(),
+        None => "Log in with Zen Browser, or paste a cookie.".to_owned(),
+    };
+    let spinner = ['|', '/', '-', '\\'][usize::from(state.spinner) % 4];
+    let status_line = if running {
+        format!("[{spinner}] {status}")
+    } else {
+        status
+    };
+    let status_style = if failed {
+        Style::default().fg(Color::Red)
+    } else if running {
+        Style::default().fg(Color::Yellow)
+    } else {
+        Style::default().fg(Color::Gray)
+    };
     let lines = vec![
         Line::from(Span::styled(
             line(&prompt.reason),
             Style::default().fg(Color::Yellow),
         )),
-        Line::from(line("Log in at https://wealthyexile.com/stash")),
-        Line::from(""),
-        Line::from(line("Save the new cookie (re-read on retry):")),
-        Line::from(line("  python3 scripts/we_cookie.py --write   # Firefox")),
-        Line::from(line(
-            "  python3 scripts/we_cookie.py --paste   # any browser",
-        )),
+        Line::from(Span::styled(line(&status_line), status_style)),
+        Line::from(line("A tab will open at wealthyexile.com/stash in Zen.")),
+        Line::from(line("Complete the Cloudflare check and PoE login there.")),
+        Line::from(line("WealthyTUI reads only the Wealthy Exile session")),
+        Line::from(line("cookie from Zen's active profile.")),
         Line::from(""),
     ];
     frame.render_widget(
@@ -176,46 +195,52 @@ fn render_session_prompt(
     if y >= inner.y + inner.height {
         return;
     }
-    let buttons: [(&str, Action, u16); 2] = [
-        (
-            "[c] Save Firefox",
-            Action::SaveCookie(crate::login::CookieSaveMode::Firefox),
-            16,
-        ),
-        (
-            "[v] Paste cookie",
-            Action::SaveCookie(crate::login::CookieSaveMode::Paste),
-            16,
-        ),
-    ];
-    let mut x = inner.x;
-    for (label, action, width) in buttons {
-        if x + width > inner.x + inner.width {
-            break;
+    if running {
+        let label = "[Esc] Cancel login";
+        let width = display_width(label) as u16;
+        if width <= inner.width {
+            let rect = Rect::new(inner.x, y, width, 1);
+            frame.render_widget(Paragraph::new(label), rect);
+            hits.push(rect, Action::CancelLogin);
         }
-        let rect = Rect::new(x, y, width, 1);
-        frame.render_widget(Paragraph::new(label), rect);
-        hits.push(rect, action);
-        x += width + 2;
+        return;
     }
-    y += 1;
-    if y < inner.y + inner.height {
-        let open = "[o] Open site";
-        let retry = "[r] Retry sync";
-        let close = "[Esc] Close";
+
+    let rows: [&[(&str, Action)]; 3] = [
+        &[
+            ("[b] Log in with Zen", Action::BrowserLogin),
+            (
+                "[v] Paste cookie",
+                Action::SaveCookie(crate::login::CookieSaveMode::Paste),
+            ),
+        ],
+        &[
+            (
+                "[c] Firefox cookie",
+                Action::SaveCookie(crate::login::CookieSaveMode::Firefox),
+            ),
+            ("[x] Forget session", Action::ClearCredentials),
+        ],
+        &[
+            ("[r] Retry sync", Action::RetrySession),
+            ("[Esc] Close", Action::CloseSessionPrompt),
+        ],
+    ];
+    for row in rows {
         let mut x = inner.x;
-        for (label, action, width) in [
-            (open, Action::OpenLoginPage, 13u16),
-            (retry, Action::RetrySession, 14),
-            (close, Action::CloseSessionPrompt, 11),
-        ] {
+        for (label, action) in row {
+            let width = display_width(label) as u16;
             if x + width > inner.x + inner.width {
                 break;
             }
             let rect = Rect::new(x, y, width, 1);
-            frame.render_widget(Paragraph::new(label), rect);
-            hits.push(rect, action);
+            frame.render_widget(Paragraph::new(*label), rect);
+            hits.push(rect, action.clone());
             x += width + 2;
+        }
+        y += 1;
+        if y >= inner.y + inner.height {
+            break;
         }
     }
 }
@@ -770,6 +795,24 @@ fn render_tabs(
             ),
         ];
         render_toggle_row(frame, hits, area.x, toggle_y, area.width, &toggles);
+
+        let games = vec![
+            (
+                "PoE1".to_owned(),
+                state.game == Game::Poe1,
+                Action::SetGame(Game::Poe1),
+            ),
+            (
+                "PoE2".to_owned(),
+                state.game == Game::Poe2,
+                Action::SetGame(Game::Poe2),
+            ),
+        ];
+        let width = toggle_row_width(&games) as u16;
+        if width > 0 && width <= area.width {
+            let game_x = area.x + area.width - width;
+            let _ = render_toggle_row(frame, hits, game_x, toggle_y, width, &games);
+        }
     }
 }
 
@@ -818,6 +861,10 @@ fn render_toolbar(
 
     let sync_label: String = if state.is_historical() {
         "[Sync disabled]".to_owned()
+    } else if state.login_running() {
+        let frames = ['|', '/', '-', '\\'];
+        let frame = frames[usize::from(state.spinner) % frames.len()];
+        format!("[{frame} Logging in…]")
     } else if state.syncing {
         let frames = ['|', '/', '-', '\\'];
         let frame = frames[usize::from(state.spinner) % frames.len()];
@@ -831,7 +878,7 @@ fn render_toolbar(
     let sync_y = area.y + area.height - 1;
     let sync_rect = Rect::new(sync_x, sync_y, sync_width, 1);
     frame.render_widget(Paragraph::new(sync_label), sync_rect);
-    if state.sync_enabled() {
+    if state.sync_enabled() && !state.login_running() {
         hits.push(sync_rect, Action::Sync);
     }
     if state.is_historical() {

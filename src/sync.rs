@@ -51,6 +51,11 @@ pub struct SyncConfig {
     /// Total of a held suspicious result. A matching next sync confirms and writes it.
     pub confirm_total: Option<f64>,
     pub allow_sync_post: bool,
+    /// Stash data already read by the Zen login validation. When present, the worker skips the
+    /// `/stash` request and uses this data, so login + first sync stay within one read.
+    pub preloaded_stash: Option<StashData>,
+    /// Shared with the worker; used to interrupt a long site-sync wait.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -410,13 +415,21 @@ pub fn run_sync(
         config.mock_items,
         config.request.game,
         config.allow_sync_post,
+        config.cancel.clone(),
     ) {
         Ok(providers) => providers,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
     };
-    let data: StashData = match providers.stash.load_stash(&config.request, clock) {
-        Ok(data) => data,
-        Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
+    let preloaded = config.preloaded_stash.is_some();
+    let data: StashData = match config.preloaded_stash.clone() {
+        Some(data) => data,
+        None => match providers.stash.load_stash(&config.request, clock) {
+            Ok(data) => data,
+            Err(crate::providers::ProviderError::Cancelled { .. }) => {
+                return SyncOutcome::Cancelled;
+            }
+            Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
+        },
     };
     let league = effective_league(
         config.request.league.as_deref(),
@@ -437,7 +450,11 @@ pub fn run_sync(
     let provider_name = providers.stash.name();
     let mut data = data;
     let price_stats = apply_prices(&mut data, &prices);
-    let provider_warning = providers.stash.warning();
+    let provider_warning = if preloaded {
+        None
+    } else {
+        providers.stash.warning()
+    };
     let taken_at = observation_time(provider_name, &data, now);
 
     let mut store = match Store::open(&config.database) {
@@ -554,7 +571,7 @@ impl From<crate::providers::ProviderError> for SyncError {
             ProviderError::NotImplemented { .. } | ProviderError::Unavailable { .. } => {
                 SyncError::Unavailable
             }
-            ProviderError::Malformed { .. } => SyncError::Malformed("provider data".to_owned()),
+            ProviderError::Malformed { detail, .. } => SyncError::Malformed(detail),
             ProviderError::Empty { .. } => SyncError::Empty,
             ProviderError::SessionExpired { .. } => SyncError::AuthExpired,
             ProviderError::RateLimited {
@@ -568,6 +585,7 @@ impl From<crate::providers::ProviderError> for SyncError {
                 status,
             } => SyncError::Market(status),
             ProviderError::Server { status, .. } => SyncError::Server(status),
+            ProviderError::Cancelled { .. } => SyncError::Unavailable,
         }
     }
 }
@@ -601,6 +619,8 @@ pub fn start(config: SyncConfig, now: Timestamp) -> SyncHandle {
     let (sender, receiver) = channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let thread_cancel = Arc::clone(&cancel);
+    let mut config = config;
+    config.cancel = Some(Arc::clone(&cancel));
     let join = thread::spawn(move || {
         let outcome = run_sync(&config, now, &SystemClock, Some(&thread_cancel));
         let _ = sender.send(outcome);
@@ -687,6 +707,39 @@ mod tests {
             mock_items: 28,
             confirm_total: None,
             allow_sync_post: false,
+            preloaded_stash: None,
+            cancel: None,
+        }
+    }
+
+    #[test]
+    fn a_preloaded_stash_is_used_without_the_provider() {
+        let dir = TempDir::new().unwrap();
+        let mut cfg = config(dir.path().join("preloaded.sqlite3"), None);
+        let preloaded = StashData {
+            items: vec![item("Preloaded Orb", "Currency", 2, 5.0)],
+            tabs: vec![StashTab {
+                id: "1".to_owned(),
+                name: "Currency".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 2,
+                total_chaos: 10.0,
+                stale: false,
+            }],
+            synced_at: NOW,
+            read_at: NOW,
+            league: Some("Forbidden Rites".to_owned()),
+        };
+        cfg.preloaded_stash = Some(preloaded);
+        let clock = FakeClock::new(NOW);
+        match run_sync(&cfg, NOW, &clock, None) {
+            SyncOutcome::Success { data, .. } => {
+                assert_eq!(data.items.len(), 1);
+                assert_eq!(data.items[0].name, "Preloaded Orb");
+                assert!(data.items.iter().all(|item| item.name != "Chaos Orb"));
+            }
+            other => panic!("expected a success from the preloaded data, got {other:?}"),
         }
     }
 

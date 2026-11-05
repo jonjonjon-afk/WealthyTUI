@@ -5,14 +5,15 @@ use std::io;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event};
 
-use crate::app::{Action, AppState};
+use crate::app::{Action, AppState, History, StateMeta};
 use crate::hit::HitRegistry;
 use crate::icons::IconRuntime;
 use crate::login;
-use crate::model::Timestamp;
+use crate::model::{Game, PriceData, StashData, Timestamp};
 use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
-use crate::{Clock, input, ui};
+use crate::zen::{self, LoginEvent, LoginHandle, ZenLoginConfig};
+use crate::{Clock, credentials, input, ui};
 
 /// Load a snapshot selected in the UI directly from SQLite (no background plumbing).
 pub fn load_pending_snapshot(state: &mut AppState, store: &Store) {
@@ -24,6 +25,89 @@ pub fn load_pending_snapshot(state: &mut AppState, store: &Store) {
         Ok(None) => state.status_error = Some(format!("Snapshot {id} is not in the database")),
         Err(error) => state.status_error = Some(format!("Could not load snapshot: {error}")),
     }
+}
+
+fn unsupported_game_note(source: &str, game: Game) -> Option<&'static str> {
+    match (source, game) {
+        ("live", Game::Poe2) => {
+            Some("Wealthy Exile's live provider does not expose PoE2 stashes yet")
+        }
+        ("poe1", Game::Poe2) => Some("The poe1 fixture is PoE1-only; use --source mock for PoE2"),
+        _ => None,
+    }
+}
+
+/// Build a fresh state for the other game from the same database. If no snapshot exists, the state
+/// starts empty and the caller triggers a sync with the new game.
+fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp) -> AppState {
+    let league = store
+        .latest_league(game)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| game.default_league().to_owned());
+    let latest = store.latest_snapshot(game, &league).ok().flatten();
+    let (data, prices, snapshot_id, synced_at, read_at, league) = match latest {
+        Some(snapshot) => {
+            let data = StashData {
+                items: snapshot.items,
+                tabs: snapshot.tabs,
+                synced_at: snapshot.taken_at,
+                read_at: snapshot.taken_at,
+                league: Some(snapshot.league.clone()),
+            };
+            let prices = PriceData {
+                chaos_per_divine: snapshot.divine_rate_chaos,
+                prices: Default::default(),
+            };
+            let id = snapshot.id.unwrap_or(0);
+            (
+                data,
+                prices,
+                id,
+                snapshot.taken_at,
+                snapshot.taken_at,
+                snapshot.league,
+            )
+        }
+        None => (
+            StashData {
+                items: Vec::new(),
+                tabs: Vec::new(),
+                synced_at: now,
+                read_at: now,
+                league: Some(league.clone()),
+            },
+            PriceData {
+                chaos_per_divine: 1.0,
+                prices: Default::default(),
+            },
+            0,
+            now,
+            now,
+            league,
+        ),
+    };
+    let history = History {
+        all: store.points(game, &league).unwrap_or_default(),
+        by_tab: store.tab_points(game, &league).unwrap_or_default(),
+    };
+    let mut state = AppState::new(
+        data,
+        prices,
+        history,
+        StateMeta {
+            source: previous.source.clone(),
+            game,
+            league,
+            database: previous.database.clone(),
+            snapshot_id,
+            synced_at,
+            read_at,
+            now,
+        },
+    );
+    state.site_sync = previous.site_sync;
+    state
 }
 
 /// Write the held suspicious snapshot and update the UI. Used by the manual accept button/key.
@@ -71,16 +155,45 @@ pub fn run(
     icons: &mut IconRuntime,
     store: &Store,
     config: SyncConfig,
+    login_config: ZenLoginConfig,
 ) -> io::Result<()> {
+    let mut config = config;
     let mut handle: Option<SyncHandle> = None;
+    let mut login_handle: Option<LoginHandle> = None;
     loop {
         icons.poll();
         load_pending_snapshot(state, store);
+
+        if let Some(game) = state.pending_game.take() {
+            let now = crate::SystemClock.now();
+            let new_state = state_for_game(store, state, game, now);
+            let has_snapshot = new_state.snapshot_id != 0 || !new_state.data.items.is_empty();
+            let league = new_state.league.clone();
+            *state = new_state;
+            config.request.game = game;
+            config.request.league = None;
+            config.league = league.clone();
+            config.preloaded_stash = None;
+            config.confirm_total = None;
+            if has_snapshot {
+                state.set_message(
+                    format!("Showing {} — {league}", game.as_str().to_uppercase()),
+                    now,
+                );
+            } else if let Some(note) = unsupported_game_note(&state.source, game) {
+                state.set_message(note, now);
+            } else {
+                state.pending_sync = true;
+                state.syncing = true;
+                state.set_message(format!("Loading {}…", game.as_str().to_uppercase()), now);
+            }
+        }
 
         if state.pending_sync && handle.is_none() {
             state.pending_sync = false;
             let mut next = config.clone();
             next.confirm_total = state.suspicious.as_ref().map(|pending| pending.total_chaos);
+            next.preloaded_stash = state.preloaded_stash.take();
             handle = Some(sync::start(next, crate::SystemClock.now()));
         }
         if let Some(finished) = handle.as_ref().and_then(|running| running.try_recv()) {
@@ -188,15 +301,63 @@ pub fn run(
             }
         }
 
-        if state.open_login_requested {
-            state.open_login_requested = false;
+        if state.login_requested && login_handle.is_none() {
+            state.login_requested = false;
+            login_handle = Some(zen::start(login_config.clone()));
+        }
+        if state.cancel_login_requested {
+            if let Some(handle) = login_handle.as_ref() {
+                handle.cancel();
+            }
+            state.cancel_login_requested = false;
+        }
+        if let Some(handle) = login_handle.as_ref() {
+            let mut done = None;
+            while let Some(event) = handle.try_recv() {
+                match event {
+                    LoginEvent::Phase(phase) => state.apply_login_phase(phase),
+                    LoginEvent::Done(outcome) => {
+                        done = Some(outcome);
+                        break;
+                    }
+                }
+            }
+            if let Some(outcome) = done {
+                if let Some(mut finished) = login_handle.take() {
+                    finished.cancel_and_join();
+                }
+                let now = crate::SystemClock.now();
+                state.apply_login_outcome(outcome, now);
+            }
+        }
+
+        if state.clear_credentials_requested {
+            state.clear_credentials_requested = false;
             let now = crate::SystemClock.now();
-            if login::open_login_page() {
-                state.set_message("Opened wealthyexile.com/stash in your browser", now);
-            } else {
-                state.status_error = Some(
-                    "Could not open a browser; visit https://wealthyexile.com/stash".to_owned(),
-                );
+            match credentials::clear_default() {
+                Ok(cleared) => {
+                    let mut message = if cleared.removed.is_empty() {
+                        "No saved Wealthy Exile session was found".to_owned()
+                    } else {
+                        format!(
+                            "Cleared the saved Wealthy Exile session ({} file(s))",
+                            cleared.removed.len()
+                        )
+                    };
+                    if !cleared.env_vars.is_empty() {
+                        message.push_str(&format!(
+                            "; environment credentials are still set: {}",
+                            cleared.env_vars.join(", ")
+                        ));
+                    }
+                    state.session_prompt = None;
+                    state.login = None;
+                    state.set_message(message, now);
+                }
+                Err(error) => {
+                    state.status_error =
+                        Some(format!("Could not clear the saved session: {error}"));
+                }
             }
         }
 
@@ -228,7 +389,7 @@ pub fn run(
 
         state.now = crate::SystemClock.now();
         state.expire_status(state.now);
-        if state.syncing {
+        if state.syncing || state.login_running() {
             state.spinner = state.spinner.wrapping_add(1);
         }
 
@@ -248,6 +409,9 @@ pub fn run(
                         if let Some(mut running) = handle.take() {
                             running.cancel_and_join();
                         }
+                        if let Some(mut running) = login_handle.take() {
+                            running.cancel_and_join();
+                        }
                         return Ok(());
                     }
                 }
@@ -260,5 +424,115 @@ pub fn run(
                 _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Snapshot, StashItem, StashTab};
+    use tempfile::TempDir;
+
+    const NOW: Timestamp = 1_800_000_000_000;
+
+    fn item(name: &str, tab: &str) -> StashItem {
+        StashItem {
+            name: name.to_owned(),
+            tab: tab.to_owned(),
+            category: "Currency".to_owned(),
+            quantity: 1,
+            unit_price_chaos: 10.0,
+            icon_url: None,
+        }
+    }
+
+    fn tab(name: &str) -> StashTab {
+        StashTab {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            colour: None,
+            position: 0,
+            item_count: 1,
+            total_chaos: 10.0,
+            stale: false,
+        }
+    }
+
+    fn previous(database: std::path::PathBuf) -> AppState {
+        AppState::new(
+            StashData {
+                items: Vec::new(),
+                tabs: Vec::new(),
+                synced_at: NOW,
+                read_at: NOW,
+                league: Some("Allflame".to_owned()),
+            },
+            PriceData {
+                chaos_per_divine: 1.0,
+                prices: Default::default(),
+            },
+            History::default(),
+            StateMeta {
+                source: "live".to_owned(),
+                game: Game::Poe1,
+                league: "Allflame".to_owned(),
+                database,
+                snapshot_id: 0,
+                synced_at: NOW,
+                read_at: NOW,
+                now: NOW,
+            },
+        )
+    }
+
+    #[test]
+    fn unsupported_game_switch_has_a_clear_note() {
+        assert!(unsupported_game_note("live", Game::Poe2).is_some());
+        assert!(unsupported_game_note("poe1", Game::Poe2).is_some());
+        assert!(unsupported_game_note("mock", Game::Poe2).is_none());
+        assert!(unsupported_game_note("live", Game::Poe1).is_none());
+    }
+
+    #[test]
+    fn switching_game_loads_that_games_latest_snapshot() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("switch.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        for (game, league, name, taken_at) in [
+            (Game::Poe1, "Allflame", "PoE1 Orb", NOW),
+            (Game::Poe2, "Forbidden Rites", "PoE2 Orb", NOW + 1_000),
+        ] {
+            store
+                .save_snapshot(&Snapshot {
+                    id: None,
+                    taken_at,
+                    game,
+                    league: league.to_owned(),
+                    divine_rate_chaos: 400.0,
+                    items: vec![item(name, "Currency")],
+                    tabs: vec![tab("Currency")],
+                    partial: false,
+                })
+                .unwrap();
+        }
+        let prior = previous(path);
+        let switched = state_for_game(&store, &prior, Game::Poe2, NOW + 2_000);
+        assert_eq!(switched.game, Game::Poe2);
+        assert_eq!(switched.league, "Forbidden Rites");
+        assert!(switched.snapshot_id > 0);
+        assert_eq!(switched.data.items[0].name, "PoE2 Orb");
+        assert_eq!(switched.source, "live");
+    }
+
+    #[test]
+    fn switching_to_a_game_without_data_starts_empty() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("switch-empty.sqlite3");
+        let store = Store::open(&path).unwrap();
+        let switched = state_for_game(&store, &previous(path), Game::Poe2, NOW);
+        assert_eq!(switched.game, Game::Poe2);
+        assert_eq!(switched.league, "Forbidden Rites");
+        assert_eq!(switched.snapshot_id, 0);
+        assert!(switched.data.items.is_empty());
     }
 }

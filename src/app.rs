@@ -10,6 +10,7 @@ use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
 };
 use crate::sync::{PriceStats, STATUS_MESSAGE_TTL, SyncThrottle};
+use crate::zen::{LoginOutcome, LoginPhase};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartMode {
@@ -176,9 +177,12 @@ pub enum Action {
     ClearFilters,
     SelectSnapshot(i64),
     ExitSnapshot,
+    SetGame(Game),
     OpenSessionPrompt,
     CloseSessionPrompt,
-    OpenLoginPage,
+    BrowserLogin,
+    CancelLogin,
+    ClearCredentials,
     SaveCookie(CookieSaveMode),
     RetrySession,
 }
@@ -215,6 +219,32 @@ pub struct SessionPrompt {
     pub reason: String,
 }
 
+/// The login modal's own state. The background worker reports phases; this type is pure state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoginUi {
+    Starting,
+    Phase(LoginPhase),
+    Failed(String),
+    Cancelled,
+    TimedOut,
+}
+
+impl LoginUi {
+    pub fn is_running(&self) -> bool {
+        matches!(self, Self::Starting | Self::Phase(_))
+    }
+
+    pub fn status_text(&self) -> String {
+        match self {
+            Self::Starting => "Opening a tab in Zen Browser…".to_owned(),
+            Self::Phase(phase) => phase.status_text(),
+            Self::Failed(reason) => format!("Login failed: {reason}"),
+            Self::Cancelled => "Login cancelled".to_owned(),
+            Self::TimedOut => "Login timed out".to_owned(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub data: StashData,
@@ -237,6 +267,8 @@ pub struct AppState {
     pub row_cursor: usize,
     pub selected_snapshot: Option<i64>,
     pub pending_snapshot: Option<i64>,
+    /// A game switch requested by the UI; resolves in `tui::run` because it reads the store.
+    pub pending_game: Option<Game>,
     pub historical: Option<Snapshot>,
     pub status_error: Option<String>,
     pub status_message: Option<String>,
@@ -246,13 +278,20 @@ pub struct AppState {
     pub suspicious: Option<PendingSuspicion>,
     pub accept_suspicious: bool,
     pub session_prompt: Option<SessionPrompt>,
-    pub open_login_requested: bool,
+    pub login: Option<LoginUi>,
+    pub login_requested: bool,
+    pub cancel_login_requested: bool,
+    pub clear_credentials_requested: bool,
     pub save_cookie_requested: Option<CookieSaveMode>,
+    pub preloaded_stash: Option<StashData>,
     pub price_stats: PriceStats,
     pub provider_warning: Option<String>,
     pub source: String,
     pub game: Game,
     pub league: String,
+    /// Manual Sync on a live source also triggers Wealthy Exile's own site sync unless
+    /// `--no-site-sync` was passed.
+    pub site_sync: bool,
     pub database: PathBuf,
     pub snapshot_id: i64,
     /// Wealthy Exile's `lastSynced` (or the mock observation time).
@@ -302,6 +341,7 @@ impl AppState {
             row_cursor: 0,
             selected_snapshot: None,
             pending_snapshot: None,
+            pending_game: None,
             historical: None,
             status_error: None,
             status_message: None,
@@ -311,13 +351,18 @@ impl AppState {
             suspicious: None,
             accept_suspicious: false,
             session_prompt: None,
-            open_login_requested: false,
+            login: None,
+            login_requested: false,
+            cancel_login_requested: false,
+            clear_credentials_requested: false,
             save_cookie_requested: None,
+            preloaded_stash: None,
             price_stats: PriceStats::default(),
             provider_warning: None,
             source: meta.source,
             game: meta.game,
             league: meta.league,
+            site_sync: false,
             database: meta.database,
             snapshot_id: meta.snapshot_id,
             synced_at: meta.synced_at,
@@ -554,7 +599,11 @@ impl AppState {
         } else if let Some(partial) = partial {
             self.set_message(partial.status_text(), now);
         } else if self.is_live() {
-            self.set_message("Re-read Wealthy Exile's last sync", now);
+            if self.site_sync && self.provider_warning.is_none() {
+                self.set_message("Wealthy Exile site sync completed", now);
+            } else {
+                self.set_message("Re-read Wealthy Exile's last sync", now);
+            }
         } else {
             self.set_message("Synced just now", now);
         }
@@ -640,6 +689,74 @@ impl AppState {
         }
     }
 
+    pub fn login_running(&self) -> bool {
+        self.login.as_ref().is_some_and(LoginUi::is_running)
+    }
+
+    pub fn apply_login_phase(&mut self, phase: LoginPhase) {
+        self.login = Some(LoginUi::Phase(phase));
+        self.status_error = None;
+    }
+
+    /// Apply the final worker result. A successful session closes the modal and, when the validated
+    /// page contains items, starts the first sync from that already-read data so no second `/stash`
+    /// request is made inside the 60 s window.
+    pub fn apply_login_outcome(&mut self, outcome: LoginOutcome, now: Timestamp) {
+        match outcome {
+            LoginOutcome::Success {
+                data,
+                expires_at,
+                saved_path: _,
+            } => {
+                self.login = None;
+                self.session_prompt = None;
+                self.status_error = None;
+                self.sync_throttle.record_success(now);
+                let expiry = expires_at
+                    .map(|expires| format!(" (expires {})", crate::timefmt::format_utc(expires)))
+                    .unwrap_or_default();
+                if let Some(data) = data.filter(|data| !data.items.is_empty())
+                    && self.is_live()
+                    && !self.is_historical()
+                    && self.game == Game::Poe1
+                {
+                    self.preloaded_stash = Some(data);
+                    self.pending_sync = true;
+                    self.syncing = true;
+                    self.set_message(format!("Session saved{expiry} — syncing…"), now);
+                    return;
+                }
+                let message = if self.game != Game::Poe1 {
+                    format!(
+                        "Session saved{expiry}. Wealthy Exile does not expose PoE2 stashes yet."
+                    )
+                } else if self.is_historical() {
+                    format!("Session saved{expiry}. Return to live data to sync.")
+                } else if self.is_live() {
+                    format!("Session saved{expiry}. Wealthy Exile returned an empty stash.")
+                } else {
+                    format!("Session saved{expiry}.")
+                };
+                self.set_message(message, now);
+            }
+            LoginOutcome::Failed(reason) => {
+                self.login = Some(LoginUi::Failed(reason.clone()));
+                self.status_error = Some(format!("Login failed: {reason}"));
+                self.sync_throttle.record_attempt(now);
+            }
+            LoginOutcome::Cancelled => {
+                self.login = Some(LoginUi::Cancelled);
+                self.sync_throttle.record_attempt(now);
+                self.set_message("Login cancelled", now);
+            }
+            LoginOutcome::TimedOut => {
+                self.login = Some(LoginUi::TimedOut);
+                self.sync_throttle.record_attempt(now);
+                self.set_message("Login timed out", now);
+            }
+        }
+    }
+
     /// Show the login/session modal. Also used for an initial auth failure.
     pub fn open_session_prompt(&mut self, reason: impl Into<String>) {
         self.session_prompt = Some(SessionPrompt {
@@ -647,7 +764,10 @@ impl AppState {
         });
         self.filters_open = false;
         self.search_focused = false;
-        self.open_login_requested = false;
+        self.login = None;
+        self.login_requested = false;
+        self.cancel_login_requested = false;
+        self.clear_credentials_requested = false;
         self.save_cookie_requested = None;
     }
 
@@ -885,33 +1005,124 @@ pub fn update(state: &mut AppState, action: Action) {
             state.set_message(format!("Loading snapshot {id}…"), state.now);
         }
         Action::ExitSnapshot => state.exit_snapshot(),
+        Action::SetGame(game) => {
+            if state.game == game {
+                state.set_message(format!("Already showing {}", game.as_str()), state.now);
+            } else if state.syncing {
+                state.set_message("Wait for the current sync to finish", state.now);
+            } else if state.login_running() {
+                state.set_message("Finish or cancel the login first", state.now);
+            } else {
+                state.pending_game = Some(game);
+                state.set_message(
+                    format!("Switching to {}…", game.as_str().to_uppercase()),
+                    state.now,
+                );
+            }
+        }
         Action::OpenSessionPrompt => {
             state.open_session_prompt("Update the Wealthy Exile session cookie.");
         }
-        Action::CloseSessionPrompt => state.session_prompt = None,
-        Action::OpenLoginPage => state.open_login_requested = true,
+        Action::CloseSessionPrompt => {
+            if state.login_running() {
+                state.cancel_login_requested = true;
+                state.set_message("Cancelling login…", state.now);
+            } else {
+                state.session_prompt = None;
+                state.login = None;
+            }
+        }
+        Action::BrowserLogin => {
+            if state.login_running() {
+                state.set_message("A login is already running", state.now);
+            } else if let Err(error) = state.sync_throttle.check_read(state.now) {
+                let message = match error {
+                    SyncError::ThrottledLocal { wait } => {
+                        format!("Wait {wait}s before another Wealthy Exile read")
+                    }
+                    other => other.status_text(),
+                };
+                state.set_message(message, state.now);
+            } else {
+                if state.session_prompt.is_none() {
+                    state.open_session_prompt("Log in to Wealthy Exile.");
+                }
+                state.login = Some(LoginUi::Starting);
+                state.login_requested = true;
+                state.cancel_login_requested = false;
+                state.clear_credentials_requested = false;
+                state.status_message = None;
+                state.status_error = None;
+            }
+        }
+        Action::CancelLogin => {
+            if state.login_running() {
+                state.cancel_login_requested = true;
+                state.set_message("Cancelling login…", state.now);
+            } else {
+                state.session_prompt = None;
+                state.login = None;
+            }
+        }
+        Action::ClearCredentials => {
+            if state.login_running() {
+                state.set_message("Cancel the login before clearing the session", state.now);
+            } else {
+                state.clear_credentials_requested = true;
+                state.set_message("Clearing the saved Wealthy Exile session…", state.now);
+            }
+        }
         Action::SaveCookie(mode) => {
-            state.save_cookie_requested = Some(mode);
-            state.status_message = None;
-            state.status_error = None;
+            if state.login_running() {
+                state.set_message("Cancel the browser login first", state.now);
+            } else {
+                state.save_cookie_requested = Some(mode);
+                state.status_message = None;
+                state.status_error = None;
+            }
         }
         Action::RetrySession => {
-            state.session_prompt = None;
-            update(state, Action::Sync);
+            if state.login_running() {
+                state.set_message("Cancel the login before retrying the sync", state.now);
+            } else {
+                state.session_prompt = None;
+                state.login = None;
+                update(state, Action::Sync);
+            }
         }
         Action::Sync => {
             if state.is_historical() {
                 state.set_message("Sync is disabled while viewing a snapshot", state.now);
             } else if state.syncing {
                 state.set_message("A sync is already running", state.now);
+            } else if state.login_running() {
+                state.set_message("Finish or cancel the login first", state.now);
             } else {
+                let site_sync = state.is_live() && state.site_sync;
                 match state.sync_throttle.check_read(state.now) {
                     Err(error) => state.set_message(error.status_text(), state.now),
                     Ok(()) => {
+                        if site_sync {
+                            if let Err(error) = state.sync_throttle.check_post(state.now) {
+                                let message = match error {
+                                    SyncError::ThrottledLocal { wait } => {
+                                        format!("Next site sync in {wait}s")
+                                    }
+                                    other => other.status_text(),
+                                };
+                                state.set_message(message, state.now);
+                                return;
+                            }
+                            // Record the write before starting; the site's own server enforces
+                            // its full cooldown as well.
+                            state.sync_throttle.record_post(state.now);
+                        }
                         state.pending_sync = true;
                         state.syncing = true;
                         state.status_error = None;
-                        let message = if state.is_live() {
+                        let message = if site_sync {
+                            "Triggering Wealthy Exile's site sync…"
+                        } else if state.is_live() {
                             "Re-reading Wealthy Exile's last sync…"
                         } else {
                             "Syncing…"
@@ -1096,8 +1307,13 @@ mod tests {
 
         update(&mut state, Action::OpenSessionPrompt);
         assert!(state.session_prompt.is_some());
-        update(&mut state, Action::OpenLoginPage);
-        assert!(state.open_login_requested);
+        update(&mut state, Action::BrowserLogin);
+        assert!(state.login_requested);
+        assert!(state.login_running());
+        update(&mut state, Action::CancelLogin);
+        assert!(state.cancel_login_requested);
+        state.cancel_login_requested = false;
+        state.login = Some(LoginUi::Cancelled);
         update(
             &mut state,
             Action::SaveCookie(crate::login::CookieSaveMode::Paste),
@@ -1106,9 +1322,136 @@ mod tests {
             state.save_cookie_requested,
             Some(crate::login::CookieSaveMode::Paste)
         );
+        update(&mut state, Action::ClearCredentials);
+        assert!(state.clear_credentials_requested);
         update(&mut state, Action::RetrySession);
         assert!(state.session_prompt.is_none());
         assert!(state.pending_sync, "auth failures retry immediately");
+    }
+
+    #[test]
+    fn a_valid_login_reuses_the_validated_stash_for_the_first_sync() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        state.game = Game::Poe1;
+        state.now = 1_800_000_000_000;
+        state.open_session_prompt("test");
+        let data = StashData {
+            items: vec![item("Divine Orb", "Currency", 1, 394.0)],
+            tabs: vec![],
+            synced_at: state.now,
+            read_at: state.now,
+            league: Some("Allflame".to_owned()),
+        };
+        state.apply_login_outcome(
+            LoginOutcome::Success {
+                data: Some(data),
+                expires_at: Some(1_900_000_000_000),
+                saved_path: PathBuf::from("/tmp/wealthy-exile.cookie"),
+            },
+            state.now,
+        );
+        assert!(state.session_prompt.is_none());
+        assert!(state.login.is_none());
+        assert!(state.pending_sync);
+        assert!(state.syncing);
+        assert!(state.preloaded_stash.is_some());
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("syncing")),
+            "{:?}",
+            state.status_message
+        );
+    }
+
+    #[test]
+    fn a_failed_login_leaves_the_prompt_open_and_the_session_alone() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        state.now = 1_800_000_000_000;
+        state.open_session_prompt("test");
+        state.apply_login_outcome(
+            LoginOutcome::Failed("Wealthy Exile rejected the session".to_owned()),
+            state.now,
+        );
+        assert!(state.session_prompt.is_some());
+        assert!(matches!(state.login, Some(LoginUi::Failed(_))));
+        assert!(!state.pending_sync);
+        assert_eq!(
+            state.status_error.as_deref(),
+            Some("Login failed: Wealthy Exile rejected the session")
+        );
+        assert_eq!(state.sync_throttle.next_read_in(state.now), Some(60));
+    }
+
+    #[test]
+    fn live_site_sync_is_throttled_to_five_minutes() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        state.site_sync = true;
+        state.now = 1_800_000_000_000;
+        update(&mut state, Action::Sync);
+        assert!(state.pending_sync);
+        assert_eq!(
+            state.status_message.as_deref(),
+            Some("Triggering Wealthy Exile's site sync…")
+        );
+        assert!(state.sync_throttle.check_post(state.now).is_err());
+
+        state.pending_sync = false;
+        state.syncing = false;
+        update(&mut state, Action::Sync);
+        assert!(!state.pending_sync);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.starts_with("Next site sync in")),
+            "{:?}",
+            state.status_message
+        );
+    }
+
+    #[test]
+    fn the_game_toggle_requests_a_switch_and_blocks_during_a_sync() {
+        let mut switched = state();
+        switched.now = 1_800_000_000_000;
+        update(&mut switched, Action::SetGame(Game::Poe2));
+        assert_eq!(switched.pending_game, Some(Game::Poe2));
+        assert!(
+            switched
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Switching"))
+        );
+
+        let mut blocked = state();
+        blocked.syncing = true;
+        update(&mut blocked, Action::SetGame(Game::Poe2));
+        assert_eq!(blocked.pending_game, None);
+        assert!(
+            blocked
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Wait"))
+        );
+    }
+
+    #[test]
+    fn a_site_sync_success_reports_completion() {
+        let mut state = state();
+        state.source = "live".to_owned();
+        state.site_sync = true;
+        state.provider_warning = None;
+        let data = state.data.clone();
+        let prices = state.prices.clone();
+        state.apply_sync_success(data, prices, History::default(), state.now, None, false);
+        assert_eq!(
+            state.status_message.as_deref(),
+            Some("Wealthy Exile site sync completed")
+        );
     }
 
     #[test]
