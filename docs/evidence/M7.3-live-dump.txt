@@ -1,0 +1,18 @@
+$ ./target/debug/stash-tui auth check
+OK lastSynced=2026-11-04T22:17:34Z tabs=9 items=528
+
+$ ./target/debug/stash-tui --source poe1 --game poe1 --db /tmp/opencode/m73/poe1.db --dump
+source=poe1  game=poe1  league=Allflame  divine_rate=418.3c  items=15
+total: 14.5d (6079c)
+  Lifetime       14.5d           n/a  (1 snapshot)
+  1D             14.5d           n/a  (1 snapshot)
+  7D             14.5d           n/a  (1 snapshot)
+  30D            14.5d           n/a  (1 snapshot)
+
+$ ./target/debug/stash-tui --source live --game poe1 --db /tmp/opencode/m73/live.db --dump
+source=wealthy-exile  game=poe1  league=Allflame  divine_rate=418.3c  items=528
+total: 22.8d (9555c)
+  Lifetime       22.8d           n/a  (1 snapshot)
+  1D             22.8d           n/a  (1 snapshot)
+  7D             22.8d           n/a  (1 snapshot)
+  30D            22.8d           n/a  (1 snapshot)

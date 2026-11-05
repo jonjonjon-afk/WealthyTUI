@@ -15,6 +15,8 @@ pub enum SyncError {
     },
     Timeout,
     Server(u16),
+    /// The poe.ninja market API failed (the stash read itself may have succeeded).
+    Market(u16),
     Malformed(String),
     Empty,
     PartialTabs {
@@ -37,6 +39,7 @@ impl SyncError {
             SyncError::RateLimited { retry_after: 42 },
             SyncError::Timeout,
             SyncError::Server(503),
+            SyncError::Market(502),
             SyncError::Malformed("unexpected field".to_owned()),
             SyncError::Empty,
             SyncError::PartialTabs {
@@ -55,6 +58,7 @@ impl SyncError {
             Self::RateLimited { .. } => "RateLimited",
             Self::Timeout => "Timeout",
             Self::Server(_) => "Server",
+            Self::Market(_) => "Market",
             Self::Malformed(_) => "Malformed",
             Self::Empty => "Empty",
             Self::PartialTabs { .. } => "PartialTabs",
@@ -73,6 +77,7 @@ impl SyncError {
             }
             Self::Timeout => "Sync timed out — try again".to_owned(),
             Self::Server(status) => format!("Wealthy Exile server error (HTTP {status})"),
+            Self::Market(status) => format!("poe.ninja market error (HTTP {status})"),
             Self::Malformed(reason) => {
                 format!("Could not read stash data: {}", sanitize_detail(reason))
             }
@@ -100,6 +105,9 @@ impl SyncError {
             }
             Self::Timeout => "Check the connection and press Sync again.",
             Self::Server(_) => "Wait and retry; the server or upstream is failing.",
+            Self::Market(_) => {
+                "Wait and retry; the poe.ninja market API is failing. The stash read is unchanged."
+            }
             Self::Malformed(_) => {
                 "Update the app or report the parser failure; no snapshot was written."
             }

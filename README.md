@@ -252,6 +252,7 @@ frame ~5.5 ms, below the 50 ms budget.
 | `EXPIRED` from `auth check` | Press `L` in the app (or run `stash-tui auth login`), log in, save the cookie with `scripts/we_cookie.py`, then retry |
 | `NO_CREDENTIAL` | The cookie file/env var is missing; see “Saving the cookie” |
 | `UNEXPECTED status=429` | Rate limited; wait for the backoff/`Retry-After` window |
+| `poe.ninja market error (HTTP 5xx)` | The stash was read but the price API failed. Retry; a single category that keeps failing is skipped and falls back to the stash/provider prices |
 | Wrong league in the header/status | Pass `--league <id>`; live otherwise uses the league reported by the stash page |
 | Ranges show `n/a` | Need at least two snapshots in the range and a span of at least 15 minutes for d/h |
 | Live PoE2 fails | Wealthy Exile currently returns a typed “does not expose PoE2 stashes” error; see the release-day checklist |

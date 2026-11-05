@@ -10,6 +10,7 @@ variant below has a row and that the text matches the code.
 | `RateLimited` | `Rate limited — retrying in 42s` | Wait for the retry delay; the next sync is blocked until then. |
 | `Timeout` | `Sync timed out — try again` | Check the connection and press Sync again. |
 | `Server` | `Wealthy Exile server error (HTTP 503)` | Wait and retry; the server or upstream is failing. |
+| `Market` | `poe.ninja market error (HTTP 502)` | Wait and retry; the stash read is unchanged. Missing categories fall back to the provider/previous prices. |
 | `Malformed` | `Could not read stash data: unexpected field` | Update the app or report the parser failure; no snapshot was written. |
 | `Empty` | `Empty stash returned — snapshot ignored` | Check the Wealthy Exile stash sync; no snapshot was written. |
 | `PartialTabs` | `11/12 tabs synced (Gem Stash stale)` | The stale tabs kept their previous items; sync again later. |

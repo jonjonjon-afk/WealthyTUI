@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-05 (end of M7.2; session/login prompt).
+Last updated: 2026-11-05 (end of M7.3; poe.ninja 5xx resilience).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -89,6 +89,10 @@ Last updated: 2026-11-05 (end of M7.2; session/login prompt).
 | M7.2-G2 | Prompt layout, buttons, hit registry, icons hidden | `the_login_prompt_renders_and_is_clickable`, `images_are_not...` | `cargo test --test ui` | pass | 2026-11-05 |
 | M7.2-G3 | TUI suspend/resume + helper + auto-retry | fake-helper tmux run | manual (`M7.2-prompt.txt`) | helper ran; TUI resumed and retried | 2026-11-05 |
 | M7.2-G4 | `auth login` opens the site and prints commands | fake `xdg-open` | manual (`M7.2-auth-login.txt`) | pass | 2026-11-05 |
+| M7.3-G1 | poe.ninja 5xx labelled separately | `poe_ninja_server_errors_are_labelled_as_market_errors` | `cargo test` | pass | 2026-11-05 |
+| M7.3-G2 | One failed market category does not fail the sync | `a_failed_market_category_does_not_fail_the_sync` | `cargo test` | pass | 2026-11-05 |
+| M7.3-G3 | Transient Currency 5xx retried once | `a_transient_currency_500_is_retried_once` | `cargo test` | pass | 2026-11-05 |
+| M7.3-G4 | Real live dump after the fix | `M7.3-live-dump.txt` | manual, read-only | 528 items, 9,555c, 22.8d | 2026-11-05 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -102,7 +106,7 @@ Last updated: 2026-11-05 (end of M7.2; session/login prompt).
 | A11 | mock and poe1 flows; live fails clearly when unavailable | mock/poe1 runs + live PoE2 typed error + no-cookie error | `cargo test`; manual runs | **pass** (PoE1 real prices; live PoE2 typed; live auth needs cookie) | 2026-11-04 |
 | A12 | Terminal restored, including after panic | PTY byte-level check with the real UI | `python3 scripts/pty_smoke.py ./target/debug/stash-tui` | **pass** (quit 0, panic 101) | 2026-11-04 |
 | A13 | No secrets/account identifiers in fixtures or snapshots | 205-file scan + tracked-file check | `python3` scan (`M7-identifiers.txt`; `M6.1-identifiers.txt`); `git ls-files` | pass; 0 identifier/cookie matches; no credentials/db/logs tracked | 2026-11-05 |
-| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 245 tests, e2e green; see `M7.2-clean-clone.txt` | 2026-11-05 |
+| A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 248 tests, e2e green; see `M7.3-clean-clone.txt` | 2026-11-05 |
 
 Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
 `docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
@@ -118,5 +122,5 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M6-performance.txt`, `docs/evidence/M6.1.md`, `docs/evidence/M6.1-check.txt`,
 `docs/evidence/M6.1-e2e.txt`, `docs/evidence/M6.1-*.txt`, `docs/evidence/M7.md`,
 `docs/evidence/M7.1.md`, `docs/evidence/M7.1-*.txt`, `docs/evidence/M7.2.md`,
-`docs/evidence/M7.2-*.txt`, `docs/evidence/M7-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
+`docs/evidence/M7.2-*.txt`, `docs/evidence/M7.3.md`, `docs/evidence/M7.3-*.txt`, `docs/evidence/M7-*.txt`, `docs/ERRORS.md`, `tests/snapshots/`,
 `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

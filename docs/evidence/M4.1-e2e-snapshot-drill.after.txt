@@ -2,7 +2,7 @@
 │VIEWING SNAPSHOT 2026-11-04 21:30 · read-only    ││[Divines]  Percentage                                    │
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││90.1d         15.7d         8.2d          5.4d           │
 │129.7d  n/a  ·  snapshot (read-only)             ││Currency      Fragments     Essences      Skill Gems     │
-│Synced 10 min ago · read 10 min ago              ││5.4d          1.5d          1.4d          8.7c           │
+│Synced 25 min ago · read 25 min ago              ││5.4d          1.5d          1.4d          8.7c           │
 │n/a — need at least 2 snapshots in this range    ││Delirium Orbs Scarabs       Maps          Tablets        │
 │                                                 ││5.2c          5.1c          0.059c                       │
 │                                                 ││Uniq. Armours Div. Cards    Uniq. Weapons                │

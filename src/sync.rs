@@ -165,7 +165,7 @@ impl SyncThrottle {
             SyncError::RateLimited { retry_after } => {
                 self.retry_at = Some(now + i64::try_from(*retry_after).unwrap_or(60) * 1_000);
             }
-            SyncError::Server(_) => {
+            SyncError::Server(_) | SyncError::Market(_) => {
                 let factor = 1u64 << self.backoff_step.min(6);
                 let delay = (BACKOFF_BASE * factor as u32).min(BACKOFF_MAX);
                 self.retry_at = Some(now + delay.as_millis() as i64);
@@ -563,6 +563,10 @@ impl From<crate::providers::ProviderError> for SyncError {
                 retry_after: retry_after_secs,
             },
             ProviderError::Timeout { .. } => SyncError::Timeout,
+            ProviderError::Server {
+                provider: "poe.ninja",
+                status,
+            } => SyncError::Market(status),
             ProviderError::Server { status, .. } => SyncError::Server(status),
         }
     }
@@ -934,6 +938,22 @@ mod tests {
             2,
             "a duplicate read must not add a snapshot"
         );
+    }
+
+    #[test]
+    fn poe_ninja_server_errors_are_labelled_as_market_errors() {
+        let error: SyncError = crate::providers::ProviderError::Server {
+            provider: "poe.ninja",
+            status: 500,
+        }
+        .into();
+        assert_eq!(error.status_text(), "poe.ninja market error (HTTP 500)");
+        let stash: SyncError = crate::providers::ProviderError::Server {
+            provider: "wealthy-exile",
+            status: 500,
+        }
+        .into();
+        assert_eq!(stash.status_text(), "Wealthy Exile server error (HTTP 500)");
     }
 
     #[test]

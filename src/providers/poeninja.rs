@@ -359,7 +359,24 @@ impl PriceProvider for PoeNinjaProvider {
             let path = format!(
                 "/{game}/api/economy/exchange/current/overview?league={league_query}&type={kind}"
             );
-            let value = cache.fetch(&format!("{game}-exchange-{index}-{kind}"), &path)?;
+            let cache_key = format!("{game}-exchange-{index}-{kind}");
+            let fetched = if *kind == "Currency" {
+                fetch_with_one_retry(&cache, &cache_key, &path)
+            } else {
+                cache.fetch(&cache_key, &path)
+            };
+            let value = match fetched {
+                Ok(value) => value,
+                Err(error) if *kind != "Currency" && category_error_can_skip(&error) => {
+                    tracing::warn!(
+                        category = %kind,
+                        error = %error,
+                        "poe.ninja exchange category failed; keeping fallback prices"
+                    );
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             let core = value.get("core");
             let primary = core
                 .and_then(|core| core.get("primary"))
@@ -438,7 +455,19 @@ impl PriceProvider for PoeNinjaProvider {
                 let path = format!(
                     "/poe1/api/economy/stash/current/currency/overview?league={league_query}&type={kind}"
                 );
-                let value = cache.fetch(&format!("poe1-stash-currency-{index}-{kind}"), &path)?;
+                let value = match cache.fetch(&format!("poe1-stash-currency-{index}-{kind}"), &path)
+                {
+                    Ok(value) => value,
+                    Err(error) if category_error_can_skip(&error) => {
+                        tracing::warn!(
+                            category = %kind,
+                            error = %error,
+                            "poe.ninja stash-currency category failed; keeping exchange prices"
+                        );
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                };
                 for line in value
                     .get("lines")
                     .and_then(Value::as_array)
@@ -464,7 +493,18 @@ impl PriceProvider for PoeNinjaProvider {
             let path = format!(
                 "/{game}/api/economy/stash/current/item/overview?league={league_query}&type={kind}"
             );
-            let value = cache.fetch(&format!("{game}-items-{index}-{kind}"), &path)?;
+            let value = match cache.fetch(&format!("{game}-items-{index}-{kind}"), &path) {
+                Ok(value) => value,
+                Err(error) if category_error_can_skip(&error) => {
+                    tracing::warn!(
+                        category = %kind,
+                        error = %error,
+                        "poe.ninja item category failed; keeping fallback prices"
+                    );
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             let lines = value
                 .get("lines")
                 .and_then(Value::as_array)
@@ -510,6 +550,34 @@ impl PriceProvider for PoeNinjaProvider {
 
 /// PoE 1 item lines carry `chaosValue` (and `divineValue`); PoE 2 lines carry `primaryValue` in the
 /// league's primary reference currency. Only multiply when that primary is divine.
+/// The divine rate comes from the Currency exchange. A single transient 5xx there would otherwise
+/// fail the whole sync; retry it once after a short pause. Other categories are skipped instead.
+fn fetch_with_one_retry(cache: &HttpCache, key: &str, path: &str) -> Result<Value, ProviderError> {
+    match cache.fetch(key, path) {
+        Err(ProviderError::Server { status, .. }) if (500..600).contains(&status) => {
+            tracing::warn!(status, "poe.ninja currency exchange failed; retrying once");
+            std::thread::sleep(Duration::from_millis(250));
+            cache.fetch(key, path)
+        }
+        other => other,
+    }
+}
+
+/// A single category can be missing/renamed or transiently fail. Keep the rest of the market and
+/// let the stash provider's own prices cover the affected items. The Currency exchange is special:
+/// without it there is no divine rate, so its errors stay fatal.
+fn category_error_can_skip(error: &ProviderError) -> bool {
+    matches!(
+        error,
+        ProviderError::Server { .. }
+            | ProviderError::RateLimited { .. }
+            | ProviderError::Timeout { .. }
+            | ProviderError::Malformed { .. }
+            | ProviderError::Empty { .. }
+            | ProviderError::Unavailable { .. }
+    )
+}
+
 fn item_chaos_price(
     line: &Value,
     primary: Option<&str>,
@@ -797,6 +865,114 @@ mod tests {
             item_chaos_price(&poe2_chaos, Some("chaos"), Some(10.0)),
             Some(0.5)
         );
+    }
+
+    #[test]
+    fn a_failed_market_category_does_not_fail_the_sync() {
+        use wiremock::matchers::method;
+        use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let (stop_tx, stop_rx) = std::sync::mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (uri, server) = runtime.block_on(async {
+                let server = MockServer::start().await;
+                Mock::given(method("GET"))
+                    .respond_with(|request: &Request| {
+                        let path = request.url.path();
+                        let query = request.url.query().unwrap_or("");
+                        if path.contains("/exchange/current/overview")
+                            && query.contains("type=Currency")
+                        {
+                            ResponseTemplate::new(200).set_body_string(include_str!(
+                                "../../tests/fixtures/poeninja/exchange_currency_poe1.json"
+                            ))
+                        } else {
+                            ResponseTemplate::new(500).set_body_string("upstream broke")
+                        }
+                    })
+                    .mount(&server)
+                    .await;
+                (server.uri(), server)
+            });
+            ready_tx.send(uri).unwrap();
+            let _ = stop_rx.recv();
+            drop(server);
+        });
+        let uri = ready_rx.recv().unwrap();
+        let provider =
+            PoeNinjaProvider::new(Game::Poe1, None).with_base(uri, dir.path().to_path_buf());
+        let request = LoadRequest {
+            game: Game::Poe1,
+            league: Some("TestLeague".to_owned()),
+            seed: 1,
+        };
+        let prices = provider
+            .load_prices(&request)
+            .expect("partial prices survive");
+        assert_eq!(prices.chaos_per_divine, 399.0);
+        assert_eq!(prices.prices.get("divine-orb"), Some(&399.0));
+        assert_eq!(prices.prices.get("chaos-orb"), Some(&1.0));
+        let _ = stop_tx.send(());
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn a_transient_currency_500_is_retried_once() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use wiremock::matchers::method;
+        use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+        let dir = tempfile::tempdir().unwrap();
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&attempts);
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let (stop_tx, stop_rx) = std::sync::mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (uri, server) = runtime.block_on(async {
+                let server = MockServer::start().await;
+                Mock::given(method("GET"))
+                    .respond_with(move |request: &Request| {
+                        let currency = request
+                            .url
+                            .query()
+                            .is_some_and(|query| query.contains("type=Currency"))
+                            && request.url.path().contains("/exchange/current/overview");
+                        if currency && seen.fetch_add(1, Ordering::SeqCst) == 0 {
+                            ResponseTemplate::new(500).set_body_string("first attempt")
+                        } else if currency {
+                            ResponseTemplate::new(200).set_body_string(include_str!(
+                                "../../tests/fixtures/poeninja/exchange_currency_poe1.json"
+                            ))
+                        } else {
+                            ResponseTemplate::new(500).set_body_string("category down")
+                        }
+                    })
+                    .mount(&server)
+                    .await;
+                (server.uri(), server)
+            });
+            ready_tx.send(uri).unwrap();
+            let _ = stop_rx.recv();
+            drop(server);
+        });
+        let uri = ready_rx.recv().unwrap();
+        let provider =
+            PoeNinjaProvider::new(Game::Poe1, None).with_base(uri, dir.path().to_path_buf());
+        let request = LoadRequest {
+            game: Game::Poe1,
+            league: Some("TestLeague".to_owned()),
+            seed: 1,
+        };
+        let prices = provider.load_prices(&request).expect("retry succeeds");
+        assert_eq!(prices.chaos_per_divine, 399.0);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        let _ = stop_tx.send(());
+        handle.join().unwrap();
     }
 
     #[test]

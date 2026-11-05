@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-05 (M7.2 session/login prompt).
+Last updated: 2026-11-05 (M7.3 poe.ninja 5xx resilience).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -24,8 +24,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M7 Icons, retention, README, final report | **done** | `docs/evidence/M7.md` |
 | M7.1 poe.ninja API update | **done** | `docs/evidence/M7.1.md` |
 | M7.2 Session/login prompt | **done** | `docs/evidence/M7.2.md` |
+| M7.3 poe.ninja 5xx resilience | **done** | `docs/evidence/M7.3.md` |
 
-`make check` green: **245 tests**, 0 failed, 3 ignored (real-capture replay + two real-market smokes). `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **248 tests**, 0 failed, 3 ignored (real-capture replay + two real-market smokes). `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -240,8 +241,18 @@ succeeded), cookie lifetime, account/game switching, sync action/POST body.
 - Tested with fake helper and fake `xdg-open`; the real interactive paste and real browser opening
   are left for the user.
 
+## M7.3 — poe.ninja 5xx resilience (done)
+
+- The reported “Wealthy Exile server error (HTTP 500)” was actually poe.ninja: `auth check` was OK
+  and the live dump succeeded. The generic `SyncError::Server` label was misleading.
+- Added `SyncError::Market` (`poe.ninja market error (HTTP 5xx)`), which uses the existing backoff.
+- A single failed poe.ninja category is now skipped with a warning and fallback prices; only the
+  Currency exchange (divine rate) remains fatal. A transient Currency 5xx is retried once.
+- Tests: skipped category still syncs, transient Currency 500 retry, provider label.
+- Real live dump after the fix: 528 items, 9,555c, 22.8d, rate 418.3c.
+
 ## Next action
 
-**Stop and report M7.2.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
+**Stop and report M7.3.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
 Kitty icon check (I cannot see the terminal), a complete authenticated dump/range transcript (the
 user's `auth check` succeeded), a real sync POST, and live PoE2 availability.
