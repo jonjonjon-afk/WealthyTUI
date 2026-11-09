@@ -288,9 +288,9 @@ unsupported terminals, tmux, and a `Halfblocks` result use coloured glyphs inste
 are cleared on scroll, resize, mode changes, and when a popup or error overlay is open.
 
 The Breakdown grid is icon-first like the Wealthy Exile page: each cell shows a representative item
-icon (the most valuable item in that category) followed by its value, with no category text. On
-terminals without images it uses a distinct coloured category glyph (for example `◉` Currency,
-`▭` Divination Cards, `⌗` Maps).
+icon (the most valuable item in that category) followed by its value, with no category text. Hover
+an icon to see the category name. On terminals without images it uses a distinct coloured category
+glyph (for example `◉` Currency, `▭` Divination Cards, `⌗` Maps).
 
 Only `https://web.poecdn.com` icon URLs are fetched; no cookie or credential is ever sent. Loading
 is lazy (visible rows only), runs on four worker threads, decodes/resizes/encodes off the UI thread,
@@ -304,7 +304,7 @@ frame ~5.5 ms, below the 50 ms budget.
 
 1. Run `./target/release/stash-tui --source live --game poe1` in Kitty.
 2. Confirm the icon column appears and currency/gem/map items show pictures, not `◆`. The
-   Breakdown cells should show category icons as well.
+   Breakdown cells should show category icons as well; hover one to check the category tooltip.
 3. Scroll with the wheel: icons move with their rows; no stale images remain.
 4. Press `v` (Snapshots) and back: the table redraws cleanly.
 5. Press `f` (Filters): no image is drawn over the popup; close it and icons return.

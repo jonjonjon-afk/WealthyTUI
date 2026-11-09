@@ -146,6 +146,8 @@ pub enum Action {
     Quit,
     SetChartMode(ChartMode),
     SetBreakdownMode(BreakdownMode),
+    /// Mouse moved onto (`Some`) or off (`None`) a Breakdown icon.
+    HoverBreakdown(Option<String>),
     SetRange(Range),
     SetView(ViewMode),
     SelectTab(Option<String>),
@@ -265,6 +267,8 @@ pub struct AppState {
     pub excluded: BTreeSet<(String, String)>,
     pub scroll: usize,
     pub row_cursor: usize,
+    /// Category whose Breakdown icon the mouse is currently over, if any.
+    pub hovered_breakdown: Option<String>,
     pub selected_snapshot: Option<i64>,
     pub pending_snapshot: Option<i64>,
     /// A game switch requested by the UI; resolves in `tui::run` because it reads the store.
@@ -339,6 +343,7 @@ impl AppState {
             excluded: BTreeSet::new(),
             scroll: 0,
             row_cursor: 0,
+            hovered_breakdown: None,
             selected_snapshot: None,
             pending_snapshot: None,
             pending_game: None,
@@ -821,6 +826,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::Quit | Action::ScrollTarget => {}
         Action::SetChartMode(mode) => state.chart_mode = mode,
         Action::SetBreakdownMode(mode) => state.breakdown_mode = mode,
+        Action::HoverBreakdown(category) => state.hovered_breakdown = category,
         Action::SetRange(range) => state.range = range,
         Action::SetView(view) => {
             state.view = view;

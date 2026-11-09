@@ -43,6 +43,12 @@ def wheel(x: int, y: int, up: bool = False) -> None:
     time.sleep(0.25)
 
 
+def move(x: int, y: int) -> None:
+    """SGR mouse motion with no button held (Cb = 32 + 3)."""
+    send(f"\x1b[<35;{x + 1};{y + 1}M")
+    time.sleep(0.35)
+
+
 def find_line(lines: list[str], text: str) -> tuple[int, str]:
     for index, line in enumerate(lines):
         if text in line:
@@ -85,6 +91,16 @@ def main() -> int:
     assert "[7D]" in after_7d[y], "7D click did not select 7D"
     save("7d", after_7d)
     print("M4 click 7D: ok")
+
+    # Hover the Divination Cards icon: the tooltip reveals the category text that the icon replaced.
+    hover_y, hover_line = find_line(after_7d, "▭")
+    move(hover_line.index("▭") + 1, hover_y)
+    hovered = capture()
+    assert any("Divination Cards" in line for line in hovered), "hover tooltip missing"
+    save("hover", hovered)
+    print("M4 hover tooltip: ok")
+    move(0, 0)
+    assert not any("Divination Cards" in line for line in capture()), "tooltip did not clear"
 
     # Header sort: click "Name".
     header_y, header = find_line(after_7d, "Total▼")

@@ -122,6 +122,13 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
 /// Handle a mouse event through the hit registry.
 pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<Action>) -> bool {
     let action = hits.find(mouse.column, mouse.row).cloned();
+    let hovered = match &action {
+        Some(Action::HoverBreakdown(category)) => category.clone(),
+        _ => None,
+    };
+    if state.hovered_breakdown != hovered {
+        crate::app::update(state, Action::HoverBreakdown(hovered));
+    }
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left) => {
             if let Some(action) = action
@@ -387,6 +394,26 @@ mod tests {
                 "{button:?}"
             );
         }
+    }
+
+    #[test]
+    fn moving_over_a_breakdown_icon_sets_and_clears_the_hover() {
+        let mut state = state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(3, 4, 2, 1),
+            Action::HoverBreakdown(Some("Divination Cards".to_owned())),
+        );
+        let moved = |column, row| MouseEvent {
+            kind: MouseEventKind::Moved,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, moved(3, 4), &hits);
+        assert_eq!(state.hovered_breakdown.as_deref(), Some("Divination Cards"));
+        handle_mouse(&mut state, moved(10, 4), &hits);
+        assert_eq!(state.hovered_breakdown, None);
     }
 
     #[test]

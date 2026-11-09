@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-09 (M8.3 breakdown category icons).
+Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -30,8 +30,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M8.1 TUI-triggered Wealthy Exile site sync | **implemented; live one-click sync verified** | `docs/evidence/M8-zen-login.md` §6 |
 | M8.2 Live PoE1 default + clickable game toggle | **done** | `docs/evidence/M8-zen-login.md` §8 |
 | M8.3 Breakdown category icons | **done** | `docs/evidence/M8.3.md` |
+| M8.4 Breakdown icon hover tooltip | **done** | `docs/evidence/M8.4.md` |
 
-`make check` green: **245 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **247 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
 
 ---
 
@@ -454,3 +455,22 @@ Tests: `breakdown_uses_the_most_valuable_item_icon_for_each_category`,
 `category_colours_ignore_provider_capitalisation` and
 `breakdown_uses_category_icons_instead_of_labels`. All 110×100/100×60/130×90/53×116 snapshots were
 updated and reviewed. `make check` and `make e2e` are green; evidence: `docs/evidence/M8.3.md`.
+
+## M8.4 — breakdown icon hover tooltip
+
+Hovering the mouse over a Breakdown icon now shows a one-line tooltip with the category name that the
+icon replaced (for example `Divination Cards`). The tooltip:
+
+- is registered per icon in the hit registry (`Action::HoverBreakdown`); `handle_mouse` updates
+  `AppState::hovered_breakdown` on motion and clears it when the pointer leaves the icon;
+- is drawn last, just below the icon, flipped above at the bottom edge and clamped on the right;
+- uses a dark filled background so it reads as an overlay;
+- is hidden while Filters, the login prompt or an error overlay is open, and is not drawn if the
+  icon no longer exists in the current layout.
+
+Tests: `moving_over_a_breakdown_icon_sets_and_clears_the_hover`,
+`tooltip_flips_and_clamps_at_edges`,
+`hovering_a_breakdown_icon_shows_the_category_tooltip` (plus the
+`hover_breakdown_110x100` snapshot). The real tmux e2e moves the mouse over the Divination Cards
+icon, asserts the tooltip text appears, then moves off and asserts it disappears
+(`docs/evidence/M4-e2e-hover.txt`).

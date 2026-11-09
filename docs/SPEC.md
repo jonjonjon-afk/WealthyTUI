@@ -45,7 +45,7 @@ Wealthy Exile's live provider currently exposes PoE1 only, so PoE2 live shows th
 
 **Divines per hour.** For a range, `(wealth_at_last_snapshot − wealth_at_first_snapshot) ÷ hours_between`. Wealth in each snapshot is converted to divines using that snapshot's own divine rate. Store item quantities and prices per snapshot so a second figure, **"at constant prices"** (latest prices applied to old quantities, which removes market drift), can be added later. Spending or selling shows as negative; that is expected.
 
-**Breakdown.** Group the current selection by item `category`, show the 11 biggest as separate cells plus one "Other" cell, each as divines or chaos (see formatting) or as a percentage of total when the toggle is on. Order by value, descending. Each cell is icon-first like the Wealthy Exile page: a category icon (the most valuable item's image, or a coloured glyph when images are unavailable) followed by the value, with no category text label.
+**Breakdown.** Group the current selection by item `category`, show the 11 biggest as separate cells plus one "Other" cell, each as divines or chaos (see formatting) or as a percentage of total when the toggle is on. Order by value, descending. Each cell is icon-first like the Wealthy Exile page: a category icon (the most valuable item's image, or a coloured glyph when images are unavailable) followed by the value, with no category text label; hovering an icon reveals the category name in a tooltip.
 
 **Tabs.** `All` plus one chip per stash tab. Clicking a chip filters the table, breakdown and wealth to that tab. `Snapshots` view lists past snapshots (time, total divines, delta since previous) and selecting one shows that snapshot's table, read-only.
 

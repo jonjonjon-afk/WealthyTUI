@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│56.7d  n/a  ·  all tabs                          ││◉  17.2d ⬡  15.8d ⚗  8.1d  ◍  5.5d  ◆  5.3d  ❖  1.4d     │
-│Synced just now · read just now                  ││⌗  1.3d  ▦  359c  ▭  213c  ▣  209c  ⚔  2.4c              │
+│56.6d  n/a  ·  all tabs                          ││◉  17.1d ⬡  15.7d ⚗  8.1d  ◍  5.5d  ◆  5.3d  ⌗  1.4d     │
+│Synced just now · read just now                  ││❖  1.4d  ▦  349c  ▭  215c  ▣  211c  ⚔  2.5c              │
 │n/a — need at least 2 snapshots in this range    ││                                                         │
 │                                                 ││                                                         │
 │                                                 ││                                                         │
@@ -23,34 +23,34 @@
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                            Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]  ▸Breach Splinter                                                 Fragment …   3,557      1.2c     10.8d│
+│[x]  ▸Breach Splinter                                                 Fragment …   3,557      1.2c     10.5d│
 │[x]   Divine Orb                                                      Currency …       7      394c        7d│
-│[x]   Simulacrum Splinter                                             Fragment …     230      7.6c      4.4d│
-│[x]   Perfect Essence of Flames                                       Essence S…       4      351c      3.6d│
-│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      234c        3d│
-│[x]   Liquid Emotion (Guilt)                                          Delirium …      25       45c      2.8d│
-│[x]   Greater Essence of Haste                                        Essence S…      14       78c      2.8d│
+│[x]   Simulacrum Splinter                                             Fragment …     230        8c      4.7d│
+│[x]   Perfect Essence of Flames                                       Essence S…       4      344c      3.5d│
+│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      229c      2.9d│
+│[x]   Greater Essence of Haste                                        Essence S…      14       80c      2.8d│
+│[x]   Liquid Emotion (Guilt)                                          Delirium …      25       44c      2.8d│
 │[x]   Liquid Emotion (Ire)                                            Delirium …      69       15c      2.7d│
-│[x]   Artificer's Orb                                                 Currency …     103      7.8c        2d│
-│[x]   Thunderstorm - 20/0                                             Gem Stash        2      391c        2d│
+│[x]   Thunderstorm - 20/0                                             Gem Stash        2        1d      2.1d│
+│[x]   Artificer's Orb                                                 Currency …     103      7.7c        2d│
 │[x]   Chaos Orb                                                       Currency …     720        1c      1.8d│
-│[x]   Essence of the Body                                             Essence S…      61       12c      1.8d│
 │[x]   Orb of Annulment                                                Currency …      15       47c      1.8d│
-│[x]   Harvest Scarab of Doubling                                      Fragment …       4      139c      1.4d│
-│[x]   Waystone (Tier 15)                                              Map Stash       28       19c      1.3d│
-│[x]   Exalted Orb                                                     Currency …     833      0.6c      1.3d│
+│[x]   Essence of the Body                                             Essence S…      61       12c      1.8d│
+│[x]   Waystone (Tier 15)                                              Map Stash       28       20c      1.4d│
+│[x]   Harvest Scarab of Doubling                                      Fragment …       4      140c      1.4d│
 │[x]   Regal Orb                                                       Currency …     308      1.6c      1.2d│
+│[x]   Exalted Orb                                                     Currency …     833      0.6c      1.2d│
 │[x]   Prismati┌ Wealthy Exile login ─────────────────────────────────────────────────────────┐ 85c      1.1d│
-│[x]   Precurso│Wealthy Exile did not accept the saved cookie.                                │120c      359c│
-│[x]   Expediti│Log in with Zen Browser, or paste a cookie.                                   │ 59c      235c│
-│[x]   The Jour│A tab will open at wealthyexile.com/stash in Zen.                             │213c      213c│
-│[x]   Morior I│Complete the Cloudflare check and PoE login there.                            │193c      193c│
-│[x]   Rogue's │WealthyTUI reads only the Wealthy Exile session                               │059c      161c│
-│[x]   Uncut Su│cookie from Zen's active profile.                                             │ 34c      137c│
-│[x]   Scroll o│                                                                              │0.2c      132c│
-│[x]   Chromati│[b] Log in with Zen  [v] Paste cookie                                         │4.3c       82c│
-│[x]   The Thre│[c] Firefox cookie  [x] Forget session                                        │8.2c       16c│
-│[x]   Widowhai│[r] Retry sync  [Esc] Close                                                   │0.6c      2.4c│
+│[x]   Precurso│Wealthy Exile did not accept the saved cookie.                                │116c      349c│
+│[x]   Expediti│Log in with Zen Browser, or paste a cookie.                                   │ 57c      230c│
+│[x]   The Jour│A tab will open at wealthyexile.com/stash in Zen.                             │215c      215c│
+│[x]   Morior I│Complete the Cloudflare check and PoE login there.                            │195c      195c│
+│[x]   Rogue's │WealthyTUI reads only the Wealthy Exile session                               │058c      160c│
+│[x]   Uncut Su│cookie from Zen's active profile.                                             │ 35c      141c│
+│[x]   Scroll o│                                                                              │0.2c      133c│
+│[x]   Chromati│[b] Log in with Zen  [v] Paste cookie                                         │4.5c       85c│
+│[x]   The Thre│[c] Firefox cookie  [x] Forget session                                        │8.1c       16c│
+│[x]   Widowhai│[r] Retry sync  [Esc] Close                                                   │0.6c      2.5c│
 │              │                                                                              │              │
 │              │                                                                              │              │
 │              │                                                                              │              │

@@ -121,6 +121,57 @@ pub fn render(
     if state.session_prompt.is_some() {
         render_session_prompt(state, hits, frame, area);
     }
+    render_breakdown_tooltip(state, hits, frame, area);
+}
+
+/// Reveal the category name that the icon replaced while the mouse is over it. Drawn last so it is
+/// above the grid, and never over a popup or error overlay.
+fn render_breakdown_tooltip(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    if state.filters_open || state.session_prompt.is_some() || state.status_error.is_some() {
+        return;
+    }
+    let Some(category) = state.hovered_breakdown.as_deref() else {
+        return;
+    };
+    let Some((anchor, _)) = hits.iter().find(|(_, action)| {
+        matches!(action, Action::HoverBreakdown(name) if name.as_deref() == Some(category))
+    }) else {
+        return;
+    };
+    let width = (display_width(category) + 2) as u16;
+    if width > area.width {
+        return;
+    }
+    let rect = tooltip_rect(*anchor, width, area);
+    hits.push(rect, Action::HoverBreakdown(Some(category.to_owned())));
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(format!(" {category} ")).style(
+            Style::default()
+                .bg(Color::Rgb(64, 64, 64))
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        ),
+        rect,
+    );
+}
+
+/// One-line tooltip just below the icon, flipped above at the bottom edge and clamped on the right.
+fn tooltip_rect(anchor: Rect, width: u16, area: Rect) -> Rect {
+    let right = area.x.saturating_add(area.width);
+    let x = anchor.x.min(right.saturating_sub(width));
+    let below = anchor.y.saturating_add(1);
+    let y = if below < area.y.saturating_add(area.height) {
+        below
+    } else {
+        anchor.y.saturating_sub(1)
+    };
+    Rect::new(x, y, width, 1)
 }
 
 fn render_session_prompt(
@@ -605,6 +656,7 @@ fn render_breakdown(
         let rect = Rect::new(x, grid_area.y + row as u16, cell_width, 1);
         render_slice(
             frame,
+            hits,
             icons,
             rect,
             slice,
@@ -616,6 +668,7 @@ fn render_breakdown(
 
 fn render_slice(
     frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
     icons: &mut IconRuntime,
     area: Rect,
     slice: &CategorySlice,
@@ -632,9 +685,14 @@ fn render_slice(
     // The website's breakdown is icon + number. Keep a value in very narrow cells where an icon
     // and a readable number cannot both fit.
     if area.width >= ICON_WIDTH + 3 {
+        let icon_rect = Rect::new(area.x, area.y, ICON_WIDTH, 1);
+        hits.push(
+            icon_rect,
+            Action::HoverBreakdown(Some(slice.category.clone())),
+        );
         icons.draw_with_fallback(
             frame,
-            Rect::new(area.x, area.y, ICON_WIDTH, 1),
+            icon_rect,
             slice.icon_url.as_deref(),
             category_colour(&slice.category),
             category_glyph(&slice.category),
@@ -1336,6 +1394,17 @@ mod tests {
         assert_eq!(format_percent(0.016), "1.6%");
         assert_eq!(format_percent(0.0001), "<0.1%");
         assert_eq!(format_percent(0.0), "0%");
+    }
+
+    #[test]
+    fn tooltip_flips_and_clamps_at_edges() {
+        let area = Rect::new(0, 0, 110, 100);
+        assert_eq!(
+            tooltip_rect(Rect::new(10, 5, 2, 1), 20, area),
+            Rect::new(10, 6, 20, 1)
+        );
+        assert_eq!(tooltip_rect(Rect::new(10, 99, 2, 1), 20, area).y, 98);
+        assert_eq!(tooltip_rect(Rect::new(105, 5, 2, 1), 20, area).x, 90);
     }
 
     #[test]

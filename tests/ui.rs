@@ -621,6 +621,51 @@ fn breakdown_uses_category_icons_instead_of_labels() {
 }
 
 #[test]
+fn hovering_a_breakdown_icon_shows_the_category_tooltip() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    let action = Action::HoverBreakdown(Some("Divination Cards".to_owned()));
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(
+        !screen.contains("Divination Cards"),
+        "the label must be hidden before hovering"
+    );
+    let rect = action_rect(&hits, &action);
+    let moved = |column, row| MouseEvent {
+        kind: MouseEventKind::Moved,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, moved(rect.x, rect.y), &hits);
+    assert_eq!(state.hovered_breakdown.as_deref(), Some("Divination Cards"));
+
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("Divination Cards"), "{screen}");
+    insta::assert_snapshot!("hover_breakdown_110x100", screen);
+
+    // Moving onto the tooltip keeps the same category, even when the line overlaps another cell.
+    let tooltip = hits
+        .iter()
+        .filter(|(_, hit)| *hit == action)
+        .last()
+        .map(|(rect, _)| *rect)
+        .expect("tooltip hit rect");
+    stash_tui::input::handle_mouse(&mut state, moved(tooltip.x, tooltip.y), &hits);
+    assert_eq!(state.hovered_breakdown.as_deref(), Some("Divination Cards"));
+
+    // Moving away clears it, and an overlay hides it even if the hover state was not updated.
+    stash_tui::input::handle_mouse(&mut state, moved(0, 0), &hits);
+    let (screen, _) = render(&state, 110, 100);
+    assert!(!screen.contains("Divination Cards"), "{screen}");
+
+    state.hovered_breakdown = Some("Divination Cards".to_owned());
+    state.filters_open = true;
+    let (screen, _) = render(&state, 110, 100);
+    assert!(!screen.contains("Divination Cards"), "{screen}");
+}
+
+#[test]
 fn images_are_not_drawn_under_the_filters_popup() {
     let mut state = state_for(Source::Mock);
     let url = "https://web.poecdn.com/icon.png";
