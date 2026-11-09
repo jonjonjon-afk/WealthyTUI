@@ -16,6 +16,7 @@ use std::time::Duration;
 use ratatui::Frame;
 use ratatui::layout::{Rect, Size};
 use ratatui::style::{Color, Style};
+use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
 use ratatui_image::Image;
 use ratatui_image::Resize;
@@ -26,10 +27,52 @@ pub const ALLOWED_ICON_HOSTS: &[&str] = &["web.poecdn.com"];
 pub const ICON_CONCURRENCY: usize = 4;
 pub const MAX_IN_FLIGHT: usize = 8;
 pub const MAX_ICON_BYTES: u64 = 2 * 1024 * 1024;
+/// Width of the one-row table icon. Breakdown icons scale this by their row height.
 pub const ICON_WIDTH: u16 = 2;
 pub const USER_AGENT: &str = "stash-tui/0.1 (local Path of Exile wealth viewer)";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Cells reserved for one icon. Images are encoded per size, so the table's 2×1 icon and the
+/// Breakdown's larger icons can coexist in the same runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct IconSize {
+    pub width: u16,
+    pub height: u16,
+}
+
+impl IconSize {
+    pub const fn new(width: u16, height: u16) -> Self {
+        Self { width, height }
+    }
+
+    /// The default one-row icon: two columns, one row.
+    pub const fn row() -> Self {
+        Self::new(ICON_WIDTH, 1)
+    }
+
+    /// A height-scaled icon that keeps the terminal's roughly 2:1 cell aspect.
+    pub const fn scaled(height: u16) -> Self {
+        Self::new(ICON_WIDTH * height, height)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct IconKey {
+    url: String,
+    width: u16,
+    height: u16,
+}
+
+impl IconKey {
+    fn new(url: &str, size: IconSize) -> Self {
+        Self {
+            url: url.to_owned(),
+            width: size.width,
+            height: size.height,
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum IconError {
@@ -50,21 +93,21 @@ pub enum IconError {
 }
 
 struct IconJob {
-    url: String,
+    key: IconKey,
 }
 
 enum IconResult {
-    Ready { url: String, protocol: Protocol },
-    Failed { url: String, reason: String },
+    Ready { key: IconKey, protocol: Protocol },
+    Failed { key: IconKey, reason: String },
 }
 
 pub struct IconRuntime {
     show_column: bool,
     allow_images: bool,
     picker: Option<Picker>,
-    protocols: HashMap<String, Protocol>,
-    failed: HashSet<String>,
-    loading: HashSet<String>,
+    protocols: HashMap<IconKey, Protocol>,
+    failed: HashSet<IconKey>,
+    loading: HashSet<IconKey>,
     job_txs: Vec<Sender<IconJob>>,
     next_worker: usize,
     result_rx: Option<Receiver<IconResult>>,
@@ -182,11 +225,23 @@ impl IconRuntime {
         runtime
     }
 
-    /// Preload a finished protocol. Public for tests and for future protocol caching.
+    /// Preload a finished one-row protocol. Public for tests and for future protocol caching.
     #[doc(hidden)]
     pub fn cache_protocol(&mut self, url: impl Into<String>, protocol: Protocol) {
+        self.cache_protocol_sized(url, IconSize::row(), protocol);
+    }
+
+    /// Preload a finished protocol for an explicit icon size.
+    #[doc(hidden)]
+    pub fn cache_protocol_sized(
+        &mut self,
+        url: impl Into<String>,
+        size: IconSize,
+        protocol: Protocol,
+    ) {
         self.show_column = true;
-        self.protocols.insert(url.into(), protocol);
+        let url: String = url.into();
+        self.protocols.insert(IconKey::new(&url, size), protocol);
     }
 
     pub fn show_column(&self) -> bool {
@@ -233,29 +288,40 @@ impl IconRuntime {
         };
         loop {
             match receiver.try_recv() {
-                Ok(IconResult::Ready { url, protocol }) => {
-                    self.loading.remove(&url);
-                    self.protocols.insert(url, protocol);
+                Ok(IconResult::Ready { key, protocol }) => {
+                    self.loading.remove(&key);
+                    self.protocols.insert(key, protocol);
                 }
-                Ok(IconResult::Failed { url, reason }) => {
-                    self.loading.remove(&url);
-                    tracing::debug!(url = %url, reason = %reason, "icon fallback to glyph");
-                    self.failed.insert(url);
+                Ok(IconResult::Failed { key, reason }) => {
+                    self.loading.remove(&key);
+                    tracing::debug!(url = %key.url, reason = %reason, "icon fallback to glyph");
+                    self.failed.insert(key);
                 }
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
             }
         }
     }
 
-    /// Ask the workers for icons for the rows currently on screen.
+    /// Ask the workers for one-row icons for the rows currently on screen.
     pub fn ensure_visible<'a>(&mut self, urls: impl Iterator<Item = &'a str>) {
+        self.ensure_visible_sized(urls, IconSize::row());
+    }
+
+    /// Ask the workers for icons of a specific size. The protocol cache is keyed by URL and size,
+    /// so a large Breakdown icon does not evict the table's one-row icon for the same URL.
+    pub fn ensure_visible_sized<'a>(
+        &mut self,
+        urls: impl Iterator<Item = &'a str>,
+        size: IconSize,
+    ) {
         if !self.show_column || self.job_txs.is_empty() {
             return;
         }
         for url in urls {
-            if self.protocols.contains_key(url)
-                || self.failed.contains(url)
-                || self.loading.contains(url)
+            let key = IconKey::new(url, size);
+            if self.protocols.contains_key(&key)
+                || self.failed.contains(&key)
+                || self.loading.contains(&key)
             {
                 continue;
             }
@@ -263,20 +329,18 @@ impl IconRuntime {
                 break;
             }
             if !is_allowed_icon_url(url) {
-                self.failed.insert(url.to_owned());
+                self.failed.insert(key);
                 continue;
             }
             let worker = self.next_worker % self.job_txs.len();
             self.next_worker = self.next_worker.wrapping_add(1);
             if self.job_txs[worker]
-                .send(IconJob {
-                    url: url.to_owned(),
-                })
+                .send(IconJob { key: key.clone() })
                 .is_ok()
             {
-                self.loading.insert(url.to_owned());
+                self.loading.insert(key);
             } else {
-                self.failed.insert(url.to_owned());
+                self.failed.insert(key);
             }
         }
     }
@@ -285,7 +349,7 @@ impl IconRuntime {
     /// the row text (the icon rect is not part of the text line).
     pub fn draw(&mut self, frame: &mut Frame<'_>, rect: Rect, url: Option<&str>, colour: Color) {
         let fallback = if url.is_some() { "◆" } else { "" };
-        self.draw_with_fallback(frame, rect, url, colour, fallback);
+        self.draw_sized(frame, rect, url, colour, fallback, IconSize::row());
     }
 
     /// Like [`Self::draw`], but the text fallback can be category-specific (used by the breakdown).
@@ -298,24 +362,79 @@ impl IconRuntime {
         colour: Color,
         fallback: &str,
     ) {
-        if rect.width < ICON_WIDTH || rect.height == 0 {
+        self.draw_sized(frame, rect, url, colour, fallback, IconSize::row());
+    }
+
+    /// Draw a multi-cell icon. Images must have been encoded for `size`; otherwise a block-art
+    /// fallback fills the same area.
+    pub fn draw_sized(
+        &mut self,
+        frame: &mut Frame<'_>,
+        rect: Rect,
+        url: Option<&str>,
+        colour: Color,
+        fallback: &str,
+        size: IconSize,
+    ) {
+        if size.width == 0
+            || size.height == 0
+            || rect.width < size.width
+            || rect.height < size.height
+        {
             return;
         }
-        let rect = Rect::new(rect.x, rect.y, ICON_WIDTH, 1);
+        let rect = Rect::new(rect.x, rect.y, size.width, size.height);
         if self.allow_images
             && let Some(url) = url
-            && let Some(protocol) = self.protocols.get(url)
+            && let Some(protocol) = self.protocols.get(&IconKey::new(url, size))
         {
             frame.render_widget(Image::new(protocol).allow_clipping(true), rect);
             self.drawn.push(rect);
             return;
         }
-        let glyph = crate::text::pad_display(fallback, ICON_WIDTH as usize);
         frame.render_widget(
-            Paragraph::new(glyph).style(Style::default().fg(colour)),
+            Paragraph::new(glyph_lines(fallback, size)).style(Style::default().fg(colour)),
             rect,
         );
     }
+}
+
+fn glyph_lines(text: &str, size: IconSize) -> Vec<Line<'static>> {
+    if size.height <= 1 {
+        return vec![Line::from(crate::text::pad_display(
+            text,
+            size.width as usize,
+        ))];
+    }
+    if size.width < 4 {
+        let mut lines = vec![Line::from(""); size.height as usize];
+        let middle = size.height as usize / 2;
+        lines[middle] = Line::from(centre_line(text, size.width as usize));
+        return lines;
+    }
+    let inner = size.width as usize - 2;
+    let top = format!("╭{}╮", "─".repeat(inner));
+    let middle = format!("│{}│", centre_line(text, inner));
+    let mut lines = Vec::with_capacity(size.height as usize);
+    lines.push(Line::from(top));
+    if size.height == 2 {
+        lines.push(Line::from(middle));
+    } else {
+        for _ in 1..size.height.saturating_sub(1) {
+            lines.push(Line::from(middle.clone()));
+        }
+        lines.push(Line::from(format!("╰{}╯", "─".repeat(inner))));
+    }
+    lines
+}
+
+fn centre_line(text: &str, width: usize) -> String {
+    let width = width.max(1);
+    let text = crate::text::truncate_display(text, width);
+    let used = crate::text::display_width(&text);
+    let left = width.saturating_sub(used) / 2;
+    let right = width.saturating_sub(used + left);
+    format!("{}{}{}", " ".repeat(left), text, " ".repeat(right))
 }
 
 /// A two-column glyph stand-in for a category icon. Used when images are unavailable and for
@@ -416,21 +535,25 @@ fn worker_loop(
         }
     };
     while let Ok(job) = receiver.recv() {
-        let result = fetch_bytes(&client, &job.url, cache_dir.as_deref()).and_then(|bytes| {
+        let result = fetch_bytes(&client, &job.key.url, cache_dir.as_deref()).and_then(|bytes| {
             let image = image::load_from_memory(&bytes)
                 .map_err(|error| IconError::Decode(error.to_string()))?;
             let protocol = picker
-                .new_protocol(image, Size::new(ICON_WIDTH, 1), Resize::Fit(None))
+                .new_protocol(
+                    image,
+                    Size::new(job.key.width, job.key.height),
+                    Resize::Fit(None),
+                )
                 .map_err(|error| IconError::Encode(error.to_string()))?;
             Ok(protocol)
         });
         let message = match result {
             Ok(protocol) => IconResult::Ready {
-                url: job.url,
+                key: job.key,
                 protocol,
             },
             Err(error) => IconResult::Failed {
-                url: job.url,
+                key: job.key,
                 reason: format!("worker {index}: {error}"),
             },
         };
@@ -583,6 +706,44 @@ mod tests {
             category_glyph("divination cards")
         );
         assert_eq!(category_glyph("Other"), "∑");
+    }
+
+    #[test]
+    fn large_glyph_fallbacks_fill_the_whole_icon_area() {
+        let size = IconSize::scaled(3);
+        assert_eq!(size.width, 6);
+        assert_eq!(size.height, 3);
+        let lines = glyph_lines("◉", size);
+        assert_eq!(lines.len(), 3);
+        let text = |line: &Line<'_>| -> String {
+            line.spans
+                .iter()
+                .map(|span| span.content.as_ref())
+                .collect()
+        };
+        for line in &lines {
+            assert_eq!(crate::text::display_width(&text(line)), 6);
+        }
+        assert!(text(&lines[1]).contains('◉'));
+    }
+
+    #[test]
+    fn protocols_are_cached_per_icon_size() {
+        let image = image::RgbaImage::from_pixel(2, 1, image::Rgba([200, 30, 30, 255]));
+        let protocol_for = |size: IconSize| {
+            Picker::halfblocks()
+                .new_protocol(
+                    image::DynamicImage::ImageRgba8(image.clone()),
+                    Size::new(size.width, size.height),
+                    Resize::Fit(None),
+                )
+                .expect("protocol")
+        };
+        let url = "https://web.poecdn.com/size-test.png";
+        let mut runtime = IconRuntime::with_picker(Picker::halfblocks(), None);
+        runtime.cache_protocol(url, protocol_for(IconSize::row()));
+        runtime.cache_protocol_sized(url, IconSize::scaled(3), protocol_for(IconSize::scaled(3)));
+        assert_eq!(runtime.protocol_count(), 2);
     }
 
     #[test]

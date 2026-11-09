@@ -13,7 +13,7 @@ use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Paragraph}
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{Action, AppState, BreakdownMode, ChartMode, LoginUi, SortColumn, ViewMode};
 use crate::hit::HitRegistry;
-use crate::icons::{ICON_WIDTH, IconRuntime, category_colour, category_glyph};
+use crate::icons::{ICON_WIDTH, IconRuntime, IconSize, category_colour, category_glyph};
 use crate::model::Game;
 use crate::money;
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
@@ -30,13 +30,7 @@ pub fn table_capacity(state: &AppState, width: u16, height: u16) -> usize {
         return 0;
     }
     let stacked = width < 80;
-    let top_height = if stacked {
-        if height >= 60 { 22 } else { 18 }
-    } else if height >= 90 {
-        18
-    } else {
-        14
-    };
+    let top_height = top_panel_height(stacked, height);
     let chips = chip_rows(state, width as usize);
     let tabs_height = chips.len().max(1) as u16 + 1;
     let toolbar_height = if width < 70 { 2 } else { 1 };
@@ -50,6 +44,24 @@ pub fn table_capacity(state: &AppState, width: u16, height: u16) -> usize {
     .split(area);
     let inner = Block::bordered().inner(chunks[3]);
     inner.height.saturating_sub(2) as usize
+}
+
+/// Height of the Wealth + Breakdown row. Stacked mode needs extra room for the 3-row
+/// Breakdown icons on tall portrait terminals.
+fn top_panel_height(stacked: bool, height: u16) -> u16 {
+    if stacked {
+        if height >= 100 {
+            26
+        } else if height >= 60 {
+            22
+        } else {
+            18
+        }
+    } else if height >= 90 {
+        18
+    } else {
+        14
+    }
 }
 
 pub fn render(
@@ -72,13 +84,7 @@ pub fn render(
     }
 
     let stacked = area.width < 80;
-    let top_height = if stacked {
-        if area.height >= 60 { 22 } else { 18 }
-    } else if area.height >= 90 {
-        18
-    } else {
-        14
-    };
+    let top_height = top_panel_height(stacked, area.height);
 
     let chips = chip_rows(state, area.width as usize);
     let tabs_height = chips.len().max(1) as u16 + 1;
@@ -165,7 +171,7 @@ fn render_breakdown_tooltip(
 fn tooltip_rect(anchor: Rect, width: u16, area: Rect) -> Rect {
     let right = area.x.saturating_add(area.width);
     let x = anchor.x.min(right.saturating_sub(width));
-    let below = anchor.y.saturating_add(1);
+    let below = anchor.y.saturating_add(anchor.height);
     let y = if below < area.y.saturating_add(area.height) {
         below
     } else {
@@ -618,32 +624,40 @@ fn render_breakdown(
     if grid_area.height == 0 || slices.is_empty() {
         return;
     }
-    let columns = if inner.width >= 56 {
-        6
-    } else if inner.width >= 44 {
-        4
-    } else if inner.width >= 30 {
-        3
-    } else {
-        2
-    };
-    let rows = slices
-        .len()
-        .div_ceil(columns)
-        .min(grid_area.height as usize);
+    let value_width = slices
+        .iter()
+        .map(|slice| {
+            display_width(&breakdown_value(
+                slice,
+                state.breakdown_mode,
+                state.prices.chaos_per_divine,
+            )) as u16
+        })
+        .max()
+        .unwrap_or(4)
+        .max(3);
+    let icon_height =
+        breakdown_icon_height(grid_area.width, grid_area.height, slices.len(), value_width);
+    let icon_width = ICON_WIDTH * icon_height;
+    let gap = 1u16;
+    let ideal_cell_width = icon_width + 1 + value_width;
+    let columns = (grid_area.width.saturating_add(gap) / ideal_cell_width.saturating_add(gap))
+        .max(1) as usize;
+    let max_rows = (grid_area.height / icon_height).max(1) as usize;
+    let rows = slices.len().div_ceil(columns).min(max_rows);
     if rows == 0 {
         return;
     }
-    let gap = 1u16;
-    let cell_width = grid_area.width.saturating_sub((columns as u16 - 1) * gap) / columns as u16;
+    let cell_width = ideal_cell_width.min(grid_area.width);
     let overlay_open =
         state.filters_open || state.session_prompt.is_some() || state.status_error.is_some();
     if !overlay_open {
-        icons.ensure_visible(
+        icons.ensure_visible_sized(
             slices
                 .iter()
                 .take(rows * columns)
                 .filter_map(|slice| slice.icon_url.as_deref()),
+            IconSize::new(icon_width, icon_height),
         );
     }
     for (index, slice) in slices.iter().enumerate() {
@@ -653,7 +667,12 @@ fn render_breakdown(
             break;
         }
         let x = grid_area.x + column as u16 * (cell_width + gap);
-        let rect = Rect::new(x, grid_area.y + row as u16, cell_width, 1);
+        let rect = Rect::new(
+            x,
+            grid_area.y + row as u16 * icon_height,
+            cell_width,
+            icon_height,
+        );
         render_slice(
             frame,
             hits,
@@ -663,6 +682,34 @@ fn render_breakdown(
             state.breakdown_mode,
             state.prices.chaos_per_divine,
         );
+    }
+}
+
+/// The biggest icon height (1–3 rows) that still fits all cells in the Breakdown grid.
+fn breakdown_icon_height(
+    available_width: u16,
+    available_height: u16,
+    cells: usize,
+    value_width: u16,
+) -> u16 {
+    for height in (1..=3u16).rev() {
+        let gap = 1u16;
+        let icon_width = ICON_WIDTH * height;
+        let cell_width = icon_width + 1 + value_width;
+        let columns =
+            (available_width.saturating_add(gap) / cell_width.saturating_add(gap)).max(1) as usize;
+        let rows = cells.div_ceil(columns);
+        if rows.saturating_mul(height as usize) <= available_height as usize {
+            return height;
+        }
+    }
+    1
+}
+
+fn breakdown_value(slice: &CategorySlice, mode: BreakdownMode, rate: f64) -> String {
+    match mode {
+        BreakdownMode::Divines => money::format_value(slice.chaos, rate),
+        BreakdownMode::Percentage => format_percent(slice.share),
     }
 }
 
@@ -678,36 +725,38 @@ fn render_slice(
     if area.width < 4 || area.height == 0 {
         return;
     }
-    let value = match mode {
-        BreakdownMode::Divines => money::format_value(slice.chaos, rate),
-        BreakdownMode::Percentage => format_percent(slice.share),
-    };
-    // The website's breakdown is icon + number. Keep a value in very narrow cells where an icon
-    // and a readable number cannot both fit.
-    if area.width >= ICON_WIDTH + 3 {
-        let icon_rect = Rect::new(area.x, area.y, ICON_WIDTH, 1);
+    let value = breakdown_value(slice, mode, rate);
+    let icon_width = ICON_WIDTH * area.height;
+    if area.width >= icon_width + 2 {
+        let icon_rect = Rect::new(area.x, area.y, icon_width, area.height);
         hits.push(
             icon_rect,
             Action::HoverBreakdown(Some(slice.category.clone())),
         );
-        icons.draw_with_fallback(
+        icons.draw_sized(
             frame,
             icon_rect,
             slice.icon_url.as_deref(),
             category_colour(&slice.category),
             category_glyph(&slice.category),
+            IconSize::new(icon_width, area.height),
         );
-        let text_width = area.width - ICON_WIDTH - 1;
+        let text_width = area.width - icon_width - 1;
         frame.render_widget(
             Paragraph::new(pad_display(&value, text_width as usize))
                 .style(Style::default().add_modifier(Modifier::BOLD)),
-            Rect::new(area.x + ICON_WIDTH + 1, area.y, text_width, 1),
+            Rect::new(
+                area.x + icon_width + 1,
+                area.y + area.height / 2,
+                text_width,
+                1,
+            ),
         );
     } else {
         frame.render_widget(
             Paragraph::new(pad_display(&value, area.width as usize))
                 .style(Style::default().add_modifier(Modifier::BOLD)),
-            area,
+            Rect::new(area.x, area.y + area.height / 2, area.width, 1),
         );
     }
 }
@@ -1397,11 +1446,23 @@ mod tests {
     }
 
     #[test]
+    fn breakdown_icons_grow_to_three_rows_when_space_allows() {
+        assert_eq!(breakdown_icon_height(58, 15, 11, 5), 3);
+        assert_eq!(breakdown_icon_height(53, 11, 11, 5), 3);
+        assert_eq!(breakdown_icon_height(51, 7, 11, 5), 2);
+        assert_eq!(breakdown_icon_height(20, 4, 12, 5), 1);
+    }
+
+    #[test]
     fn tooltip_flips_and_clamps_at_edges() {
         let area = Rect::new(0, 0, 110, 100);
         assert_eq!(
             tooltip_rect(Rect::new(10, 5, 2, 1), 20, area),
             Rect::new(10, 6, 20, 1)
+        );
+        assert_eq!(
+            tooltip_rect(Rect::new(10, 5, 6, 3), 20, area),
+            Rect::new(10, 8, 20, 1)
         );
         assert_eq!(tooltip_rect(Rect::new(10, 99, 2, 1), 20, area).y, 98);
         assert_eq!(tooltip_rect(Rect::new(105, 5, 2, 1), 20, area).x, 90);

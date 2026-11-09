@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
+Last updated: 2026-11-09 (M8.5 three-times-larger Breakdown icons).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -31,8 +31,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M8.2 Live PoE1 default + clickable game toggle | **done** | `docs/evidence/M8-zen-login.md` §8 |
 | M8.3 Breakdown category icons | **done** | `docs/evidence/M8.3.md` |
 | M8.4 Breakdown icon hover tooltip | **done** | `docs/evidence/M8.4.md` |
+| M8.5 Three-times-larger Breakdown icons | **done** | `docs/evidence/M8.5.md` |
 
-`make check` green: **247 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
+`make check` green: **250 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
 
 ---
 
@@ -482,3 +483,24 @@ The 16 detailed milestone evidence files M0–M7.4 were consolidated verbatim in
 `.md` files were removed; `docs/EVIDENCE.md`, `docs/PROGRESS.md` and `docs/api-notes.md` now point
 at the archive anchors. Raw logs/captures (`M0`–`M7.4` `.txt`, `.sh`, `.diff`) stay in place.
 Current evidence (`M8-zen-login.md`, `M8.3.md`, `M8.4.md`, `M4-e2e-hover.txt`) stays separate.
+
+## M8.5 — three-times-larger Breakdown icons
+
+Breakdown icons are now three terminal rows tall (6×3 cells, keeping the 2:1 cell aspect) wherever
+the grid can fit all cells. The layout adapts downward to 2×1 or 1-row icons on short terminals, so
+nothing is dropped from the 12-cell breakdown.
+
+- `IconRuntime` now caches protocols per `(url, width, height)` and encodes each requested size on a
+  worker (`IconSize`). The table keeps its 2×1 icon; Breakdown requests 6×3 without evicting it.
+- `render_breakdown` computes the widest value, chooses the largest icon height that fits all cells,
+  then lays out cells as `icon + gap + vertically centred value`. At 110×100 this is four columns of
+  6×3 icons; at 130×90, five columns; at 100×60 and 53×116 it still fits 6×3.
+- The text fallback is a matching 6×3 coloured tile (`╭────╮ / │ ◉  │ / ╰────╯`) instead of a tiny
+  glyph. The hover hit rect and tooltip anchor follow the larger icon.
+- Stacked layouts at ≥100 rows now reserve 26 rows for the top panel (chart 12 + Breakdown 14) so
+  portrait terminals can show the 3-row icons. `table_capacity` uses the same helper.
+
+Tests: `breakdown_icons_grow_to_three_rows_when_space_allows`,
+`large_glyph_fallbacks_fill_the_whole_icon_area`, `protocols_are_cached_per_icon_size`,
+`breakdown_icons_are_three_times_larger_at_110x100`; all UI snapshots were regenerated and reviewed.
+`make check` and `make e2e` are green; evidence: `docs/evidence/M8.5.md`.

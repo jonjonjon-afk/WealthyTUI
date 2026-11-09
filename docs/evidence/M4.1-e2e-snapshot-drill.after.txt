@@ -1,14 +1,14 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │VIEWING SNAPSHOT 2026-11-09 14:00 · read-only    ││[Divines]  Percentage                                    │
-│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││◉  17.2d ⬡  15.8d ⚗  8.3d  ◍  5.7d  ◆  5.4d  ⌗  1.4d     │
-│57.1d  n/a  ·  snapshot (read-only)              ││❖  1.4d  ▦  345c  ▭  215c  ▣  206c  ⚔  2.3c              │
-│Synced 19 min ago · read 19 min ago              ││                                                         │
-│n/a — need at least 2 snapshots in this range    ││                                                         │
-│                                                 ││                                                         │
-│                                                 ││                                                         │
-│                                                 ││                                                         │
-│                                                 ││                                                         │
-│                                                 ││                                                         │
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│57.1d  n/a  ·  snapshot (read-only)              │││ ◉  │ 17.2d │ ⬡  │ 15.8d │ ⚗  │ 8.3d  │ ◍  │ 5.7d       │
+│Synced 29 min ago · read 29 min ago              ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│n/a — need at least 2 snapshots in this range    ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│                                                 │││ ◆  │ 5.4d  │ ⌗  │ 1.4d  │ ❖  │ 1.4d  │ ▦  │ 345c       │
+│                                                 ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│                                                 ││╭────╮       ╭────╮       ╭────╮                         │
+│                                                 │││ ▭  │ 215c  │ ▣  │ 206c  │ ⚔  │ 2.3c                    │
+│                                                 ││╰────╯       ╰────╯       ╰────╯                         │
 │                                                 ││                                                         │
 │                                                 ││                                                         │
 │                                                 ││                                                         │

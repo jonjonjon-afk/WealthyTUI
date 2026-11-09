@@ -1,11 +1,11 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│13d  n/a  ·  all tabs                            ││◉  11.3d ◆  410c  ▭  212c  ⌗  140c  ❖  105c              │
-│Synced 2 min ago · read just now                 ││                                                         │
-│n/a — need at least 2 snapshots in this range    ││                                                         │
-│                                                 ││                                                         │
-│                                                 ││                                                         │
-│                                                 ││                                                         │
+│13d  n/a  ·  all tabs                            ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│Synced 2 min ago · read just now                 │││ ◉  │ 11.3d │ ◆  │ 410c  │ ▭  │ 212c  │ ⌗  │ 140c       │
+│n/a — need at least 2 snapshots in this range    ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│                                                 ││╭────╮                                                   │
+│                                                 │││ ❖  │ 105c                                              │
+│                                                 ││╰────╯                                                   │
 │                                                 ││                                                         │
 │                                                 ││                                                         │
 │                                                 ││                                                         │

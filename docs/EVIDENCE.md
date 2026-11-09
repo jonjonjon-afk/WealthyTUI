@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
+Last updated: 2026-11-09 (M8.5 three-times-larger Breakdown icons).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -121,12 +121,16 @@ Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 | M8.4-G1 | Hovering a Breakdown icon shows its category name | `hovering_a_breakdown_icon_shows_the_category_tooltip`, `moving_over_a_breakdown_icon_sets_and_clears_the_hover` | `cargo test --test ui`; `cargo test --lib input::tests` | pass; tooltip appears and clears | 2026-11-09 |
 | M8.4-G2 | Tooltip stays on screen and hides under overlays | `tooltip_flips_and_clamps_at_edges`; overlay assertions in the UI test | `cargo test --lib ui::tests`; `cargo test --test ui` | pass; flips above at bottom, clamps right | 2026-11-09 |
 | M8.4-G3 | Real mouse motion in tmux reveals and clears the tooltip | `M4-e2e-hover.txt` | `make e2e` | pass; “Divination Cards” visible then gone | 2026-11-09 |
+| M8.5-G1 | Breakdown icons render 6×3 at 110×100 | `breakdown_icons_are_three_times_larger_at_110x100`, `ui__mock_110x100.snap` | `cargo test --test ui` | pass; hit rect is 6×3 | 2026-11-09 |
+| M8.5-G2 | Layout adapts instead of dropping cells | `breakdown_icons_grow_to_three_rows_when_space_allows`; 100×60/53×116 snapshots | `cargo test --lib ui::tests`; `cargo test --test ui` | pass; 3 rows where it fits, 2/1 otherwise | 2026-11-09 |
+| M8.5-G3 | Image protocols cached per size; large fallback fills the tile | `protocols_are_cached_per_icon_size`, `large_glyph_fallbacks_fill_the_whole_icon_area` | `cargo test --lib icons::tests` | pass; 2 protocols for same URL at different sizes | 2026-11-09 |
+| M8.5-G4 | Real screen and hover still work | `M4-e2e-hover.txt`, `M3-tmux-*`; `make check`, `make e2e` | `make check`; `make e2e` | pass; 307 tests, e2e exit 0 | 2026-11-09 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/ARCHIVE.md#m3`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A4 | Keyboard equivalent for every mouse action | `keyboard_reaches_every_control`, `search_typing_and_escape_work`, `filter_keys_edit_min_category_and_tab` | `cargo test` | **pass** | 2026-11-04 |
 | A5 | Wealth total + d/h for Lifetime/1D/7D/30D | range tests; wealth panel in 110/tmux captures | `cargo test`; `make e2e` | **pass** (model + rendered panel; selection-aware recompute lands M4) | 2026-11-04 |
-| A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle; category icons + hover tooltip (M8.3/M8.4) | `cargo test`; `cargo test --test ui` | **pass** (percentage mode; icon-first grid, tooltip since M8.4) | 2026-11-09 |
+| A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle; 3-row category icons + hover tooltip (M8.3–M8.5) | `cargo test`; `cargo test --test ui` | **pass** (percentage mode; icon-first grid, tooltip since M8.4) | 2026-11-09 |
 | A7 | Table columns, sorting, search, filters | interaction tests + tmux sort/scroll captures | `cargo test`; `make e2e` | **pass except icon/glyph** (icons M7) | 2026-11-04 |
 | A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/ARCHIVE.md#m1` §3) | 2026-11-04 |
 | A9 | Sync works, non-blocking, rate-limited, success/failure | sync/app/tui tests; fault captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -138,5 +142,5 @@ Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 
 Evidence files: `docs/evidence/ARCHIVE.md` (M0–M7.4 details), the raw logs beside it
 (`m0-*.sh`, `M1-*.txt` … `M7.4-*.txt`), plus current evidence `docs/evidence/M8-zen-login.md`,
-`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M4-e2e-hover.txt`,
+`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M4-e2e-hover.txt`,
 `docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

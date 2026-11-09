@@ -288,9 +288,11 @@ unsupported terminals, tmux, and a `Halfblocks` result use coloured glyphs inste
 are cleared on scroll, resize, mode changes, and when a popup or error overlay is open.
 
 The Breakdown grid is icon-first like the Wealthy Exile page: each cell shows a representative item
-icon (the most valuable item in that category) followed by its value, with no category text. Hover
-an icon to see the category name. On terminals without images it uses a distinct coloured category
-glyph (for example `◉` Currency, `▭` Divination Cards, `⌗` Maps).
+icon (the most valuable item in that category) followed by its value, with no category text. On
+roomy terminals the icon is three rows tall (6×3 cells); short layouts fall back to 2×1 or one row
+so the 12-cell breakdown still fits. Hover an icon to see the category name. On terminals without
+images the same area uses a distinct coloured category tile (for example `◉` Currency,
+`▭` Divination Cards, `⌗` Maps).
 
 Only `https://web.poecdn.com` icon URLs are fetched; no cookie or credential is ever sent. Loading
 is lazy (visible rows only), runs on four worker threads, decodes/resizes/encodes off the UI thread,

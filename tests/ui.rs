@@ -621,6 +621,14 @@ fn breakdown_uses_category_icons_instead_of_labels() {
 }
 
 #[test]
+fn breakdown_icons_are_three_times_larger_at_110x100() {
+    let state = state_for(Source::Mock);
+    let (_, hits) = render(&state, 110, 100);
+    let rect = action_rect(&hits, &Action::HoverBreakdown(Some("Currency".to_owned())));
+    assert_eq!((rect.width, rect.height), (6, 3), "{rect:?}");
+}
+
+#[test]
 fn hovering_a_breakdown_icon_shows_the_category_tooltip() {
     use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
     let mut state = state_for(Source::Mock);
