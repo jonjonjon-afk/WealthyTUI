@@ -489,6 +489,49 @@ fn clicking_an_item_row_copies_its_name() {
 }
 
 #[test]
+fn item_rows_use_the_tab_colour_for_the_tab_column() {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    let state = state_for(Source::Mock);
+    let item = state.visible_items()[0].clone();
+    let tab = state
+        .tabs()
+        .iter()
+        .find(|tab| tab.name == item.tab)
+        .expect("item tab");
+    let expected = stash_tui::ui::parse_colour(tab.colour.as_deref().expect("tab colour"))
+        .expect("hex colour");
+
+    let backend = TestBackend::new(110, 100);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut hits = HitRegistry::new();
+    terminal
+        .draw(|frame| ui::render(&state, &mut hits, &mut IconRuntime::disabled(), frame))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let prefix = &item.tab[..item.tab.len().min(5)];
+    let mut found = None;
+    for row in 0..100 {
+        let line: String = (0..110)
+            .map(|column| buffer.cell((column, row)).unwrap().symbol())
+            .collect();
+        if line.contains(&item.name)
+            && let Some(index) = line.find(prefix)
+        {
+            found = Some((index as u16, row));
+            break;
+        }
+    }
+    let (column, row) = found.expect("item row and tab cell");
+    assert_eq!(
+        buffer.cell((column, row)).unwrap().style().fg,
+        Some(expected),
+        "tab text must use the tab's website colour"
+    );
+}
+
+#[test]
 fn snapshot_rows_can_be_selected_with_keys() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);

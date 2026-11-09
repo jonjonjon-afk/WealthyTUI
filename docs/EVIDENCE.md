@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-09 (M8.8 click a row to copy the item name).
+Last updated: 2026-11-09 (M8.9 tab colours in the item table).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -136,6 +136,7 @@ Last updated: 2026-11-09 (M8.8 click a row to copy the item name).
 | M8.8-G2 | OSC 52 encoding is correct and dependency-free | `osc52_is_base64_and_bel_terminated`, `base64_matches_known_vectors` | `cargo test --lib clipboard::tests` | pass; known base64 vectors | 2026-11-09 |
 | M8.8-G3 | Keyboard equivalent and checkbox isolation | `c_copies_the_cursor_row_name`; checkbox assertion in the UI test | `cargo test --lib input::tests`; `cargo test --test ui` | pass | 2026-11-09 |
 | M8.8-G4 | Real tmux click shows copy feedback | `M4-e2e-copy.txt` | `make e2e` | pass; `Copied Divine Orb · q quit` | 2026-11-09 |
+| M8.9-G1 | Tab column uses the tab's own colour | `item_rows_use_the_tab_colour_for_the_tab_column` | `cargo test --test ui` | pass; buffer fg == tab hex | 2026-11-09 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/ARCHIVE.md#m3`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -153,5 +154,5 @@ Last updated: 2026-11-09 (M8.8 click a row to copy the item name).
 
 Evidence files: `docs/evidence/ARCHIVE.md` (M0–M7.4 details), the raw logs beside it
 (`m0-*.sh`, `M1-*.txt` … `M7.4-*.txt`), plus current evidence `docs/evidence/M8-zen-login.md`,
-`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M8.6.md`, `docs/evidence/M8.7.md`, `docs/evidence/M8.8.md`, `docs/evidence/M4-e2e-hover.txt`, `docs/evidence/M4-e2e-copy.txt`,
+`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M8.6.md`, `docs/evidence/M8.7.md`, `docs/evidence/M8.8.md`, `docs/evidence/M8.9.md`, `docs/evidence/M4-e2e-hover.txt`, `docs/evidence/M4-e2e-copy.txt`,
 `docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-09 (M8.8 click a row to copy the item name).
+Last updated: 2026-11-09 (M8.9 tab colours in the item table).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -35,6 +35,7 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M8.6 TUI Sync parity with the website button | **done; current account path verified, premium branch open** | `docs/evidence/M8.6.md` |
 | M8.7 Immediate post-sync snapshot refresh | **done** | `docs/evidence/M8.7.md` |
 | M8.8 Click a row to copy the item name | **done** | `docs/evidence/M8.8.md` |
+| M8.9 Tab colours in the item table | **done** | `docs/evidence/M8.9.md` |
 
 `make check` green: **256 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, row-name copy, breakdown hover tooltip, and six fault captures.
 
@@ -575,3 +576,17 @@ Tests: `osc52_is_base64_and_bel_terminated`, `base64_matches_known_vectors`,
 `clicking_a_row_selects_it_and_requests_a_name_copy`, `clicking_an_item_row_copies_its_name`,
 `c_copies_the_cursor_row_name`. `make check` (256 library + 36 UI) and `make e2e` are green;
 evidence: `docs/evidence/M8.8.md`.
+
+## M8.9 — tab colours in the item table
+
+The Tab column in the item list now uses the same colour as that tab's chip, so rows visually match
+the tab they came from (the website uses a coloured tab marker). The tab name itself is coloured;
+the rest of the row keeps the normal terminal foreground. Unknown/uncoloured tabs stay default.
+
+- `ui::tab_colour` looks up the visible tab by name and parses its `#rrggbb` colour.
+- Only the padded Tab column span is styled, so numeric alignment and sorting are unchanged.
+- Snapshot drill-in uses the historical snapshot's tab list through `state.tabs()`.
+
+Tests: `item_rows_use_the_tab_colour_for_the_tab_column` inspects the real `TestBackend` buffer and
+asserts the Tab cell's foreground colour equals the tab's hex colour. `make check` (256 library + 37
+UI) and `make e2e` are green; evidence: `docs/evidence/M8.9.md`.

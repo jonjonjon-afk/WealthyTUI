@@ -1136,6 +1136,9 @@ fn render_table(
 
         let name_text = pad_display(&item.name, name as usize);
         let tab_text = pad_display(&item.tab, tab as usize);
+        let tab_style = tab_colour(state, &item.tab)
+            .map(|colour| Style::default().fg(colour))
+            .unwrap_or_default();
         let quantity_text =
             pad_display_right(&money::format_quantity(item.quantity), quantity as usize);
         let price_text = pad_display_right(
@@ -1149,7 +1152,7 @@ fn render_table(
         let line = Line::from(vec![
             Span::raw(name_text),
             Span::raw(" "),
-            Span::raw(tab_text),
+            Span::styled(tab_text, tab_style),
             Span::raw(" "),
             Span::raw(quantity_text),
             Span::raw(" "),
@@ -1189,6 +1192,15 @@ fn render_table(
             Rect::new(inner.x, inner.y + 2, inner.width, 1),
         );
     }
+}
+
+fn tab_colour(state: &AppState, tab_name: &str) -> Option<Color> {
+    state
+        .tabs()
+        .iter()
+        .find(|tab| tab.name == tab_name)
+        .and_then(|tab| tab.colour.as_deref())
+        .and_then(parse_colour)
 }
 
 fn render_snapshots(
