@@ -1,7 +1,7 @@
 stash-tui dump — synthetic mock data, no network
 source=mock  game=poe1  league=Allflame  divine_rate=394.2c  items=28
 database: target/e2e/dump.sqlite3
-snapshot: id=1 taken_at=1794247685414
+snapshot: id=1 taken_at=1794248112947
 total: 57.3d (22568c)
 
 NAME                           TAB             CATEGORY             QTY     UNIT  TOTAL

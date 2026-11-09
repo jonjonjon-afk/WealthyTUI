@@ -122,6 +122,14 @@ impl WealthyExileProvider {
         }
     }
 
+    fn set_sync_warning(&self, result: &SiteSyncResult) {
+        self.set_warning(result.failed_tab_count.and_then(|failed| {
+            (failed > 0).then(|| {
+                format!("Wealthy Exile synced {failed} tab(s) with errors; some tabs may be stale")
+            })
+        }));
+    }
+
     /// Load the credential fresh. Public so `auth check` can distinguish "missing" from "expired".
     pub fn load_credential(&self) -> Result<Credentials, CredentialError> {
         match &self.credential {
@@ -164,8 +172,15 @@ impl WealthyExileProvider {
         Ok(())
     }
 
-    fn get_page(&self, credential: &Credentials) -> Result<String, ProviderError> {
-        let url = format!("{}/stash", self.config.base_url.trim_end_matches('/'));
+    fn get_page(
+        &self,
+        credential: &Credentials,
+        snapshot_id: Option<u64>,
+    ) -> Result<String, ProviderError> {
+        let mut url = format!("{}/stash", self.config.base_url.trim_end_matches('/'));
+        if let Some(id) = snapshot_id {
+            url = format!("{url}?snapshotID={id}");
+        }
         tracing::debug!(url = %url, "wealthy-exile GET /stash");
         let response = self
             .client
@@ -211,6 +226,14 @@ impl WealthyExileProvider {
         &self,
         clock: &dyn Clock,
     ) -> Result<(String, Credentials, StashData), ProviderError> {
+        self.read_page_with_snapshot(clock, None)
+    }
+
+    fn read_page_with_snapshot(
+        &self,
+        clock: &dyn Clock,
+        snapshot_id: Option<u64>,
+    ) -> Result<(String, Credentials, StashData), ProviderError> {
         let result = (|| {
             if self.config.game == Game::Poe2 {
                 return Err(ProviderError::Unavailable {
@@ -220,7 +243,7 @@ impl WealthyExileProvider {
                 });
             }
             let credential = self.credential()?;
-            let html = self.get_page(&credential)?;
+            let html = self.get_page(&credential, snapshot_id)?;
             let data = parse_stash(&html, clock.now())?;
             Ok((html, credential, data))
         })();
@@ -479,8 +502,29 @@ impl StashProvider for WealthyExileProvider {
         // This is the same Next.js server action the site's "Sync stash" button calls:
         // syncUser(priceThresholdPerStack, lastSynced, lastHourlySync).
         let result = self.post_sync(&html, &action, &credential)?;
+        if let Some(snapshot_id) = result.snapshot_id {
+            // The website immediately refreshes with `?snapshotID=<new id>` after the action.
+            // Doing the same avoids the 60 s background-read interval for an inline sync.
+            match self.read_page_with_snapshot(clock, Some(snapshot_id)) {
+                Ok((_, _, parsed)) if !parsed.items.is_empty() => {
+                    self.set_sync_warning(&result);
+                    return Ok(parsed);
+                }
+                Ok(_) => {
+                    tracing::warn!(snapshot_id, "post-sync snapshot was empty; falling back");
+                }
+                Err(error) => {
+                    tracing::warn!(%error, snapshot_id, "post-sync snapshot read failed; falling back");
+                }
+            }
+        }
         let deadline = Instant::now() + self.config.site_sync_timeout;
-        let mut last_read = started;
+        // If the snapshot read was attempted, keep the 60 s interval before the fallback read.
+        let mut last_read = if result.snapshot_id.is_some() {
+            Instant::now()
+        } else {
+            started
+        };
         loop {
             let elapsed = last_read.elapsed();
             if elapsed < self.config.re_read_delay {
@@ -489,14 +533,8 @@ impl StashProvider for WealthyExileProvider {
             last_read = Instant::now();
             let (_, _, parsed) = self.read_page(clock)?;
             let advanced = parsed.synced_at > parsed_old.synced_at;
-            if result.snapshot_id.is_some() || advanced {
-                self.set_warning(result.failed_tab_count.and_then(|failed| {
-                    (failed > 0).then(|| {
-                        format!(
-                            "Wealthy Exile synced {failed} tab(s) with errors; some tabs may be stale"
-                        )
-                    })
-                }));
+            if advanced {
+                self.set_sync_warning(&result);
                 return Ok(parsed);
             }
             if Instant::now() >= deadline {
@@ -1304,8 +1342,26 @@ mod tests {
     ) where
         F: FnOnce(Result<StashData, ProviderError>, Option<String>),
     {
+        with_action_mock_delay(
+            allow_sync_post,
+            post_body,
+            second_read,
+            Duration::ZERO,
+            check,
+        );
+    }
+
+    fn with_action_mock_delay<F>(
+        allow_sync_post: bool,
+        post_body: &'static str,
+        second_read: bool,
+        re_read_delay: Duration,
+        check: F,
+    ) where
+        F: FnOnce(Result<StashData, ProviderError>, Option<String>),
+    {
         use std::sync::mpsc;
-        use wiremock::matchers::{body_string, header, method, path};
+        use wiremock::matchers::{body_string, header, method, path, query_param};
         use wiremock::{Mock, MockServer, ResponseTemplate};
         let (ready_tx, ready_rx) = mpsc::channel();
         let (stop_tx, stop_rx) = mpsc::channel();
@@ -1327,6 +1383,7 @@ mod tests {
                 if allow_sync_post && second_read {
                     Mock::given(method("GET"))
                         .and(path("/stash"))
+                        .and(query_param("snapshotID", "8"))
                         .respond_with(ResponseTemplate::new(200).set_body_string(new_html))
                         .with_priority(5)
                         .expect(1)
@@ -1368,7 +1425,7 @@ mod tests {
             allow_sync_post,
             base_url: uri,
             timeout: std::time::Duration::from_secs(2),
-            re_read_delay: Duration::ZERO,
+            re_read_delay,
             site_sync_timeout: Duration::from_secs(5),
             cancel: None,
         };
@@ -1409,6 +1466,26 @@ mod tests {
             );
             assert!(warning.is_none(), "{warning:?}");
         });
+    }
+
+    #[test]
+    fn an_inline_sync_reads_the_snapshot_without_the_background_read_delay() {
+        let started = Instant::now();
+        with_action_mock_delay(
+            true,
+            SUCCESS_SYNC_BODY,
+            true,
+            Duration::from_secs(3),
+            |result, warning| {
+                result.expect("inline site sync succeeds");
+                assert!(warning.is_none(), "{warning:?}");
+            },
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "inline sync waited for the fallback read interval: {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]

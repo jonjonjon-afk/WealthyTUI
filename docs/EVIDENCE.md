@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-09 (M8.6 TUI Sync parity with the website Sync stash button).
+Last updated: 2026-11-09 (M8.7 immediate post-sync snapshot refresh).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -129,6 +129,9 @@ Last updated: 2026-11-09 (M8.6 TUI Sync parity with the website Sync stash butto
 | M8.6-G2 | Discovery chooses syncUser over queueFullSync/syncTabs | `the_action_id_is_associated_with_its_quoted_label` | `cargo test --lib the_action_id_is_associated` | pass | 2026-11-09 |
 | M8.6-G3 | Threshold parsed from plain and escaped payloads | `the_price_threshold_is_read_from_plain_and_escaped_payloads` | `cargo test --lib the_price_threshold` | pass | 2026-11-09 |
 | M8.6-G4 | Current live chunk still defines the same actions | `docs/api-notes.md` §9.6 re-check; `M8.6.md` | public page chunk fetch | pass; syncUser `7001717f…` | 2026-11-09 |
+| M8.7-G1 | Inline sync refreshes with `?snapshotID=` immediately, not after 60 s | `an_inline_sync_reads_the_snapshot_without_the_background_read_delay` | `cargo test --lib an_inline_sync_reads` | pass; 3 s fallback delay bypassed, call <2 s | 2026-11-09 |
+| M8.7-G2 | Fast path requests the action's snapshot id | `an_explicit_site_sync_posts_then_reads_the_new_page` (query matcher `snapshotID=8`) | `cargo test --lib an_explicit_site_sync_posts_then_reads` | pass | 2026-11-09 |
+| M8.7-G3 | Fallback still respects the read interval and waits for `lastSynced` | fallback loop in `load_stash`; 60 s constant | code review + existing throttle tests | pass; fallback only | 2026-11-09 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/ARCHIVE.md#m3`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -146,5 +149,5 @@ Last updated: 2026-11-09 (M8.6 TUI Sync parity with the website Sync stash butto
 
 Evidence files: `docs/evidence/ARCHIVE.md` (M0–M7.4 details), the raw logs beside it
 (`m0-*.sh`, `M1-*.txt` … `M7.4-*.txt`), plus current evidence `docs/evidence/M8-zen-login.md`,
-`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M8.6.md`, `docs/evidence/M4-e2e-hover.txt`,
+`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M8.6.md`, `docs/evidence/M8.7.md`, `docs/evidence/M4-e2e-hover.txt`,
 `docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

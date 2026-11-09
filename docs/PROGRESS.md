@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-09 (M8.6 TUI Sync parity with the website Sync stash button).
+Last updated: 2026-11-09 (M8.7 immediate post-sync snapshot refresh).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -33,8 +33,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M8.4 Breakdown icon hover tooltip | **done** | `docs/evidence/M8.4.md` |
 | M8.5 Three-times-larger Breakdown icons | **done** | `docs/evidence/M8.5.md` |
 | M8.6 TUI Sync parity with the website button | **done; current account path verified, premium branch open** | `docs/evidence/M8.6.md` |
+| M8.7 Immediate post-sync snapshot refresh | **done** | `docs/evidence/M8.7.md` |
 
-`make check` green: **251 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
+`make check` green: **252 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
 
 ---
 
@@ -531,3 +532,24 @@ Tests: `an_explicit_site_sync_posts_then_reads_the_new_page` (exact header/body)
 `the_action_id_is_associated_with_its_quoted_label` (syncUser preference), and
 `the_price_threshold_is_read_from_plain_and_escaped_payloads`.
 `make check` and `make e2e` are green; evidence: `docs/evidence/M8.6.md`.
+
+## M8.7 — immediate post-sync snapshot refresh (why Sync took ~1 minute)
+
+The old provider waited `SITE_RE_READ_DELAY = 60 s` after the `syncUser` POST before its first
+post-sync `GET /stash`. That was the entire ~1 minute delay the user saw; the website instead uses
+the `snapshotID` returned by the action and refreshes with `?snapshotID=<id>` at once.
+
+- `syncUser`'s response `snapshotID` now drives an immediate
+  `GET /stash?snapshotID=<id>`, matching the website's refresh.
+- That page is parsed and returned immediately; the 60 s interval is only used by fallback polling
+  (queued sync without a snapshot id, or if the fast snapshot read fails).
+- The fallback now only accepts a read whose `lastSynced` actually advanced.
+- A wiremock test runs the inline sync with a 3 s fallback delay and asserts the whole call finishes
+  in under 2 s; the request is matched on `?snapshotID=8`.
+- `AGENTS.md` now records the narrow exception: one explicit site sync may do its initial read and
+  immediate snapshot reload within 60 s because that is the website's own flow; all other `/stash`
+  reads keep the interval.
+
+Tests: `an_inline_sync_reads_the_snapshot_without_the_background_read_delay`,
+`an_explicit_site_sync_posts_then_reads_the_new_page`. `make check` (252 library + 35 UI) and
+`make e2e` are green; evidence: `docs/evidence/M8.7.md`.

@@ -7,7 +7,9 @@ Modelled on the Wealthy Exile stash page, but local and terminal-first.
 **Sync is manual only. There is no auto-sync timer or config option.** Press `s` or click the
 `[⟳ Sync]` button. With `--source live`, the app calls the **same Next.js server action as Wealthy
 Exile's own “Sync stash” button**, waits for the site to finish, then re-reads the new snapshot. The
-site's own cooldown still applies. Pass `--no-site-sync` to keep manual Sync read-only.
+site's own cooldown still applies. Pass `--no-site-sync` to keep manual Sync read-only. The post-sync
+reload uses the action's `snapshotID` immediately, so Sync does not wait for the background read
+interval.
 
 ---
 

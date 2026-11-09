@@ -705,3 +705,10 @@ body, so a regression to another action or argument shape fails in `make check`.
 Open limitation: if the account later becomes premium and tracks more tabs than the site's limit, the
 website switches that button to `queueFullSync`; the TUI still calls `syncUser`. This does not affect
 the current account and is recorded as an open item rather than guessed.
+
+**Post-sync refresh is immediate (M8.7, 2026-11-09).** The action's `1:{...}` result contains
+`snapshotID`. The website sets `?snapshotID=<id>` and refreshes immediately. The TUI now does the
+same: after `syncUser`, it GETs `/stash?snapshotID=<id>` at once and parses that page. It no longer
+waits 60 s before the first post-sync read. The 60 s interval remains for fallback polling (queued
+syncs without a snapshot id, or if the snapshot reload fails). The wiremock test proves the inline
+path bypasses a 3 s fallback delay and finishes in under 2 s. `[CODE 2026-11-09]`
