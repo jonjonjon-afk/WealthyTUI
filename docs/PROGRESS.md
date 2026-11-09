@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-09 (M8.7 immediate post-sync snapshot refresh).
+Last updated: 2026-11-09 (M8.8 click a row to copy the item name).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -34,8 +34,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M8.5 Three-times-larger Breakdown icons | **done** | `docs/evidence/M8.5.md` |
 | M8.6 TUI Sync parity with the website button | **done; current account path verified, premium branch open** | `docs/evidence/M8.6.md` |
 | M8.7 Immediate post-sync snapshot refresh | **done** | `docs/evidence/M8.7.md` |
+| M8.8 Click a row to copy the item name | **done** | `docs/evidence/M8.8.md` |
 
-`make check` green: **252 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
+`make check` green: **256 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, row-name copy, breakdown hover tooltip, and six fault captures.
 
 ---
 
@@ -553,3 +554,24 @@ the `snapshotID` returned by the action and refreshes with `?snapshotID=<id>` at
 Tests: `an_inline_sync_reads_the_snapshot_without_the_background_read_delay`,
 `an_explicit_site_sync_posts_then_reads_the_new_page`. `make check` (252 library + 35 UI) and
 `make e2e` are green; evidence: `docs/evidence/M8.7.md`.
+
+## M8.8 — click a row to copy the item name
+
+Clicking anywhere on an item row (except its checkbox) now selects that row and copies the exact item
+name to the terminal clipboard. The keyboard equivalent is `c` for the cursor row.
+
+- The row hit action changed from `SetCursor(index)` to `SelectRow(index)`, which sets the cursor,
+  queues `AppState::pending_clipboard`, and shows `Copied <name>` in the status bar.
+- `src/clipboard.rs` emits the standard OSC 52 sequence (`ESC ] 52 ; c ; <base64> BEL`) to stdout.
+  No new crate, no X11/Wayland helper. Kitty, WezTerm, iTerm2 and foot support it; tmux may need
+  `set -g set-clipboard on`.
+- The I/O loop drains `pending_clipboard` before each draw; a write error becomes a readable status
+  error. The status message is optimistic because OSC 52 has no acknowledgement.
+- Checkbox clicks keep their include/exclude action and never copy.
+- The real tmux e2e clicks the `Divine Orb` row and asserts `Copied Divine Orb · q quit`, while the
+  OSC 52 bytes are ignored by `tmux capture-pane`.
+
+Tests: `osc52_is_base64_and_bel_terminated`, `base64_matches_known_vectors`,
+`clicking_a_row_selects_it_and_requests_a_name_copy`, `clicking_an_item_row_copies_its_name`,
+`c_copies_the_cursor_row_name`. `make check` (256 library + 36 UI) and `make e2e` are green;
+evidence: `docs/evidence/M8.8.md`.

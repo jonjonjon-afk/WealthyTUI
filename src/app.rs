@@ -160,7 +160,8 @@ pub enum Action {
     ToggleAll,
     MoveCursor(i32),
     ToggleCursor,
-    SetCursor(usize),
+    /// Clicking a row: select it and request a clipboard copy of its item name.
+    SelectRow(usize),
     ScrollBy(i32),
     ScrollTop,
     ScrollBottom,
@@ -269,6 +270,8 @@ pub struct AppState {
     pub row_cursor: usize,
     /// Category whose Breakdown icon the mouse is currently over, if any.
     pub hovered_breakdown: Option<String>,
+    /// Item name waiting for the I/O loop to send an OSC 52 clipboard sequence.
+    pub pending_clipboard: Option<String>,
     pub selected_snapshot: Option<i64>,
     pub pending_snapshot: Option<i64>,
     /// A game switch requested by the UI; resolves in `tui::run` because it reads the store.
@@ -344,6 +347,7 @@ impl AppState {
             scroll: 0,
             row_cursor: 0,
             hovered_breakdown: None,
+            pending_clipboard: None,
             selected_snapshot: None,
             pending_snapshot: None,
             pending_game: None,
@@ -934,8 +938,13 @@ pub fn update(state: &mut AppState, action: Action) {
                 );
             }
         }
-        Action::SetCursor(index) => {
+        Action::SelectRow(index) => {
             state.row_cursor = index;
+            if let Some(item) = state.visible_items().get(index) {
+                let name = item.name.clone();
+                state.pending_clipboard = Some(name.clone());
+                state.set_message(format!("Copied {name}"), state.now);
+            }
         }
         Action::ScrollBy(delta) => {
             let len = state.visible_items().len();
@@ -1187,6 +1196,21 @@ mod tests {
                 now: 0,
             },
         )
+    }
+
+    #[test]
+    fn clicking_a_row_selects_it_and_requests_a_name_copy() {
+        let mut state = state();
+        let name = state.visible_items()[1].name.clone();
+        update(&mut state, Action::SelectRow(1));
+        assert_eq!(state.row_cursor, 1);
+        assert_eq!(state.pending_clipboard.as_deref(), Some(name.as_str()));
+        let expected = format!("Copied {name}");
+        assert_eq!(state.status_message.as_deref(), Some(expected.as_str()));
+
+        state.pending_clipboard = None;
+        update(&mut state, Action::SelectRow(999));
+        assert_eq!(state.pending_clipboard, None);
     }
 
     #[test]

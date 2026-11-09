@@ -1174,7 +1174,7 @@ fn render_table(
                 inner.width.saturating_sub(checkbox),
                 1,
             ),
-            Action::SetCursor(index),
+            Action::SelectRow(index),
         );
         frame.render_widget(
             Paragraph::new(line),

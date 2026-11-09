@@ -247,6 +247,7 @@ There is no auto-sync setting.
 | Key | Action |
 |---|---|
 | `q`, `Esc`, `Ctrl+C` | Quit (second `Esc` when search/filters are open) |
+| `c` | Copy the cursor row's item name to the clipboard |
 | `s` | Sync (on live, also triggers Wealthy Exile's site sync by default) |
 | `g` | Toggle PoE1 ⇄ PoE2 |
 | `L` | Open the Wealthy Exile login prompt (live) |
@@ -275,7 +276,8 @@ cycles tab; `x` clears; `q` quits.
 
 - Click a range/chart/breakdown toggle, tab chip, column header, checkbox, search box, Filters,
   Sync, row, snapshot row, `[◀ Live]`, `[Accept suspicious]`, or the `[PoE1|PoE2]` game toggle.
-- Clicking a row selects it; clicking its checkbox includes/excludes it.
+- Clicking a row selects it and copies its item name to the terminal clipboard via OSC 52
+  (`c` does the same for the cursor row); clicking its checkbox includes/excludes it.
 - The wheel scrolls the table under the cursor (3 rows per notch).
 - Clicking empty space or outside a registered widget is a no-op.
 - Mouse capture is on. On Kitty, **hold Shift while dragging** to select text normally.

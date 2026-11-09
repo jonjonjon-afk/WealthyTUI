@@ -389,6 +389,11 @@ pub fn run(
 
         state.now = crate::SystemClock.now();
         state.expire_status(state.now);
+        if let Some(text) = state.pending_clipboard.take()
+            && let Err(error) = crate::clipboard::copy(&text)
+        {
+            state.status_error = Some(format!("Could not copy to clipboard: {error}"));
+        }
         if state.syncing || state.login_running() {
             state.spinner = state.spinner.wrapping_add(1);
         }

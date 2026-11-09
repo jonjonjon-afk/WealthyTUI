@@ -96,6 +96,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::BackTab => Some(Action::CycleTab(-1)),
         KeyCode::Char('o') => Some(Action::CycleSort),
         KeyCode::Char('r') => Some(Action::ReverseSort),
+        KeyCode::Char('c') => Some(Action::SelectRow(state.row_cursor)),
         KeyCode::Char('s') => Some(Action::Sync),
         KeyCode::Char('g') => Some(Action::SetGame(match state.game {
             Game::Poe1 => Game::Poe2,
@@ -414,6 +415,17 @@ mod tests {
         assert_eq!(state.hovered_breakdown.as_deref(), Some("Divination Cards"));
         handle_mouse(&mut state, moved(10, 4), &hits);
         assert_eq!(state.hovered_breakdown, None);
+    }
+
+    #[test]
+    fn c_copies_the_cursor_row_name() {
+        let mut state = state();
+        state.row_cursor = 1;
+        let name = state.visible_items()[1].name.clone();
+        handle_key(&mut state, key(KeyCode::Char('c')));
+        assert_eq!(state.pending_clipboard.as_deref(), Some(name.as_str()));
+        let expected = format!("Copied {name}");
+        assert_eq!(state.status_message.as_deref(), Some(expected.as_str()));
     }
 
     #[test]

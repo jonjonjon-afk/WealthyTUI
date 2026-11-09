@@ -77,6 +77,14 @@ def main() -> int:
     initial = wait_for("Wealth")
     save("initial", initial)
 
+    # Click an item row: it selects the row and copies the exact item name to the clipboard.
+    row_y, row_line = find_line(initial, "Divine Orb")
+    click(row_line.index("Divine Orb") + 2, row_y)
+    copied = capture()
+    assert any("Copied Divine Orb" in line for line in copied), "copy status missing"
+    save("copy", copied)
+    print("M4 copy name: ok")
+
     # Range: click 30D, then 7D. The wealth toggles line contains [7D] by default.
     line_y, line = find_line(initial, "[7D]")
     click(line.index("30D") + 1, line_y)

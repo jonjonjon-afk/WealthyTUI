@@ -1,7 +1,7 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │5.3d  0.0011d/h  ·  tab Gem Stash                ││╭────╮                                                   │
-│Synced 15 min ago · read 15 min ago              │││ ◆  │ 5.3d                                              │
+│Synced 26 min ago · read 26 min ago              │││ ◆  │ 5.3d                                              │
 │5.6d │                                           ││╰────╯                                                   │
 │     │                                      ⢀⡀   ││                                                         │
 │     │                      ⡄         ⡀   ⡆⢀⣸⣷⢀  ││                                                         │
@@ -97,4 +97,4 @@
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · source=mock · game=poe1 · league=Allflame · prices 0/0 · divine Δn/a · db /home/wps/Projects/weal…
+Copied Divine Orb · q quit

@@ -469,6 +469,26 @@ fn mouse_clicks_reach_every_control() {
 }
 
 #[test]
+fn clicking_an_item_row_copies_its_name() {
+    let mut state = state_for(Source::Mock);
+    let item = state.visible_items()[0].clone();
+    let name = item.name.clone();
+    let tab = item.tab.clone();
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::SelectRow(0));
+    assert_eq!(state.row_cursor, 0);
+    assert_eq!(state.pending_clipboard.as_deref(), Some(name.as_str()));
+    let expected = format!("Copied {name}");
+    assert_eq!(state.status_message.as_deref(), Some(expected.as_str()));
+
+    // The checkbox keeps its own action and must not trigger a copy.
+    state.pending_clipboard = None;
+    state.status_message = None;
+    click_action(&mut state, &hits, &Action::ToggleRow(name, tab));
+    assert_eq!(state.pending_clipboard, None);
+}
+
+#[test]
 fn snapshot_rows_can_be_selected_with_keys() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
@@ -687,11 +707,11 @@ fn images_are_not_drawn_under_the_filters_popup() {
     let rect = *icons
         .drawn_rects()
         .iter()
-        .find(|rect| matches!(hits.find(rect.x, rect.y), Some(Action::SetCursor(_))))
+        .find(|rect| matches!(hits.find(rect.x, rect.y), Some(Action::SelectRow(_))))
         .expect("table icon drawn");
     assert!(matches!(
         hits.find(rect.x, rect.y),
-        Some(Action::SetCursor(_))
+        Some(Action::SelectRow(_))
     ));
 
     state.filters_open = true;
@@ -734,7 +754,7 @@ fn images_are_not_drawn_under_the_filters_popup() {
         icons
             .drawn_rects()
             .iter()
-            .all(|rect| !matches!(hits.find(rect.x, rect.y), Some(Action::SetCursor(_)))),
+            .all(|rect| !matches!(hits.find(rect.x, rect.y), Some(Action::SelectRow(_)))),
         "leaving the table clears table images"
     );
 }

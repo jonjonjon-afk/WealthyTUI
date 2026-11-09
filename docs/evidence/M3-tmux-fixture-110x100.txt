@@ -37,7 +37,7 @@
 │[x]   Automation - 1/23 corrupted                                     Gem Stash        1       14c       14c│
 │[x]   Scroll of Wisdom                                                Currency …     433    0.031c       13c│
 │[x]   Less Duration Support                                           Gem Stash        1        2c        2c│
-│[x]   Thunderstorm - 20/0                                             Gem Stash        1      0.6c      0.6c│
+│[x]   Thunderstorm - 20/0                                             Gem Stash        1      0.5c      0.5c│
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

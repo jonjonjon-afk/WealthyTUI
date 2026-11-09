@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-09 (M8.7 immediate post-sync snapshot refresh).
+Last updated: 2026-11-09 (M8.8 click a row to copy the item name).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -132,6 +132,10 @@ Last updated: 2026-11-09 (M8.7 immediate post-sync snapshot refresh).
 | M8.7-G1 | Inline sync refreshes with `?snapshotID=` immediately, not after 60 s | `an_inline_sync_reads_the_snapshot_without_the_background_read_delay` | `cargo test --lib an_inline_sync_reads` | pass; 3 s fallback delay bypassed, call <2 s | 2026-11-09 |
 | M8.7-G2 | Fast path requests the action's snapshot id | `an_explicit_site_sync_posts_then_reads_the_new_page` (query matcher `snapshotID=8`) | `cargo test --lib an_explicit_site_sync_posts_then_reads` | pass | 2026-11-09 |
 | M8.7-G3 | Fallback still respects the read interval and waits for `lastSynced` | fallback loop in `load_stash`; 60 s constant | code review + existing throttle tests | pass; fallback only | 2026-11-09 |
+| M8.8-G1 | Clicking a row copies its exact item name | `clicking_an_item_row_copies_its_name`, `clicking_a_row_selects_it_and_requests_a_name_copy` | `cargo test --test ui`; `cargo test --lib app::tests` | pass; pending clipboard + status | 2026-11-09 |
+| M8.8-G2 | OSC 52 encoding is correct and dependency-free | `osc52_is_base64_and_bel_terminated`, `base64_matches_known_vectors` | `cargo test --lib clipboard::tests` | pass; known base64 vectors | 2026-11-09 |
+| M8.8-G3 | Keyboard equivalent and checkbox isolation | `c_copies_the_cursor_row_name`; checkbox assertion in the UI test | `cargo test --lib input::tests`; `cargo test --test ui` | pass | 2026-11-09 |
+| M8.8-G4 | Real tmux click shows copy feedback | `M4-e2e-copy.txt` | `make e2e` | pass; `Copied Divine Orb · q quit` | 2026-11-09 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/ARCHIVE.md#m3`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -149,5 +153,5 @@ Last updated: 2026-11-09 (M8.7 immediate post-sync snapshot refresh).
 
 Evidence files: `docs/evidence/ARCHIVE.md` (M0–M7.4 details), the raw logs beside it
 (`m0-*.sh`, `M1-*.txt` … `M7.4-*.txt`), plus current evidence `docs/evidence/M8-zen-login.md`,
-`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M8.6.md`, `docs/evidence/M8.7.md`, `docs/evidence/M4-e2e-hover.txt`,
+`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M8.6.md`, `docs/evidence/M8.7.md`, `docs/evidence/M8.8.md`, `docs/evidence/M4-e2e-hover.txt`, `docs/evidence/M4-e2e-copy.txt`,
 `docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.
