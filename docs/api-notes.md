@@ -691,3 +691,17 @@ Limits observed:
 - The app locally enforces at least 5 minutes between site-sync POSTs (per process); the server's
   cooldown remains authoritative. It waits at least 60 seconds between `/stash` reads while waiting
   for a queued sync to advance `lastSynced`. `[LIVE 2026-11-05]`
+
+**Re-checked 2026-11-09 against the public page chunk**
+(`/_next/static/chunks/app/(routes)/stash/page-54987572b03a7803.js`): the file still defines
+`syncUser = 7001717f…`, `queueFullSync = 600202c3…`, `getQueuedSyncJobStatus = 407da40c…`, and
+`syncTabs = 6015f5ac…` in separate modules. The `Sync stash` button's primary `onClick` calls
+`syncUser(priceThresholdPerStack, lastSynced, lastHourlySync)`; `queueFullSync` is used only in the
+premium/over-tab-limit branch (`isPremium && tabs > limit`). The captured account has
+`premiumTier = null`, so the TUI deliberately calls `syncUser` with the same three arguments. A
+wiremock test now locks `Next-Action: <syncUser id>` and the exact `[threshold,"$D<lastSynced>","$D<lastHourlySync>"]`
+body, so a regression to another action or argument shape fails in `make check`. `[LIVE 2026-11-09]`
+
+Open limitation: if the account later becomes premium and tracks more tabs than the site's limit, the
+website switches that button to `queueFullSync`; the TUI still calls `syncUser`. This does not affect
+the current account and is recorded as an open item rather than guessed.

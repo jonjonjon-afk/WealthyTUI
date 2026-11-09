@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-09 (M8.5 three-times-larger Breakdown icons).
+Last updated: 2026-11-09 (M8.6 TUI Sync parity with the website Sync stash button).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -32,8 +32,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M8.3 Breakdown category icons | **done** | `docs/evidence/M8.3.md` |
 | M8.4 Breakdown icon hover tooltip | **done** | `docs/evidence/M8.4.md` |
 | M8.5 Three-times-larger Breakdown icons | **done** | `docs/evidence/M8.5.md` |
+| M8.6 TUI Sync parity with the website button | **done; current account path verified, premium branch open** | `docs/evidence/M8.6.md` |
 
-`make check` green: **250 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
+`make check` green: **251 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions, breakdown hover tooltip, and six fault captures.
 
 ---
 
@@ -504,3 +505,29 @@ Tests: `breakdown_icons_grow_to_three_rows_when_space_allows`,
 `large_glyph_fallbacks_fill_the_whole_icon_area`, `protocols_are_cached_per_icon_size`,
 `breakdown_icons_are_three_times_larger_at_110x100`; all UI snapshots were regenerated and reviewed.
 `make check` and `make e2e` are green; evidence: `docs/evidence/M8.5.md`.
+
+## M8.6 — TUI Sync parity with the website Sync stash button
+
+Re-checked the live public page chunk on 2026-11-09. The site's `Sync stash` button still calls the
+Next.js server action `syncUser(priceThresholdPerStack, lastSynced, lastHourlySync)` for this
+non-premium account. The TUI already used that action; this milestone locks the contract and removes
+one text-level difference:
+
+- `post_sync` now serialises a whole-number threshold as JSON `1` instead of `1.0`, matching the
+  site's body exactly: `[1,"$D<lastSynced>","$D<lastHourlySync>"]`.
+- `find_number_after` reads `priceThresholdPerStack` from both plain `window.__state` JSON and the
+  escaped RSC payload; previously only the escaped form was handled.
+- The wiremock site-sync test now matches the POST on `Next-Action: <discovered syncUser id>`,
+  `Accept: text/x-component`, and the exact body. A regression to `syncTabs`, `queueFullSync`, or a
+  different argument list fails `make check`.
+- The action-discovery test now proves `syncUser` wins even when `queueFullSync` and `syncTabs`
+  references are present in the same chunk.
+
+Open item: for a premium account tracking more tabs than the site's limit, the website's button
+switches to `queueFullSync`; the TUI still uses `syncUser`. The current account is non-premium, so
+this path does not apply. Not guessed or implemented without a premium fixture.
+
+Tests: `an_explicit_site_sync_posts_then_reads_the_new_page` (exact header/body),
+`the_action_id_is_associated_with_its_quoted_label` (syncUser preference), and
+`the_price_threshold_is_read_from_plain_and_escaped_payloads`.
+`make check` and `make e2e` are green; evidence: `docs/evidence/M8.6.md`.

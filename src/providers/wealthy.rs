@@ -286,8 +286,13 @@ impl WealthyExileProvider {
         let threshold = find_number_after(html, "priceThresholdPerStack").unwrap_or(0.0);
         let last = find_string_after(html, "lastSynced").unwrap_or_default();
         let hourly = find_string_after(html, "lastHourlySync").unwrap_or_default();
-        let body =
-            serde_json::json!([threshold, format!("$D{last}"), format!("$D{hourly}")]).to_string();
+        let threshold_json = if threshold.is_finite() && threshold.fract() == 0.0 {
+            serde_json::Value::from(threshold as i64)
+        } else {
+            serde_json::Value::from(threshold)
+        };
+        let body = serde_json::json!([threshold_json, format!("$D{last}"), format!("$D{hourly}")])
+            .to_string();
         let url = format!("{}/stash", self.config.base_url.trim_end_matches('/'));
         let response = self
             .client
@@ -864,13 +869,19 @@ fn find_string_after(text: &str, key: &str) -> Option<String> {
 }
 
 fn find_number_after(text: &str, key: &str) -> Option<f64> {
-    let pattern = format!("{key}\\\":");
-    let index = text.find(&pattern)?;
-    let rest = &text[index + pattern.len()..];
-    let end = rest
-        .find(|character: char| !character.is_ascii_digit() && character != '.')
-        .unwrap_or(rest.len());
-    rest[..end].parse().ok()
+    for pattern in [format!("{key}\\\":"), format!("\"{key}\":")] {
+        let Some(index) = text.find(&pattern) else {
+            continue;
+        };
+        let rest = &text[index + pattern.len()..];
+        let end = rest
+            .find(|character: char| !character.is_ascii_digit() && character != '.')
+            .unwrap_or(rest.len());
+        if let Ok(value) = rest[..end].parse() {
+            return Some(value);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -894,16 +905,20 @@ mod tests {
         let status = "407da40c6500c44452d43dced4d999df0d9c8ba826";
         let queue = "600202c31094d9542682a75170dbbe2a3989faf534";
         let user = "7001717f091484e5b76feb4ef197a249d1d369972c";
+        let tabs = "6015f5ac9d223afcc78e1fa3f961d553c19b214da3";
         let text = format!(
             "a=(0,P.createServerReference)(\"{status}\",P.callServer,void 0,P.findSourceMapURL,\"getQueuedSyncJobStatus\");\
              b=(0,P.createServerReference)(\"{queue}\",P.callServer,void 0,P.findSourceMapURL,\"queueFullSync\");\
-             c=(0,P.createServerReference)(\"{user}\",P.callServer,void 0,P.findSourceMapURL,\"syncUser\");"
+             c=(0,P.createServerReference)(\"{user}\",P.callServer,void 0,P.findSourceMapURL,\"syncUser\");\
+             d=(0,P.createServerReference)(\"{tabs}\",P.callServer,void 0,P.findSourceMapURL,\"syncTabs\");"
         );
+        // The site's primary Sync stash button calls syncUser; prefer it over the other actions.
         assert_eq!(find_sync_action(&text), Some(user.to_owned()));
         assert_eq!(
             find_server_action(&text, "queueFullSync"),
             Some(queue.to_owned())
         );
+        assert_eq!(find_server_action(&text, "syncTabs"), Some(tabs.to_owned()));
         assert_eq!(
             find_server_action(&text, "getQueuedSyncJobStatus"),
             Some(status.to_owned())
@@ -928,6 +943,19 @@ mod tests {
             ),
             "{assets:?}"
         );
+    }
+
+    #[test]
+    fn the_price_threshold_is_read_from_plain_and_escaped_payloads() {
+        assert_eq!(
+            find_number_after(r#"\"priceThresholdPerStack\":1"#, "priceThresholdPerStack"),
+            Some(1.0)
+        );
+        assert_eq!(
+            find_number_after(r#""priceThresholdPerStack":2.5"#, "priceThresholdPerStack"),
+            Some(2.5)
+        );
+        assert_eq!(find_number_after("nothing", "priceThresholdPerStack"), None);
     }
 
     #[test]
@@ -1262,6 +1290,11 @@ mod tests {
     }
 
     const SUCCESS_SYNC_BODY: &str = "0:{}\n1:{\"jobID\":7,\"snapshotID\":8,\"requestedTabs\":3,\"failedTabCount\":0,\"startedAt\":\"$D2026-11-05T20:00:00.000Z\"}";
+    /// The action id served by the fake page chunk in `with_action_mock`.
+    const FAKE_SYNC_ACTION: &str = "705819e5b8fc2f450800e4a2baaf2ef1a71d6287f9";
+    /// The exact body the site's Sync stash button sends: syncUser(priceThresholdPerStack,
+    /// lastSynced, lastHourlySync). The fixture has no lastHourlySync, hence the empty `$D` value.
+    const EXPECTED_SYNC_BODY: &str = "[1,\"$D2026-11-04T22:09:17.000Z\",\"$D\"]";
 
     fn with_action_mock<F>(
         allow_sync_post: bool,
@@ -1272,7 +1305,7 @@ mod tests {
         F: FnOnce(Result<StashData, ProviderError>, Option<String>),
     {
         use std::sync::mpsc;
-        use wiremock::matchers::{method, path};
+        use wiremock::matchers::{body_string, header, method, path};
         use wiremock::{Mock, MockServer, ResponseTemplate};
         let (ready_tx, ready_rx) = mpsc::channel();
         let (stop_tx, stop_rx) = mpsc::channel();
@@ -1302,15 +1335,20 @@ mod tests {
                 }
                 Mock::given(method("GET"))
                     .and(path("/_next/static/chunks/fake.js"))
-                    .respond_with(ResponseTemplate::new(200).set_body_string(
-                        "createServerReference(\"705819e5b8fc2f450800e4a2baaf2ef1a71d6287f9\",callServer,\"syncUser\")",
-                    ))
+                    .respond_with(ResponseTemplate::new(200).set_body_string(format!(
+                        "createServerReference(\"{FAKE_SYNC_ACTION}\",callServer,\"syncUser\")"
+                    )))
                     .expect(if allow_sync_post { 1 } else { 0 })
                     .mount(&server)
                     .await;
                 if allow_sync_post {
+                    // Lock the same Next.js server action and argument list the website's
+                    // "Sync stash" button uses; a different label/body must fail this test.
                     Mock::given(method("POST"))
                         .and(path("/stash"))
+                        .and(header("Next-Action", FAKE_SYNC_ACTION))
+                        .and(header("Accept", "text/x-component"))
+                        .and(body_string(EXPECTED_SYNC_BODY))
                         .respond_with(ResponseTemplate::new(200).set_body_string(post_body))
                         .expect(1)
                         .mount(&server)

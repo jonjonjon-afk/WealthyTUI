@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-09 (M8.5 three-times-larger Breakdown icons).
+Last updated: 2026-11-09 (M8.6 TUI Sync parity with the website Sync stash button).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -125,6 +125,10 @@ Last updated: 2026-11-09 (M8.5 three-times-larger Breakdown icons).
 | M8.5-G2 | Layout adapts instead of dropping cells | `breakdown_icons_grow_to_three_rows_when_space_allows`; 100×60/53×116 snapshots | `cargo test --lib ui::tests`; `cargo test --test ui` | pass; 3 rows where it fits, 2/1 otherwise | 2026-11-09 |
 | M8.5-G3 | Image protocols cached per size; large fallback fills the tile | `protocols_are_cached_per_icon_size`, `large_glyph_fallbacks_fill_the_whole_icon_area` | `cargo test --lib icons::tests` | pass; 2 protocols for same URL at different sizes | 2026-11-09 |
 | M8.5-G4 | Real screen and hover still work | `M4-e2e-hover.txt`, `M3-tmux-*`; `make check`, `make e2e` | `make check`; `make e2e` | pass; 307 tests, e2e exit 0 | 2026-11-09 |
+| M8.6-G1 | TUI POSTs the same server action as the website Sync stash button | `an_explicit_site_sync_posts_then_reads_the_new_page` (matches `Next-Action`, `Accept`, exact body) | `cargo test --lib an_explicit_site_sync_posts_then_reads` | pass; action `syncUser`, body `[1,"$D…","$D…"]` | 2026-11-09 |
+| M8.6-G2 | Discovery chooses syncUser over queueFullSync/syncTabs | `the_action_id_is_associated_with_its_quoted_label` | `cargo test --lib the_action_id_is_associated` | pass | 2026-11-09 |
+| M8.6-G3 | Threshold parsed from plain and escaped payloads | `the_price_threshold_is_read_from_plain_and_escaped_payloads` | `cargo test --lib the_price_threshold` | pass | 2026-11-09 |
+| M8.6-G4 | Current live chunk still defines the same actions | `docs/api-notes.md` §9.6 re-check; `M8.6.md` | public page chunk fetch | pass; syncUser `7001717f…` | 2026-11-09 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/ARCHIVE.md#m3`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -142,5 +146,5 @@ Last updated: 2026-11-09 (M8.5 three-times-larger Breakdown icons).
 
 Evidence files: `docs/evidence/ARCHIVE.md` (M0–M7.4 details), the raw logs beside it
 (`m0-*.sh`, `M1-*.txt` … `M7.4-*.txt`), plus current evidence `docs/evidence/M8-zen-login.md`,
-`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M4-e2e-hover.txt`,
+`docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M8.5.md`, `docs/evidence/M8.6.md`, `docs/evidence/M4-e2e-hover.txt`,
 `docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

@@ -1,13 +1,13 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│56.6d  n/a  ·  all tabs                          ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
-│Synced just now · read just now                  │││ ◉  │ 17.1d │ ⬡  │ 15.7d │ ⚗  │ 8.1d  │ ◍  │ 5.5d       │
+│57.3d  n/a  ·  all tabs                          ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│Synced just now · read just now                  │││ ◉  │ 17.2d │ ⬡  │ 16.2d │ ⚗  │ 8.3d  │ ◍  │ 5.4d       │
 │n/a — need at least 2 snapshots in this range    ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
 │                                                 ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
-│                                                 │││ ◆  │ 5.3d  │ ⌗  │ 1.4d  │ ❖  │ 1.4d  │ ▦  │ 349c       │
+│                                                 │││ ◆  │ 5.3d  │ ⌗  │ 1.5d  │ ❖  │ 1.4d  │ ▦  │ 358c       │
 │                                                 ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
 │                                                 ││╭────╮       ╭────╮       ╭────╮                         │
-│                                                 │││ ▭  │ 215c  │ ▣  │ 211c  │ ⚔  │ 2.5c                    │
+│                                                 │││ ▭  │ 217c  │ ▣  │ 211c  │ ⚔  │ 2.4c                    │
 │                                                 ││╰────╯       ╰────╯       ╰────╯                         │
 │                                                 ││                                                         │
 │                                                 ││                                                         │
@@ -23,34 +23,34 @@
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                            Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]  ▸Breach Splinter                                                 Fragment …   3,557      1.2c     10.5d│
+│[x]  ▸Breach Splinter                                                 Fragment …   3,557      1.2c     10.8d│
 │[x]   Divine Orb                                                      Currency …       7      394c        7d│
-│[x]   Simulacrum Splinter                                             Fragment …     230        8c      4.7d│
-│[x]   Perfect Essence of Flames                                       Essence S…       4      344c      3.5d│
-│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      229c      2.9d│
-│[x]   Greater Essence of Haste                                        Essence S…      14       80c      2.8d│
-│[x]   Liquid Emotion (Guilt)                                          Delirium …      25       44c      2.8d│
+│[x]   Simulacrum Splinter                                             Fragment …     230      8.1c      4.7d│
+│[x]   Perfect Essence of Flames                                       Essence S…       4      359c      3.6d│
+│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      236c        3d│
+│[x]   Greater Essence of Haste                                        Essence S…      14       79c      2.8d│
+│[x]   Liquid Emotion (Guilt)                                          Delirium …      25       43c      2.7d│
 │[x]   Liquid Emotion (Ire)                                            Delirium …      69       15c      2.7d│
-│[x]   Thunderstorm - 20/0                                             Gem Stash        2        1d      2.1d│
-│[x]   Artificer's Orb                                                 Currency …     103      7.7c        2d│
+│[x]   Artificer's Orb                                                 Currency …     103      7.8c        2d│
+│[x]   Thunderstorm - 20/0                                             Gem Stash        2      389c        2d│
+│[x]   Essence of the Body                                             Essence S…      61       12c      1.9d│
+│[x]   Orb of Annulment                                                Currency …      15       49c      1.9d│
 │[x]   Chaos Orb                                                       Currency …     720        1c      1.8d│
-│[x]   Orb of Annulment                                                Currency …      15       47c      1.8d│
-│[x]   Essence of the Body                                             Essence S…      61       12c      1.8d│
-│[x]   Waystone (Tier 15)                                              Map Stash       28       20c      1.4d│
-│[x]   Harvest Scarab of Doubling                                      Fragment …       4      140c      1.4d│
-│[x]   Regal Orb                                                       Currency …     308      1.6c      1.2d│
+│[x]   Waystone (Tier 15)                                              Map Stash       28       20c      1.5d│
+│[x]   Harvest Scarab of Doubling                                      Fragment …       4      135c      1.4d│
+│[x]   Regal Orb                                                       Currency …     308      1.6c      1.3d│
 │[x]   Exalted Orb                                                     Currency …     833      0.6c      1.2d│
-│[x]   Prismati┌ Wealthy Exile login ─────────────────────────────────────────────────────────┐ 85c      1.1d│
-│[x]   Precurso│Wealthy Exile did not accept the saved cookie.                                │116c      349c│
-│[x]   Expediti│Log in with Zen Browser, or paste a cookie.                                   │ 57c      230c│
-│[x]   The Jour│A tab will open at wealthyexile.com/stash in Zen.                             │215c      215c│
+│[x]   Prismati┌ Wealthy Exile login ─────────────────────────────────────────────────────────┐ 80c        1d│
+│[x]   Precurso│Wealthy Exile did not accept the saved cookie.                                │119c      358c│
+│[x]   Expediti│Log in with Zen Browser, or paste a cookie.                                   │ 61c      243c│
+│[x]   The Jour│A tab will open at wealthyexile.com/stash in Zen.                             │217c      217c│
 │[x]   Morior I│Complete the Cloudflare check and PoE login there.                            │195c      195c│
-│[x]   Rogue's │WealthyTUI reads only the Wealthy Exile session                               │058c      160c│
-│[x]   Uncut Su│cookie from Zen's active profile.                                             │ 35c      141c│
-│[x]   Scroll o│                                                                              │0.2c      133c│
+│[x]   Rogue's │WealthyTUI reads only the Wealthy Exile session                               │062c      170c│
+│[x]   Uncut Su│cookie from Zen's active profile.                                             │ 36c      145c│
+│[x]   Scroll o│                                                                              │0.2c      137c│
 │[x]   Chromati│[b] Log in with Zen  [v] Paste cookie                                         │4.5c       85c│
-│[x]   The Thre│[c] Firefox cookie  [x] Forget session                                        │8.1c       16c│
-│[x]   Widowhai│[r] Retry sync  [Esc] Close                                                   │0.6c      2.5c│
+│[x]   The Thre│[c] Firefox cookie  [x] Forget session                                        │7.6c       15c│
+│[x]   Widowhai│[r] Retry sync  [Esc] Close                                                   │0.6c      2.4c│
 │              │                                                                              │              │
 │              │                                                                              │              │
 │              │                                                                              │              │
