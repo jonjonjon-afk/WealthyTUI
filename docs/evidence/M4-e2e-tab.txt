@@ -1,31 +1,31 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│5.3d  0.00097d/h  ·  tab Gem Stash               ││5.3d                                                     │
-│Synced 6 min ago · read 6 min ago                ││Skill Gems                                               │
+│5.3d  0.0006d/h  ·  tab Gem Stash                ││◆  5.3d                                                  │
+│Synced 20 min ago · read 20 min ago              ││                                                         │
 │5.6d │                                           ││                                                         │
-│     │                                           ││                                                         │
-│     │                     ⢰ ⡀ ⢀⡀  ⣀   ⢀⢀⢀⢀⢀ ⡇ ⣆ ││                                                         │
-│     │  ⡄ ⡄        ⡀⡆⣸⡇  ⡇ ⣸⢰⡇⢰⢸⣇ ⣿⣿⣶⢀⡀⢸⢸⢸⡏⣾⣆⡇⢀⣿⡀││                                                         │
-│     │ ⢀⣿⣧⣧⢰ ⣴  ⣾⣷⡆⡇⣧⣿⡇⢀⢠⡇⢠⣿⡸⣷⢸⣾⢿⡇⣿⣿⣿⢸⣿⠿⣾⣼⡇⡿⣿⡇⢸⡏⡇││                                                         │
-│     │⢀⢸⣿⣿⢿⣸⢀⣿⣇ ⣿⣿⡿⡇⣿⢹⣇⣾⡾⣿⣼⣿⡇⣿⣿⣿⠘⣿⣿⣿⡟⣾⣿ ⢿⣿⠇⠇⡏⣷⡾ ⢸││                                                         │
-│     │⢸⣾⡟⢻⢸⣿⢸⢹⡟⢻⣿⣿⡇⣧⠟⢸⣿⡟⠁⣿⠈⠉⡇⢻⣿⢸ ⣿⠛⢿⡇⣿⣿ ⢸⣿   ⠉⠃  ││                                                         │
-│     │⠇⡏⡇⢸⢸⢹⡇   ⠃⣿ ⣿ ⠈⣿  ⣿  ⠁ ⠻⠈   ⠸⠇⠉⠿  ⠻       ││                                                         │
-│     │ ⠁⡇          ⠿  ⠉  ⠁                       ││                                                         │
-│     │                                           ││                                                         │
+│     │                                       ⢀   ││                                                         │
+│     │                      ⢠         ⢀   ⢰ ⢀⢸⡆⡀ ││                                                         │
+│     │           ⡀  ⢀⡀⡄   ⢠ ⢸⡆ ⢠   ⣀ ⢰⣾⣿⢆⡀⣸⢀⢸⣸⡇⣧⡇││                                                         │
+│     │⢀⢠   ⢀⢠⢠⢀⣠⡄⡇ ⣧⢸⡇⣿⢰⣀ ⣾⢠⢸⢇ ⣼ ⣶⣶⣿⣷⣾⣿⣿⢸⣇⣿⣾⣾⡟⢧⢿⣧││                                                         │
+│     │⢸⣿⢸ ⡄⣼⣸⢸⡇⣿⡇⡇⢠⣿⣼⣧⢿⡿⣿⣶⠹⣿⣾⢸ ⣿⣶⠟⣿⣿⣿⣿⢹⣿⢸⢻⠏⡏⣿⡇⢸⢸⡿││                                                         │
+│     │⣼⣿⡿⣸⣇⠟⣿⣿⡇⣿⣷⡇⢸⡿⢸⣿⢸⡇⢻⢿ ⠛⡿⠈⡾⢸⡟ ⢿⡇⣿⠙⠈⠁⠘⢸ ⠇⢻⡇⠸ ⠇││                                                         │
+│     │⣿⣿⡇⣿⢿ ⢻⣿⠃⠛⠿⠿⣾⠁⠘⣿  ⢸⢸    ⠁⠈⠁ ⠈⠁⠁    ⠸  ⠘    ││                                                         │
+│     │ ⠁⡇⠹⢸ ⠸⣿       ⠛  ⠈⠈                       ││                                                         │
+│     │  ⠁ ⠈  ⠈                                   ││                                                         │
 │5d   │                                           ││                                                         │
 │     └───────────────────────────────────────────││                                                         │
-│Oct 29                                     Nov 05││                                                         │
+│Nov 02                                     Nov 09││                                                         │
 └─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
  All     Misc Stash     Currency Stash     Fragment Stash     Map Stash    ▸Gem Stash    Unique Stash
  Delirium Stash     Essence Stash
-[Tabs]  Snapshots
+[Tabs]  Snapshots                                                                               [PoE1]  PoE2
 [ / Search… ] [Filters]                                                                               [⟳ Sync]
 ┌ Items 3 ───────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name▲                                                           Tab        Qty     Price     Total    │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]  ▸Thunderstorm - 20/0                                             Gem Stash        2        1d        2d│
-│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      5.6c      2.9d│
-│[x]   Uncut Support Gem (Level 18)                                    Gem Stash        4      0.8c      3.4c│
+│[x]  ▸Thunderstorm - 20/0                                             Gem Stash        2      391c        2d│
+│[x]   Uncut Skill Gem (Level 19)                                      Gem Stash        5      234c        3d│
+│[x]   Uncut Support Gem (Level 18)                                    Gem Stash        4       34c      137c│
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
@@ -97,4 +97,4 @@
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /home/wps/Projec…
+stash-tui · source=mock · game=poe1 · league=Allflame · prices 0/0 · divine Δn/a · db /home/wps/Projects/weal…

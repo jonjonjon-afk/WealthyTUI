@@ -13,7 +13,7 @@ use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Paragraph}
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{Action, AppState, BreakdownMode, ChartMode, LoginUi, SortColumn, ViewMode};
 use crate::hit::HitRegistry;
-use crate::icons::{ICON_WIDTH, IconRuntime};
+use crate::icons::{ICON_WIDTH, IconRuntime, category_colour, category_glyph};
 use crate::model::Game;
 use crate::money;
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
@@ -99,12 +99,12 @@ pub fn render(
             Layout::vertical([Constraint::Length(12), Constraint::Length(top_height - 12)])
                 .split(chunks[0]);
         render_wealth(state, hits, frame, halves[0]);
-        render_breakdown(state, hits, frame, halves[1]);
+        render_breakdown(state, hits, icons, frame, halves[1]);
     } else {
         let halves = Layout::horizontal([Constraint::Percentage(46), Constraint::Percentage(54)])
             .split(chunks[0]);
         render_wealth(state, hits, frame, halves[0]);
-        render_breakdown(state, hits, frame, halves[1]);
+        render_breakdown(state, hits, icons, frame, halves[1]);
     }
 
     render_tabs(state, hits, frame, chunks[1], &chips);
@@ -532,6 +532,7 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
 fn render_breakdown(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
@@ -566,9 +567,11 @@ fn render_breakdown(
     if grid_area.height == 0 || slices.is_empty() {
         return;
     }
-    let columns = if inner.width >= 52 {
+    let columns = if inner.width >= 56 {
+        6
+    } else if inner.width >= 44 {
         4
-    } else if inner.width >= 38 {
+    } else if inner.width >= 30 {
         3
     } else {
         2
@@ -582,7 +585,16 @@ fn render_breakdown(
     }
     let gap = 1u16;
     let cell_width = grid_area.width.saturating_sub((columns as u16 - 1) * gap) / columns as u16;
-    let cell_height = breakdown_cell_height(grid_area.height, rows);
+    let overlay_open =
+        state.filters_open || state.session_prompt.is_some() || state.status_error.is_some();
+    if !overlay_open {
+        icons.ensure_visible(
+            slices
+                .iter()
+                .take(rows * columns)
+                .filter_map(|slice| slice.icon_url.as_deref()),
+        );
+    }
     for (index, slice) in slices.iter().enumerate() {
         let column = index % columns;
         let row = index / columns;
@@ -590,14 +602,10 @@ fn render_breakdown(
             break;
         }
         let x = grid_area.x + column as u16 * (cell_width + gap);
-        let rect = Rect::new(
-            x,
-            grid_area.y + row as u16 * cell_height,
-            cell_width,
-            cell_height,
-        );
+        let rect = Rect::new(x, grid_area.y + row as u16, cell_width, 1);
         render_slice(
             frame,
+            icons,
             rect,
             slice,
             state.breakdown_mode,
@@ -606,12 +614,9 @@ fn render_breakdown(
     }
 }
 
-fn breakdown_cell_height(available: u16, rows: usize) -> u16 {
-    if available as usize >= rows * 2 { 2 } else { 1 }
-}
-
 fn render_slice(
     frame: &mut Frame<'_>,
+    icons: &mut IconRuntime,
     area: Rect,
     slice: &CategorySlice,
     mode: BreakdownMode,
@@ -624,26 +629,29 @@ fn render_slice(
         BreakdownMode::Divines => money::format_value(slice.chaos, rate),
         BreakdownMode::Percentage => format_percent(slice.share),
     };
-    let category = truncate_display(&slice.label, area.width as usize);
-    let width = area.width as usize;
-    let lines = if area.height >= 2 {
-        vec![
-            Line::from(Span::styled(
-                pad_display(&value, width),
-                Style::default().add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(
-                pad_display(&category, width),
-                Style::default().fg(Color::Gray),
-            )),
-        ]
+    // The website's breakdown is icon + number. Keep a value in very narrow cells where an icon
+    // and a readable number cannot both fit.
+    if area.width >= ICON_WIDTH + 3 {
+        icons.draw_with_fallback(
+            frame,
+            Rect::new(area.x, area.y, ICON_WIDTH, 1),
+            slice.icon_url.as_deref(),
+            category_colour(&slice.category),
+            category_glyph(&slice.category),
+        );
+        let text_width = area.width - ICON_WIDTH - 1;
+        frame.render_widget(
+            Paragraph::new(pad_display(&value, text_width as usize))
+                .style(Style::default().add_modifier(Modifier::BOLD)),
+            Rect::new(area.x + ICON_WIDTH + 1, area.y, text_width, 1),
+        );
     } else {
-        vec![Line::from(pad_display(
-            &format!("{value} {category}"),
-            width,
-        ))]
-    };
-    frame.render_widget(Paragraph::new(lines), area);
+        frame.render_widget(
+            Paragraph::new(pad_display(&value, area.width as usize))
+                .style(Style::default().add_modifier(Modifier::BOLD)),
+            area,
+        );
+    }
 }
 
 pub fn format_percent(share: f64) -> String {
@@ -1048,7 +1056,7 @@ fn render_table(
                 frame,
                 Rect::new(row_x, y, icon, 1),
                 item.icon_url.as_deref(),
-                icon_colour(&item.category),
+                category_colour(&item.category),
             );
             row_x += icon + 1;
         }
@@ -1073,18 +1081,6 @@ fn render_table(
                 .style(Style::default().fg(Color::Gray)),
             Rect::new(inner.x, inner.y + 2, inner.width, 1),
         );
-    }
-}
-
-fn icon_colour(category: &str) -> Color {
-    match category {
-        "Currency" | "Allflame embers" => Color::Yellow,
-        "Skill gems" | "Uncut gems" => Color::Cyan,
-        "Maps" | "Unique maps" | "Tablets" => Color::Red,
-        "Divination cards" => Color::Magenta,
-        "Essences" | "Scarabs" | "Fragments" => Color::Green,
-        "Unique weapons" | "Unique armours" | "Unique accessories" => Color::LightRed,
-        _ => Color::Gray,
     }
 }
 
@@ -1340,14 +1336,6 @@ mod tests {
         assert_eq!(format_percent(0.016), "1.6%");
         assert_eq!(format_percent(0.0001), "<0.1%");
         assert_eq!(format_percent(0.0), "0%");
-    }
-
-    #[test]
-    fn breakdown_cells_pack_to_two_lines_when_there_is_room() {
-        assert_eq!(breakdown_cell_height(12, 3), 2);
-        assert_eq!(breakdown_cell_height(5, 3), 1);
-        assert_eq!(breakdown_cell_height(8, 4), 2);
-        assert_eq!(breakdown_cell_height(7, 4), 1);
     }
 
     #[test]

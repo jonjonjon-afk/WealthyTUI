@@ -284,6 +284,20 @@ impl IconRuntime {
     /// Draw an image if ready, otherwise a coloured glyph. The caller must have cleared the area in
     /// the row text (the icon rect is not part of the text line).
     pub fn draw(&mut self, frame: &mut Frame<'_>, rect: Rect, url: Option<&str>, colour: Color) {
+        let fallback = if url.is_some() { "◆" } else { "" };
+        self.draw_with_fallback(frame, rect, url, colour, fallback);
+    }
+
+    /// Like [`Self::draw`], but the text fallback can be category-specific (used by the breakdown).
+    /// Images still win when the terminal supports them.
+    pub fn draw_with_fallback(
+        &mut self,
+        frame: &mut Frame<'_>,
+        rect: Rect,
+        url: Option<&str>,
+        colour: Color,
+        fallback: &str,
+    ) {
         if rect.width < ICON_WIDTH || rect.height == 0 {
             return;
         }
@@ -296,11 +310,53 @@ impl IconRuntime {
             self.drawn.push(rect);
             return;
         }
-        let glyph = if url.is_some() { "◆ " } else { "  " };
+        let glyph = crate::text::pad_display(fallback, ICON_WIDTH as usize);
         frame.render_widget(
             Paragraph::new(glyph).style(Style::default().fg(colour)),
             rect,
         );
+    }
+}
+
+/// A two-column glyph stand-in for a category icon. Used when images are unavailable and for
+/// terminals where a real item image is not loaded yet.
+pub fn category_glyph(category: &str) -> &'static str {
+    let category = category.to_ascii_lowercase();
+    match category.as_str() {
+        "currency" => "◉",
+        "fragments" => "⬡",
+        "divination cards" | "divination card" => "▭",
+        "essences" => "⚗",
+        "delirium orbs" | "delirium orb" => "◍",
+        "skill gems" | "support gems" | "uncut gems" => "◆",
+        "maps" | "unique maps" => "⌗",
+        "unique weapons" | "unique weapon" => "⚔",
+        "unique armours" | "unique armour" => "▣",
+        "unique accessories" | "unique accessory" => "◎",
+        "scarabs" => "❖",
+        "tablets" => "▦",
+        "allflame embers" => "✹",
+        "enshrouding crystals" => "◈",
+        "other" => "∑",
+        _ => "◇",
+    }
+}
+
+/// Colour for a category icon or placeholder glyph.
+pub fn category_colour(category: &str) -> Color {
+    let category = category.to_ascii_lowercase();
+    match category.as_str() {
+        "currency" | "allflame embers" => Color::Yellow,
+        "fragments" | "scarabs" | "essences" => Color::Green,
+        "divination cards" | "divination card" => Color::Magenta,
+        "delirium orbs" | "delirium orb" => Color::LightCyan,
+        "skill gems" | "support gems" | "uncut gems" => Color::Cyan,
+        "maps" | "unique maps" | "tablets" => Color::Red,
+        "unique weapons" | "unique weapon" => Color::LightRed,
+        "unique armours" | "unique armour" => Color::LightBlue,
+        "unique accessories" | "unique accessory" => Color::LightMagenta,
+        "enshrouding crystals" => Color::LightCyan,
+        _ => Color::Gray,
     }
 }
 
@@ -495,6 +551,47 @@ mod tests {
         assert!(!is_allowed_icon_url("https://example.com/x.png"));
         assert!(!is_allowed_icon_url("https://web.poecdn.com.evil/x.png"));
         assert!(!is_allowed_icon_url("not a url"));
+    }
+
+    #[test]
+    fn category_icons_are_distinct_and_fit_the_icon_column() {
+        let categories = [
+            "Currency",
+            "Fragments",
+            "Divination cards",
+            "Essences",
+            "Delirium Orbs",
+            "Skill Gems",
+            "Maps",
+            "Unique weapons",
+            "Unique Armours",
+            "Unique Accessories",
+            "Scarabs",
+            "Tablets",
+        ];
+        let mut seen = std::collections::BTreeSet::new();
+        for category in categories {
+            let glyph = category_glyph(category);
+            assert!(
+                crate::text::display_width(glyph) <= ICON_WIDTH as usize,
+                "{category}: {glyph}"
+            );
+            assert!(seen.insert(glyph), "{category} shares {glyph}");
+        }
+        assert_eq!(
+            category_glyph("Divination Cards"),
+            category_glyph("divination cards")
+        );
+        assert_eq!(category_glyph("Other"), "∑");
+    }
+
+    #[test]
+    fn category_colours_ignore_provider_capitalisation() {
+        assert_eq!(
+            category_colour("Unique weapons"),
+            category_colour("Unique Weapons")
+        );
+        assert_eq!(category_colour("Divination cards"), Color::Magenta);
     }
 
     #[test]

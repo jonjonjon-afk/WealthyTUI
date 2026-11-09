@@ -4,8 +4,8 @@ expression: screen
 ---
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │VIEWING SNAPSHOT 2027-01-14 08:00 · read-only    ││[Divines]  Percentage                                    │
-│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││394c                                                     │
-│1d  n/a  ·  snapshot (read-only)                 ││Currency                                                 │
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││◉  394c                                                  │
+│1d  n/a  ·  snapshot (read-only)                 ││                                                         │
 │Synced 2 min ago · read 1 min ago                ││                                                         │
 │n/a — need at least 2 snapshots in this range    ││                                                         │
 │                                                 ││                                                         │

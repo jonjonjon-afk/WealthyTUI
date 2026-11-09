@@ -1,29 +1,29 @@
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
-│7d  0.063d/h  ·  all tabs  ·  filtered           ││7d                                                       │
-│Synced 6 min ago · read 6 min ago                ││Currency                                                 │
-│132.8d│                                          ││                                                         │
-│      │                                        ⣀⣀││                                                         │
-│      │                                 ⡀⣀⣤⡼⠴⠚⠛⠉⠙││                                                         │
-│      │                           ⢀⢠⣤⣦⡾⠛⠛⠋⠁      ││                                                         │
-│      │                     ⡀⢠⢠⠔⠛⠋⠋⠉             ││                                                         │
-│      │              ⣀⢀⣄⡤⠴⡧⠜⠙⠋⠃                  ││                                                         │
-│      │      ⣀⣠⣤⣴⣶⠗⠾⠓⠟⠉⠁                         ││                                                         │
-│      │     ⣶⠉⠉⠈⠉⠁                               ││                                                         │
-│      │⣀⣴⡶⠾⠟⠃                                    ││                                                         │
-│      │⠉⠁                                        ││                                                         │
-│116.1d│                                          ││                                                         │
-│      └──────────────────────────────────────────││                                                         │
-│ Oct 29                                    Nov 05││                                                         │
+│7d  0.03d/h  ·  all tabs  ·  filtered            ││◉  7d                                                    │
+│Synced 20 min ago · read 20 min ago              ││                                                         │
+│58.6d│                                           ││                                                         │
+│     │                                       ⢠   ││                                                         │
+│     │                              ⢀ ⣀⣀ ⢠⣿⣰⣀⣼⠷⣷⡧││                                                         │
+│     │                        ⢀ ⣀⣠⣴⣤⣼⣿⠛⠸⣆⡟⠁⠇⠹⠁  ⠃││                                                         │
+│     │                ⡀    ⣤⢀⣀⡜⣾⡏⠉⠛⠘⠋⠉           ││                                                         │
+│     │      ⡀ ⣀⣸⣀⠴⣆⣤⡄⢀⣷⢾⣦⢾⠚⠟⡿⠋⠃ ⠁                ││                                                         │
+│     │     ⢀⣷⣾⠏⠋⠉ ⠛⠙⠹⠛⠋⠈⠁                        ││                                                         │
+│     │    ⢀⡸⠈                                    ││                                                         │
+│     │⣠⢰⣰⣀⢿⠇                                     ││                                                         │
+│     │⠈⠃⠉⠋                                       ││                                                         │
+│50.6d│                                           ││                                                         │
+│     └───────────────────────────────────────────││                                                         │
+│Nov 02                                     Nov 09││                                                         │
 └─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash
  Delirium Stash     Essence Stash
-[Tabs]  Snapshots
+[Tabs]  Snapshots                                                                               [PoE1]  PoE2
 [▸/ divine ] [Filters]                                                                                [⟳ Sync]
 ┌ Items 1 ───────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                            Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]  ▸Divine Orb                                                      Currency …       7      9.6c        7d│
+│[x]  ▸Divine Orb                                                      Currency …       7      394c        7d│
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
@@ -97,4 +97,4 @@
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /home/wps/Projec…
+stash-tui · source=mock · game=poe1 · league=Allflame · prices 0/0 · divine Δn/a · db /home/wps/Projects/weal…

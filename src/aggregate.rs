@@ -145,6 +145,8 @@ pub struct CategorySlice {
     pub category: String,
     /// Short, display-safe label. Unique within one breakdown (see [`unique_labels`]).
     pub label: String,
+    /// Icon of the most valuable item in this category, for the icon-only breakdown grid.
+    pub icon_url: Option<String>,
     /// Value in chaos-equivalent.
     pub chaos: f64,
     /// Value in divines at the given rate (`None` if the rate is unusable).
@@ -168,18 +170,32 @@ pub fn breakdown(items: &[StashItem], chaos_per_divine: f64) -> Vec<CategorySlic
     // Descending value; ties break by category name so output is deterministic.
     rows.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
 
+    let icons = representative_icons(items);
     let merged = rows.len() > BREAKDOWN_MAX_CELLS;
     let mut slices: Vec<CategorySlice> = Vec::new();
     let mut other = 0.0;
     for (index, (category, chaos)) in rows.into_iter().enumerate() {
         if !merged || index < BREAKDOWN_TOP {
-            slices.push(slice(category.to_owned(), chaos, total, chaos_per_divine));
+            let icon = icons.get(category).map(|(_, _, url)| (*url).to_owned());
+            slices.push(slice(
+                category.to_owned(),
+                icon,
+                chaos,
+                total,
+                chaos_per_divine,
+            ));
         } else {
             other += chaos;
         }
     }
     if merged {
-        slices.push(slice("Other".to_owned(), other, total, chaos_per_divine));
+        slices.push(slice(
+            "Other".to_owned(),
+            None,
+            other,
+            total,
+            chaos_per_divine,
+        ));
     }
 
     let categories: Vec<String> = slices.iter().map(|slice| slice.category.clone()).collect();
@@ -190,10 +206,38 @@ pub fn breakdown(items: &[StashItem], chaos_per_divine: f64) -> Vec<CategorySlic
     slices
 }
 
-fn slice(category: String, chaos: f64, total: f64, chaos_per_divine: f64) -> CategorySlice {
+fn representative_icons(items: &[StashItem]) -> BTreeMap<&str, (f64, &str, &str)> {
+    // (value, name, url) of the most valuable item with an icon in each category. Ties break by
+    // name so the representative icon is stable between renders and machines.
+    let mut icons = BTreeMap::new();
+    for item in items {
+        let Some(url) = item.icon_url.as_deref() else {
+            continue;
+        };
+        let value = item.total_chaos();
+        let entry = icons.entry(item.category.as_str()).or_insert((
+            f64::NEG_INFINITY,
+            item.name.as_str(),
+            url,
+        ));
+        if value > entry.0 || (value == entry.0 && item.name.as_str() < entry.1) {
+            *entry = (value, item.name.as_str(), url);
+        }
+    }
+    icons
+}
+
+fn slice(
+    category: String,
+    icon_url: Option<String>,
+    chaos: f64,
+    total: f64,
+    chaos_per_divine: f64,
+) -> CategorySlice {
     CategorySlice {
         category,
         label: String::new(),
+        icon_url,
         chaos,
         divines: money::to_divines(chaos, chaos_per_divine),
         share: if total > 0.0 { chaos / total } else { 0.0 },
@@ -517,6 +561,67 @@ mod tests {
                 "{count} categories: {sum} != {expected}"
             );
         }
+    }
+
+    #[test]
+    fn breakdown_uses_the_most_valuable_item_icon_for_each_category() {
+        let items = vec![
+            StashItem {
+                name: "Cheap Orb".to_owned(),
+                tab: "tab".to_owned(),
+                category: "Currency".to_owned(),
+                quantity: 10,
+                unit_price_chaos: 1.0,
+                icon_url: Some("https://web.poecdn.com/cheap.png".to_owned()),
+            },
+            StashItem {
+                name: "Divine Orb".to_owned(),
+                tab: "tab".to_owned(),
+                category: "Currency".to_owned(),
+                quantity: 2,
+                unit_price_chaos: 394.0,
+                icon_url: Some("https://web.poecdn.com/divine.png".to_owned()),
+            },
+            StashItem {
+                name: "No icon".to_owned(),
+                tab: "tab".to_owned(),
+                category: "Maps".to_owned(),
+                quantity: 1,
+                unit_price_chaos: 5.0,
+                icon_url: None,
+            },
+        ];
+        let slices = breakdown(&items, 394.0);
+        let currency = slices
+            .iter()
+            .find(|slice| slice.category == "Currency")
+            .expect("currency slice");
+        assert_eq!(
+            currency.icon_url.as_deref(),
+            Some("https://web.poecdn.com/divine.png")
+        );
+        let maps = slices
+            .iter()
+            .find(|slice| slice.category == "Maps")
+            .expect("maps slice");
+        assert_eq!(maps.icon_url, None);
+    }
+
+    #[test]
+    fn merged_other_cell_has_no_icon() {
+        let mut items = breakdown_items(13);
+        for (index, item) in items.iter_mut().enumerate() {
+            item.icon_url = Some(format!("https://web.poecdn.com/{index}.png"));
+        }
+        let slices = breakdown(&items, 10.0);
+        let other = slices.last().expect("other slice");
+        assert_eq!(other.category, "Other");
+        assert_eq!(other.icon_url, None);
+        assert!(
+            slices[..BREAKDOWN_TOP]
+                .iter()
+                .all(|slice| slice.icon_url.is_some())
+        );
     }
 
     #[test]

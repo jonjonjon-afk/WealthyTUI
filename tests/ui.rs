@@ -606,6 +606,21 @@ fn the_icon_column_falls_back_to_coloured_glyphs() {
 }
 
 #[test]
+fn breakdown_uses_category_icons_instead_of_labels() {
+    let state = state_for(Source::Mock);
+    let (screen, _) = render(&state, 110, 100);
+    let first = &state.breakdown()[0];
+    let glyph = stash_tui::icons::category_glyph(&first.category);
+    let value = stash_tui::money::format_value(first.chaos, RATE);
+    assert!(screen.contains(glyph), "{screen}");
+    assert!(screen.contains(&value), "{screen}");
+    assert!(
+        !screen.contains("Div. Cards") && !screen.contains("Uniq. Armours"),
+        "category labels must be replaced by icons:\n{screen}"
+    );
+}
+
+#[test]
 fn images_are_not_drawn_under_the_filters_popup() {
     let mut state = state_for(Source::Mock);
     let url = "https://web.poecdn.com/icon.png";
@@ -616,7 +631,11 @@ fn images_are_not_drawn_under_the_filters_popup() {
     icons.cache_protocol(url, halfblock_protocol());
 
     let (_, hits) = render_with_icons(&state, 110, 100, &mut icons);
-    let rect = *icons.drawn_rects().first().expect("image drawn");
+    let rect = *icons
+        .drawn_rects()
+        .iter()
+        .find(|rect| matches!(hits.find(rect.x, rect.y), Some(Action::SetCursor(_))))
+        .expect("table icon drawn");
     assert!(matches!(
         hits.find(rect.x, rect.y),
         Some(Action::SetCursor(_))
@@ -657,10 +676,13 @@ fn images_are_not_drawn_under_the_filters_popup() {
     );
 
     state.view = ViewMode::Snapshots;
-    let _ = render_with_icons(&state, 110, 100, &mut icons);
+    let (_, hits) = render_with_icons(&state, 110, 100, &mut icons);
     assert!(
-        icons.drawn_rects().is_empty(),
-        "leaving the table clears images"
+        icons
+            .drawn_rects()
+            .iter()
+            .all(|rect| !matches!(hits.find(rect.x, rect.y), Some(Action::SetCursor(_)))),
+        "leaving the table clears table images"
     );
 }
 

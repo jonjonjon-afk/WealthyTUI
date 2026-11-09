@@ -4,7 +4,7 @@ Requirement IDs come from `docs/SPEC.md` §9. A row is only filled when the comm
 session that added it and the output is pasted in the linked evidence file. Until then the row says
 what is missing.
 
-Last updated: 2026-11-05 (M8.2 live PoE1 default + game toggle).
+Last updated: 2026-11-09 (M8.3 breakdown category icons).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
@@ -115,12 +115,15 @@ Last updated: 2026-11-05 (M8.2 live PoE1 default + game toggle).
 | M8.2-G2 | Game toggle renders and is clickable | `the_game_toggle_is_rendered_and_clickable` | `cargo test --test ui` | pass | 2026-11-05 |
 | M8.2-G3 | Switching loads the other game's snapshot | `switching_game_loads_that_games_latest_snapshot`, `switching_to_a_game_without_data_starts_empty` | `cargo test --lib tui::` | pass | 2026-11-05 |
 | M8.2-G4 | UI snapshots reviewed after the toggle | `ui__*_110x100.snap`, `ui__fixture_53x116.snap` | `cargo test --test ui` | pass; `[PoE1]`/`[PoE2]` visible | 2026-11-05 |
+| M8.3-G1 | Breakdown cells show icons instead of category text | `breakdown_uses_category_icons_instead_of_labels`, `breakdown_uses_the_most_valuable_item_icon_for_each_category`, `merged_other_cell_has_no_icon` | `cargo test --lib aggregate::tests`; `cargo test --test ui` | pass; value + glyph present, labels absent | 2026-11-09 |
+| M8.3-G2 | Glyph fallback is distinct per category and images stay off overlays | `category_icons_are_distinct_and_fit_the_icon_column`, `category_colours_ignore_provider_capitalisation`, `images_are_not_drawn_under_the_filters_popup` | `cargo test --lib icons::tests`; `cargo test --test ui` | pass; 12 distinct glyphs | 2026-11-09 |
+| M8.3-G3 | All target sizes reviewed; no regressions | updated `ui__*` snapshots; `make check`, `make e2e` | `make check`; `make e2e` | pass; 300 tests, e2e exit 0 | 2026-11-09 |
 | A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A4 | Keyboard equivalent for every mouse action | `keyboard_reaches_every_control`, `search_typing_and_escape_work`, `filter_keys_edit_min_category_and_tab` | `cargo test` | **pass** | 2026-11-04 |
 | A5 | Wealth total + d/h for Lifetime/1D/7D/30D | range tests; wealth panel in 110/tmux captures | `cargo test`; `make e2e` | **pass** (model + rendered panel; selection-aware recompute lands M4) | 2026-11-04 |
-| A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle | `cargo test`; `cargo test --test ui` | **pass** (percentage mode rendered; interaction M4) | 2026-11-04 |
+| A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle; category icons (M8.3) | `cargo test`; `cargo test --test ui` | **pass** (percentage mode; icon-first grid since M8.3) | 2026-11-09 |
 | A7 | Table columns, sorting, search, filters | interaction tests + tmux sort/scroll captures | `cargo test`; `make e2e` | **pass except icon/glyph** (icons M7) | 2026-11-04 |
 | A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/M1.md` §3) | 2026-11-04 |
 | A9 | Sync works, non-blocking, rate-limited, success/failure | sync/app/tui tests; fault captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
@@ -146,4 +149,5 @@ Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/eviden
 `docs/evidence/M7.1.md`, `docs/evidence/M7.1-*.txt`, `docs/evidence/M7.2.md`,
 `docs/evidence/M7.2-*.txt`, `docs/evidence/M7.3.md`, `docs/evidence/M7.3-*.txt`, `docs/evidence/M7.4.md`,
 `docs/evidence/M7.4-*.txt`, `docs/evidence/M7-*.txt`, `docs/evidence/M8-zen-login.md`,
+`docs/evidence/M8.3.md`,
 `docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.

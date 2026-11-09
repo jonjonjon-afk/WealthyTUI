@@ -1,6 +1,6 @@
 # PROGRESS — stash-tui
 
-Last updated: 2026-11-05 (M8.2 live PoE1 default + clickable game toggle).
+Last updated: 2026-11-09 (M8.3 breakdown category icons).
 
 Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`.
 
@@ -29,8 +29,9 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 | M8 Zen browser login + login UX | **done; existing-session live path validated; fresh login manual** | `docs/evidence/M8-zen-login.md` |
 | M8.1 TUI-triggered Wealthy Exile site sync | **implemented; live one-click sync verified** | `docs/evidence/M8-zen-login.md` §6 |
 | M8.2 Live PoE1 default + clickable game toggle | **done** | `docs/evidence/M8-zen-login.md` §8 |
+| M8.3 Breakdown category icons | **done** | `docs/evidence/M8.3.md` |
 
-`make check` green: **242 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions and six fault captures.
+`make check` green: **245 library tests** plus the integration suites, 0 failed, 5 ignored (real-capture replay, two real-market smokes, live Zen profile, live site-action discovery). `make e2e` green, including real mouse interactions and six fault captures.
 
 ---
 
@@ -428,3 +429,28 @@ after the new right-aligned game toggle.
 
 Wealthy Exile's live provider currently exposes PoE1 only. Clicking PoE2 on `--source live` produces
 the provider's typed "unavailable" state; `--source mock` supports both games offline.
+
+## M8.3 — breakdown category icons
+
+The Breakdown cells now match the website's icon-first layout: a category icon followed by the value
+(divines, chaos or percentage), with the category text label removed.
+
+- `aggregate::CategorySlice` carries `icon_url`, chosen from the most valuable item in the category
+  (ties broken by item name). The merged "Other" cell has no image and uses `∑`.
+- `render_breakdown` draws the icon through the existing lazy `IconRuntime`: real 2-cell item images
+  on Kitty-like terminals, distinct coloured category glyphs everywhere else. Each category has its
+  own glyph (`◉` Currency, `⬡` Fragments, `▭` Divination Cards, `⚗` Essences, `◍` Delirium Orbs,
+  `◆` Skill Gems, `⌗` Maps, `⚔` Unique Weapons, `▣` Unique Armours, `◎` Unique Accessories,
+  `❖` Scarabs, `▦` Tablets, …).
+- Icons are fetched only for visible cells and not while Filters, the login prompt or an error
+  overlay is open. `begin_frame` already clears image rects, so leaving the table/Snapshots view
+  removes stale table art while the Breakdown keeps its icons.
+- The grid is now one line per cell (the category label used to occupy a second line) and packs up
+  to six columns at 110×100, matching the site's compact two-row breakdown; 53×116 uses four
+  columns and still fits.
+
+Tests: `breakdown_uses_the_most_valuable_item_icon_for_each_category`,
+`merged_other_cell_has_no_icon`, `category_icons_are_distinct_and_fit_the_icon_column`,
+`category_colours_ignore_provider_capitalisation` and
+`breakdown_uses_category_icons_instead_of_labels`. All 110×100/100×60/130×90/53×116 snapshots were
+updated and reviewed. `make check` and `make e2e` are green; evidence: `docs/evidence/M8.3.md`.
