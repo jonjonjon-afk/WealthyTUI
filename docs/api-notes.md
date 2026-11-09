@@ -7,7 +7,7 @@ build on it.**
 | Tag | Meaning |
 |---|---|
 | `[DOCS]` | Read from the official poe.ninja API reference at <https://poe.ninja/docs/api>, fetched 2026-11-04. |
-| `[LIVE 2026-11-04]` | Fetched by me in this session with `curl`; the exact commands and raw output are in `docs/evidence/M0.md`. |
+| `[LIVE 2026-11-04]` | Fetched by me in this session with `curl`; the exact commands and raw output are in `docs/evidence/ARCHIVE.md#m0`. |
 | `[REF 45478df:path:line]` | Read in `reference/poe-flip-lab` at commit `45478dfd2980d17a71105f63472df13c2b1c5c37`. |
 | `[UNVERIFIED]` | Not confirmed by docs, a live response, or the reference. Must be confirmed before we depend on it. |
 

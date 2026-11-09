@@ -10,22 +10,22 @@ Read order: `AGENTS.md` → `docs/SPEC.md` → this file → `docs/api-notes.md`
 
 | Milestone | State | Evidence |
 |---|---|---|
-| M0 Recon and plan | done | `docs/evidence/M0.md`, `docs/api-notes.md` |
-| M1 Skeleton and core domain | done (`8b429de`) | `docs/evidence/M1.md` |
-| M2 Storage and aggregation | done (`919a0ee`) | `docs/evidence/M2.md` |
-| M2.1 Range anchor / min span / v2 totals | done (`8bbe5fc`) | `docs/evidence/M2.1.md` |
-| M3 Static UI | done | `docs/evidence/M3.md`, snapshots, tmux captures |
-| M4 Interaction | done | `docs/evidence/M4.md`, mouse e2e captures |
-| M4.1 Drill-in and review fixes | done | `docs/evidence/M4.1.md` |
-| M5 Sync, errors, integrity | done | `docs/evidence/M5.md`, faults, `docs/ERRORS.md` |
-| M5.1 Suspicious retry + credentials | **done** | `docs/evidence/M5.1.md` |
-| M6 Real providers | **done; live-auth checks unverified** | `docs/evidence/M6.md` |
-| M6.1 Cookie file, auth check, snapshot semantics | **done** | `docs/evidence/M6.1.md` |
-| M7 Icons, retention, README, final report | **done** | `docs/evidence/M7.md` |
-| M7.1 poe.ninja API update | **done** | `docs/evidence/M7.1.md` |
-| M7.2 Session/login prompt | **done** | `docs/evidence/M7.2.md` |
-| M7.3 poe.ninja 5xx resilience | **done** | `docs/evidence/M7.3.md` |
-| M7.4 no-new-data/read-only wording | **done** | `docs/evidence/M7.4.md` |
+| M0 Recon and plan | done | `docs/evidence/ARCHIVE.md#m0`, `docs/api-notes.md` |
+| M1 Skeleton and core domain | done (`8b429de`) | `docs/evidence/ARCHIVE.md#m1` |
+| M2 Storage and aggregation | done (`919a0ee`) | `docs/evidence/ARCHIVE.md#m2` |
+| M2.1 Range anchor / min span / v2 totals | done (`8bbe5fc`) | `docs/evidence/ARCHIVE.md#m2-1` |
+| M3 Static UI | done | `docs/evidence/ARCHIVE.md#m3`, snapshots, tmux captures |
+| M4 Interaction | done | `docs/evidence/ARCHIVE.md#m4`, mouse e2e captures |
+| M4.1 Drill-in and review fixes | done | `docs/evidence/ARCHIVE.md#m4-1` |
+| M5 Sync, errors, integrity | done | `docs/evidence/ARCHIVE.md#m5`, faults, `docs/ERRORS.md` |
+| M5.1 Suspicious retry + credentials | **done** | `docs/evidence/ARCHIVE.md#m5-1` |
+| M6 Real providers | **done; live-auth checks unverified** | `docs/evidence/ARCHIVE.md#m6` |
+| M6.1 Cookie file, auth check, snapshot semantics | **done** | `docs/evidence/ARCHIVE.md#m6-1` |
+| M7 Icons, retention, README, final report | **done** | `docs/evidence/ARCHIVE.md#m7` |
+| M7.1 poe.ninja API update | **done** | `docs/evidence/ARCHIVE.md#m7-1` |
+| M7.2 Session/login prompt | **done** | `docs/evidence/ARCHIVE.md#m7-2` |
+| M7.3 poe.ninja 5xx resilience | **done** | `docs/evidence/ARCHIVE.md#m7-3` |
+| M7.4 no-new-data/read-only wording | **done** | `docs/evidence/ARCHIVE.md#m7-4` |
 | M8 Zen browser login + login UX | **done; existing-session live path validated; fresh login manual** | `docs/evidence/M8-zen-login.md` |
 | M8.1 TUI-triggered Wealthy Exile site sync | **implemented; live one-click sync verified** | `docs/evidence/M8-zen-login.md` §6 |
 | M8.2 Live PoE1 default + clickable game toggle | **done** | `docs/evidence/M8-zen-login.md` §8 |
@@ -162,7 +162,7 @@ route/account switching.
 - Closed gates: wiremock 500 + file-log/UI secret test; wiremock 304 with `If-None-Match`; scan of
   184 files for account names/emails/avatar URLs/long cookie values → 0 matches.
 - No authenticated live read has been made by the app. Commands for the user's first read-only run
-  are in `docs/evidence/M6.1.md` §6.
+  are in `docs/evidence/ARCHIVE.md#m6-1` §6.
 
 Remaining live gaps: complete authenticated dump/range transcript (the user's `auth check`
 succeeded), cookie lifetime, account/game switching, sync action/POST body.
@@ -207,7 +207,7 @@ succeeded), cookie lifetime, account/game switching, sync action/POST body.
 
 - `README.md`: install/build, cookie helper, config/env, every flag, full key/mouse map, Kitty notes,
   tests, sources, sync semantics, troubleshooting, 11 December PoE2 checklist.
-- `docs/evidence/M7.md` is the final report; `docs/EVIDENCE.md` has A1–A14 rows.
+- `docs/evidence/ARCHIVE.md#m7` is the final report; `docs/EVIDENCE.md` has A1–A14 rows.
 
 ---
 
@@ -266,7 +266,7 @@ succeeded), cookie lifetime, account/game switching, sync action/POST body.
 
 ## Next action
 
-**Stop and report M7.4.** Remaining unverified items are listed in `docs/evidence/M7.md`: the manual
+**Stop and report M7.4.** Remaining unverified items are listed in `docs/evidence/ARCHIVE.md#m7`: the manual
 Kitty icon check (I cannot see the terminal), a complete authenticated dump/range transcript (the
 user's `auth check` succeeded), a real sync POST, and live PoE2 availability.
 
@@ -474,3 +474,11 @@ Tests: `moving_over_a_breakdown_icon_sets_and_clears_the_hover`,
 `hover_breakdown_110x100` snapshot). The real tmux e2e moves the mouse over the Divination Cards
 icon, asserts the tooltip text appears, then moves off and asserts it disappears
 (`docs/evidence/M4-e2e-hover.txt`).
+
+### Docs cleanup
+
+The 16 detailed milestone evidence files M0–M7.4 were consolidated verbatim into
+`docs/evidence/ARCHIVE.md` with one anchor per milestone (`#m0` … `#m7-4`). The individual
+`.md` files were removed; `docs/EVIDENCE.md`, `docs/PROGRESS.md` and `docs/api-notes.md` now point
+at the archive anchors. Raw logs/captures (`M0`–`M7.4` `.txt`, `.sh`, `.diff`) stay in place.
+Current evidence (`M8-zen-login.md`, `M8.3.md`, `M8.4.md`, `M4-e2e-hover.txt`) stays separate.

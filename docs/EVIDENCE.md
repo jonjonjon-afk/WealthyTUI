@@ -8,7 +8,7 @@ Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 
 | ID | Requirement | Check / test | Command | Result | Date |
 |---|---|---|---|---|---|
-| M0-G1 | Recon docs exist | `docs/api-notes.md`, `docs/PROGRESS.md`, `docs/OPEN_QUESTIONS.md` | `find docs -type f \| sort` (output in `docs/evidence/M0.md`) | pass | 2026-11-04 |
+| M0-G1 | Recon docs exist | `docs/api-notes.md`, `docs/PROGRESS.md`, `docs/OPEN_QUESTIONS.md` | `find docs -type f \| sort` (output in `docs/evidence/ARCHIVE.md#m0`) | pass | 2026-11-04 |
 | M0-G2 | Every external API described or listed as unknown | source-tagged endpoint tables + unknown list | `bash docs/evidence/m0-recon.sh` | pass; unknowns in `docs/api-notes.md` §2.5 | 2026-11-04 |
 | M0-G3 | Reference implementation read and pinned | clone + `npm test` (reference repo) | `git -C reference/poe-flip-lab rev-parse HEAD`, `npm test` | HEAD `45478df…`; 21/21 reference tests | 2026-11-04 |
 | M0-G4 | Fixture request presented | F1–F6 with capture commands | — | presented in `docs/OPEN_QUESTIONS.md` §A | 2026-11-04 |
@@ -41,7 +41,7 @@ Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 | M4-G6 | Six non-default 110×100 snapshots | `non_default_state_snapshots` | `cargo test --test ui` | pass | 2026-11-04 |
 | M4.1-G1 | Snapshot drill-in from SQLite, read-only, back to live | `selecting_a_snapshot_loads_it_directly_from_sqlite`, `snapshot_view_renders_read_only_with_a_back_button`, `snapshot_view_uses_historical_items_and_disables_sync` | `cargo test`; `make e2e` | pass; tmux drill/back captures | 2026-11-04 |
 | M4.1-G2 | Real before/after/diff captures (checkbox, search, filters) | `M4.1-e2e-*.before/after/diff` | `make e2e` | pass | 2026-11-04 |
-| M4.1-G3 | Robustness (focus, boundaries, right/middle, resize, modal, chart note) | named tests in `docs/evidence/M4.1.md` §C | `cargo test` | pass | 2026-11-04 |
+| M4.1-G3 | Robustness (focus, boundaries, right/middle, resize, modal, chart note) | named tests in `docs/evidence/ARCHIVE.md#m4-1` §C | `cargo test` | pass | 2026-11-04 |
 | M4.1-G4 | `--mock-items 5000` measured | `five_thousand_items_sort_and_one_frame_render` | `cargo test --test performance -- --nocapture` | sort 2.32 ms, frame 15.19 ms | 2026-11-04 |
 | M4.1-G5 | Fixture review + privacy | fixture tests listed in `M4.1.md` §D | `cargo test` | pass | 2026-11-04 |
 | M5-G1 | Typed SyncError + documented rows | `every_variant_has_a_documented_row`, `auth_expired_covers_401_and_the_login_redirect` | `cargo test` | pass | 2026-11-04 |
@@ -78,7 +78,7 @@ Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 | M7-G5 | `db compact` policy, backup, VACUUM, unchanged ranges | `compact::tests`, `db_compact` | `cargo test`; 90-day run | 94,360 rows dropped; 12.5 MB → 5.0 MB | 2026-11-05 |
 | M7-G6 | README quick-start followed literally | `M7-readme-quickstart.txt` | `cargo build --release`; 30d demo in tmux | pass | 2026-11-05 |
 | M7-G7 | Clean-clone gate | `M7-clean-clone.txt` | `git clone … && make check && make e2e` | pass | 2026-11-05 |
-| M7-G8 | Final report format (§10) | `docs/evidence/M7.md` | — | filled; unverified list + PoE2 switch steps | 2026-11-05 |
+| M7-G8 | Final report format (§10) | `docs/evidence/ARCHIVE.md#m7` | — | filled; unverified list + PoE2 switch steps | 2026-11-05 |
 | M7-G9 | First authenticated read-only live check | user's `auth check` + partial dump | manual (user) | `OK lastSynced=2026-11-04T22:17:34Z tabs=9 items=528`; full dump truncated by a shell grep error | 2026-11-05 |
 | M7.1-G1 | Official poe.ninja API read; full category lists | `POE1_EXCHANGE`, `POE1_ITEMS`, `POE2_EXCHANGE`, `POE2_ITEMS`; `documented_categories...` | `cargo test --lib documented_categories` | pass | 2026-11-05 |
 | M7.1-G2 | PoE1 stash-currency endpoint as fallback | `documented_categories...` (Sacred Orb fills, Divine stays exchange) | `cargo test` | pass; 2 requests, no override | 2026-11-05 |
@@ -121,14 +121,14 @@ Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 | M8.4-G1 | Hovering a Breakdown icon shows its category name | `hovering_a_breakdown_icon_shows_the_category_tooltip`, `moving_over_a_breakdown_icon_sets_and_clears_the_hover` | `cargo test --test ui`; `cargo test --lib input::tests` | pass; tooltip appears and clears | 2026-11-09 |
 | M8.4-G2 | Tooltip stays on screen and hides under overlays | `tooltip_flips_and_clamps_at_edges`; overlay assertions in the UI test | `cargo test --lib ui::tests`; `cargo test --test ui` | pass; flips above at bottom, clamps right | 2026-11-09 |
 | M8.4-G3 | Real mouse motion in tmux reveals and clears the tooltip | `M4-e2e-hover.txt` | `make e2e` | pass; “Divination Cards” visible then gone | 2026-11-09 |
-| A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/M3.md`) | 2026-11-04 |
+| A1 | Fits 110×100 with no overlap | 110 snapshots + tmux capture; reviewed | `cargo test --test ui`; `make e2e` | **pass** (see `docs/evidence/ARCHIVE.md#m3`) | 2026-11-04 |
 | A2 | Adapts 100×60 / 130×90; too-small message | snapshots at both + 60×20, plus 53×116 | `cargo test --test ui` | **pass** (minimum 50×30 by user request) | 2026-11-04 |
 | A3 | Mouse: toggles, ranges, chips, headers, checkboxes, Sync, Search, Filters; wheel | `mouse_clicks_reach_every_control`, `wheel_scrolls_only_over_the_table`; clicked tmux e2e | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A4 | Keyboard equivalent for every mouse action | `keyboard_reaches_every_control`, `search_typing_and_escape_work`, `filter_keys_edit_min_category_and_tab` | `cargo test` | **pass** | 2026-11-04 |
 | A5 | Wealth total + d/h for Lifetime/1D/7D/30D | range tests; wealth panel in 110/tmux captures | `cargo test`; `make e2e` | **pass** (model + rendered panel; selection-aware recompute lands M4) | 2026-11-04 |
 | A6 | Breakdown by category, divines + percentage | 3 breakdown tests; rendered grid + mode toggle; category icons + hover tooltip (M8.3/M8.4) | `cargo test`; `cargo test --test ui` | **pass** (percentage mode; icon-first grid, tooltip since M8.4) | 2026-11-09 |
 | A7 | Table columns, sorting, search, filters | interaction tests + tmux sort/scroll captures | `cargo test`; `make e2e` | **pass except icon/glyph** (icons M7) | 2026-11-04 |
-| A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/M1.md` §3) | 2026-11-04 |
+| A8 | Formatting matches all golden examples | `every_golden_row_matches_the_screenshot`, `the_wealth_panel_shows_23_divines`, `the_breakdown_cells_match_the_screenshot` | `cargo test --test format` | **pass** (see `docs/evidence/ARCHIVE.md#m1` §3) | 2026-11-04 |
 | A9 | Sync works, non-blocking, rate-limited, success/failure | sync/app/tui tests; fault captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A10 | All fault kinds readable, last good data kept | `every_fault_maps_to_its_typed_error`; six captures | `cargo test`; `make e2e` | **pass** | 2026-11-04 |
 | A11 | mock and poe1 flows; live fails clearly when unavailable | mock/poe1 runs + live PoE2 typed error + no-cookie error | `cargo test`; manual runs | **pass** (PoE1 real prices; live PoE2 typed; live auth needs cookie) | 2026-11-04 |
@@ -136,21 +136,7 @@ Last updated: 2026-11-09 (M8.4 breakdown icon hover tooltip).
 | A13 | No secrets/account identifiers in fixtures or snapshots | 205-file scan + tracked-file check | `python3` scan (`M7-identifiers.txt`; `M6.1-identifiers.txt`); `git ls-files` | pass; 0 identifier/cookie matches; no credentials/db/logs tracked | 2026-11-05 |
 | A14 | `make check` + `make e2e` green; all requirements evidenced | `make check`, `make e2e` from a clean clone | `git clone … && make check && make e2e` | **pass**: 248 tests, e2e green; see `M7.3-clean-clone.txt` (M7.4 is a wording-only change) | 2026-11-05 |
 
-Evidence files: `docs/evidence/M0.md`, `docs/evidence/m0-recon.sh`, `docs/evidence/M1.md`,
-`docs/evidence/M1-dump.txt`, `docs/evidence/M2.md`, `docs/evidence/M2-dump.txt`,
-`docs/evidence/M2.1.md`, `docs/evidence/M2-demo-30d.txt`, `docs/evidence/M2-rate-394.txt`,
-`docs/evidence/M3.md`, `docs/evidence/M3-check.txt`, `docs/evidence/M3-e2e.txt`,
-`docs/evidence/M3-screen.txt`, `docs/evidence/M3-tmux-*.txt`, `docs/evidence/M4.md`,
-`docs/evidence/M4-check.txt`, `docs/evidence/M4-e2e.txt`, `docs/evidence/M4-e2e-*.txt`,
-`docs/evidence/M4.1.md`, `docs/evidence/M4.1-check.txt`, `docs/evidence/M4.1-e2e.txt`,
-`docs/evidence/M4.1-e2e-*.txt`, `docs/evidence/M5.md`, `docs/evidence/M5-check.txt`,
-`docs/evidence/M5-e2e.txt`, `docs/evidence/M5-fault-*.txt`, `docs/evidence/M5.1.md`,
-`docs/evidence/M5.1-check.txt`, `docs/evidence/M5.1-e2e.txt`, `docs/evidence/M6.md`, `docs/evidence/M6-check.txt`,
-`docs/evidence/M6-e2e.txt`, `docs/evidence/M6-poe1-*.txt`, `docs/evidence/M6-live-errors.txt`,
-`docs/evidence/M6-performance.txt`, `docs/evidence/M6.1.md`, `docs/evidence/M6.1-check.txt`,
-`docs/evidence/M6.1-e2e.txt`, `docs/evidence/M6.1-*.txt`, `docs/evidence/M7.md`,
-`docs/evidence/M7.1.md`, `docs/evidence/M7.1-*.txt`, `docs/evidence/M7.2.md`,
-`docs/evidence/M7.2-*.txt`, `docs/evidence/M7.3.md`, `docs/evidence/M7.3-*.txt`, `docs/evidence/M7.4.md`,
-`docs/evidence/M7.4-*.txt`, `docs/evidence/M7-*.txt`, `docs/evidence/M8-zen-login.md`,
+Evidence files: `docs/evidence/ARCHIVE.md` (M0–M7.4 details), the raw logs beside it
+(`m0-*.sh`, `M1-*.txt` … `M7.4-*.txt`), plus current evidence `docs/evidence/M8-zen-login.md`,
 `docs/evidence/M8.3.md`, `docs/evidence/M8.4.md`, `docs/evidence/M4-e2e-hover.txt`,
 `docs/ERRORS.md`, `tests/snapshots/`, `docs/evidence/e2e-dump.txt`, `docs/evidence/e2e-demo.txt`.
