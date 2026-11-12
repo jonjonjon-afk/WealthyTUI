@@ -270,7 +270,7 @@ fn hourly_chart_mode_renders_without_panicking() {
 }
 
 #[test]
-fn chart_bars_use_braille_glyphs_and_a_vertical_gradient() {
+fn chart_bars_use_braille_glyphs_and_green_for_a_rising_series() {
     let state = state_for(Source::Mock);
     let backend = TestBackend::new(110, 100);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -281,6 +281,7 @@ fn chart_bars_use_braille_glyphs_and_a_vertical_gradient() {
         .unwrap();
 
     let mut braille = 0;
+    let mut rising = 0;
     let mut colours = std::collections::BTreeSet::new();
     for y in 0..20u16 {
         for x in 0..52u16 {
@@ -292,6 +293,9 @@ fn chart_bars_use_braille_glyphs_and_a_vertical_gradient() {
                 braille += 1;
                 if let ratatui::style::Color::Rgb(red, green, blue) = cell.fg {
                     colours.insert((red, green, blue));
+                    if green > red && green > blue {
+                        rising += 1;
+                    }
                 }
             }
         }
@@ -299,7 +303,11 @@ fn chart_bars_use_braille_glyphs_and_a_vertical_gradient() {
     assert!(braille > 20, "expected braille bars, found {braille} cells");
     assert!(
         colours.len() >= 4,
-        "expected a vertical gradient, found {colours:?}"
+        "expected a height gradient, found {colours:?}"
+    );
+    assert_eq!(
+        rising, braille,
+        "the mock history only rises, so every bar must be green"
     );
 }
 

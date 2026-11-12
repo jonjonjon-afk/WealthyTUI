@@ -586,28 +586,16 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
     );
 }
 
-/// Magma-like gradient: dark violet at the bottom, orange and pale yellow at the top.
-const MAGMA: [(u8, u8, u8); 9] = [
-    (20, 8, 50),
-    (59, 15, 112),
-    (120, 28, 109),
-    (165, 42, 96),
-    (207, 68, 70),
-    (237, 105, 37),
-    (251, 155, 6),
-    (247, 209, 61),
-    (252, 253, 191),
-];
-
-fn magma_colour(t: f64) -> Color {
-    let t = t.clamp(0.0, 1.0);
-    let scaled = t * (MAGMA.len() - 1) as f64;
-    let index = scaled.floor() as usize;
-    let next = (index + 1).min(MAGMA.len() - 1);
-    let fraction = scaled - index as f64;
-    let (from, to) = (MAGMA[index], MAGMA[next]);
+/// Chart direction: green while the line climbs, red while it falls, grey while it is flat.
+/// Brightness increases with height so the filled area does not become one flat block.
+fn trend_colour(direction: i8, t: f64) -> Color {
+    let (from, to) = match direction {
+        d if d > 0 => ((24, 96, 52), (96, 255, 140)),
+        d if d < 0 => ((104, 24, 28), (255, 92, 80)),
+        _ => ((70, 70, 82), (190, 190, 205)),
+    };
     let blend = |start: u8, end: u8| -> u8 {
-        (f64::from(start) + (f64::from(end) - f64::from(start)) * fraction).round() as u8
+        (f64::from(start) + (f64::from(end) - f64::from(start)) * t.clamp(0.0, 1.0)).round() as u8
     };
     Color::Rgb(
         blend(from.0, to.0),
@@ -633,8 +621,8 @@ fn braille_bit(column: u16, row: u16) -> u8 {
 
 /// Draws the area under the line through the samples: neighbouring points are linearly
 /// interpolated across every braille sub-column and filled down to the baseline. Braille gives
-/// 2×4 sub-cells per character and a colour gradient by height. Rendering is direct buffer work
-/// because the built-in chart widget cannot colour each cell by its height.
+/// 2×4 sub-cells per character. The fill is green where the line climbs and red where it falls,
+/// which the built-in chart widget cannot express.
 struct BrailleArea<'a> {
     values: &'a [(f64, f64)],
     min_y: f64,
@@ -661,6 +649,7 @@ impl Widget for BrailleArea<'_> {
         let last = (self.values.len() - 1) as f64;
 
         let mut dots = vec![0u8; width * height];
+        let mut directions = vec![0i8; width * height];
         for column in 0..sub_width {
             // Follow the line between the two surrounding samples, independent of how sparse
             // the snapshots are. The last sample lands on the right edge.
@@ -674,6 +663,13 @@ impl Widget for BrailleArea<'_> {
             let fraction = scaled - index as f64;
             let (_, start) = self.values[index];
             let (_, end) = self.values[index + 1];
+            let direction = if end > start {
+                1
+            } else if end < start {
+                -1
+            } else {
+                0
+            };
             let value = start + (end - start) * fraction;
             let value_y = y_of(value);
             let (top, bottom) = if value_y <= baseline_y {
@@ -686,7 +682,9 @@ impl Widget for BrailleArea<'_> {
             for row in top..=bottom {
                 let cell_y = row as usize / 4;
                 let dot_y = (row as usize % 4) as u16;
-                dots[cell_y * width + cell_x] |= braille_bit(dot_x, dot_y);
+                let cell = cell_y * width + cell_x;
+                dots[cell] |= braille_bit(dot_x, dot_y);
+                directions[cell] = direction;
             }
         }
 
@@ -699,7 +697,7 @@ impl Widget for BrailleArea<'_> {
             let column = index % width;
             let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
             cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
-            cell.set_fg(magma_colour(1.0 - row as f64 / rows));
+            cell.set_fg(trend_colour(directions[index], 1.0 - row as f64 / rows));
         }
     }
 }
@@ -1640,6 +1638,23 @@ mod tests {
         assert_eq!(format_percent(0.016), "1.6%");
         assert_eq!(format_percent(0.0001), "<0.1%");
         assert_eq!(format_percent(0.0), "0%");
+    }
+
+    #[test]
+    fn trend_colours_are_green_up_red_down_and_grey_flat() {
+        let rgb = |colour: Color| match colour {
+            Color::Rgb(red, green, blue) => (red, green, blue),
+            other => panic!("expected an RGB colour, got {other:?}"),
+        };
+        let up = rgb(trend_colour(1, 0.5));
+        assert!(up.1 > up.0 && up.1 > up.2, "up should be green: {up:?}");
+        let down = rgb(trend_colour(-1, 0.5));
+        assert!(
+            down.0 > down.1 && down.0 > down.2,
+            "down should be red: {down:?}"
+        );
+        let flat = rgb(trend_colour(0, 0.5));
+        assert!(flat.0 == flat.1, "flat should be grey: {flat:?}");
     }
 
     #[test]
