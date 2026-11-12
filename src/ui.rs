@@ -574,7 +574,7 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         ChartMode::Hourly if max_y <= 0.0 => max_y,
         ChartMode::Hourly => min_y,
     };
-    render_braille_bars(
+    render_braille_area(
         frame,
         area,
         &values,
@@ -631,17 +631,18 @@ fn braille_bit(column: u16, row: u16) -> u8 {
     }
 }
 
-/// Draws one vertical bar per sample, using braille sub-cells for 2×4 resolution per cell and a
-/// colour gradient by height. Rendering is direct buffer work because braille bars need a colour
-/// per cell that the built-in chart widget cannot express.
-struct BrailleBars<'a> {
+/// Draws the area under the line through the samples: neighbouring points are linearly
+/// interpolated across every braille sub-column and filled down to the baseline. Braille gives
+/// 2×4 sub-cells per character and a colour gradient by height. Rendering is direct buffer work
+/// because the built-in chart widget cannot colour each cell by its height.
+struct BrailleArea<'a> {
     values: &'a [(f64, f64)],
     min_y: f64,
     max_y: f64,
     baseline: f64,
 }
 
-impl Widget for BrailleBars<'_> {
+impl Widget for BrailleArea<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         if area.width == 0 || area.height == 0 || self.values.len() < 2 {
             return;
@@ -657,34 +658,35 @@ impl Widget for BrailleBars<'_> {
                 .clamp(0.0, (sub_height - 1) as f64) as i32
         };
         let baseline_y = y_of(self.baseline);
-        let count = self.values.len();
+        let last = (self.values.len() - 1) as f64;
 
         let mut dots = vec![0u8; width * height];
-        for (index, (_, value)) in self.values.iter().enumerate() {
-            // Every sample owns an equal slice of the full width, so the bars tile the chart
-            // edge to edge instead of leaving gaps when there are only a few snapshots.
-            let left = index * sub_width / count;
-            let right = ((index + 1) * sub_width / count)
-                .saturating_sub(1)
-                .max(left)
-                .min(sub_width - 1);
-            if left > right {
-                continue;
-            }
-            let value_y = y_of(*value);
+        for column in 0..sub_width {
+            // Follow the line between the two surrounding samples, independent of how sparse
+            // the snapshots are. The last sample lands on the right edge.
+            let progress = if sub_width > 1 {
+                column as f64 / (sub_width - 1) as f64
+            } else {
+                0.0
+            };
+            let scaled = progress * last;
+            let index = (scaled.floor() as usize).min(self.values.len() - 2);
+            let fraction = scaled - index as f64;
+            let (_, start) = self.values[index];
+            let (_, end) = self.values[index + 1];
+            let value = start + (end - start) * fraction;
+            let value_y = y_of(value);
             let (top, bottom) = if value_y <= baseline_y {
                 (value_y, baseline_y)
             } else {
                 (baseline_y, value_y)
             };
-            for column in left..=right {
-                let cell_x = column / 2;
-                let dot_x = (column % 2) as u16;
-                for row in top..=bottom {
-                    let cell_y = row as usize / 4;
-                    let dot_y = (row as usize % 4) as u16;
-                    dots[cell_y * width + cell_x] |= braille_bit(dot_x, dot_y);
-                }
+            let cell_x = column / 2;
+            let dot_x = (column % 2) as u16;
+            for row in top..=bottom {
+                let cell_y = row as usize / 4;
+                let dot_y = (row as usize % 4) as u16;
+                dots[cell_y * width + cell_x] |= braille_bit(dot_x, dot_y);
             }
         }
 
@@ -703,7 +705,7 @@ impl Widget for BrailleBars<'_> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_braille_bars(
+fn render_braille_area(
     frame: &mut Frame<'_>,
     area: Rect,
     values: &[(f64, f64)],
@@ -748,7 +750,7 @@ fn render_braille_bars(
         Rect::new(area.x, plot.y + plot.height - 1, label_width, 1),
     );
     frame.render_widget(
-        BrailleBars {
+        BrailleArea {
             values,
             min_y,
             max_y,
@@ -1641,11 +1643,11 @@ mod tests {
     }
 
     #[test]
-    fn braille_bars_tile_the_full_width_even_with_few_samples() {
+    fn braille_area_fills_every_column_with_few_samples() {
         let values = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 4.0)];
         let area = Rect::new(0, 0, 20, 4);
         let mut buffer = Buffer::empty(area);
-        BrailleBars {
+        BrailleArea {
             values: &values,
             min_y: 0.0,
             max_y: 4.0,
