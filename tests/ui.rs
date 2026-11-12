@@ -270,6 +270,62 @@ fn hourly_chart_mode_renders_without_panicking() {
 }
 
 #[test]
+fn chart_bars_use_braille_glyphs_and_a_vertical_gradient() {
+    let state = state_for(Source::Mock);
+    let backend = TestBackend::new(110, 100);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut hits = HitRegistry::new();
+    let mut icons = IconRuntime::disabled();
+    terminal
+        .draw(|frame| ui::render(&state, &mut hits, &mut icons, frame))
+        .unwrap();
+
+    let mut braille = 0;
+    let mut colours = std::collections::BTreeSet::new();
+    for y in 0..20u16 {
+        for x in 0..52u16 {
+            let cell = &terminal.backend().buffer()[(x, y)];
+            let Some(character) = cell.symbol().chars().next() else {
+                continue;
+            };
+            if ('\u{2800}'..='\u{28ff}').contains(&character) {
+                braille += 1;
+                if let ratatui::style::Color::Rgb(red, green, blue) = cell.fg {
+                    colours.insert((red, green, blue));
+                }
+            }
+        }
+    }
+    assert!(braille > 20, "expected braille bars, found {braille} cells");
+    assert!(
+        colours.len() >= 4,
+        "expected a vertical gradient, found {colours:?}"
+    );
+}
+
+#[test]
+fn an_all_negative_hourly_chart_renders_below_the_zero_line() {
+    let mut state = state_for(Source::Mock);
+    state.chart_mode = ChartMode::Hourly;
+    state.range = Range::OneDay;
+    state.history.all = (0..10)
+        .map(|index| SnapshotPoint {
+            id: index + 1,
+            taken_at: NOW - (9 - index) * 3_600_000,
+            total_chaos: 2_000.0 - index as f64 * 100.0,
+            divine_rate_chaos: RATE,
+        })
+        .collect();
+    let (screen, _) = render(&state, 110, 100);
+    assert!(
+        screen
+            .chars()
+            .any(|character| ('\u{2800}'..='\u{28ff}').contains(&character)),
+        "negative rates should still draw braille bars"
+    );
+}
+
+#[test]
 fn snapshots_view_lists_history() {
     let mut state = state_for(Source::Mock);
     state.view = ViewMode::Snapshots;

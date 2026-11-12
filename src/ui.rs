@@ -4,11 +4,11 @@
 //! direction uses `▲`/`▼`, and checkboxes use `[x]`/`[ ]`.
 
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Paragraph};
+use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{Action, AppState, BreakdownMode, ChartMode, LoginUi, SortColumn, ViewMode};
@@ -547,8 +547,6 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         return;
     }
 
-    let first_x = values.first().map(|(x, _)| *x).unwrap_or(0.0);
-    let last_x = values.last().map(|(x, _)| *x).unwrap_or(1.0);
     let (mut min_y, mut max_y) = values
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), (_, y)| {
@@ -564,26 +562,207 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         min_y = min_y.max(0.0);
     }
 
-    let x_labels = vec![
+    let x_labels = [
         timefmt::format_date_short(points.first().map(|point| point.taken_at).unwrap_or(0)),
         timefmt::format_date_short(points.last().map(|point| point.taken_at).unwrap_or(0)),
     ];
-    let dataset = Dataset::default()
-        .marker(Marker::Braille)
-        .graph_type(GraphType::Line)
-        .style(Style::default().fg(Color::Cyan))
-        .data(&values);
-    let chart = Chart::new(vec![dataset])
-        .x_axis(
-            Axis::default()
-                .bounds([first_x, last_x.max(first_x + 1.0)])
-                .labels(x_labels),
-        )
-        .y_axis(Axis::default().bounds([min_y, max_y]).labels(vec![
-            money::format_divines(min_y),
-            money::format_divines(max_y),
-        ]));
-    frame.render_widget(chart, area);
+    // Hourly rates can go below zero. Bars then grow down from the zero line;
+    // an all-negative series grows down from its highest point.
+    let baseline = match state.chart_mode {
+        ChartMode::Total => min_y,
+        ChartMode::Hourly if min_y < 0.0 && max_y > 0.0 => 0.0,
+        ChartMode::Hourly if max_y <= 0.0 => max_y,
+        ChartMode::Hourly => min_y,
+    };
+    render_braille_bars(
+        frame,
+        area,
+        &values,
+        min_y,
+        max_y,
+        baseline,
+        state.chart_mode,
+        &x_labels,
+    );
+}
+
+/// Magma-like gradient: dark violet at the bottom, orange and pale yellow at the top.
+const MAGMA: [(u8, u8, u8); 9] = [
+    (20, 8, 50),
+    (59, 15, 112),
+    (120, 28, 109),
+    (165, 42, 96),
+    (207, 68, 70),
+    (237, 105, 37),
+    (251, 155, 6),
+    (247, 209, 61),
+    (252, 253, 191),
+];
+
+fn magma_colour(t: f64) -> Color {
+    let t = t.clamp(0.0, 1.0);
+    let scaled = t * (MAGMA.len() - 1) as f64;
+    let index = scaled.floor() as usize;
+    let next = (index + 1).min(MAGMA.len() - 1);
+    let fraction = scaled - index as f64;
+    let (from, to) = (MAGMA[index], MAGMA[next]);
+    let blend = |start: u8, end: u8| -> u8 {
+        (f64::from(start) + (f64::from(end) - f64::from(start)) * fraction).round() as u8
+    };
+    Color::Rgb(
+        blend(from.0, to.0),
+        blend(from.1, to.1),
+        blend(from.2, to.2),
+    )
+}
+
+/// One braille dot's bit in the 8-dot Unicode block. Dots are 2 wide × 4 tall per cell.
+fn braille_bit(column: u16, row: u16) -> u8 {
+    match (column, row) {
+        (0, 0) => 0x01,
+        (0, 1) => 0x02,
+        (0, 2) => 0x04,
+        (0, 3) => 0x40,
+        (1, 0) => 0x08,
+        (1, 1) => 0x10,
+        (1, 2) => 0x20,
+        (1, 3) => 0x80,
+        _ => 0,
+    }
+}
+
+/// Draws one vertical bar per sample, using braille sub-cells for 2×4 resolution per cell and a
+/// colour gradient by height. Rendering is direct buffer work because braille bars need a colour
+/// per cell that the built-in chart widget cannot express.
+struct BrailleBars<'a> {
+    values: &'a [(f64, f64)],
+    min_y: f64,
+    max_y: f64,
+    baseline: f64,
+}
+
+impl Widget for BrailleBars<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        if area.width == 0 || area.height == 0 || self.values.len() < 2 {
+            return;
+        }
+        let width = area.width as usize;
+        let height = area.height as usize;
+        let sub_width = width * 2;
+        let sub_height = height * 4;
+        let span = (self.max_y - self.min_y).max(f64::EPSILON);
+        let y_of = |value: f64| -> i32 {
+            (((self.max_y - value) / span) * (sub_height - 1) as f64)
+                .round()
+                .clamp(0.0, (sub_height - 1) as f64) as i32
+        };
+        let baseline_y = y_of(self.baseline);
+        let last = (self.values.len() - 1) as f64;
+        let spacing = (sub_width - 1) as f64 / last;
+        // 1–3 sub-cells wide: wide bars with few samples, a fine comb with many.
+        let half = ((spacing * 0.55) / 2.0).floor().clamp(0.0, 1.0) as i32;
+
+        let mut dots = vec![0u8; width * height];
+        for (index, (_, value)) in self.values.iter().enumerate() {
+            let center = (index as f64 / last * (sub_width - 1) as f64).round() as i32;
+            let left = (center - half).max(0) as usize;
+            let right = (center + half).min(sub_width as i32 - 1) as usize;
+            let value_y = y_of(*value);
+            let (top, bottom) = if value_y <= baseline_y {
+                (value_y, baseline_y)
+            } else {
+                (baseline_y, value_y)
+            };
+            for column in left..=right {
+                let cell_x = column / 2;
+                let dot_x = (column % 2) as u16;
+                for row in top..=bottom {
+                    let cell_y = row as usize / 4;
+                    let dot_y = (row as usize % 4) as u16;
+                    dots[cell_y * width + cell_x] |= braille_bit(dot_x, dot_y);
+                }
+            }
+        }
+
+        let rows = height.saturating_sub(1).max(1) as f64;
+        for (index, mask) in dots.iter().enumerate() {
+            if *mask == 0 {
+                continue;
+            }
+            let row = index / width;
+            let column = index % width;
+            let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
+            cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
+            cell.set_fg(magma_colour(1.0 - row as f64 / rows));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_braille_bars(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    values: &[(f64, f64)],
+    min_y: f64,
+    max_y: f64,
+    baseline: f64,
+    mode: ChartMode,
+    x_labels: &[String; 2],
+) {
+    if area.width < 6 || area.height < 2 {
+        return;
+    }
+    let format_axis = |value: f64| {
+        let value = money::format_divines(value);
+        match mode {
+            ChartMode::Hourly => format!("{value}/h"),
+            ChartMode::Total => value,
+        }
+    };
+    let top_label = format_axis(max_y);
+    let bottom_label = format_axis(min_y);
+    let label_width = display_width(&top_label)
+        .max(display_width(&bottom_label))
+        .max(1) as u16;
+    let label_width = label_width.min(area.width.saturating_sub(4));
+    let plot = Rect::new(
+        area.x + label_width + 1,
+        area.y,
+        area.width.saturating_sub(label_width + 1),
+        area.height - 1,
+    );
+    if plot.width < 4 || plot.height < 2 {
+        return;
+    }
+    let label_style = Style::default().fg(Color::DarkGray);
+    frame.render_widget(
+        Paragraph::new(top_label).style(label_style),
+        Rect::new(area.x, plot.y, label_width, 1),
+    );
+    frame.render_widget(
+        Paragraph::new(bottom_label).style(label_style),
+        Rect::new(area.x, plot.y + plot.height - 1, label_width, 1),
+    );
+    frame.render_widget(
+        BrailleBars {
+            values,
+            min_y,
+            max_y,
+            baseline,
+        },
+        plot,
+    );
+    let dates = Rect::new(plot.x, area.y + area.height - 1, plot.width, 1);
+    frame.render_widget(
+        Paragraph::new(x_labels[0].clone()).style(label_style),
+        dates,
+    );
+    frame.render_widget(
+        Paragraph::new(x_labels[1].clone())
+            .alignment(Alignment::Right)
+            .style(label_style),
+        dates,
+    );
 }
 
 fn render_breakdown(
