@@ -566,21 +566,12 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         timefmt::format_date_short(points.first().map(|point| point.taken_at).unwrap_or(0)),
         timefmt::format_date_short(points.last().map(|point| point.taken_at).unwrap_or(0)),
     ];
-    // Hourly rates can go below zero. Bars then grow down from the zero line;
-    // an all-negative series grows down from its highest point.
-    let baseline = match state.chart_mode {
-        ChartMode::Total => min_y,
-        ChartMode::Hourly if min_y < 0.0 && max_y > 0.0 => 0.0,
-        ChartMode::Hourly if max_y <= 0.0 => max_y,
-        ChartMode::Hourly => min_y,
-    };
     render_braille_area(
         frame,
         area,
         &values,
         min_y,
         max_y,
-        baseline,
         state.chart_mode,
         &x_labels,
     );
@@ -620,14 +611,13 @@ fn braille_bit(column: u16, row: u16) -> u8 {
 }
 
 /// Draws the area under the line through the samples: neighbouring points are linearly
-/// interpolated across every braille sub-column and filled down to the baseline. Braille gives
-/// 2×4 sub-cells per character. The fill is green where the line climbs and red where it falls,
-/// which the built-in chart widget cannot express.
+/// interpolated across every braille sub-column and filled down to the bottom of the chart, in
+/// both Total and Hourly mode. Braille gives 2×4 sub-cells per character. The fill is green where
+/// the line climbs and red where it falls, which the built-in chart widget cannot express.
 struct BrailleArea<'a> {
     values: &'a [(f64, f64)],
     min_y: f64,
     max_y: f64,
-    baseline: f64,
 }
 
 impl Widget for BrailleArea<'_> {
@@ -645,7 +635,6 @@ impl Widget for BrailleArea<'_> {
                 .round()
                 .clamp(0.0, (sub_height - 1) as f64) as i32
         };
-        let baseline_y = y_of(self.baseline);
         let last = (self.values.len() - 1) as f64;
 
         let mut dots = vec![0u8; width * height];
@@ -671,12 +660,8 @@ impl Widget for BrailleArea<'_> {
                 0
             };
             let value = start + (end - start) * fraction;
-            let value_y = y_of(value);
-            let (top, bottom) = if value_y <= baseline_y {
-                (value_y, baseline_y)
-            } else {
-                (baseline_y, value_y)
-            };
+            let top = y_of(value);
+            let bottom = sub_height as i32 - 1;
             let cell_x = column / 2;
             let dot_x = (column % 2) as u16;
             for row in top..=bottom {
@@ -709,7 +694,6 @@ fn render_braille_area(
     values: &[(f64, f64)],
     min_y: f64,
     max_y: f64,
-    baseline: f64,
     mode: ChartMode,
     x_labels: &[String; 2],
 ) {
@@ -752,7 +736,6 @@ fn render_braille_area(
             values,
             min_y,
             max_y,
-            baseline,
         },
         plot,
     );
@@ -1641,6 +1624,29 @@ mod tests {
     }
 
     #[test]
+    fn braille_area_rests_on_the_bottom_for_signed_values() {
+        let values = [(0.0, -2.0), (1.0, 2.0)];
+        let area = Rect::new(0, 0, 20, 4);
+        let mut buffer = Buffer::empty(area);
+        BrailleArea {
+            values: &values,
+            min_y: -2.0,
+            max_y: 2.0,
+        }
+        .render(area, &mut buffer);
+        for column in 0..area.width {
+            let symbol = buffer[(column, area.height - 1)].symbol();
+            assert!(
+                symbol
+                    .chars()
+                    .next()
+                    .is_some_and(|character| ('\u{2800}'..='\u{28ff}').contains(&character)),
+                "column {column} should reach the bottom, got {symbol:?}"
+            );
+        }
+    }
+
+    #[test]
     fn trend_colours_are_green_up_red_down_and_grey_flat() {
         let rgb = |colour: Color| match colour {
             Color::Rgb(red, green, blue) => (red, green, blue),
@@ -1666,7 +1672,6 @@ mod tests {
             values: &values,
             min_y: 0.0,
             max_y: 4.0,
-            baseline: 0.0,
         }
         .render(area, &mut buffer);
         for column in 0..area.width {
