@@ -9,11 +9,6 @@ use std::collections::BTreeMap;
 use crate::model::{SnapshotPoint, StashItem, Timestamp};
 use crate::money;
 
-/// Categories up to this count are all shown. Above it, the top 11 get a cell and the rest are
-/// merged into "Other" (so the grid never exceeds 12 cells).
-pub const BREAKDOWN_MAX_CELLS: usize = 12;
-pub const BREAKDOWN_TOP: usize = BREAKDOWN_MAX_CELLS - 1;
-
 /// A rate (divines per hour) needs at least this much time between the first and last snapshot.
 /// Anything shorter is noise and renders as `n/a`, while the total is still shown.
 pub const MIN_RATE_SPAN_MS: i64 = 15 * 60 * 1000;
@@ -157,8 +152,7 @@ pub struct CategorySlice {
 
 /// Group items by category and order by value.
 ///
-/// With up to [`BREAKDOWN_MAX_CELLS`] categories every category is shown. With more, the top
-/// [`BREAKDOWN_TOP`] keep their cells and the remainder is summed into one "Other" cell.
+/// Every category gets its own cell, sorted by value, so no wealth is hidden in a catch-all bucket.
 pub fn breakdown(items: &[StashItem], chaos_per_divine: f64) -> Vec<CategorySlice> {
     let mut totals: BTreeMap<&str, f64> = BTreeMap::new();
     for item in items {
@@ -171,32 +165,13 @@ pub fn breakdown(items: &[StashItem], chaos_per_divine: f64) -> Vec<CategorySlic
     rows.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
 
     let icons = representative_icons(items);
-    let merged = rows.len() > BREAKDOWN_MAX_CELLS;
-    let mut slices: Vec<CategorySlice> = Vec::new();
-    let mut other = 0.0;
-    for (index, (category, chaos)) in rows.into_iter().enumerate() {
-        if !merged || index < BREAKDOWN_TOP {
+    let mut slices: Vec<CategorySlice> = rows
+        .into_iter()
+        .map(|(category, chaos)| {
             let icon = icons.get(category).map(|(_, _, url)| (*url).to_owned());
-            slices.push(slice(
-                category.to_owned(),
-                icon,
-                chaos,
-                total,
-                chaos_per_divine,
-            ));
-        } else {
-            other += chaos;
-        }
-    }
-    if merged {
-        slices.push(slice(
-            "Other".to_owned(),
-            None,
-            other,
-            total,
-            chaos_per_divine,
-        ));
-    }
+            slice(category.to_owned(), icon, chaos, total, chaos_per_divine)
+        })
+        .collect();
 
     let categories: Vec<String> = slices.iter().map(|slice| slice.category.clone()).collect();
     let labels = unique_labels(&categories);
@@ -516,8 +491,8 @@ mod tests {
     }
 
     #[test]
-    fn breakdown_shows_all_categories_up_to_twelve() {
-        for count in [11, 12] {
+    fn breakdown_shows_every_category_without_an_other_bucket() {
+        for count in [1, 11, 12, 13, 40] {
             let items = breakdown_items(count);
             let slices = breakdown(&items, 10.0);
             assert_eq!(
@@ -532,16 +507,6 @@ mod tests {
                 format!("Category {:02}", count - 1)
             );
         }
-    }
-
-    #[test]
-    fn breakdown_merges_only_above_twelve_categories() {
-        let items = breakdown_items(13);
-        let slices = breakdown(&items, 10.0);
-        assert_eq!(slices.len(), BREAKDOWN_MAX_CELLS, "11 cells + Other");
-        assert_eq!(slices.last().unwrap().category, "Other");
-        assert_eq!(slices[10].category, "Category 10");
-        assert_eq!(slices[11].category, "Other");
     }
 
     #[test]
@@ -605,23 +570,6 @@ mod tests {
             .find(|slice| slice.category == "Maps")
             .expect("maps slice");
         assert_eq!(maps.icon_url, None);
-    }
-
-    #[test]
-    fn merged_other_cell_has_no_icon() {
-        let mut items = breakdown_items(13);
-        for (index, item) in items.iter_mut().enumerate() {
-            item.icon_url = Some(format!("https://web.poecdn.com/{index}.png"));
-        }
-        let slices = breakdown(&items, 10.0);
-        let other = slices.last().expect("other slice");
-        assert_eq!(other.category, "Other");
-        assert_eq!(other.icon_url, None);
-        assert!(
-            slices[..BREAKDOWN_TOP]
-                .iter()
-                .all(|slice| slice.icon_url.is_some())
-        );
     }
 
     #[test]
