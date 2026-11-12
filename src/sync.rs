@@ -18,7 +18,7 @@ use crate::model::{
 use crate::providers::{LoadRequest, for_source};
 use crate::store::Store;
 
-pub const READ_THROTTLE: Duration = Duration::from_secs(60);
+pub const READ_THROTTLE: Duration = Duration::from_secs(10);
 pub const REAL_SYNC_THROTTLE: Duration = Duration::from_secs(300);
 pub const STATUS_MESSAGE_TTL: Duration = Duration::from_secs(8);
 pub const BACKOFF_BASE: Duration = Duration::from_secs(5);
@@ -159,7 +159,7 @@ impl SyncThrottle {
         self.last_post = Some(now);
     }
 
-    /// Record an attempted read that failed; it still counts towards the 60 s read throttle.
+    /// Record an attempted read that failed; it still counts towards the read throttle.
     pub fn record_attempt(&mut self, now: Timestamp) {
         self.last_read = Some(now);
     }
@@ -744,16 +744,16 @@ mod tests {
     }
 
     #[test]
-    fn read_throttle_is_sixty_seconds() {
+    fn read_throttle_is_ten_seconds() {
         let mut throttle = SyncThrottle::default();
         assert!(throttle.check_read(NOW).is_ok());
         throttle.record_success(NOW);
         assert_eq!(
-            throttle.check_read(NOW + 59_000),
+            throttle.check_read(NOW + 9_000),
             Err(SyncError::ThrottledLocal { wait: 1 })
         );
-        assert!(throttle.check_read(NOW + 60_000).is_ok());
-        assert_eq!(throttle.next_read_in(NOW + 18_000), Some(42));
+        assert!(throttle.check_read(NOW + 10_000).is_ok());
+        assert_eq!(throttle.next_read_in(NOW + 3_000), Some(7));
     }
 
     #[test]

@@ -504,7 +504,7 @@ impl StashProvider for WealthyExileProvider {
         let result = self.post_sync(&html, &action, &credential)?;
         if let Some(snapshot_id) = result.snapshot_id {
             // The website immediately refreshes with `?snapshotID=<new id>` after the action.
-            // Doing the same avoids the 60 s background-read interval for an inline sync.
+            // Doing the same avoids the background-read interval for an inline sync.
             match self.read_page_with_snapshot(clock, Some(snapshot_id)) {
                 Ok((_, _, parsed)) if !parsed.items.is_empty() => {
                     self.set_sync_warning(&result);

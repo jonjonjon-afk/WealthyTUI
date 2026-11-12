@@ -709,7 +709,7 @@ impl AppState {
 
     /// Apply the final worker result. A successful session closes the modal and, when the validated
     /// page contains items, starts the first sync from that already-read data so no second `/stash`
-    /// request is made inside the 60 s window.
+    /// request is made inside the read throttle window.
     pub fn apply_login_outcome(&mut self, outcome: LoginOutcome, now: Timestamp) {
         match outcome {
             LoginOutcome::Success {
@@ -1306,7 +1306,7 @@ mod tests {
         state.sync_throttle.record_success(state.now);
         update(&mut state, Action::Sync);
         assert!(!state.pending_sync);
-        assert_eq!(state.status_message.as_deref(), Some("Next sync in 60s"));
+        assert_eq!(state.status_message.as_deref(), Some("Next sync in 10s"));
     }
 
     #[test]
@@ -1413,7 +1413,7 @@ mod tests {
             state.status_error.as_deref(),
             Some("Login failed: Wealthy Exile rejected the session")
         );
-        assert_eq!(state.sync_throttle.next_read_in(state.now), Some(60));
+        assert_eq!(state.sync_throttle.next_read_in(state.now), Some(10));
     }
 
     #[test]
@@ -1581,7 +1581,7 @@ mod tests {
         state.apply_sync_failure(SyncError::Timeout, state.now);
         update(&mut state, Action::Sync);
         assert!(!state.pending_sync);
-        assert_eq!(state.status_message.as_deref(), Some("Next sync in 60s"));
+        assert_eq!(state.status_message.as_deref(), Some("Next sync in 10s"));
     }
 
     #[test]
