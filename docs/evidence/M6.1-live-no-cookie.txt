@@ -1,6 +1,0 @@
-$ env -u ... ./target/debug/stash-tui --source live --game poe1 --db /tmp/opencode/m61/live.sqlite3 --dump
-exit=1
-stdout:
-stderr:
-error: Session expired — update WEALTHY_EXILE_COOKIE
-no DB written

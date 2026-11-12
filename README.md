@@ -255,7 +255,7 @@ Each source gets its own database under your platform's data directory unless yo
 
 ```bash
 make check       # formatting, lints and tests (uses temporary config/data folders)
-make e2e         # drive the real app in tmux and save terminal captures to docs/evidence/
+make e2e         # drive the real app in tmux and save terminal captures locally
 make live-smoke  # tests that hit the real network; needs a session, never part of check
 ```
 
@@ -264,13 +264,7 @@ rendering, input) and a thin `main.rs`. The UI loop is `event → action → upd
 and all time comes from an injectable clock so history ranges are testable. Providers are traits,
 so the UI never knows whether data is mock, a fixture or live.
 
-Design and research notes:
-
-- [`docs/SPEC.md`](docs/SPEC.md) — the product spec and acceptance criteria.
-- [`docs/PROGRESS.md`](docs/PROGRESS.md) — what's done and what's next.
-- [`docs/api-notes.md`](docs/api-notes.md) — what we verified about the external services.
-- [`docs/EVIDENCE.md`](docs/EVIDENCE.md) — requirement → test → result.
-- [`AGENTS.md`](AGENTS.md) — how changes to this repo are made.
+Planning, research and test-evidence notes are kept locally under `docs/` and are not published.
 
 Icons come from `web.poecdn.com` only, are loaded lazily, decoded off the UI thread and cached on
 disk. Nothing else is fetched, and no session is ever sent to the image host.

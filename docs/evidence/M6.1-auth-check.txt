@@ -1,7 +1,0 @@
-$ cargo test --lib auth::tests -- --nocapture
-test auth::tests::injected_header_keeps_its_form ... ok
-test auth::tests::missing_credentials_are_reported_without_a_request ... ok
-test auth::tests::ok_reports_last_sync_tabs_and_items ... ok
-test auth::tests::other_failures_are_unexpected_without_secrets ... ok
-test auth::tests::auth_and_login_pages_are_expired ... ok
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 174 filtered out; finished in 0.04s

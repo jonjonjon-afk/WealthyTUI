@@ -1,6 +1,0 @@
-$ ./target/debug/stash-tui --source live --game poe2 --db /tmp/... --dump
-error: wealthy-exile is unavailable: provider does not expose PoE2 stashes yet (captured account shows PoE1 league Allflame)
-exit=1
-$ ./target/debug/stash-tui --source live --game poe1 --db /tmp/... --dump
-error: Session expired — update WEALTHY_EXILE_COOKIE
-exit=1

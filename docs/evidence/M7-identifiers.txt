@@ -1,3 +1,0 @@
-$ python3 (scan tests/fixtures, tests/snapshots, src, docs, scripts, tests)
-scanned_files=205
-TOTAL_MATCHES=0

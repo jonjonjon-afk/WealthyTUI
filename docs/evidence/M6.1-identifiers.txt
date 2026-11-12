@@ -1,5 +1,0 @@
-$ python3 (scan tests/fixtures, tests/snapshots, src, docs, scripts, tests)
-scanned_files=186
-TOTAL_MATCHES=0
-$ git ls-files tests/fixtures tests/snapshots | wc -l
-30
