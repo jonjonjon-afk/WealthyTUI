@@ -51,6 +51,8 @@ pub struct SyncConfig {
     /// Total of a held suspicious result. A matching next sync confirms and writes it.
     pub confirm_total: Option<f64>,
     pub allow_sync_post: bool,
+    /// Minimum stack value in chaos for a site sync; `None` keeps Wealthy Exile's value.
+    pub price_threshold: Option<f64>,
     /// Stash data already read by the Zen login validation. When present, the worker skips the
     /// `/stash` request and uses this data, so login + first sync stay within one read.
     pub preloaded_stash: Option<StashData>,
@@ -415,6 +417,7 @@ pub fn run_sync(
         config.mock_items,
         config.request.game,
         config.allow_sync_post,
+        config.price_threshold,
         config.cancel.clone(),
     ) {
         Ok(providers) => providers,
@@ -707,6 +710,7 @@ mod tests {
             mock_items: 28,
             confirm_total: None,
             allow_sync_post: false,
+            price_threshold: None,
             preloaded_stash: None,
             cancel: None,
         }

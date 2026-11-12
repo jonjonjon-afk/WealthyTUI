@@ -224,6 +224,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         mock_items: cli.mock_items,
         confirm_total: None,
         allow_sync_post: site_sync,
+        price_threshold: None,
         preloaded_stash: None,
         cancel: None,
     };
@@ -237,6 +238,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             cli.mock_items,
             game,
             false,
+            None,
             None,
         )?;
         let clock: Box<dyn Clock> = if cli.demo_history.is_some() {
@@ -325,6 +327,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
     }
 
     let mut store = Store::open(&database)?;
+    let price_threshold = store
+        .setting(stash_tui::app::PRICE_THRESHOLD_SETTING)?
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value >= 0.0);
+    let mut sync_config = sync_config;
+    sync_config.price_threshold = price_threshold;
     if let Some(days) = cli.demo_history {
         let mock = MockProvider::with_options(cli.seed, cli.mock_divine_rate, cli.mock_items);
         demo::backfill(&mut store, &mock, &request, now, days)?;
@@ -450,6 +458,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         },
     );
     state.site_sync = site_sync;
+    state.price_threshold = price_threshold;
     if let Some(error) = initial_error {
         state.status_error = Some(error.status_text());
         if error == SyncError::AuthExpired {

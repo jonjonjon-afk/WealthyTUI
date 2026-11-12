@@ -121,6 +121,7 @@ Never commit the cookie file, a database, or a log.
 | `c` | Copy the selected item's name to the clipboard |
 | `y` | Accept a result the app flagged as suspicious |
 | `L` | Open the sign-in prompt |
+| `t` | Open Settings (price threshold per stack) |
 | `g` | Switch between Path of Exile 1 and 2 |
 | `q`, `Esc`, `Ctrl+C` | Quit |
 
@@ -155,10 +156,12 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 ### Mouse
 
 - Click any button, tab, column header, item row, snapshot row or checkbox.
+- Click `[Settings]` (or press `t`) to set the sync price threshold.
 - Clicking an item copies its name to the clipboard.
 - The scroll wheel moves the table under the cursor.
 - Hover a breakdown icon to see its category; click it to show only that category in the table
   (click the same icon again to clear).
+- Hover the chart to read the exact snapshot time and value under the cursor.
 - Clicking empty space does nothing.
 - On Kitty, **hold Shift while dragging** to select text the normal way.
 
@@ -236,6 +239,10 @@ Each source gets its own database under your platform's data directory unless yo
 - Past snapshots keep the prices they were recorded with, so your history doesn't quietly change.
 - Prices from poe.ninja are cached for 5 minutes, and the app identifies itself with a proper
   User-Agent.
+- **Settings → price threshold** (`t` or `[Settings]`) controls `priceThresholdPerStack`: items
+  worth less than that per stack are left out when Wealthy Exile next syncs. Leave it blank to use
+  the site's own value. The saved threshold lives in the local database and changes take effect on
+  the next manual sync.
 
 ## Troubleshooting
 

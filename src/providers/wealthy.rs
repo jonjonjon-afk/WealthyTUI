@@ -46,6 +46,9 @@ pub struct WealthyConfig {
     pub re_read_delay: Duration,
     /// How long to wait for a queued site sync to change `lastSynced`.
     pub site_sync_timeout: Duration,
+    /// Override Wealthy Exile's `priceThresholdPerStack` on a site sync. `None` uses the page's
+    /// value, so a fresh install behaves exactly like the website.
+    pub price_threshold: Option<f64>,
     /// Set by the sync worker so a long wait can be cancelled on quit.
     pub cancel: Option<Arc<AtomicBool>>,
 }
@@ -59,8 +62,14 @@ impl WealthyConfig {
             timeout: TOTAL_TIMEOUT,
             re_read_delay: SITE_RE_READ_DELAY,
             site_sync_timeout: SITE_SYNC_WAIT_TIMEOUT,
+            price_threshold: None,
             cancel: None,
         }
+    }
+
+    pub fn with_price_threshold(mut self, price_threshold: Option<f64>) -> Self {
+        self.price_threshold = price_threshold;
+        self
     }
 
     pub fn with_cancel(mut self, cancel: Option<Arc<AtomicBool>>) -> Self {
@@ -306,16 +315,14 @@ impl WealthyExileProvider {
         action: &str,
         credential: &Credentials,
     ) -> Result<SiteSyncResult, ProviderError> {
-        let threshold = find_number_after(html, "priceThresholdPerStack").unwrap_or(0.0);
+        let threshold = self
+            .config
+            .price_threshold
+            .or_else(|| find_number_after(html, "priceThresholdPerStack"))
+            .unwrap_or(0.0);
         let last = find_string_after(html, "lastSynced").unwrap_or_default();
         let hourly = find_string_after(html, "lastHourlySync").unwrap_or_default();
-        let threshold_json = if threshold.is_finite() && threshold.fract() == 0.0 {
-            serde_json::Value::from(threshold as i64)
-        } else {
-            serde_json::Value::from(threshold)
-        };
-        let body = serde_json::json!([threshold_json, format!("$D{last}"), format!("$D{hourly}")])
-            .to_string();
+        let body = sync_action_body(threshold, &last, &hourly);
         let url = format!("{}/stash", self.config.base_url.trim_end_matches('/'));
         let response = self
             .client
@@ -808,6 +815,16 @@ fn parse_last_synced(html: &str) -> Option<Timestamp> {
     None
 }
 
+/// The exact `syncUser(priceThresholdPerStack, lastSynced, lastHourlySync)` argument list.
+fn sync_action_body(threshold: f64, last: &str, hourly: &str) -> String {
+    let threshold_json = if threshold.is_finite() && threshold.fract() == 0.0 {
+        serde_json::Value::from(threshold as i64)
+    } else {
+        serde_json::Value::from(threshold)
+    };
+    serde_json::json!([threshold_json, format!("$D{last}"), format!("$D{hourly}")]).to_string()
+}
+
 fn find_sync_action(text: &str) -> Option<String> {
     // The page chunk contains several server references next to each other:
     //   getQueuedSyncJobStatus, queueFullSync, syncUser
@@ -981,6 +998,17 @@ mod tests {
             ),
             "{assets:?}"
         );
+    }
+
+    #[test]
+    fn an_override_changes_the_sync_threshold_body() {
+        let config = WealthyConfig::new(Game::Poe1, true).with_price_threshold(Some(2.5));
+        assert_eq!(config.price_threshold, Some(2.5));
+        assert_eq!(
+            sync_action_body(2.5, "2026-11-05T19:00:00Z", "2025-01-15T04:09:34Z"),
+            r#"[2.5,"$D2026-11-05T19:00:00Z","$D2025-01-15T04:09:34Z"]"#
+        );
+        assert_eq!(sync_action_body(3.0, "a", "b"), r#"[3,"$Da","$Db"]"#);
     }
 
     #[test]
@@ -1427,6 +1455,7 @@ mod tests {
             timeout: std::time::Duration::from_secs(2),
             re_read_delay,
             site_sync_timeout: Duration::from_secs(5),
+            price_threshold: None,
             cancel: None,
         };
         let provider = WealthyExileProvider::new(config)

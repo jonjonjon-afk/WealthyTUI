@@ -801,6 +801,56 @@ fn hovering_a_breakdown_icon_shows_the_category_tooltip() {
 }
 
 #[test]
+fn hovering_the_chart_shows_the_time_and_value() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    let (_, hits) = render(&state, 110, 100);
+    let (rect, _) = hits
+        .iter()
+        .find(|(_, action)| matches!(action, Action::HoverChart(Some(_))))
+        .map(|(rect, action)| (*rect, action.clone()))
+        .expect("a chart hover column");
+    let moved = |column, row| MouseEvent {
+        kind: MouseEventKind::Moved,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, moved(rect.x, rect.y), &hits);
+    let hover = state.hovered_chart.clone().expect("hovered chart");
+    assert!(hover.text.contains('d'), "{}", hover.text);
+
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains(&hover.text), "{screen}");
+    insta::assert_snapshot!("hover_chart_110x100", screen);
+
+    stash_tui::input::handle_mouse(&mut state, moved(0, 0), &hits);
+    assert!(state.hovered_chart.is_none());
+}
+
+#[test]
+fn the_settings_popup_saves_the_price_threshold() {
+    let mut state = state_for(Source::Mock);
+    state.price_threshold = Some(2.0);
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::ToggleSettings);
+    assert!(state.settings_open);
+    assert_eq!(state.settings_input, "2");
+
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(
+        screen.contains("Price threshold per stack (chaos)"),
+        "{screen}"
+    );
+    assert!(screen.contains("[2]"), "{screen}");
+    insta::assert_snapshot!("settings_110x100", screen);
+    click_action(&mut state, &hits, &Action::SaveSettings);
+    assert!(!state.settings_open);
+    assert_eq!(state.price_threshold, Some(2.0));
+    assert!(state.pending_settings);
+}
+
+#[test]
 fn clicking_a_breakdown_icon_filters_the_table_to_that_category() {
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     let mut state = state_for(Source::Mock);
@@ -1072,6 +1122,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
         mock_items: 28,
         confirm_total: None,
         allow_sync_post: false,
+        price_threshold: None,
         preloaded_stash: None,
         cancel: None,
     };

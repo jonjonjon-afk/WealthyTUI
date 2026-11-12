@@ -140,6 +140,16 @@ pub struct History {
     pub by_tab: BTreeMap<String, Vec<SnapshotPoint>>,
 }
 
+/// SQLite key for the user's `priceThresholdPerStack` override.
+pub const PRICE_THRESHOLD_SETTING: &str = "price-threshold";
+
+/// A chart column under the mouse: the column index and the time/value readout to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChartHover {
+    pub column: u16,
+    pub text: String,
+}
+
 /// Things a click or key can do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -148,6 +158,8 @@ pub enum Action {
     SetBreakdownMode(BreakdownMode),
     /// Mouse moved onto (`Some`) or off (`None`) a Breakdown icon.
     HoverBreakdown(Option<String>),
+    /// Mouse moved onto (`Some`) or off (`None`) a chart column.
+    HoverChart(Option<ChartHover>),
     /// Clicking a Breakdown icon: show every item in that category. Clicking the same
     /// category again clears the filter.
     FilterByCategory(String),
@@ -176,6 +188,11 @@ pub enum Action {
     SearchInput(char),
     SearchBackspace,
     ToggleFilters,
+    ToggleSettings,
+    SettingsInput(char),
+    SettingsBackspace,
+    SaveSettings,
+    ClearThreshold,
     FilterMinInput(char),
     FilterMinBackspace,
     CycleFilterCategory(i32),
@@ -273,6 +290,15 @@ pub struct AppState {
     pub row_cursor: usize,
     /// Category whose Breakdown icon the mouse is currently over, if any.
     pub hovered_breakdown: Option<String>,
+    /// Chart column under the mouse, if any.
+    pub hovered_chart: Option<ChartHover>,
+    /// Minimum stack value in chaos sent to Wealthy Exile's sync. `None` uses the site's value.
+    pub price_threshold: Option<f64>,
+    /// Set after Save/Clear so the I/O loop persists the value and updates the sync config.
+    pub pending_settings: bool,
+    pub settings_open: bool,
+    pub settings_input: String,
+    pub settings_error: Option<String>,
     /// Item name waiting for the I/O loop to send an OSC 52 clipboard sequence.
     pub pending_clipboard: Option<String>,
     pub selected_snapshot: Option<i64>,
@@ -350,6 +376,12 @@ impl AppState {
             scroll: 0,
             row_cursor: 0,
             hovered_breakdown: None,
+            hovered_chart: None,
+            price_threshold: None,
+            pending_settings: false,
+            settings_open: false,
+            settings_input: String::new(),
+            settings_error: None,
             pending_clipboard: None,
             selected_snapshot: None,
             pending_snapshot: None,
@@ -432,6 +464,7 @@ impl AppState {
         self.excluded.clear();
         self.scroll = 0;
         self.row_cursor = 0;
+        self.hovered_chart = None;
         self.status_message = None;
         self.status_message_until = None;
         self.status_error = None;
@@ -443,6 +476,7 @@ impl AppState {
         self.selected_tab = None;
         self.scroll = 0;
         self.row_cursor = 0;
+        self.hovered_chart = None;
         self.set_message("Back to live data", self.now);
     }
 
@@ -598,6 +632,7 @@ impl AppState {
         self.read_at = data.read_at;
         self.data = data;
         self.prices = prices;
+        self.hovered_chart = None;
         self.set_history(history, now);
         self.syncing = false;
         self.pending_sync = false;
@@ -644,6 +679,7 @@ impl AppState {
         self.snapshot_id = snapshot_id;
         self.data = data;
         self.prices = prices;
+        self.hovered_chart = None;
         self.now = now;
         self.syncing = false;
         self.pending_sync = false;
@@ -831,9 +867,13 @@ fn next_choice<T: Clone + PartialEq>(
 pub fn update(state: &mut AppState, action: Action) {
     match action {
         Action::Quit | Action::ScrollTarget => {}
-        Action::SetChartMode(mode) => state.chart_mode = mode,
+        Action::SetChartMode(mode) => {
+            state.chart_mode = mode;
+            state.hovered_chart = None;
+        }
         Action::SetBreakdownMode(mode) => state.breakdown_mode = mode,
         Action::HoverBreakdown(category) => state.hovered_breakdown = category,
+        Action::HoverChart(hover) => state.hovered_chart = hover,
         Action::FilterByCategory(category) => {
             if state.filters.category.as_deref() == Some(category.as_str()) {
                 state.filters.category = None;
@@ -852,16 +892,21 @@ pub fn update(state: &mut AppState, action: Action) {
             state.scroll = 0;
             state.row_cursor = 0;
         }
-        Action::SetRange(range) => state.range = range,
+        Action::SetRange(range) => {
+            state.range = range;
+            state.hovered_chart = None;
+        }
         Action::SetView(view) => {
             state.view = view;
             state.scroll = 0;
+            state.hovered_chart = None;
         }
         Action::SelectTab(tab) => {
             state.selected_tab = tab;
             state.filters.tab = None;
             state.scroll = 0;
             state.row_cursor = 0;
+            state.hovered_chart = None;
         }
         Action::CycleTab(delta) => {
             let mut choices: Vec<Option<String>> = vec![None];
@@ -871,6 +916,7 @@ pub fn update(state: &mut AppState, action: Action) {
             state.filters.tab = None;
             state.scroll = 0;
             state.row_cursor = 0;
+            state.hovered_chart = None;
         }
         Action::Sort(column) => {
             if state.sort.column == column {
@@ -995,12 +1041,71 @@ pub fn update(state: &mut AppState, action: Action) {
             state.filters_open = !state.filters_open;
             state.search_focused = false;
             if state.filters_open {
+                state.settings_open = false;
                 state.filters.min_input = if state.filters.min_total_chaos > 0.0 {
                     format!("{}", state.filters.min_total_chaos)
                 } else {
                     String::new()
                 };
             }
+        }
+        Action::ToggleSettings => {
+            state.settings_open = !state.settings_open;
+            state.search_focused = false;
+            if state.settings_open {
+                state.filters_open = false;
+                state.settings_input = state
+                    .price_threshold
+                    .map(|value| format!("{value}"))
+                    .unwrap_or_default();
+                state.settings_error = None;
+            }
+        }
+        Action::SettingsInput(character) => {
+            if state.settings_input.len() < 12 {
+                state.settings_input.push(character);
+                state.settings_error = None;
+            }
+        }
+        Action::SettingsBackspace => {
+            state.settings_input.pop();
+            state.settings_error = None;
+        }
+        Action::SaveSettings => {
+            let text = state.settings_input.trim().to_owned();
+            if text.is_empty() {
+                state.price_threshold = None;
+            } else {
+                match text.parse::<f64>() {
+                    Ok(value) if value.is_finite() && value >= 0.0 => {
+                        state.price_threshold = Some(value);
+                    }
+                    _ => {
+                        state.settings_error =
+                            Some("Enter a number of chaos ≥ 0, or leave it blank".to_owned());
+                        return;
+                    }
+                }
+            }
+            state.pending_settings = true;
+            state.settings_open = false;
+            let message = match state.price_threshold {
+                Some(value) => {
+                    format!("Price threshold set to {value} chaos — applies on next Sync")
+                }
+                None => "Price threshold cleared — using Wealthy Exile's value".to_owned(),
+            };
+            state.set_message(message, state.now);
+        }
+        Action::ClearThreshold => {
+            state.settings_input.clear();
+            state.price_threshold = None;
+            state.settings_error = None;
+            state.pending_settings = true;
+            state.set_message(
+                "Price threshold cleared — using Wealthy Exile's value",
+                state.now,
+            );
         }
         Action::FilterMinInput(character) => {
             if state.filters.min_input.len() < 12 {
@@ -1291,6 +1396,49 @@ mod tests {
         assert_eq!(before - state.visible_total_chaos(), 394.0);
         let breakdown_total: f64 = state.breakdown().iter().map(|slice| slice.chaos).sum();
         assert!((breakdown_total - state.visible_total_chaos()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn settings_edit_and_save_the_price_threshold() {
+        let mut state = state();
+        state.price_threshold = Some(2.0);
+        update(&mut state, Action::ToggleSettings);
+        assert!(state.settings_open);
+        assert_eq!(state.settings_input, "2");
+
+        update(&mut state, Action::SettingsBackspace);
+        update(&mut state, Action::SettingsInput('1'));
+        update(&mut state, Action::SettingsInput('.'));
+        update(&mut state, Action::SettingsInput('5'));
+        update(&mut state, Action::SaveSettings);
+
+        assert!(!state.settings_open);
+        assert_eq!(state.price_threshold, Some(1.5));
+        assert!(state.pending_settings);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("applies on next Sync")
+        );
+
+        update(&mut state, Action::ToggleSettings);
+        update(&mut state, Action::ClearThreshold);
+        assert_eq!(state.price_threshold, None);
+        assert!(state.pending_settings);
+    }
+
+    #[test]
+    fn an_invalid_threshold_keeps_the_popup_open() {
+        let mut state = state();
+        update(&mut state, Action::ToggleSettings);
+        state.settings_input = ".".to_owned();
+        update(&mut state, Action::SaveSettings);
+        assert!(state.settings_open);
+        assert!(state.settings_error.is_some());
+        assert_eq!(state.price_threshold, None);
+        assert!(!state.pending_settings);
     }
 
     #[test]

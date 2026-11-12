@@ -106,6 +106,9 @@ impl std::fmt::Debug for ProviderSet {
 ///
 /// Only `mock` is implemented in Milestone 1/2. `poe1` and `live` fail loudly rather than quietly
 /// pretending to have data.
+// The arguments mirror the CLI/sync config one-for-one; a builder would add indirection without
+// hiding anything at the three call sites.
+#[allow(clippy::too_many_arguments)]
 pub fn for_source(
     source: crate::model::Source,
     seed: u64,
@@ -113,6 +116,7 @@ pub fn for_source(
     mock_items: usize,
     game: Game,
     allow_sync_post: bool,
+    price_threshold: Option<f64>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<ProviderSet, ProviderError> {
     match source {
@@ -132,7 +136,9 @@ pub fn for_source(
             })
         }
         crate::model::Source::Live => {
-            let config = wealthy::WealthyConfig::new(game, allow_sync_post).with_cancel(cancel);
+            let config = wealthy::WealthyConfig::new(game, allow_sync_post)
+                .with_price_threshold(price_threshold)
+                .with_cancel(cancel);
             let provider = wealthy::WealthyExileProvider::new(config)?;
             Ok(ProviderSet {
                 stash: Box::new(provider),
@@ -151,7 +157,7 @@ mod tests {
     fn every_source_can_be_constructed() {
         for source in [Source::Mock, Source::Poe1, Source::Live] {
             assert!(
-                for_source(source, 1, None, 28, Game::Poe1, false, None).is_ok(),
+                for_source(source, 1, None, 28, Game::Poe1, false, None, None).is_ok(),
                 "{source:?}"
             );
         }

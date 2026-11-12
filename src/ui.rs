@@ -11,7 +11,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
-use crate::app::{Action, AppState, BreakdownMode, ChartMode, LoginUi, SortColumn, ViewMode};
+use crate::app::{
+    Action, AppState, BreakdownMode, ChartHover, ChartMode, LoginUi, SortColumn, ViewMode,
+};
 use crate::hit::HitRegistry;
 use crate::icons::{ICON_WIDTH, IconRuntime, IconSize, category_colour, category_glyph};
 use crate::model::Game;
@@ -76,7 +78,10 @@ pub fn render(
     // and mode changes. Popups never get images drawn under them.
     icons.begin_frame(
         frame,
-        !state.filters_open && state.session_prompt.is_none() && state.status_error.is_none(),
+        !state.filters_open
+            && !state.settings_open
+            && state.session_prompt.is_none()
+            && state.status_error.is_none(),
     );
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
         render_too_small(area, frame);
@@ -124,6 +129,9 @@ pub fn render(
     if state.filters_open {
         render_filters(state, hits, frame, area);
     }
+    if state.settings_open {
+        render_settings(state, hits, frame, area);
+    }
     if state.session_prompt.is_some() {
         render_session_prompt(state, hits, frame, area);
     }
@@ -138,7 +146,11 @@ fn render_breakdown_tooltip(
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
-    if state.filters_open || state.session_prompt.is_some() || state.status_error.is_some() {
+    if state.filters_open
+        || state.settings_open
+        || state.session_prompt.is_some()
+        || state.status_error.is_some()
+    {
         return;
     }
     let Some(category) = state.hovered_breakdown.as_deref() else {
@@ -494,10 +506,15 @@ fn render_wealth(
         inner.width,
         (inner.y + inner.height).saturating_sub(y),
     );
-    render_chart(state, frame, chart_area);
+    render_chart(state, hits, frame, chart_area);
 }
 
-fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
+fn render_chart(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
     if area.height < 4 || area.width < 12 {
         return;
     }
@@ -562,18 +579,29 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         min_y = min_y.max(0.0);
     }
 
+    // Hourly values start at the second snapshot, so label the range the plotted values cover.
     let x_labels = [
-        timefmt::format_date_short(points.first().map(|point| point.taken_at).unwrap_or(0)),
-        timefmt::format_date_short(points.last().map(|point| point.taken_at).unwrap_or(0)),
+        timefmt::format_date_short(values.first().map(|(x, _)| *x as i64).unwrap_or(0)),
+        timefmt::format_date_short(values.last().map(|(x, _)| *x as i64).unwrap_or(0)),
     ];
     render_braille_area(
         frame,
+        hits,
         area,
         &values,
         min_y,
         max_y,
         state.chart_mode,
         &x_labels,
+        if state.filters_open
+            || state.settings_open
+            || state.session_prompt.is_some()
+            || state.status_error.is_some()
+        {
+            None
+        } else {
+            state.hovered_chart.as_ref()
+        },
     );
 }
 
@@ -615,6 +643,17 @@ fn braille_bit(column: u16, row: u16) -> u8 {
     }
 }
 
+/// Linear interpolation between samples by horizontal progress (`0.0` first, `1.0` last).
+fn sample_value(values: &[(f64, f64)], progress: f64) -> f64 {
+    let last = (values.len() - 1) as f64;
+    let scaled = progress.clamp(0.0, 1.0) * last;
+    let index = (scaled.floor() as usize).min(values.len() - 2);
+    let fraction = scaled - index as f64;
+    let (_, start) = values[index];
+    let (_, end) = values[index + 1];
+    start + (end - start) * fraction
+}
+
 /// Draws the area under the line through the samples: neighbouring points are linearly
 /// interpolated across every braille sub-column and filled down to the bottom of the chart, in
 /// both Total and Hourly mode. Braille gives 2×4 sub-cells per character. The fill is green where
@@ -640,21 +679,15 @@ impl Widget for BrailleArea<'_> {
                 .round()
                 .clamp(0.0, (sub_height - 1) as f64) as i32
         };
-        let last = (self.values.len() - 1) as f64;
         // Follow the line between the two surrounding samples, independent of how sparse the
         // snapshots are. The last sample lands on the right edge.
         let value_at = |column: f64| -> f64 {
             let progress = if sub_width > 1 {
-                (column / (sub_width - 1) as f64).clamp(0.0, 1.0)
+                column / (sub_width - 1) as f64
             } else {
                 0.0
             };
-            let scaled = progress * last;
-            let index = (scaled.floor() as usize).min(self.values.len() - 2);
-            let fraction = scaled - index as f64;
-            let (_, start) = self.values[index];
-            let (_, end) = self.values[index + 1];
-            start + (end - start) * fraction
+            sample_value(self.values, progress)
         };
 
         let mut dots = vec![0u8; width * height];
@@ -701,12 +734,14 @@ impl Widget for BrailleArea<'_> {
 #[allow(clippy::too_many_arguments)]
 fn render_braille_area(
     frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
     area: Rect,
     values: &[(f64, f64)],
     min_y: f64,
     max_y: f64,
     mode: ChartMode,
     x_labels: &[String; 2],
+    hovered: Option<&ChartHover>,
 ) {
     if area.width < 6 || area.height < 2 {
         return;
@@ -760,6 +795,48 @@ fn render_braille_area(
             .alignment(Alignment::Right)
             .style(label_style),
         dates,
+    );
+
+    // One hover target per chart cell column; the readout interpolates the same line the bars use.
+    let first_x = values.first().map(|(x, _)| *x).unwrap_or(0.0);
+    let last_x = values.last().map(|(x, _)| *x).unwrap_or(first_x + 1.0);
+    for column in 0..plot.width {
+        let progress = (f64::from(column) + 0.5) / f64::from(plot.width);
+        let taken_at = first_x + (last_x - first_x) * progress;
+        let value = sample_value(values, progress);
+        let text = match mode {
+            ChartMode::Total => format!(
+                "{}  {}",
+                timefmt::format_utc(taken_at as i64),
+                money::format_divines(value)
+            ),
+            ChartMode::Hourly => format!(
+                "{}  {}/h",
+                timefmt::format_utc(taken_at as i64),
+                money::format_divines(value)
+            ),
+        };
+        hits.push(
+            Rect::new(plot.x + column, plot.y, 1, plot.height),
+            Action::HoverChart(Some(ChartHover { column, text })),
+        );
+    }
+    let Some(hover) = hovered.filter(|hover| hover.column < plot.width) else {
+        return;
+    };
+    let width = (display_width(&hover.text) + 2).min(area.width as usize) as u16;
+    let x = (plot.x + hover.column).min(area.x + area.width.saturating_sub(width));
+    let rect = Rect::new(x, plot.y, width, 1);
+    hits.push(rect, Action::HoverChart(Some(hover.clone())));
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(format!(" {} ", hover.text)).style(
+            Style::default()
+                .bg(Color::Rgb(64, 64, 64))
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        ),
+        rect,
     );
 }
 
@@ -826,8 +903,10 @@ fn render_breakdown(
         return;
     }
     let cell_width = ideal_cell_width.min(grid_area.width);
-    let overlay_open =
-        state.filters_open || state.session_prompt.is_some() || state.status_error.is_some();
+    let overlay_open = state.filters_open
+        || state.settings_open
+        || state.session_prompt.is_some()
+        || state.status_error.is_some();
     if !overlay_open {
         icons.ensure_visible_sized(
             slices
@@ -1121,7 +1200,8 @@ fn render_toolbar(
     let search_width = if wide {
         26.min(area.width / 3)
     } else {
-        area.width.saturating_sub(11)
+        // Leave room for [Filters] and [Settings] on the same row.
+        area.width.saturating_sub(23)
     };
     let mut x = area.x;
     let search = format!(
@@ -1150,6 +1230,16 @@ fn render_toolbar(
     let filters_rect = Rect::new(x, area.y, display_width(filters) as u16, 1);
     frame.render_widget(Paragraph::new(filters), filters_rect);
     hits.push(filters_rect, Action::ToggleFilters);
+    x += filters_rect.width + 1;
+
+    let settings = if state.settings_open {
+        "[Settings*]"
+    } else {
+        "[Settings]"
+    };
+    let settings_rect = Rect::new(x, area.y, display_width(settings) as u16, 1);
+    frame.render_widget(Paragraph::new(settings), settings_rect);
+    hits.push(settings_rect, Action::ToggleSettings);
 
     let sync_label: String = if state.is_historical() {
         "[Sync disabled]".to_owned()
@@ -1546,6 +1636,61 @@ fn render_filters(
         hits.push(
             Rect::new(inner.x + inner.width.saturating_sub(7), inner.y + 5, 7, 1),
             Action::ToggleFilters,
+        );
+    }
+}
+
+fn render_settings(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    // Clicking outside the popup closes it without saving.
+    hits.push(area, Action::ToggleSettings);
+    let width = area.width.saturating_sub(4).clamp(44, 64);
+    let height = 9.min(area.height);
+    let x = area.x + (area.width.saturating_sub(width)) / 2;
+    let y = area.y + (area.height.saturating_sub(height)) / 2;
+    let rect = Rect::new(x, y, width, height);
+    frame.render_widget(Clear, rect);
+    let block = Block::bordered().title(" Settings ");
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+
+    let input = if state.settings_input.is_empty() {
+        "(site default)".to_owned()
+    } else {
+        state.settings_input.clone()
+    };
+    let detail = match &state.settings_error {
+        Some(error) => Line::from(Span::styled(error.clone(), Style::default().fg(Color::Red))),
+        None => Line::from(Span::styled(
+            "Applies on the next Sync (live source).",
+            Style::default().fg(Color::Gray),
+        )),
+    };
+    let lines = vec![
+        Line::from("Price threshold per stack (chaos)"),
+        Line::from(format!("[{input}]")),
+        Line::from(Span::styled(
+            "Blank uses Wealthy Exile's value.",
+            Style::default().fg(Color::Gray),
+        )),
+        detail,
+        Line::from(""),
+        Line::from("[Save]       [Clear]       [Close]"),
+    ];
+    frame.render_widget(Paragraph::new(lines), inner);
+    if inner.height >= 6 {
+        hits.push(Rect::new(inner.x, inner.y + 5, 6, 1), Action::SaveSettings);
+        hits.push(
+            Rect::new(inner.x + 13, inner.y + 5, 7, 1),
+            Action::ClearThreshold,
+        );
+        hits.push(
+            Rect::new(inner.x + inner.width.saturating_sub(7), inner.y + 5, 7, 1),
+            Action::ToggleSettings,
         );
     }
 }

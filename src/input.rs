@@ -35,6 +35,24 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
+    if state.settings_open {
+        let action = match key.code {
+            KeyCode::Esc => Some(Action::ToggleSettings),
+            KeyCode::Enter => Some(Action::SaveSettings),
+            KeyCode::Backspace => Some(Action::SettingsBackspace),
+            KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
+                Some(Action::SettingsInput(character))
+            }
+            KeyCode::Char('x') => Some(Action::ClearThreshold),
+            KeyCode::Char('q') => return true,
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
     if state.filters_open {
         let action = match key.code {
             KeyCode::Esc => Some(Action::ToggleFilters),
@@ -76,6 +94,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Esc | KeyCode::Char('q') => return true,
         KeyCode::Char('/') => Some(Action::FocusSearch),
         KeyCode::Char('f') => Some(Action::ToggleFilters),
+        KeyCode::Char('t') => Some(Action::ToggleSettings),
         KeyCode::Char('m') => Some(Action::SetChartMode(match state.chart_mode {
             ChartMode::Total => ChartMode::Hourly,
             ChartMode::Hourly => ChartMode::Total,
@@ -129,6 +148,13 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
     };
     if state.hovered_breakdown != hovered {
         crate::app::update(state, Action::HoverBreakdown(hovered));
+    }
+    let hovered_chart = match &action {
+        Some(Action::HoverChart(hover)) => hover.clone(),
+        _ => None,
+    };
+    if state.hovered_chart != hovered_chart {
+        crate::app::update(state, Action::HoverChart(hovered_chart));
     }
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left) => {
@@ -454,6 +480,18 @@ mod tests {
         assert_eq!(state.pending_clipboard.as_deref(), Some(name.as_str()));
         let expected = format!("Copied {name}");
         assert_eq!(state.status_message.as_deref(), Some(expected.as_str()));
+    }
+
+    #[test]
+    fn t_opens_settings_and_enter_saves_the_threshold() {
+        let mut state = state();
+        handle_key(&mut state, key(KeyCode::Char('t')));
+        assert!(state.settings_open);
+        handle_key(&mut state, key(KeyCode::Char('5')));
+        handle_key(&mut state, key(KeyCode::Enter));
+        assert!(!state.settings_open);
+        assert_eq!(state.price_threshold, Some(5.0));
+        assert!(state.pending_settings);
     }
 
     #[test]

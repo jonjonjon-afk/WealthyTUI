@@ -107,6 +107,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
         },
     );
     state.site_sync = previous.site_sync;
+    state.price_threshold = previous.price_threshold;
     state
 }
 
@@ -163,6 +164,16 @@ pub fn run(
     loop {
         icons.poll();
         load_pending_snapshot(state, store);
+        if state.pending_settings {
+            state.pending_settings = false;
+            let value = state.price_threshold.map(|value| value.to_string());
+            match store.set_setting(crate::app::PRICE_THRESHOLD_SETTING, value.as_deref()) {
+                Ok(()) => config.price_threshold = state.price_threshold,
+                Err(error) => {
+                    state.status_error = Some(format!("Could not save settings: {error}"));
+                }
+            }
+        }
 
         if let Some(game) = state.pending_game.take() {
             let now = crate::SystemClock.now();

@@ -92,6 +92,13 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE snapshots ADD COLUMN partial INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE snapshot_tabs ADD COLUMN stale INTEGER NOT NULL DEFAULT 0;
     "#,
+    // v4 — local app settings (for example the sync price threshold).
+    r#"
+    CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    "#,
 ];
 
 /// Latest schema version this build knows about.
@@ -150,6 +157,34 @@ impl Store {
             transaction.commit()?;
             tracing::debug!(version = next + 1, "applied database migration");
         }
+    }
+
+    /// Read a local setting. Missing keys return `None`.
+    pub fn setting(&self, key: &str) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    /// Write or delete a local setting.
+    pub fn set_setting(&self, key: &str, value: Option<&str>) -> Result<(), StoreError> {
+        match value {
+            Some(value) => {
+                self.conn.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )?;
+            }
+            None => {
+                self.conn
+                    .execute("DELETE FROM settings WHERE key = ?1", [key])?;
+            }
+        }
+        Ok(())
     }
 
     pub fn schema_version(&self) -> Result<i64, StoreError> {
@@ -545,6 +580,23 @@ mod tests {
             second.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
             1
         );
+    }
+
+    #[test]
+    fn settings_round_trip_and_delete() {
+        let (_dir, store) = store();
+        assert_eq!(store.setting("price-threshold").unwrap(), None);
+        store
+            .set_setting("price-threshold", Some("2.5"))
+            .expect("write setting");
+        assert_eq!(
+            store.setting("price-threshold").unwrap().as_deref(),
+            Some("2.5")
+        );
+        store
+            .set_setting("price-threshold", None)
+            .expect("delete setting");
+        assert_eq!(store.setting("price-threshold").unwrap(), None);
     }
 
     #[test]

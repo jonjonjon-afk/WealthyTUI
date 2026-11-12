@@ -187,6 +187,7 @@ mod tests {
             timeout: std::time::Duration::from_secs(2),
             re_read_delay: std::time::Duration::ZERO,
             site_sync_timeout: std::time::Duration::from_secs(5),
+            price_threshold: None,
             cancel: None,
         })
         .unwrap()
@@ -236,6 +237,7 @@ mod tests {
             timeout: std::time::Duration::from_secs(2),
             re_read_delay: std::time::Duration::ZERO,
             site_sync_timeout: std::time::Duration::from_secs(5),
+            price_threshold: None,
             cancel: None,
         })
         .unwrap()

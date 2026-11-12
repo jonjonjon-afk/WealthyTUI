@@ -140,6 +140,7 @@ fn a_failing_request_keeps_the_cookie_out_of_the_log_and_the_ui() {
             timeout: std::time::Duration::from_secs(2),
             re_read_delay: std::time::Duration::ZERO,
             site_sync_timeout: std::time::Duration::from_secs(5),
+            price_threshold: None,
             cancel: None,
         })
         .unwrap()
