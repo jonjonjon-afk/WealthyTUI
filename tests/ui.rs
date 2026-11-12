@@ -737,6 +737,39 @@ fn hovering_a_breakdown_icon_shows_the_category_tooltip() {
 }
 
 #[test]
+fn clicking_a_breakdown_icon_filters_the_table_to_that_category() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    let (_, hits) = render(&state, 110, 100);
+    let rect = action_rect(
+        &hits,
+        &Action::HoverBreakdown(Some("Divination Cards".to_owned())),
+    );
+    let mouse = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: rect.x + rect.width / 2,
+        row: rect.y + rect.height / 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+
+    assert_eq!(state.filters.category.as_deref(), Some("Divination Cards"));
+    let items = state.visible_items();
+    assert!(
+        !items.is_empty(),
+        "the mock data must have divination cards"
+    );
+    assert!(
+        items.iter().all(|item| item.category == "Divination Cards"),
+        "{:?}",
+        items
+            .iter()
+            .map(|item| item.category.as_str())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn images_are_not_drawn_under_the_filters_popup() {
     let mut state = state_for(Source::Mock);
     let url = "https://web.poecdn.com/icon.png";

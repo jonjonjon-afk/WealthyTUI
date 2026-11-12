@@ -157,7 +157,8 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 - Click any button, tab, column header, item row, snapshot row or checkbox.
 - Clicking an item copies its name to the clipboard.
 - The scroll wheel moves the table under the cursor.
-- Hover a breakdown icon to see its category.
+- Hover a breakdown icon to see its category; click it to show only that category in the table
+  (click the same icon again to clear).
 - Clicking empty space does nothing.
 - On Kitty, **hold Shift while dragging** to select text the normal way.
 

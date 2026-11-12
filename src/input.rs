@@ -135,6 +135,12 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
             if let Some(action) = action
                 && action != Action::ScrollTarget
             {
+                // Breakdown icons are registered as hover targets; a click on one filters
+                // the item table by that category.
+                let action = match action {
+                    Action::HoverBreakdown(Some(category)) => Action::FilterByCategory(category),
+                    other => other,
+                };
                 crate::app::update(state, action);
             }
         }
@@ -415,6 +421,28 @@ mod tests {
         assert_eq!(state.hovered_breakdown.as_deref(), Some("Divination Cards"));
         handle_mouse(&mut state, moved(10, 4), &hits);
         assert_eq!(state.hovered_breakdown, None);
+    }
+
+    #[test]
+    fn clicking_a_breakdown_icon_filters_its_category() {
+        let mut state = state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(3, 4, 4, 2),
+            Action::HoverBreakdown(Some("Currency".to_owned())),
+        );
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 4,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, click, &hits);
+        assert_eq!(state.filters.category.as_deref(), Some("Currency"));
+        assert_eq!(state.visible_items().len(), 2);
+
+        handle_mouse(&mut state, click, &hits);
+        assert_eq!(state.filters.category, None);
     }
 
     #[test]

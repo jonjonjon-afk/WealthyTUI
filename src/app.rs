@@ -148,6 +148,9 @@ pub enum Action {
     SetBreakdownMode(BreakdownMode),
     /// Mouse moved onto (`Some`) or off (`None`) a Breakdown icon.
     HoverBreakdown(Option<String>),
+    /// Clicking a Breakdown icon: show every item in that category. Clicking the same
+    /// category again clears the filter.
+    FilterByCategory(String),
     SetRange(Range),
     SetView(ViewMode),
     SelectTab(Option<String>),
@@ -831,6 +834,24 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::SetChartMode(mode) => state.chart_mode = mode,
         Action::SetBreakdownMode(mode) => state.breakdown_mode = mode,
         Action::HoverBreakdown(category) => state.hovered_breakdown = category,
+        Action::FilterByCategory(category) => {
+            if state.filters.category.as_deref() == Some(category.as_str()) {
+                state.filters.category = None;
+                state.set_message("Showing all categories", state.now);
+            } else {
+                // "Every tracked item of that sort" means dropping the other narrowings:
+                // tab chip, search text, minimum value and tab filter.
+                state.filters.clear();
+                state.filters.category = Some(category.clone());
+                state.set_message(format!("Showing {category}"), state.now);
+            }
+            state.selected_tab = None;
+            state.search.clear();
+            state.search_focused = false;
+            state.view = ViewMode::Tabs;
+            state.scroll = 0;
+            state.row_cursor = 0;
+        }
         Action::SetRange(range) => state.range = range,
         Action::SetView(view) => {
             state.view = view;
@@ -1286,6 +1307,38 @@ mod tests {
         assert_eq!(state.visible_items().len(), 2);
         state.filters.tab = Some("Misc Stash".to_owned());
         assert_eq!(state.visible_items().len(), 0);
+    }
+
+    #[test]
+    fn clicking_a_breakdown_icon_shows_every_item_of_that_category() {
+        let mut state = state();
+        state.selected_tab = Some("Misc Stash".to_owned());
+        state.search = "chaos".to_owned();
+        state.filters.min_total_chaos = 10.0;
+        state.view = ViewMode::Snapshots;
+
+        update(&mut state, Action::FilterByCategory("Currency".to_owned()));
+
+        assert_eq!(state.filters.category.as_deref(), Some("Currency"));
+        assert_eq!(state.selected_tab, None);
+        assert!(state.search.is_empty());
+        assert_eq!(state.filters.min_total_chaos, 0.0);
+        assert_eq!(state.view, ViewMode::Tabs);
+        assert_eq!(state.status_message.as_deref(), Some("Showing Currency"));
+        let names: Vec<&str> = state
+            .visible_items()
+            .iter()
+            .map(|item| item.name.as_str())
+            .collect();
+        assert_eq!(names, ["Divine Orb", "Chaos Orb", "Scroll of Wisdom"]);
+
+        // Clicking the same icon again clears the filter.
+        update(&mut state, Action::FilterByCategory("Currency".to_owned()));
+        assert_eq!(state.filters.category, None);
+        assert_eq!(
+            state.status_message.as_deref(),
+            Some("Showing all categories")
+        );
     }
 
     #[test]
