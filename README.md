@@ -1,4 +1,4 @@
-# stash-tui
+# WealthyTUI
 
 A terminal dashboard for your Path of Exile stash. It reads your stash, looks up prices, and tells
 you what your stuff is worth in **Divine Orbs** — right now, per hour, and over the last day, week
