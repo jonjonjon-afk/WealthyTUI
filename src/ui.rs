@@ -657,16 +657,20 @@ impl Widget for BrailleBars<'_> {
                 .clamp(0.0, (sub_height - 1) as f64) as i32
         };
         let baseline_y = y_of(self.baseline);
-        let last = (self.values.len() - 1) as f64;
-        let spacing = (sub_width - 1) as f64 / last;
-        // 1–3 sub-cells wide: wide bars with few samples, a fine comb with many.
-        let half = ((spacing * 0.55) / 2.0).floor().clamp(0.0, 1.0) as i32;
+        let count = self.values.len();
 
         let mut dots = vec![0u8; width * height];
         for (index, (_, value)) in self.values.iter().enumerate() {
-            let center = (index as f64 / last * (sub_width - 1) as f64).round() as i32;
-            let left = (center - half).max(0) as usize;
-            let right = (center + half).min(sub_width as i32 - 1) as usize;
+            // Every sample owns an equal slice of the full width, so the bars tile the chart
+            // edge to edge instead of leaving gaps when there are only a few snapshots.
+            let left = index * sub_width / count;
+            let right = ((index + 1) * sub_width / count)
+                .saturating_sub(1)
+                .max(left)
+                .min(sub_width - 1);
+            if left > right {
+                continue;
+            }
             let value_y = y_of(*value);
             let (top, bottom) = if value_y <= baseline_y {
                 (value_y, baseline_y)
@@ -1634,6 +1638,30 @@ mod tests {
         assert_eq!(format_percent(0.016), "1.6%");
         assert_eq!(format_percent(0.0001), "<0.1%");
         assert_eq!(format_percent(0.0), "0%");
+    }
+
+    #[test]
+    fn braille_bars_tile_the_full_width_even_with_few_samples() {
+        let values = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 4.0)];
+        let area = Rect::new(0, 0, 20, 4);
+        let mut buffer = Buffer::empty(area);
+        BrailleBars {
+            values: &values,
+            min_y: 0.0,
+            max_y: 4.0,
+            baseline: 0.0,
+        }
+        .render(area, &mut buffer);
+        for column in 0..area.width {
+            let filled = (0..area.height).any(|row| {
+                let symbol = buffer[(column, row)].symbol();
+                symbol
+                    .chars()
+                    .next()
+                    .is_some_and(|character| ('\u{2800}'..='\u{28ff}').contains(&character))
+            });
+            assert!(filled, "column {column} should contain a bar");
+        }
     }
 
     #[test]
