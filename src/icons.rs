@@ -113,6 +113,9 @@ pub struct IconRuntime {
     result_rx: Option<Receiver<IconResult>>,
     /// Rects where an image was rendered last frame; cleared at the start of the next frame.
     drawn: Vec<Rect>,
+    /// Popups covering part of the screen. Icons under them fall back to glyphs so an image is
+    /// never painted over a popup's text.
+    blocked: Vec<Rect>,
 }
 
 impl std::fmt::Debug for IconRuntime {
@@ -149,6 +152,7 @@ impl IconRuntime {
             next_worker: 0,
             result_rx: None,
             drawn: Vec::new(),
+            blocked: Vec::new(),
         }
     }
 
@@ -214,6 +218,7 @@ impl IconRuntime {
             next_worker: 0,
             result_rx: Some(result_rx),
             drawn: Vec::new(),
+            blocked: Vec::new(),
         }
     }
 
@@ -274,11 +279,12 @@ impl IconRuntime {
 
     /// Clear last frame's image cells before drawing. This removes Kitty placeholders on scroll,
     /// resize, mode changes and when a popup hides the table.
-    pub fn begin_frame(&mut self, frame: &mut Frame<'_>, allow_images: bool) {
+    pub fn begin_frame(&mut self, frame: &mut Frame<'_>, blocked: &[Rect]) {
         for rect in self.drawn.drain(..) {
             frame.render_widget(Clear, rect);
         }
-        self.allow_images = allow_images;
+        self.blocked.clear();
+        self.blocked.extend_from_slice(blocked);
     }
 
     /// Receive finished protocols. Call once per UI tick.
@@ -384,7 +390,9 @@ impl IconRuntime {
             return;
         }
         let rect = Rect::new(rect.x, rect.y, size.width, size.height);
+        let blocked = self.blocked.iter().any(|popup| overlaps(*popup, rect));
         if self.allow_images
+            && !blocked
             && let Some(url) = url
             && let Some(protocol) = self.protocols.get(&IconKey::new(url, size))
         {
@@ -397,6 +405,13 @@ impl IconRuntime {
             rect,
         );
     }
+}
+
+fn overlaps(a: Rect, b: Rect) -> bool {
+    a.x < b.x.saturating_add(b.width)
+        && b.x < a.x.saturating_add(a.width)
+        && a.y < b.y.saturating_add(b.height)
+        && b.y < a.y.saturating_add(a.height)
 }
 
 fn glyph_lines(text: &str, size: IconSize) -> Vec<Line<'static>> {
@@ -753,6 +768,69 @@ mod tests {
             category_colour("Unique Weapons")
         );
         assert_eq!(category_colour("Divination cards"), Color::Magenta);
+    }
+
+    #[test]
+    fn a_popup_blocks_images_only_where_it_overlaps() {
+        assert!(overlaps(
+            ratatui::layout::Rect::new(0, 0, 10, 10),
+            ratatui::layout::Rect::new(5, 5, 10, 10)
+        ));
+        assert!(!overlaps(
+            ratatui::layout::Rect::new(0, 0, 10, 10),
+            ratatui::layout::Rect::new(10, 0, 5, 5)
+        ));
+    }
+
+    #[test]
+    fn a_blocked_icon_falls_back_to_its_glyph() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+
+        let picker = Picker::halfblocks();
+        let protocol = picker
+            .new_protocol(
+                image::DynamicImage::new_rgba8(2, 2),
+                Size::new(2, 1),
+                Resize::Fit(None),
+            )
+            .expect("tiny protocol");
+        let url = "https://web.poecdn.com/blocked.png";
+        let size = IconSize::new(2, 1);
+        let mut runtime = IconRuntime::with_picker(picker, None);
+        runtime.cache_protocol_sized(url, size, protocol);
+
+        let backend = TestBackend::new(20, 5);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                runtime.begin_frame(frame, &[ratatui::layout::Rect::new(0, 0, 10, 5)]);
+                runtime.draw_sized(
+                    frame,
+                    ratatui::layout::Rect::new(1, 1, 2, 1),
+                    Some(url),
+                    Color::White,
+                    "X",
+                    size,
+                );
+            })
+            .unwrap();
+        assert!(runtime.drawn_rects().is_empty(), "image under the popup");
+
+        terminal
+            .draw(|frame| {
+                runtime.begin_frame(frame, &[]);
+                runtime.draw_sized(
+                    frame,
+                    ratatui::layout::Rect::new(1, 1, 2, 1),
+                    Some(url),
+                    Color::White,
+                    "X",
+                    size,
+                );
+            })
+            .unwrap();
+        assert_eq!(runtime.drawn_rects().len(), 1, "image outside the popup");
     }
 
     #[test]

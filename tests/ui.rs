@@ -884,13 +884,13 @@ fn clicking_a_breakdown_icon_filters_the_table_to_that_category() {
 }
 
 #[test]
-fn images_are_not_drawn_under_the_filters_popup() {
+fn popups_hide_only_the_images_they_cover() {
     let mut state = state_for(Source::Mock);
     let url = "https://web.poecdn.com/icon.png";
     for item in &mut state.data.items {
         item.icon_url = Some(url.to_owned());
     }
-    let mut icons = IconRuntime::glyph_column();
+    let mut icons = IconRuntime::with_picker(ratatui_image::picker::Picker::halfblocks(), None);
     icons.cache_protocol(url, halfblock_protocol());
 
     let (_, hits) = render_with_icons(&state, 110, 100, &mut icons);
@@ -904,26 +904,45 @@ fn images_are_not_drawn_under_the_filters_popup() {
         Some(Action::SelectRow(_))
     ));
 
+    // 110×100 Filters popup: width 54, height 9, centred.
+    let filters = ratatui::layout::Rect::new(28, 45, 54, 9);
     state.filters_open = true;
     let _ = render_with_icons(&state, 110, 100, &mut icons);
     assert!(
-        icons.drawn_rects().is_empty(),
+        !icons.drawn_rects().is_empty(),
+        "icons outside the popup must stay as images"
+    );
+    assert!(
+        icons
+            .drawn_rects()
+            .iter()
+            .all(|rect| rect.intersection(filters).area() == 0),
         "no image may be drawn under the popup"
     );
 
+    // The status line is not a popup; it must not hide any icons.
     state.filters_open = false;
     state.status_error = Some("Session expired".to_owned());
     let _ = render_with_icons(&state, 110, 100, &mut icons);
     assert!(
-        icons.drawn_rects().is_empty(),
-        "no image may be drawn under a status overlay"
+        !icons.drawn_rects().is_empty(),
+        "the status line must not hide icons"
     );
 
+    // 110×100 login prompt: 80×16 centred.
+    let login = ratatui::layout::Rect::new(15, 42, 80, 16);
     state.status_error = None;
     state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
     let _ = render_with_icons(&state, 110, 100, &mut icons);
     assert!(
-        icons.drawn_rects().is_empty(),
+        !icons.drawn_rects().is_empty(),
+        "icons outside the login prompt must stay as images"
+    );
+    assert!(
+        icons
+            .drawn_rects()
+            .iter()
+            .all(|rect| rect.intersection(login).area() == 0),
         "no image may be drawn under the login prompt"
     );
     state.session_prompt = None;

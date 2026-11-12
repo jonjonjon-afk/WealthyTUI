@@ -255,7 +255,7 @@ Each source gets its own database under your platform's data directory unless yo
 | Wrong league shown | Pass `--league <name>`. |
 | Totals show `n/a` | Ranges need at least two snapshots, at least 15 minutes apart, before per-hour numbers make sense. |
 | PoE2 says it's unavailable | Wealthy Exile doesn't expose PoE2 stashes yet. Use `--source mock` to explore offline. |
-| No item icons | Use Kitty or a compatible terminal, make sure `--no-icons` isn't set, and close any popup. |
+| No item icons | Use Kitty or a compatible terminal and make sure `--no-icons` isn't set. Icons covered by a popup show a glyph until it closes. |
 | "Terminal too small" | Make the window bigger — 110×100 is the comfortable size. |
 | Tests ask for a temporary HOME | Run `make check` instead of `cargo test`. |
 

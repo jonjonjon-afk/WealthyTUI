@@ -76,13 +76,7 @@ pub fn render(
     let area = frame.area();
     // Clear last frame's image cells first: this is what prevents Kitty ghosts on scroll, resize
     // and mode changes. Popups never get images drawn under them.
-    icons.begin_frame(
-        frame,
-        !state.filters_open
-            && !state.settings_open
-            && state.session_prompt.is_none()
-            && state.status_error.is_none(),
-    );
+    icons.begin_frame(frame, &popup_rects(state, area));
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
         render_too_small(area, frame);
         return;
@@ -136,6 +130,54 @@ pub fn render(
         render_session_prompt(state, hits, frame, area);
     }
     render_breakdown_tooltip(state, hits, frame, area);
+}
+
+fn centered_popup(area: Rect, width: u16, height: u16) -> Rect {
+    Rect::new(
+        area.x + area.width.saturating_sub(width) / 2,
+        area.y + area.height.saturating_sub(height) / 2,
+        width,
+        height,
+    )
+}
+
+fn filters_popup_rect(area: Rect) -> Rect {
+    centered_popup(
+        area,
+        area.width.saturating_sub(4).clamp(30, 54),
+        9.min(area.height),
+    )
+}
+
+fn settings_popup_rect(area: Rect) -> Rect {
+    centered_popup(
+        area,
+        area.width.saturating_sub(4).clamp(44, 64),
+        9.min(area.height),
+    )
+}
+
+fn session_popup_rect(area: Rect) -> Option<Rect> {
+    let width = area.width.saturating_sub(6).clamp(48, 80);
+    let height = 16u16.min(area.height.saturating_sub(2));
+    (area.width >= 48 && area.height >= height).then(|| centered_popup(area, width, height))
+}
+
+/// Popups whose text must stay above item images.
+fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
+    let mut rects = Vec::new();
+    if state.filters_open {
+        rects.push(filters_popup_rect(area));
+    }
+    if state.settings_open {
+        rects.push(settings_popup_rect(area));
+    }
+    if state.session_prompt.is_some()
+        && let Some(popup) = session_popup_rect(area)
+    {
+        rects.push(popup);
+    }
+    rects
 }
 
 /// Reveal the category name that the icon replaced while the mouse is over it. Drawn last so it is
@@ -201,17 +243,9 @@ fn render_session_prompt(
     let Some(prompt) = &state.session_prompt else {
         return;
     };
-    let width = area.width.saturating_sub(6).clamp(48, 80);
-    let height = 16u16.min(area.height.saturating_sub(2));
-    if area.width < 48 || area.height < height {
+    let Some(popup) = session_popup_rect(area) else {
         return;
-    }
-    let popup = Rect::new(
-        area.x + (area.width - width) / 2,
-        area.y + (area.height - height) / 2,
-        width,
-        height,
-    );
+    };
     frame.render_widget(Clear, popup);
     hits.push(popup, Action::CloseSessionPrompt);
     let block = Block::bordered()
@@ -903,19 +937,13 @@ fn render_breakdown(
         return;
     }
     let cell_width = ideal_cell_width.min(grid_area.width);
-    let overlay_open = state.filters_open
-        || state.settings_open
-        || state.session_prompt.is_some()
-        || state.status_error.is_some();
-    if !overlay_open {
-        icons.ensure_visible_sized(
-            slices
-                .iter()
-                .take(rows * columns)
-                .filter_map(|slice| slice.icon_url.as_deref()),
-            IconSize::new(icon_width, icon_height),
-        );
-    }
+    icons.ensure_visible_sized(
+        slices
+            .iter()
+            .take(rows * columns)
+            .filter_map(|slice| slice.icon_url.as_deref()),
+        IconSize::new(icon_width, icon_height),
+    );
     for (index, slice) in slices.iter().enumerate() {
         let column = index % columns;
         let row = index / columns;
@@ -1597,11 +1625,7 @@ fn render_filters(
 ) {
     // Clicking anywhere outside the popup closes it.
     hits.push(area, Action::ToggleFilters);
-    let width = area.width.saturating_sub(4).clamp(30, 54);
-    let height = 9.min(area.height);
-    let x = area.x + (area.width.saturating_sub(width)) / 2;
-    let y = area.y + (area.height.saturating_sub(height)) / 2;
-    let rect = Rect::new(x, y, width, height);
+    let rect = filters_popup_rect(area);
     frame.render_widget(Clear, rect);
     let block = Block::bordered().title(" Filters ");
     let inner = block.inner(rect);
@@ -1648,11 +1672,7 @@ fn render_settings(
 ) {
     // Clicking outside the popup closes it without saving.
     hits.push(area, Action::ToggleSettings);
-    let width = area.width.saturating_sub(4).clamp(44, 64);
-    let height = 9.min(area.height);
-    let x = area.x + (area.width.saturating_sub(width)) / 2;
-    let y = area.y + (area.height.saturating_sub(height)) / 2;
-    let rect = Rect::new(x, y, width, height);
+    let rect = settings_popup_rect(area);
     frame.render_widget(Clear, rect);
     let block = Block::bordered().title(" Settings ");
     let inner = block.inner(rect);
