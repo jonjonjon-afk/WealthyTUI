@@ -577,21 +577,26 @@ fn render_chart(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
     );
 }
 
-/// Chart direction: green while the line climbs, red while it falls, grey while it is flat.
-/// Brightness increases with height so the filled area does not become one flat block.
-fn trend_colour(direction: i8, t: f64) -> Color {
-    let (from, to) = match direction {
-        d if d > 0 => ((24, 96, 52), (96, 255, 140)),
-        d if d < 0 => ((104, 24, 28), (255, 92, 80)),
-        _ => ((70, 70, 82), (190, 190, 205)),
+/// Fades green (rising) through amber (flat) into red (falling), so turns on the line are a
+/// gradient instead of a hard colour boundary. Brightness increases with height so the filled
+/// area does not become one flat block.
+fn trend_colour(trend: f64, brightness: f64) -> Color {
+    const GREEN: (u8, u8, u8) = (96, 255, 140);
+    const AMBER: (u8, u8, u8) = (245, 196, 72);
+    const RED: (u8, u8, u8) = (255, 92, 80);
+    let trend = trend.clamp(-1.0, 1.0);
+    let (from, to, t) = if trend >= 0.0 {
+        (AMBER, GREEN, trend)
+    } else {
+        (RED, AMBER, 1.0 + trend)
     };
-    let blend = |start: u8, end: u8| -> u8 {
-        (f64::from(start) + (f64::from(end) - f64::from(start)) * t.clamp(0.0, 1.0)).round() as u8
-    };
+    let blend =
+        |start: u8, end: u8| -> f64 { f64::from(start) + (f64::from(end) - f64::from(start)) * t };
+    let dim = 0.5 + 0.5 * brightness.clamp(0.0, 1.0);
     Color::Rgb(
-        blend(from.0, to.0),
-        blend(from.1, to.1),
-        blend(from.2, to.2),
+        (blend(from.0, to.0) * dim).round() as u8,
+        (blend(from.1, to.1) * dim).round() as u8,
+        (blend(from.2, to.2) * dim).round() as u8,
     )
 }
 
@@ -636,14 +641,11 @@ impl Widget for BrailleArea<'_> {
                 .clamp(0.0, (sub_height - 1) as f64) as i32
         };
         let last = (self.values.len() - 1) as f64;
-
-        let mut dots = vec![0u8; width * height];
-        let mut directions = vec![0i8; width * height];
-        for column in 0..sub_width {
-            // Follow the line between the two surrounding samples, independent of how sparse
-            // the snapshots are. The last sample lands on the right edge.
+        // Follow the line between the two surrounding samples, independent of how sparse the
+        // snapshots are. The last sample lands on the right edge.
+        let value_at = |column: f64| -> f64 {
             let progress = if sub_width > 1 {
-                column as f64 / (sub_width - 1) as f64
+                (column / (sub_width - 1) as f64).clamp(0.0, 1.0)
             } else {
                 0.0
             };
@@ -652,26 +654,35 @@ impl Widget for BrailleArea<'_> {
             let fraction = scaled - index as f64;
             let (_, start) = self.values[index];
             let (_, end) = self.values[index + 1];
-            let direction = if end > start {
-                1
-            } else if end < start {
-                -1
-            } else {
-                0
-            };
-            let value = start + (end - start) * fraction;
-            let top = y_of(value);
+            start + (end - start) * fraction
+        };
+
+        let mut dots = vec![0u8; width * height];
+        for column in 0..sub_width {
+            let top = y_of(value_at(column as f64));
             let bottom = sub_height as i32 - 1;
             let cell_x = column / 2;
             let dot_x = (column % 2) as u16;
             for row in top..=bottom {
                 let cell_y = row as usize / 4;
                 let dot_y = (row as usize % 4) as u16;
-                let cell = cell_y * width + cell_x;
-                dots[cell] |= braille_bit(dot_x, dot_y);
-                directions[cell] = direction;
+                dots[cell_y * width + cell_x] |= braille_bit(dot_x, dot_y);
             }
         }
+
+        // A centred slope over a few sub-columns makes the colour cross-fade over roughly two
+        // cells around a peak or a trough instead of switching at a single column.
+        let fade = 5.0;
+        let unit = span / (sub_height - 1) as f64;
+        let trends: Vec<f64> = (0..width)
+            .map(|cell| {
+                let center = cell as f64 * 2.0 + 0.5;
+                let left = (center - fade).max(0.0);
+                let right = (center + fade).min((sub_width - 1) as f64);
+                let slope = (value_at(right) - value_at(left)) / (right - left).max(1.0);
+                (slope / unit / 0.25).clamp(-1.0, 1.0)
+            })
+            .collect();
 
         let rows = height.saturating_sub(1).max(1) as f64;
         for (index, mask) in dots.iter().enumerate() {
@@ -682,7 +693,7 @@ impl Widget for BrailleArea<'_> {
             let column = index % width;
             let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
             cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
-            cell.set_fg(trend_colour(directions[index], 1.0 - row as f64 / rows));
+            cell.set_fg(trend_colour(trends[column], 1.0 - row as f64 / rows));
         }
     }
 }
@@ -1647,20 +1658,27 @@ mod tests {
     }
 
     #[test]
-    fn trend_colours_are_green_up_red_down_and_grey_flat() {
+    fn trend_colours_fade_green_to_amber_to_red() {
         let rgb = |colour: Color| match colour {
             Color::Rgb(red, green, blue) => (red, green, blue),
             other => panic!("expected an RGB colour, got {other:?}"),
         };
-        let up = rgb(trend_colour(1, 0.5));
+        let up = rgb(trend_colour(1.0, 0.5));
         assert!(up.1 > up.0 && up.1 > up.2, "up should be green: {up:?}");
-        let down = rgb(trend_colour(-1, 0.5));
+        let flat = rgb(trend_colour(0.0, 0.5));
+        assert!(
+            flat.0 > flat.2 && flat.1 > flat.2,
+            "flat should be amber: {flat:?}"
+        );
+        let down = rgb(trend_colour(-1.0, 0.5));
         assert!(
             down.0 > down.1 && down.0 > down.2,
             "down should be red: {down:?}"
         );
-        let flat = rgb(trend_colour(0, 0.5));
-        assert!(flat.0 == flat.1, "flat should be grey: {flat:?}");
+        // The blend is continuous: halfway up is between amber and green, not a hard step.
+        let half = rgb(trend_colour(0.5, 0.5));
+        assert!(half.1 > flat.1, "halfway should be greener than flat");
+        assert!(half.0 < flat.0, "halfway should be less red than flat");
     }
 
     #[test]
