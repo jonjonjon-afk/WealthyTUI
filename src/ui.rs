@@ -954,8 +954,6 @@ struct Chip {
     action: Action,
     /// True when this tab is in the tracked set (drawn underlined).
     tracked: bool,
-    /// Provider tab id for the tracking toggle; `None` for the "All" chip.
-    tab_id: Option<String>,
 }
 
 fn chip(label: String, selected: bool, colour: Option<Color>, action: Action) -> Chip {
@@ -965,7 +963,6 @@ fn chip(label: String, selected: bool, colour: Option<Color>, action: Action) ->
         colour,
         action,
         tracked: false,
-        tab_id: None,
     }
 }
 
@@ -989,7 +986,6 @@ fn chip_list(state: &AppState) -> Vec<Chip> {
             Action::SelectTab(Some(tab.name.clone())),
         );
         entry.tracked = state.tracker.is_tracked(&tab.id);
-        entry.tab_id = Some(tab.id.clone());
         chips.push(entry);
     }
     chips
@@ -1069,12 +1065,9 @@ fn render_tabs(
                 Paragraph::new(Span::styled(text, style)),
                 Rect::new(x, y, *chip_width, 1),
             );
-            // A tracked chip toggles tracking; every other chip selects the table filter.
-            let action = match (&chip.tab_id, chip.tracked) {
-                (Some(id), true) => Action::TrackerToggleTab(id.clone()),
-                _ => chip.action.clone(),
-            };
-            hits.push(Rect::new(x, y, *chip_width, 1), action);
+            // A chip only changes the table filter. Tracking is changed in the tracker popup and
+            // saved there; a chip click must never trigger a sync.
+            hits.push(Rect::new(x, y, *chip_width, 1), chip.action.clone());
             x += chip_width + 1;
         }
     }

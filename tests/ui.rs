@@ -1391,18 +1391,38 @@ fn the_keyboard_opens_and_edits_the_tracker() {
 }
 
 #[test]
-fn tracked_chips_toggle_tracking_and_other_chips_filter() {
+fn chips_only_filter_the_table_and_never_save_or_sync() {
     let mut state = state_for(Source::Mock);
     let tab = state.tabs()[0].clone();
     state.tracker = stash_tui::tabs::TabTracker::from_tabs(
         &[(tab.id.clone(), tab.name.clone(), String::new())],
         std::slice::from_ref(&tab.id),
     );
+    let tracked_before = state.tracker.tracked_count();
     let (_, hits) = render(&state, 110, 100);
-    click_action(&mut state, &hits, &Action::TrackerToggleTab(tab.id.clone()));
-    assert_eq!(state.tracker.tracked_count(), 0, "a tracked chip untracks");
-    assert!(state.pending_tracker_save);
-    assert_eq!(state.selected_tab, None, "the table filter did not change");
+    click_action(
+        &mut state,
+        &hits,
+        &Action::SelectTab(Some(tab.name.clone())),
+    );
+    assert_eq!(
+        state.selected_tab.as_deref(),
+        Some(tab.name.as_str()),
+        "the chip changes the table filter"
+    );
+    assert_eq!(
+        state.tracker.tracked_count(),
+        tracked_before,
+        "a chip click must not change tracking"
+    );
+    assert!(
+        !state.pending_tracker_save,
+        "a chip click must not save tracks or start a sync"
+    );
+    assert!(
+        !state.pending_sync && !state.syncing,
+        "a chip click must not queue a sync"
+    );
 }
 
 #[test]

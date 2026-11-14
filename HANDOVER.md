@@ -88,6 +88,9 @@ The tracker footer is clickable. The UI advertises no keyboard shortcut labels; 
 next to Filters is the only search entry point. The league picker is a separate list popup over the
 tracker: click a league to choose it, scroll the wheel for long league lists.
 
+Tab chips only filter the table. They never change tracking and never start a sync; tracking is
+changed in the tracker popup, and a sync starts only from `[⟳ Sync]` or from saving tracked tabs.
+
 ---
 
 ## 3. Rate limits (important, verified live)

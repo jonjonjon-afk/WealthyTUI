@@ -195,8 +195,6 @@ pub enum Action {
     TrackerToggleRow(usize),
     TrackerClear,
     TrackerSave,
-    /// Toggle tracking for a tab by its provider id (tab chips).
-    TrackerToggleTab(String),
     /// Ask the I/O loop to fetch the account's leagues and the current league's tab list.
     TrackerRefresh,
     /// Switch the session to a league by id (the tab list follows).
@@ -1070,17 +1068,6 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.set_message(format!("Saving tracked tabs ({summary})…"), state.now);
             }
         }
-        Action::TrackerToggleTab(id) => match state.tracker.toggle_id(&id) {
-            Some(crate::tabs::TrackError::Full) => {
-                state.set_message(TRACKER_FULL_MESSAGE, state.now);
-            }
-            Some(crate::tabs::TrackError::Cleared) => {}
-            None => {
-                state.pending_tracker_save = true;
-                let summary = state.tracker.summary();
-                state.set_message(format!("Tracked tabs: {summary}"), state.now);
-            }
-        },
         Action::TrackerRefresh => {
             state.tracker_refresh_requested = true;
             state.set_message("Reading your leagues and tabs…", state.now);
