@@ -149,6 +149,12 @@ pub struct ChartHover {
     pub text: String,
 }
 
+/// The tab chip under the mouse. `None` is the `All` chip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChipHover {
+    pub tab: Option<String>,
+}
+
 /// Things a click or key can do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -157,6 +163,8 @@ pub enum Action {
     SetBreakdownMode(BreakdownMode),
     /// Mouse moved onto (`Some`) or off (`None`) a Breakdown icon.
     HoverBreakdown(Option<String>),
+    /// Mouse moved onto (`Some`) or off (`None`) a tab chip.
+    HoverChip(Option<ChipHover>),
     /// Mouse moved onto (`Some`) or off (`None`) a chart column.
     HoverChart(Option<ChartHover>),
     /// Clicking a Breakdown icon: show every item in that category. Clicking the same
@@ -288,6 +296,8 @@ pub struct AppState {
     pub row_cursor: usize,
     /// Category whose Breakdown icon the mouse is currently over, if any.
     pub hovered_breakdown: Option<String>,
+    /// Tab chip whose value tooltip is currently shown, if any.
+    pub hovered_chip: Option<ChipHover>,
     /// Chart column under the mouse, if any.
     pub hovered_chart: Option<ChartHover>,
     /// Tabs the user can track for this league and which are selected. Rebuilt when the synced tab
@@ -389,6 +399,7 @@ impl AppState {
             scroll: 0,
             row_cursor: 0,
             hovered_breakdown: None,
+            hovered_chip: None,
             hovered_chart: None,
             tracker: crate::tabs::TabTracker::default(),
             tracker_open: false,
@@ -838,6 +849,7 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::SetBreakdownMode(mode) => state.breakdown_mode = mode,
         Action::HoverBreakdown(category) => state.hovered_breakdown = category,
+        Action::HoverChip(chip) => state.hovered_chip = chip,
         Action::HoverChart(hover) => state.hovered_chart = hover,
         Action::FilterByCategory(category) => {
             if state.filters.category.as_deref() == Some(category.as_str()) {

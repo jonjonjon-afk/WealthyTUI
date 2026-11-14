@@ -1432,6 +1432,50 @@ fn chips_only_filter_the_table_and_never_save_or_sync() {
 }
 
 #[test]
+fn hovering_a_chip_shows_the_tab_total() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    let tab = state.tabs()[0].clone();
+    let total: f64 = state
+        .view_items()
+        .iter()
+        .filter(|item| item.tab == tab.name)
+        .map(|item| item.total_chaos())
+        .sum();
+    let expected = format!(
+        "{} · {}",
+        tab.name,
+        stash_tui::money::format_value(total, RATE)
+    );
+
+    let (_, hits) = render(&state, 110, 100);
+    let rect = hits
+        .iter()
+        .find(|(_, action)| {
+            matches!(action, Action::HoverChip(Some(chip)) if chip.tab.as_deref() == Some(tab.name.as_str()))
+        })
+        .map(|(rect, _)| *rect)
+        .expect("the tab chip is a hover target");
+    let moved = |column, row| MouseEvent {
+        kind: MouseEventKind::Moved,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, moved(rect.x + 1, rect.y), &hits);
+    assert!(state.hovered_chip.is_some());
+
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains(&expected), "missing chip tooltip: {screen}");
+
+    stash_tui::input::handle_mouse(&mut state, moved(0, 0), &hits);
+    assert!(
+        state.hovered_chip.is_none(),
+        "moving away clears the tooltip"
+    );
+}
+
+#[test]
 fn tracker_popup_110x100() {
     let mut state = state_for(Source::Mock);
     let available: Vec<(String, String, String)> = vec![

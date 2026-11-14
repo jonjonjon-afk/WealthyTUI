@@ -131,6 +131,7 @@ pub fn render(
         render_league_picker(state, hits, frame, area);
     }
     render_breakdown_tooltip(state, hits, frame, area);
+    render_chip_tooltip(state, hits, frame, area);
 }
 
 fn centered_popup(area: Rect, width: u16, height: u16) -> Rect {
@@ -236,6 +237,66 @@ fn render_breakdown_tooltip(
         ),
         rect,
     );
+}
+
+/// Show the total value of the tab chip under the mouse. Drawn last so it sits above the tabs and
+/// their neighbours, and hidden while any popup or error overlay is open.
+fn render_chip_tooltip(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    if state.filters_open
+        || state.settings_open
+        || state.tracker_open
+        || state.league_picker_open
+        || state.status_error.is_some()
+    {
+        return;
+    }
+    let Some(hovered) = state.hovered_chip.as_ref() else {
+        return;
+    };
+    let Some((anchor, _)) = hits
+        .iter()
+        .find(|(_, action)| matches!(action, Action::HoverChip(Some(chip)) if chip == hovered))
+    else {
+        return;
+    };
+    let label = hovered.tab.as_deref().unwrap_or("All tabs");
+    let total = chip_total_chaos(state, hovered.tab.as_deref());
+    let text = format!(
+        "{label} · {}",
+        money::format_value(total, state.view_rate())
+    );
+    let text = truncate_display(&text, area.width.saturating_sub(2) as usize);
+    let width = (display_width(&text) + 2) as u16;
+    if width > area.width {
+        return;
+    }
+    let rect = tooltip_rect(*anchor, width, area);
+    hits.push(rect, Action::HoverChip(Some(hovered.clone())));
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(format!(" {text} ")).style(
+            Style::default()
+                .bg(Color::Rgb(64, 64, 64))
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        ),
+        rect,
+    );
+}
+
+/// Total chaos value of one tab, or all tabs when `tab` is `None`.
+fn chip_total_chaos(state: &AppState, tab: Option<&str>) -> f64 {
+    state
+        .view_items()
+        .iter()
+        .filter(|item| tab.is_none_or(|tab| item.tab == tab))
+        .map(|item| item.total_chaos())
+        .sum()
 }
 
 /// One-line tooltip just below the icon, flipped above at the bottom edge and clamped on the right.
@@ -1179,7 +1240,13 @@ fn render_tabs(
             );
             // A chip only changes the table filter. Tracking is changed in the tracker popup and
             // saved there; a chip click must never trigger a sync.
-            hits.push(Rect::new(x, y, *chip_width, 1), chip.action.clone());
+            let rect = Rect::new(x, y, *chip_width, 1);
+            hits.push(rect, chip.action.clone());
+            let tab = match &chip.action {
+                Action::SelectTab(tab) => tab.clone(),
+                _ => None,
+            };
+            hits.push(rect, Action::HoverChip(Some(crate::app::ChipHover { tab })));
             x += chip_width + 1;
         }
     }

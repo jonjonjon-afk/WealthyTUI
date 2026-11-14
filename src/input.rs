@@ -174,6 +174,13 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
     if state.hovered_breakdown != hovered {
         crate::app::update(state, Action::HoverBreakdown(hovered));
     }
+    let hovered_chip = match &action {
+        Some(Action::HoverChip(chip)) => chip.clone(),
+        _ => None,
+    };
+    if state.hovered_chip != hovered_chip {
+        crate::app::update(state, Action::HoverChip(hovered_chip));
+    }
     let hovered_chart = match &action {
         Some(Action::HoverChart(hover)) => hover.clone(),
         _ => None,
@@ -186,10 +193,11 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
             if let Some(action) = action
                 && action != Action::ScrollTarget
             {
-                // Breakdown icons are registered as hover targets; a click on one filters
-                // the item table by that category.
+                // Breakdown icons and chips are registered as hover targets; clicking one
+                // performs its primary action.
                 let action = match action {
                     Action::HoverBreakdown(Some(category)) => Action::FilterByCategory(category),
+                    Action::HoverChip(Some(chip)) => Action::SelectTab(chip.tab),
                     other => other,
                 };
                 crate::app::update(state, action);
