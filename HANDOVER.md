@@ -1,4 +1,4 @@
-# HANDOVER — stash-tui
+# HANDOVER — wealthytui
 
 Last updated: 2026-11-14, end of the "official API + tab tracker" session.
 Read this first, then `AGENTS.md`, `docs/SPEC.md`, `docs/PROGRESS.md` (M9/M10), `docs/api-notes.md` §10,
@@ -39,7 +39,7 @@ Everything runs from the repo:
 cd /home/wps/Projects/wealthy
 cargo build --release          # IMPORTANT: rebuild; a stale release binary caused confusion before
 
-./target/release/stash-tui     # default: --source ggg --game poe1
+./target/release/wealthytui     # default: --source ggg --game poe1
 ```
 
 First-time login is automatic: the first run asks for a contact email (unless `--oauth-contact` or
@@ -47,12 +47,12 @@ First-time login is automatic: the first run asks for a contact email (unless `-
 you need to sign in again, the manual command is still available:
 
 ```bash
-./target/release/stash-tui auth oauth login --oauth-contact <email>
-./target/release/stash-tui auth oauth check
+./target/release/wealthytui auth oauth login --oauth-contact <email>
+./target/release/wealthytui auth oauth check
 ```
 
-- Token: `~/.config/stash-tui/ggg-oauth.json`, mode `0600`.
-- Database: `~/.local/share/stash-tui/ggg.sqlite3`.
+- Token: `~/.config/wealthytui/ggg-oauth.json`, mode `0600`.
+- Database: `~/.local/share/wealthytui/ggg.sqlite3`.
 - The OAuth client is the registered public PKCE client `archpoe2currencytracker`, redirect
   `http://localhost:8080`. If port 8080 is busy (qBittorrent Web UI was), stop that program or
   register another local URI and pass `--oauth-redirect http://localhost:PORT`.
@@ -158,7 +158,7 @@ make e2e       # tmux captures; mock/poe1 only
 - Do **not** run bare `cargo test` without setting temp `HOME`/`XDG_CONFIG_HOME`/`XDG_DATA_HOME`
   (`tests/isolation_guard.rs` fails on purpose).
 - `/tmp` is a 16 GB tmpfs. Use one reusable dir, e.g.
-  `XDG_CONFIG_HOME=/tmp/stash-tui-test/config XDG_DATA_HOME=/tmp/stash-tui-test/data HOME=/tmp/stash-tui-test/home`,
+  `XDG_CONFIG_HOME=/tmp/wealthytui-test/config XDG_DATA_HOME=/tmp/wealthytui-test/data HOME=/tmp/wealthytui-test/home`,
   instead of a fresh `mktemp -d` per run (repeated cargo registry copies filled /tmp once).
 - Live checks hit the real API and use the real token. `make check` must never hit the network.
 - `scripts/tmux_m4.py` / `tmux_faults.py` drive the real screen with SGR mouse events; use them as
@@ -196,7 +196,7 @@ read no tabs. Tick u…`); the full hint is in the popup title/footer. Not a blo
 
 ## 7. User preferences / constraints from this session
 
-- The user runs `./target/release/stash-tui` and expects **release rebuilds** after changes.
+- The user runs `./target/release/wealthytui` and expects **release rebuilds** after changes.
 - They want **small, one-at-a-time changes with a report after each**.
 - They use **Zen Browser** and log in with **Steam**; the OAuth login opens a Zen tab.
 - They play **Standard** (current league is Covens but the real stash is Standard, 315 tabs, 276
@@ -217,16 +217,16 @@ read no tabs. Tick u…`); the full hint is in the popup title/footer. Not a blo
 ```bash
 cd /home/wps/Projects/wealthy
 cargo build --release
-./target/release/stash-tui auth oauth check
+./target/release/wealthytui auth oauth check
 # expect: OK user=<account> league=<current> tabs=<n> scopes=account:leagues account:stashes
 
-./target/release/stash-tui tabs --league Standard | head
+./target/release/wealthytui tabs --league Standard | head
 # lists tab ids/names/types and the tracked ones (0 = nothing tracked)
 
-./target/release/stash-tui --league Standard
+./target/release/wealthytui --league Standard
 # k -> tick tabs -> Enter -> watch "Stash synced just now" and Items N
 ```
 
 If the tracker ever shows only the tabs you already track, the session's full-list fetch was
-skipped or failed: check the log in `<XDG_DATA_HOME>/stash-tui/logs/stash-tui.log.*`, press `r`
+skipped or failed: check the log in `<XDG_DATA_HOME>/wealthytui/logs/wealthytui.log.*`, press `r`
 inside the tracker, and confirm `tracker_fetched` handling.

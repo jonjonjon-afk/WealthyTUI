@@ -8,7 +8,7 @@ use crate::model::{Game, Source};
 
 /// Path of Exile stash wealth in Divine Orbs.
 #[derive(Debug, Parser)]
-#[command(name = "stash-tui", version, about, long_about = None)]
+#[command(name = "wealthytui", version, about, long_about = None)]
 pub struct Cli {
     /// Optional subcommand. The default is the TUI (or `--dump`).
     #[command(subcommand)]
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn defaults_are_official_poe1_with_a_seed() {
-        let cli = Cli::try_parse_from(["stash-tui"]).unwrap();
+        let cli = Cli::try_parse_from(["wealthytui"]).unwrap();
         assert_eq!(cli.game, GameArg::Poe1);
         assert_eq!(cli.source, SourceArg::Ggg);
         assert_eq!(cli.seed, 1337);
@@ -296,7 +296,7 @@ mod tests {
         assert_eq!(cli.oauth_contact, None);
         assert_eq!(Game::from(cli.game), Game::Poe1);
         assert!(
-            Cli::try_parse_from(["stash-tui", "--no-site-sync"])
+            Cli::try_parse_from(["wealthytui", "--no-site-sync"])
                 .unwrap()
                 .no_site_sync
         );
@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn auth_commands_parse_with_and_without_global_flags() {
-        let cli = Cli::try_parse_from(["stash-tui", "auth", "check"]).unwrap();
+        let cli = Cli::try_parse_from(["wealthytui", "auth", "check"]).unwrap();
         assert_eq!(
             cli.command,
             Some(Command::Auth {
@@ -316,9 +316,14 @@ mod tests {
         assert_eq!(cli.zen_profile, None);
         assert!(!cli.no_site_sync, "site sync is on by default");
 
-        let cli =
-            Cli::try_parse_from(["stash-tui", "--db", "/tmp/example.sqlite3", "auth", "check"])
-                .unwrap();
+        let cli = Cli::try_parse_from([
+            "wealthytui",
+            "--db",
+            "/tmp/example.sqlite3",
+            "auth",
+            "check",
+        ])
+        .unwrap();
         assert!(matches!(
             cli.command,
             Some(Command::Auth {
@@ -327,7 +332,7 @@ mod tests {
         ));
 
         let cli = Cli::try_parse_from([
-            "stash-tui",
+            "wealthytui",
             "--zen-profile",
             "/home/me/.zen/profile",
             "--login-timeout",
@@ -348,7 +353,7 @@ mod tests {
         );
         assert_eq!(cli.login_timeout, 90);
 
-        let cli = Cli::try_parse_from(["stash-tui", "auth", "logout"]).unwrap();
+        let cli = Cli::try_parse_from(["wealthytui", "auth", "logout"]).unwrap();
         assert_eq!(
             cli.command,
             Some(Command::Auth {
@@ -361,7 +366,7 @@ mod tests {
             ("check", OauthCommand::Check),
             ("logout", OauthCommand::Logout),
         ] {
-            let cli = Cli::try_parse_from(["stash-tui", "auth", "oauth", text]).unwrap();
+            let cli = Cli::try_parse_from(["wealthytui", "auth", "oauth", text]).unwrap();
             assert_eq!(
                 cli.command,
                 Some(Command::Auth {
@@ -373,7 +378,7 @@ mod tests {
         // The OAuth flags are global so they work after the subcommand, which is the natural
         // order users type: `auth oauth login --oauth-contact ...`.
         let cli = Cli::try_parse_from([
-            "stash-tui",
+            "wealthytui",
             "auth",
             "oauth",
             "login",
@@ -392,7 +397,7 @@ mod tests {
         assert_eq!(cli.oauth_contact.as_deref(), Some("me@example.invalid"));
 
         let cli = Cli::try_parse_from([
-            "stash-tui",
+            "wealthytui",
             "auth",
             "oauth",
             "login",
@@ -403,16 +408,17 @@ mod tests {
         assert_eq!(cli.oauth_redirect, "http://localhost:9090");
 
         assert!(
-            Cli::try_parse_from(["stash-tui", "--login-timeout", "1", "auth", "login"]).is_err()
+            Cli::try_parse_from(["wealthytui", "--login-timeout", "1", "auth", "login"]).is_err()
         );
         assert!(
-            Cli::try_parse_from(["stash-tui", "--login-timeout", "9999", "auth", "login"]).is_err()
+            Cli::try_parse_from(["wealthytui", "--login-timeout", "9999", "auth", "login"])
+                .is_err()
         );
     }
 
     #[test]
     fn db_compact_parses_dry_run_and_apply() {
-        let dry = Cli::try_parse_from(["stash-tui", "db", "compact"]).unwrap();
+        let dry = Cli::try_parse_from(["wealthytui", "db", "compact"]).unwrap();
         assert_eq!(
             dry.command,
             Some(Command::Db {
@@ -420,7 +426,7 @@ mod tests {
             })
         );
         let apply = Cli::try_parse_from([
-            "stash-tui",
+            "wealthytui",
             "--db",
             "/tmp/x.sqlite3",
             "db",
@@ -439,7 +445,7 @@ mod tests {
     #[test]
     fn the_gate_command_parses() {
         let cli = Cli::try_parse_from([
-            "stash-tui",
+            "wealthytui",
             "--source",
             "mock",
             "--game",
@@ -461,7 +467,7 @@ mod tests {
     #[test]
     fn the_ggg_source_and_oauth_flags_parse() {
         let cli = Cli::try_parse_from([
-            "stash-tui",
+            "wealthytui",
             "--source",
             "ggg",
             "--oauth-contact",
@@ -487,7 +493,7 @@ mod tests {
             ("partial", FaultArg::Partial),
             ("empty", FaultArg::Empty),
         ] {
-            let cli = Cli::try_parse_from(["stash-tui", "--inject-fault", text]).unwrap();
+            let cli = Cli::try_parse_from(["wealthytui", "--inject-fault", text]).unwrap();
             assert_eq!(cli.inject_fault, Some(expected));
         }
     }
@@ -495,7 +501,7 @@ mod tests {
     #[test]
     fn mock_rate_and_demo_window_are_validated() {
         let cli = Cli::try_parse_from([
-            "stash-tui",
+            "wealthytui",
             "--mock-divine-rate",
             "394",
             "--demo-history",
@@ -505,28 +511,28 @@ mod tests {
         assert_eq!(cli.mock_divine_rate, Some(394.0));
         assert_eq!(cli.demo_history, Some(30));
 
-        assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "0"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "-4"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--mock-divine-rate", "NaN"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--mock-items", "0"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--mock-items", "5000"]).is_ok());
-        assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "0d"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "366d"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--demo-history", "soon"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--mock-divine-rate", "0"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--mock-divine-rate", "-4"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--mock-divine-rate", "NaN"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--mock-items", "0"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--mock-items", "5000"]).is_ok());
+        assert!(Cli::try_parse_from(["wealthytui", "--demo-history", "0d"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--demo-history", "366d"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--demo-history", "soon"]).is_err());
     }
 
     #[test]
     fn a_custom_database_path_parses() {
-        let cli = Cli::try_parse_from(["stash-tui", "--db", "/tmp/x.sqlite3"]).unwrap();
+        let cli = Cli::try_parse_from(["wealthytui", "--db", "/tmp/x.sqlite3"]).unwrap();
         assert_eq!(cli.db, Some(PathBuf::from("/tmp/x.sqlite3")));
     }
 
     #[test]
     fn unknown_sources_and_games_are_rejected() {
-        assert!(Cli::try_parse_from(["stash-tui", "--source", "nope"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--game", "poe3"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--inject-fault", "panic"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--mock-sync-delay", "-1"]).is_err());
-        assert!(Cli::try_parse_from(["stash-tui", "--mock-sync-delay", "2.5"]).is_ok());
+        assert!(Cli::try_parse_from(["wealthytui", "--source", "nope"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--game", "poe3"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--inject-fault", "panic"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--mock-sync-delay", "-1"]).is_err());
+        assert!(Cli::try_parse_from(["wealthytui", "--mock-sync-delay", "2.5"]).is_ok());
     }
 }

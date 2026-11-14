@@ -7,16 +7,16 @@
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
-use stash_tui::aggregate::Range;
-use stash_tui::app::{Action, AppState, ChartMode, History, SortColumn, StateMeta, ViewMode};
-use stash_tui::hit::HitRegistry;
-use stash_tui::icons::IconRuntime;
-use stash_tui::model::{Game, PriceData, SnapshotPoint, Source, Timestamp};
-use stash_tui::providers::{
+use wealthytui::aggregate::Range;
+use wealthytui::app::{Action, AppState, ChartMode, History, SortColumn, StateMeta, ViewMode};
+use wealthytui::hit::HitRegistry;
+use wealthytui::icons::IconRuntime;
+use wealthytui::model::{Game, PriceData, SnapshotPoint, Source, Timestamp};
+use wealthytui::providers::{
     GggConfig, LoadRequest, MockProvider, Poe1FixtureProvider, StashProvider,
 };
-use stash_tui::text::display_width;
-use stash_tui::{FakeClock, ui};
+use wealthytui::text::display_width;
+use wealthytui::{FakeClock, ui};
 
 const NOW: Timestamp = 1_800_000_000_000;
 const RATE: f64 = 394.0;
@@ -88,7 +88,7 @@ fn state_for(source: Source) -> AppState {
             source: source_name,
             game,
             league,
-            database: format!("/tmp/stash-tui-evidence/{source}.sqlite3").into(),
+            database: format!("/tmp/wealthytui-evidence/{source}.sqlite3").into(),
             snapshot_id: 30,
             synced_at: NOW - 120_000,
             read_at: NOW - 60_000,
@@ -157,7 +157,7 @@ fn every_control_registers_a_hit_rect() {
         Action::SetRange(Range::Lifetime),
         Action::SetRange(Range::SevenDays),
         Action::SetRange(Range::ThirtyDays),
-        Action::SetBreakdownMode(stash_tui::app::BreakdownMode::Percentage),
+        Action::SetBreakdownMode(wealthytui::app::BreakdownMode::Percentage),
         Action::SetView(ViewMode::Snapshots),
         Action::Sort(SortColumn::Name),
         Action::Sort(SortColumn::Total),
@@ -196,7 +196,7 @@ fn the_topmost_rectangle_wins() {
 fn selected_controls_have_text_markers_not_just_colour() {
     let mut state = state_for(Source::Mock);
     state.range = Range::OneDay;
-    state.sort = stash_tui::app::SortState {
+    state.sort = wealthytui::app::SortState {
         column: SortColumn::Name,
         descending: false,
     };
@@ -218,7 +218,7 @@ fn selected_controls_have_text_markers_not_just_colour() {
 fn long_names_and_wide_characters_are_truncated_by_display_width() {
     let mut state = state_for(Source::Mock);
     let long_tab = "古古古古古古古古古古古古古古古古".to_owned();
-    state.data.items.push(stash_tui::model::StashItem {
+    state.data.items.push(wealthytui::model::StashItem {
         name: "古古古古古古 Extremely Long Item Name 0123456789".to_owned(),
         tab: long_tab.clone(),
         category: "Currency".to_owned(),
@@ -226,7 +226,7 @@ fn long_names_and_wide_characters_are_truncated_by_display_width() {
         unit_price_chaos: 126.0,
         icon_url: None,
     });
-    state.data.tabs.push(stash_tui::model::StashTab {
+    state.data.tabs.push(wealthytui::model::StashTab {
         id: "wide".to_owned(),
         name: long_tab,
         colour: Some("#123456".to_owned()),
@@ -369,7 +369,7 @@ fn non_default_state_snapshots() {
     insta::assert_snapshot!("state_hourly_110x100", screen);
 
     let mut percentage = base.clone();
-    percentage.breakdown_mode = stash_tui::app::BreakdownMode::Percentage;
+    percentage.breakdown_mode = wealthytui::app::BreakdownMode::Percentage;
     let (screen, _) = render(&percentage, 110, 100);
     assert!(screen.contains("[Percentage]"), "{screen}");
     insta::assert_snapshot!("state_percentage_110x100", screen);
@@ -407,13 +407,13 @@ fn non_default_state_snapshots() {
     insta::assert_snapshot!("state_error_110x100", screen);
 
     let mut drill = base.clone();
-    drill.show_snapshot(stash_tui::model::Snapshot {
+    drill.show_snapshot(wealthytui::model::Snapshot {
         id: Some(99),
         taken_at: NOW - 86_400_000,
         game: Game::Poe2,
         league: "Forbidden Rites".to_owned(),
         divine_rate_chaos: RATE,
-        items: vec![stash_tui::model::StashItem {
+        items: vec![wealthytui::model::StashItem {
             name: "Historical Only".to_owned(),
             tab: "Historical Stash".to_owned(),
             category: "Currency".to_owned(),
@@ -421,7 +421,7 @@ fn non_default_state_snapshots() {
             unit_price_chaos: 394.0,
             icon_url: None,
         }],
-        tabs: vec![stash_tui::model::StashTab {
+        tabs: vec![wealthytui::model::StashTab {
             id: "historical".to_owned(),
             name: "Historical Stash".to_owned(),
             colour: Some("#6b7280".to_owned()),
@@ -455,7 +455,7 @@ fn click_action(state: &mut AppState, hits: &HitRegistry<Action>, action: &Actio
         row: rect.y,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(state, mouse, hits);
+    wealthytui::input::handle_mouse(state, mouse, hits);
 }
 
 #[test]
@@ -474,11 +474,11 @@ fn mouse_clicks_reach_every_control() {
     click_action(
         &mut state,
         &hits,
-        &Action::SetBreakdownMode(stash_tui::app::BreakdownMode::Percentage),
+        &Action::SetBreakdownMode(wealthytui::app::BreakdownMode::Percentage),
     );
     assert_eq!(
         state.breakdown_mode,
-        stash_tui::app::BreakdownMode::Percentage
+        wealthytui::app::BreakdownMode::Percentage
     );
 
     // View toggle both ways.
@@ -577,7 +577,7 @@ fn item_rows_use_the_tab_colour_for_the_tab_column() {
         .iter()
         .find(|tab| tab.name == item.tab)
         .expect("item tab");
-    let expected = stash_tui::ui::parse_colour(tab.colour.as_deref().expect("tab colour"))
+    let expected = wealthytui::ui::parse_colour(tab.colour.as_deref().expect("tab colour"))
         .expect("hex colour");
 
     let backend = TestBackend::new(110, 100);
@@ -610,7 +610,7 @@ fn item_rows_use_the_tab_colour_for_the_tab_column() {
 
 #[test]
 fn snapshot_view_renders_read_only_with_a_back_button() {
-    use stash_tui::model::{Snapshot, StashItem, StashTab};
+    use wealthytui::model::{Snapshot, StashItem, StashTab};
     let mut state = state_for(Source::Mock);
     state.show_snapshot(Snapshot {
         id: Some(99),
@@ -648,8 +648,8 @@ fn snapshot_view_renders_read_only_with_a_back_button() {
 
 #[test]
 fn selecting_a_snapshot_loads_it_directly_from_sqlite() {
-    use stash_tui::model::{Snapshot, StashItem, StashTab};
-    use stash_tui::store::Store;
+    use wealthytui::model::{Snapshot, StashItem, StashTab};
+    use wealthytui::store::Store;
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("details.sqlite3");
     let mut store = Store::open(&db).unwrap();
@@ -681,8 +681,8 @@ fn selecting_a_snapshot_loads_it_directly_from_sqlite() {
     };
     let id = store.save_snapshot(&snapshot).unwrap();
     let mut state = state_for(Source::Mock);
-    stash_tui::app::update(&mut state, Action::SelectSnapshot(id));
-    stash_tui::tui::load_pending_snapshot(&mut state, &store);
+    wealthytui::app::update(&mut state, Action::SelectSnapshot(id));
+    wealthytui::tui::load_pending_snapshot(&mut state, &store);
     assert!(state.is_historical());
     assert_eq!(state.visible_items()[0].name, "Historical Only");
     assert_eq!(state.view_rate(), RATE);
@@ -739,8 +739,8 @@ fn breakdown_uses_category_icons_instead_of_labels() {
     let state = state_for(Source::Mock);
     let (screen, _) = render(&state, 110, 100);
     let first = &state.breakdown()[0];
-    let glyph = stash_tui::icons::category_glyph(&first.category);
-    let value = stash_tui::money::format_value(first.chaos, RATE);
+    let glyph = wealthytui::icons::category_glyph(&first.category);
+    let value = wealthytui::money::format_value(first.chaos, RATE);
     assert!(screen.contains(glyph), "{screen}");
     assert!(screen.contains(&value), "{screen}");
     assert!(
@@ -774,7 +774,7 @@ fn hovering_a_breakdown_icon_shows_the_category_tooltip() {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, moved(rect.x, rect.y), &hits);
+    wealthytui::input::handle_mouse(&mut state, moved(rect.x, rect.y), &hits);
     assert_eq!(state.hovered_breakdown.as_deref(), Some("Divination Cards"));
 
     let (screen, hits) = render(&state, 110, 100);
@@ -788,11 +788,11 @@ fn hovering_a_breakdown_icon_shows_the_category_tooltip() {
         .last()
         .map(|(rect, _)| *rect)
         .expect("tooltip hit rect");
-    stash_tui::input::handle_mouse(&mut state, moved(tooltip.x, tooltip.y), &hits);
+    wealthytui::input::handle_mouse(&mut state, moved(tooltip.x, tooltip.y), &hits);
     assert_eq!(state.hovered_breakdown.as_deref(), Some("Divination Cards"));
 
     // Moving away clears it, and an overlay hides it even if the hover state was not updated.
-    stash_tui::input::handle_mouse(&mut state, moved(0, 0), &hits);
+    wealthytui::input::handle_mouse(&mut state, moved(0, 0), &hits);
     let (screen, _) = render(&state, 110, 100);
     assert!(!screen.contains("Divination Cards"), "{screen}");
 
@@ -818,7 +818,7 @@ fn hovering_the_chart_shows_the_time_and_value() {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, moved(rect.x, rect.y), &hits);
+    wealthytui::input::handle_mouse(&mut state, moved(rect.x, rect.y), &hits);
     let hover = state.hovered_chart.clone().expect("hovered chart");
     assert!(hover.text.contains('d'), "{}", hover.text);
 
@@ -826,7 +826,7 @@ fn hovering_the_chart_shows_the_time_and_value() {
     assert!(screen.contains(&hover.text), "{screen}");
     insta::assert_snapshot!("hover_chart_110x100", screen);
 
-    stash_tui::input::handle_mouse(&mut state, moved(0, 0), &hits);
+    wealthytui::input::handle_mouse(&mut state, moved(0, 0), &hits);
     assert!(state.hovered_chart.is_none());
 }
 
@@ -864,7 +864,7 @@ fn clicking_a_breakdown_icon_filters_the_table_to_that_category() {
         row: rect.y + rect.height / 2,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
 
     assert_eq!(state.filters.category.as_deref(), Some("Divination Cards"));
     let items = state.visible_items();
@@ -966,7 +966,7 @@ fn the_game_toggle_is_rendered_and_clickable() {
         row: rect.y,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
     assert_eq!(state.pending_game, Some(Game::Poe1));
 }
 
@@ -1011,20 +1011,20 @@ fn padded_checkbox_and_row_cursor_are_visible() {
         row: rect.y,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
     assert!(state.is_excluded(&name, &tab));
 }
 
 #[test]
 fn input_is_processed_while_a_slow_sync_runs() {
-    use stash_tui::sync::{self, SyncConfig};
     use std::time::{Duration, Instant};
+    use wealthytui::sync::{self, SyncConfig};
     let mut state = state_for(Source::Mock);
     state.now = NOW;
     let dir = tempfile::tempdir().unwrap();
     let config = SyncConfig {
         source: Source::Mock,
-        request: stash_tui::providers::LoadRequest {
+        request: wealthytui::providers::LoadRequest {
             game: Game::Poe2,
             league: None,
             seed: 1337,
@@ -1045,7 +1045,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
     };
     let mut handle = sync::start(config, NOW);
     let started = Instant::now();
-    assert!(!stash_tui::input::handle_key(
+    assert!(!wealthytui::input::handle_key(
         &mut state,
         ratatui::crossterm::event::KeyEvent::new(
             ratatui::crossterm::event::KeyCode::Char('/'),
@@ -1053,7 +1053,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
         ),
     ));
     for character in "divine".chars() {
-        stash_tui::input::handle_key(
+        wealthytui::input::handle_key(
             &mut state,
             ratatui::crossterm::event::KeyEvent::new(
                 ratatui::crossterm::event::KeyCode::Char(character),
@@ -1084,14 +1084,14 @@ fn suspicious_result_has_a_manual_accept_button() {
     let data = state.data.clone();
     let prices = state.prices.clone();
     state.apply_sync_suspicious(
-        stash_tui::app::PendingSuspicion {
+        wealthytui::app::PendingSuspicion {
             league: state.league.clone(),
             data,
             prices,
             total_chaos: 10.0,
             previous_total_chaos: 1_000.0,
             taken_at: NOW,
-            price_stats: stash_tui::sync::PriceStats::default(),
+            price_stats: wealthytui::sync::PriceStats::default(),
             provider_warning: None,
         },
         NOW,
@@ -1105,26 +1105,26 @@ fn suspicious_result_has_a_manual_accept_button() {
 
 #[test]
 fn accepting_a_suspicious_result_writes_it_manually() {
-    use stash_tui::store::Store;
+    use wealthytui::store::Store;
     let mut state = state_for(Source::Mock);
     let data = state.data.clone();
     let prices = state.prices.clone();
     state.apply_sync_suspicious(
-        stash_tui::app::PendingSuspicion {
+        wealthytui::app::PendingSuspicion {
             league: state.league.clone(),
             data,
             prices,
             total_chaos: 10.0,
             previous_total_chaos: 1_000.0,
             taken_at: NOW,
-            price_stats: stash_tui::sync::PriceStats::default(),
+            price_stats: wealthytui::sync::PriceStats::default(),
             provider_warning: None,
         },
         NOW,
     );
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(&dir.path().join("accept.sqlite3")).unwrap();
-    assert!(stash_tui::tui::accept_pending_suspicion(
+    assert!(wealthytui::tui::accept_pending_suspicion(
         &mut state, &mut store, NOW
     ));
     assert!(state.suspicious.is_none());
@@ -1143,7 +1143,7 @@ fn accepting_a_suspicious_result_writes_it_manually() {
 
 #[test]
 fn secrets_never_reach_the_status_bar() {
-    use stash_tui::errors::SyncError;
+    use wealthytui::errors::SyncError;
     let mut state = state_for(Source::Mock);
     state.status_error = Some(SyncError::Malformed("cookie=super-secret".to_owned()).status_text());
     let (screen, _) = render(&state, 110, 100);
@@ -1153,8 +1153,8 @@ fn secrets_never_reach_the_status_bar() {
 
 #[test]
 fn provider_failures_never_reach_the_status_bar_with_a_secret() {
-    use stash_tui::errors::SyncError;
-    use stash_tui::providers::ProviderError;
+    use wealthytui::errors::SyncError;
+    use wealthytui::providers::ProviderError;
     for error in [
         ProviderError::Malformed {
             provider: "wealthy-exile",
@@ -1176,7 +1176,7 @@ fn provider_failures_never_reach_the_status_bar_with_a_secret() {
 
 #[test]
 fn fault_state_snapshots() {
-    use stash_tui::errors::SyncError;
+    use wealthytui::errors::SyncError;
     let cases = [
         ("auth", SyncError::AuthExpired),
         ("ratelimit", SyncError::RateLimited { retry_after: 42 }),
@@ -1234,7 +1234,7 @@ fn stale_marker_appears_after_one_hour() {
 #[test]
 fn wheel_scrolls_only_over_the_table() {
     let mut state = state_for(Source::Mock);
-    state.filters = stash_tui::app::Filters::default();
+    state.filters = wealthytui::app::Filters::default();
     let (_, hits) = render(&state, 110, 100);
     let table = action_rect(&hits, &Action::ScrollTarget);
     let wheel = ratatui::crossterm::event::MouseEvent {
@@ -1243,7 +1243,7 @@ fn wheel_scrolls_only_over_the_table() {
         row: table.y + 4,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, wheel, &hits);
+    wealthytui::input::handle_mouse(&mut state, wheel, &hits);
     assert!(state.scroll > 0, "wheel over table should scroll");
     let before = state.scroll;
     let outside = ratatui::crossterm::event::MouseEvent {
@@ -1252,7 +1252,7 @@ fn wheel_scrolls_only_over_the_table() {
         row: 99,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, outside, &hits);
+    wealthytui::input::handle_mouse(&mut state, outside, &hits);
     assert_eq!(state.scroll, before, "wheel outside the table is a no-op");
 }
 
@@ -1271,7 +1271,7 @@ fn empty_space_clicks_are_no_ops() {
         row: 99,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
     assert_eq!(state.selected_tab, before_tab);
     assert_eq!(state.search, before_search);
 }
@@ -1289,7 +1289,7 @@ fn clicking_outside_the_filters_popup_closes_it() {
         row: 0,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
     assert!(!state.filters_open);
 }
 
@@ -1298,7 +1298,7 @@ fn clicking_outside_the_filters_popup_closes_it() {
 #[test]
 fn the_tracker_popup_lists_the_tabs_and_toggles_tracking() {
     let mut state = state_for(Source::Mock);
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[
             ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
             ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
@@ -1344,15 +1344,15 @@ fn the_tracker_cap_is_ten_tabs() {
             )
         })
         .collect();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(&available, &[]);
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(&available, &[]);
     for index in 0..10 {
-        stash_tui::app::update(&mut state, Action::TrackerToggleRow(index));
+        wealthytui::app::update(&mut state, Action::TrackerToggleRow(index));
     }
-    stash_tui::app::update(&mut state, Action::TrackerToggleRow(10));
+    wealthytui::app::update(&mut state, Action::TrackerToggleRow(10));
     assert_eq!(state.tracker.tracked_count(), 10);
     assert_eq!(
         state.status_message.as_deref(),
-        Some(stash_tui::app::TRACKER_FULL_MESSAGE)
+        Some(wealthytui::app::TRACKER_FULL_MESSAGE)
     );
 }
 
@@ -1360,7 +1360,7 @@ fn the_tracker_cap_is_ten_tabs() {
 fn the_tracker_has_no_keyboard_shortcuts() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[
             ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
             ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
@@ -1369,7 +1369,7 @@ fn the_tracker_has_no_keyboard_shortcuts() {
     );
     state.tracker_open = true;
     fn key(state: &mut AppState, code: KeyCode) {
-        stash_tui::input::handle_key(state, KeyEvent::new(code, KeyModifiers::NONE));
+        wealthytui::input::handle_key(state, KeyEvent::new(code, KeyModifiers::NONE));
     }
     for code in [
         KeyCode::Char('k'),
@@ -1393,7 +1393,7 @@ fn the_tracker_has_no_keyboard_shortcuts() {
 fn chips_only_filter_the_table_and_never_save_or_sync() {
     let mut state = state_for(Source::Mock);
     let tab = state.tabs()[0].clone();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[(tab.id.clone(), tab.name.clone(), String::new())],
         std::slice::from_ref(&tab.id),
     );
@@ -1435,7 +1435,7 @@ fn hovering_a_chip_shows_the_tab_total() {
         .filter(|item| item.tab == tab.name)
         .map(|item| item.total_chaos())
         .sum();
-    let expected = stash_tui::money::format_value(total, RATE);
+    let expected = wealthytui::money::format_value(total, RATE);
 
     let (_, hits) = render(&state, 110, 100);
     let rect = hits
@@ -1451,13 +1451,13 @@ fn hovering_a_chip_shows_the_tab_total() {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, moved(rect.x + 1, rect.y), &hits);
+    wealthytui::input::handle_mouse(&mut state, moved(rect.x + 1, rect.y), &hits);
     assert!(state.hovered_chip.is_some());
 
     let (screen, _) = render(&state, 110, 100);
     assert!(screen.contains(&expected), "missing chip tooltip: {screen}");
 
-    stash_tui::input::handle_mouse(&mut state, moved(0, 0), &hits);
+    wealthytui::input::handle_mouse(&mut state, moved(0, 0), &hits);
     assert!(
         state.hovered_chip.is_none(),
         "moving away clears the tooltip"
@@ -1478,7 +1478,7 @@ fn tracker_popup_110x100() {
         ),
     ];
     state.tracker =
-        stash_tui::tabs::TabTracker::from_tabs(&available, &["a".to_owned(), "c".to_owned()]);
+        wealthytui::tabs::TabTracker::from_tabs(&available, &["a".to_owned(), "c".to_owned()]);
     state.tracker_open = true;
     let (screen, _) = render(&state, 110, 100);
     insta::assert_snapshot!("tracker_110x100", screen);
@@ -1487,13 +1487,13 @@ fn tracker_popup_110x100() {
 #[test]
 fn tracker_rows_use_the_tab_colour() {
     let mut state = state_for(Source::Mock);
-    let available = vec![stash_tui::tabs::AvailableTab {
+    let available = vec![wealthytui::tabs::AvailableTab {
         id: "a".to_owned(),
         name: "$$$".to_owned(),
         kind: "CurrencyStash".to_owned(),
         colour: Some("#ff0000".to_owned()),
     }];
-    state.tracker = stash_tui::tabs::TabTracker::from_available(&available, &[]);
+    state.tracker = wealthytui::tabs::TabTracker::from_available(&available, &[]);
     state.tracker_open = true;
 
     let backend = TestBackend::new(110, 100);
@@ -1528,7 +1528,7 @@ fn tracker_rows_use_the_tab_colour() {
 #[test]
 fn the_tracker_primary_actions_share_one_row() {
     let mut state = state_for(Source::Mock);
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned())],
         &[],
     );
@@ -1550,19 +1550,19 @@ fn the_tracker_primary_actions_share_one_row() {
 fn the_tracker_shows_the_league_button_and_opens_the_picker() {
     let mut state = state_for(Source::Mock);
     state.leagues = vec![
-        stash_tui::providers::ggg::LeagueOption {
+        wealthytui::providers::ggg::LeagueOption {
             id: "Standard".to_owned(),
             name: "Standard".to_owned(),
             current: false,
         },
-        stash_tui::providers::ggg::LeagueOption {
+        wealthytui::providers::ggg::LeagueOption {
             id: "Covens".to_owned(),
             name: "Covens".to_owned(),
             current: true,
         },
     ];
     state.league = "Covens".to_owned();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned())],
         &[],
     );
@@ -1585,7 +1585,7 @@ fn the_tracker_shows_the_league_button_and_opens_the_picker() {
 #[test]
 fn the_tracker_explains_a_missing_tab_list_and_offers_a_read_button() {
     let mut state = state_for(Source::Mock);
-    state.tracker = stash_tui::tabs::TabTracker::default();
+    state.tracker = wealthytui::tabs::TabTracker::default();
     state.tracker_open = true;
     let (screen, hits) = render(&state, 110, 100);
     assert!(screen.contains("[Read tabs]"), "{screen}");
@@ -1615,7 +1615,7 @@ fn the_wheel_over_the_tracker_scrolls_the_tracker_not_the_table() {
             )
         })
         .collect();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(&many, &[]);
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(&many, &[]);
     state.tracker_open = true;
     let table_before = state.scroll;
     let (_, hits) = render(&state, 110, 100);
@@ -1630,7 +1630,7 @@ fn the_wheel_over_the_tracker_scrolls_the_tracker_not_the_table() {
         row: rect.y + 2,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
     assert_eq!(
         state.scroll, table_before,
         "the table behind must not scroll"
@@ -1642,19 +1642,19 @@ fn the_wheel_over_the_tracker_scrolls_the_tracker_not_the_table() {
 fn the_league_picker_lists_leagues_and_selects_one() {
     let mut state = state_for(Source::Mock);
     state.leagues = vec![
-        stash_tui::providers::ggg::LeagueOption {
+        wealthytui::providers::ggg::LeagueOption {
             id: "Standard".to_owned(),
             name: "Standard".to_owned(),
             current: true,
         },
-        stash_tui::providers::ggg::LeagueOption {
+        wealthytui::providers::ggg::LeagueOption {
             id: "Hardcore".to_owned(),
             name: "Hardcore".to_owned(),
             current: false,
         },
     ];
     state.league = "Standard".to_owned();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[(
             "a".to_owned(),
             "Currency".to_owned(),
@@ -1663,7 +1663,7 @@ fn the_league_picker_lists_leagues_and_selects_one() {
         &[],
     );
     state.tracker_open = true;
-    stash_tui::app::update(&mut state, Action::ToggleLeaguePicker);
+    wealthytui::app::update(&mut state, Action::ToggleLeaguePicker);
     assert!(state.league_picker_open);
 
     let (screen, hits) = render(&state, 110, 100);
@@ -1694,7 +1694,7 @@ fn the_league_picker_lists_leagues_and_selects_one() {
 
     // Simulate the switch the I/O loop performs, then click Standard in the picker.
     state.league = "Hardcore".to_owned();
-    stash_tui::app::update(&mut state, Action::ToggleLeaguePicker);
+    wealthytui::app::update(&mut state, Action::ToggleLeaguePicker);
     let (_, hits) = render(&state, 110, 100);
     click_action(
         &mut state,
@@ -1709,7 +1709,7 @@ fn the_league_picker_lists_leagues_and_selects_one() {
 fn keyboard_does_not_close_the_league_picker() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
-    state.leagues = vec![stash_tui::providers::ggg::LeagueOption {
+    state.leagues = vec![wealthytui::providers::ggg::LeagueOption {
         id: "Standard".to_owned(),
         name: "Standard".to_owned(),
         current: true,
@@ -1717,8 +1717,8 @@ fn keyboard_does_not_close_the_league_picker() {
     state.league = "Standard".to_owned();
     state.tracker_open = true;
     state.league_picker_open = true;
-    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-    stash_tui::input::handle_key(
+    wealthytui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    wealthytui::input::handle_key(
         &mut state,
         KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
     );
@@ -1732,14 +1732,14 @@ fn league_picker_popup_110x100() {
     state.leagues = ["Standard", "Hardcore", "Covens", "Settlers"]
         .into_iter()
         .enumerate()
-        .map(|(index, name)| stash_tui::providers::ggg::LeagueOption {
+        .map(|(index, name)| wealthytui::providers::ggg::LeagueOption {
             id: name.to_owned(),
             name: name.to_owned(),
             current: index == 0,
         })
         .collect();
     state.league = "Standard".to_owned();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned())],
         &[],
     );
@@ -1755,7 +1755,7 @@ fn the_wheel_over_the_league_picker_scrolls_it() {
     use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
     let mut state = state_for(Source::Mock);
     state.leagues = (0..30)
-        .map(|index| stash_tui::providers::ggg::LeagueOption {
+        .map(|index| wealthytui::providers::ggg::LeagueOption {
             id: format!("League {index}"),
             name: format!("League {index}"),
             current: index == 0,
@@ -1772,14 +1772,14 @@ fn the_wheel_over_the_league_picker_scrolls_it() {
         row: rect.y + 2,
         modifiers: KeyModifiers::NONE,
     };
-    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
     assert_eq!(state.league_scroll, 3, "the league list scrolls");
 }
 
 #[test]
 fn remove_only_tabs_are_hidden_by_default_and_h_shows_them() {
     let mut state = state_for(Source::Mock);
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[
             (
                 "a".to_owned(),
@@ -1796,7 +1796,7 @@ fn remove_only_tabs_are_hidden_by_default_and_h_shows_them() {
     );
     assert_eq!(state.tracker.tabs.len(), 1);
     assert_eq!(state.tracker.hidden_count(), 1);
-    stash_tui::app::update(&mut state, Action::TrackerToggleRemoveOnly);
+    wealthytui::app::update(&mut state, Action::TrackerToggleRemoveOnly);
     assert_eq!(state.tracker.tabs.len(), 2);
     assert_eq!(state.tracker.hidden_count(), 0);
 }
@@ -1805,19 +1805,19 @@ fn remove_only_tabs_are_hidden_by_default_and_h_shows_them() {
 fn tracker_popup_fits_the_narrow_terminal() {
     let mut state = state_for(Source::Mock);
     state.leagues = vec![
-        stash_tui::providers::ggg::LeagueOption {
+        wealthytui::providers::ggg::LeagueOption {
             id: "Standard".to_owned(),
             name: "Standard".to_owned(),
             current: false,
         },
-        stash_tui::providers::ggg::LeagueOption {
+        wealthytui::providers::ggg::LeagueOption {
             id: "Hardcore".to_owned(),
             name: "Hardcore".to_owned(),
             current: true,
         },
     ];
     state.league = "Hardcore".to_owned();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(
         &[
             ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
             ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
@@ -1846,10 +1846,10 @@ fn tracking_ten_tabs_keeps_the_rest_of_the_list_visible() {
             )
         })
         .collect();
-    state.tracker = stash_tui::tabs::TabTracker::from_tabs(&many, &[]);
+    state.tracker = wealthytui::tabs::TabTracker::from_tabs(&many, &[]);
     state.tracker_open = true;
     for index in 0..10 {
-        stash_tui::app::update(&mut state, Action::TrackerToggleRow(index));
+        wealthytui::app::update(&mut state, Action::TrackerToggleRow(index));
     }
     assert_eq!(state.tracker.tracked_count(), 10);
     assert_eq!(state.tracker.tabs.len(), 20, "the list is not truncated");

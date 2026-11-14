@@ -36,7 +36,7 @@ pub const REFRESH_SKEW_MS: i64 = 60_000;
 pub const FALLBACK_ACCESS_TOKEN_MS: i64 = 10 * 60 * 60 * 1_000;
 const MAX_TOKEN_BODY_BYTES: usize = 1024 * 1024;
 const MAX_CALLBACK_BYTES: usize = 16 * 1024;
-const USER_AGENT_SUFFIX: &str = "stash-tui";
+const USER_AGENT_SUFFIX: &str = "wealthytui";
 
 #[derive(Debug, Clone)]
 pub struct OAuthConfig {
@@ -129,9 +129,9 @@ impl Default for OAuthConfig {
 pub enum OAuthError {
     #[error("OAuth configuration: {0}")]
     Config(String),
-    #[error("no Path of Exile OAuth token is saved; run `stash-tui auth oauth login`")]
+    #[error("no Path of Exile OAuth token is saved; run `wealthytui auth oauth login`")]
     Missing,
-    #[error("the Path of Exile OAuth token has expired; run `stash-tui auth oauth login`")]
+    #[error("the Path of Exile OAuth token has expired; run `wealthytui auth oauth login`")]
     Expired,
     #[error("the Path of Exile OAuth token was rejected: {0}")]
     Rejected(String),
@@ -253,7 +253,7 @@ struct TokenErrorResponse {
 
 /// The platform config file for the official OAuth token.
 pub fn default_token_path() -> Option<PathBuf> {
-    directories::ProjectDirs::from("", "", "stash-tui")
+    directories::ProjectDirs::from("", "", "wealthytui")
         .map(|dirs| dirs.config_dir().join("ggg-oauth.json"))
 }
 
@@ -469,7 +469,7 @@ fn respond(stream: &mut TcpStream, status: u16, message: &str) {
         _ => "Not Found",
     };
     let body = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>stash-tui</title></head>\
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>wealthytui</title></head>\
          <body style=\"font-family:sans-serif;margin:3rem\"><p>{message}</p></body></html>"
     );
     let response = format!(
@@ -731,7 +731,7 @@ pub fn load_tokens(path: &Path) -> Result<Option<StoredTokens>, OAuthError> {
     }
     if tokens.contact.trim().is_empty() {
         return Err(OAuthError::Malformed(
-            "the token file has no User-Agent contact; run `stash-tui auth oauth login` again"
+            "the token file has no User-Agent contact; run `wealthytui auth oauth login` again"
                 .to_owned(),
         ));
     }
@@ -756,7 +756,7 @@ pub fn ensure_access_token(
     };
     if tokens.client_id != config.client_id {
         return Err(OAuthError::Config(format!(
-            "the saved token belongs to client {:?}, not {:?}; run `stash-tui auth oauth login`",
+            "the saved token belongs to client {:?}, not {:?}; run `wealthytui auth oauth login`",
             tokens.client_id, config.client_id
         )));
     }

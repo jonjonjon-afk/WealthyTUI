@@ -1,12 +1,12 @@
-//! `stash-tui db compact` is dry-run by default and backs up before applying.
+//! `wealthytui db compact` is dry-run by default and backs up before applying.
 
 use std::path::Path;
 use std::process::Command;
 
-use stash_tui::model::{Game, Snapshot, StashItem, StashTab, Timestamp};
-use stash_tui::store::Store;
-use stash_tui::{Clock, SystemClock};
 use tempfile::TempDir;
+use wealthytui::model::{Game, Snapshot, StashItem, StashTab, Timestamp};
+use wealthytui::store::Store;
+use wealthytui::{Clock, SystemClock};
 
 const DAY: i64 = 86_400_000;
 
@@ -62,7 +62,7 @@ fn seed(path: &Path) -> Timestamp {
 }
 
 fn binary(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .args(args)
         .output()
         .expect("run binary")

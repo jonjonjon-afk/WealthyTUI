@@ -9,22 +9,24 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use clap::Parser;
 
-use stash_tui::aggregate::{self, Range, RangeSummary};
-use stash_tui::app::{Action, AppState, History, StateMeta};
-use stash_tui::cli::{AuthCommand, Cli, Command, DbCommand, OauthCommand};
-use stash_tui::compact;
-use stash_tui::dump::{self, DumpContext};
-use stash_tui::errors::SyncError;
-use stash_tui::hit::HitRegistry;
-use stash_tui::icons::IconRuntime;
-use stash_tui::model::{Game, PriceData, Snapshot, Source, StashData};
-use stash_tui::providers::ggg::{GggConfig, GggProvider};
-use stash_tui::providers::{LoadRequest, MockProvider, ProviderError, for_source};
-use stash_tui::store::Store;
-use stash_tui::sync::{self, SyncConfig, SyncOutcome};
-use stash_tui::{Clock, FakeClock, SystemClock, demo, logging, paths, terminal, tui};
+use wealthytui::aggregate::{self, Range, RangeSummary};
+use wealthytui::app::{Action, AppState, History, StateMeta};
+use wealthytui::cli::{AuthCommand, Cli, Command, DbCommand, OauthCommand};
+use wealthytui::compact;
+use wealthytui::dump::{self, DumpContext};
+use wealthytui::errors::SyncError;
+use wealthytui::hit::HitRegistry;
+use wealthytui::icons::IconRuntime;
+use wealthytui::model::{Game, PriceData, Snapshot, Source, StashData};
+use wealthytui::providers::ggg::{GggConfig, GggProvider};
+use wealthytui::providers::{LoadRequest, MockProvider, ProviderError, for_source};
+use wealthytui::store::Store;
+use wealthytui::sync::{self, SyncConfig, SyncOutcome};
+use wealthytui::{Clock, FakeClock, SystemClock, demo, logging, paths, terminal, tui};
 
 fn main() -> ExitCode {
+    // Rename the old stash-tui config/data directories before logging creates the new ones.
+    paths::migrate_legacy();
     // Keep the worker guard alive for the whole process.
     let _log_guard = logging::init();
     let cli = Cli::parse();
@@ -102,7 +104,7 @@ fn keep_tracker_selection(
     ))
 }
 
-/// `stash-tui tabs [--league <L>]`: list the league's tabs and the tracked ones.
+/// `wealthytui tabs [--league <L>]`: list the league's tabs and the tracked ones.
 fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<ExitCode> {
     let game = Game::from(cli.game);
     let config = ggg.clone();
@@ -111,7 +113,7 @@ fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<Ex
         .tab_list(game, cli.league.as_deref(), SystemClock.now())
         .map_err(|error| match error {
             ProviderError::SessionExpired { .. } => {
-                anyhow::anyhow!("official GGG login required; run `stash-tui auth oauth login`")
+                anyhow::anyhow!("official GGG login required; run `wealthytui auth oauth login`")
             }
             other => anyhow::Error::from(other),
         })?;
@@ -121,9 +123,9 @@ fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<Ex
         .into_iter()
         .map(|tab| tab.id)
         .collect();
-    let tracker = stash_tui::tabs::TabTracker::from_available(&visible.tabs, &tracked);
+    let tracker = wealthytui::tabs::TabTracker::from_available(&visible.tabs, &tracked);
     // Assemble the whole listing first: printing line by line would panic on a closed pipe
-    // (`stash-tui tabs | head`).
+    // (`wealthytui tabs | head`).
     let mut out = String::new();
     out.push_str(&format!(
         "league={} tabs={} tracked={}\n",
@@ -163,7 +165,7 @@ fn oauth_contact(flag: Option<String>) -> Option<String> {
 }
 
 fn oauth_token_path() -> Result<PathBuf> {
-    stash_tui::oauth::default_token_path()
+    wealthytui::oauth::default_token_path()
         .context("could not determine the config directory for the GGG OAuth token")
 }
 
@@ -192,7 +194,7 @@ fn prompt_oauth_contact() -> Result<String> {
 /// subcommand. A valid token makes this a no-op.
 fn ensure_tui_login(
     source: Source,
-    config: &mut stash_tui::oauth::OAuthConfig,
+    config: &mut wealthytui::oauth::OAuthConfig,
     contact: Option<String>,
     token_path: &std::path::Path,
     timeout_secs: u64,
@@ -201,15 +203,15 @@ fn ensure_tui_login(
         return Ok(());
     }
     let now = SystemClock.now();
-    let tokens = match stash_tui::oauth::ensure_access_token(config, token_path, now) {
+    let tokens = match wealthytui::oauth::ensure_access_token(config, token_path, now) {
         Ok(tokens) => Some(tokens),
         Err(
-            stash_tui::oauth::OAuthError::Missing
-            | stash_tui::oauth::OAuthError::Expired
-            | stash_tui::oauth::OAuthError::Malformed(_)
-            | stash_tui::oauth::OAuthError::Config(_),
+            wealthytui::oauth::OAuthError::Missing
+            | wealthytui::oauth::OAuthError::Expired
+            | wealthytui::oauth::OAuthError::Malformed(_)
+            | wealthytui::oauth::OAuthError::Config(_),
         ) => None,
-        Err(stash_tui::oauth::OAuthError::InsecurePermissions { path }) => {
+        Err(wealthytui::oauth::OAuthError::InsecurePermissions { path }) => {
             bail!(
                 "the OAuth token file {} is accessible by other users; chmod 600 it",
                 path.display()
@@ -235,7 +237,7 @@ fn ensure_tui_login(
     config.contact = contact;
     println!("WealthyTUI needs to connect to Path of Exile.");
     println!("Opening your browser for the GGG login…");
-    let result = stash_tui::oauth::login(
+    let result = wealthytui::oauth::login(
         config,
         token_path,
         Duration::from_secs(timeout_secs),
@@ -264,11 +266,11 @@ fn run_auth_oauth_login(
         "a contact is required for the GGG API User-Agent; pass --oauth-contact <email> \
          or set GGG_API_CONTACT",
     )?;
-    let mut config = stash_tui::oauth::OAuthConfig::new(contact);
+    let mut config = wealthytui::oauth::OAuthConfig::new(contact);
     config.client_id = client_id.to_owned();
     config.redirect_uri = redirect_uri.to_owned();
     let token_path = oauth_token_path()?;
-    let result = stash_tui::oauth::login(
+    let result = wealthytui::oauth::login(
         &config,
         &token_path,
         Duration::from_secs(timeout_secs),
@@ -290,11 +292,11 @@ fn run_auth_oauth_check(
     client_id: &str,
     league: Option<&str>,
 ) -> Result<ExitCode> {
-    let mut config = stash_tui::oauth::OAuthConfig::new(contact.unwrap_or_default());
+    let mut config = wealthytui::oauth::OAuthConfig::new(contact.unwrap_or_default());
     config.client_id = client_id.to_owned();
     let ggg = GggConfig::new(config)?;
     let token_path = ggg.token_path.clone();
-    match stash_tui::oauth::load_tokens(&token_path) {
+    match wealthytui::oauth::load_tokens(&token_path) {
         Ok(None) => {
             println!("NO_CREDENTIAL");
             return Ok(ExitCode::FAILURE);
@@ -414,7 +416,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::Auth {
             action: AuthCommand::Check | AuthCommand::Login | AuthCommand::Logout,
         }) => {
-            bail!("the Wealthy Exile auth commands are archived; use `stash-tui auth oauth login`")
+            bail!("the Wealthy Exile auth commands are archived; use `wealthytui auth oauth login`")
         }
         Some(Command::Auth {
             action: AuthCommand::Oauth { action },
@@ -439,10 +441,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::Tabs) => {
             if Game::from(cli.game) != Game::Poe1 {
                 bail!(
-                    "`stash-tui tabs` is Path of Exile 1 only (the official stash API is PoE1-only)"
+                    "`wealthytui tabs` is Path of Exile 1 only (the official stash API is PoE1-only)"
                 );
             }
-            let mut oauth_config = stash_tui::oauth::OAuthConfig::new(
+            let mut oauth_config = wealthytui::oauth::OAuthConfig::new(
                 oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
             );
             oauth_config.client_id = cli.oauth_client_id.clone();
@@ -455,7 +457,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
     let game = Game::from(cli.game);
     let source = Source::from(cli.source);
-    let mut oauth_config = stash_tui::oauth::OAuthConfig::new(
+    let mut oauth_config = wealthytui::oauth::OAuthConfig::new(
         oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
     );
     oauth_config.client_id = cli.oauth_client_id.clone();
@@ -481,7 +483,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     if cli.mock_divine_rate.is_some() && source != Source::Mock {
         bail!("--mock-divine-rate only works with --source mock");
     }
-    if cli.mock_items != stash_tui::providers::mock::DEFAULT_MOCK_ITEMS && source != Source::Mock {
+    if cli.mock_items != wealthytui::providers::mock::DEFAULT_MOCK_ITEMS && source != Source::Mock {
         bail!("--mock-items only works with --source mock");
     }
     if source == Source::Ggg && game != Game::Poe1 {
@@ -513,7 +515,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         db = ?cli.db,
         inject_fault = ?cli.inject_fault,
         no_icons = cli.no_icons,
-        "starting stash-tui"
+        "starting wealthytui"
     );
 
     let wall_now = SystemClock.now();
@@ -589,13 +591,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 for tab in &list.tabs {
                     out.push_str(&format!("  {:<12} {:<40} {}\n", tab.id, tab.name, tab.kind));
                 }
-                out.push_str("track up to 10 tabs in the app or with `stash-tui tabs`\n");
+                out.push_str("track up to 10 tabs in the app or with `wealthytui tabs`\n");
                 print!("{out}");
                 return Ok(ExitCode::SUCCESS);
             }
             Err(ProviderError::SessionExpired { .. }) if source == Source::Ggg => {
                 return Err(anyhow::anyhow!(
-                    "official GGG login required; run `stash-tui auth oauth login`"
+                    "official GGG login required; run `wealthytui auth oauth login`"
                 ));
             }
             Err(other) => return Err(anyhow::Error::from(other)),
@@ -644,7 +646,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     id,
                     Some(format!(
                         "no new data from Wealthy Exile since {}",
-                        stash_tui::timefmt::format_utc(snapshot_at)
+                        wealthytui::timefmt::format_utc(snapshot_at)
                     )),
                 ),
             }
@@ -694,7 +696,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
     let mut store = Store::open(&database)?;
     let price_threshold = store
-        .setting(stash_tui::app::PRICE_THRESHOLD_SETTING)?
+        .setting(wealthytui::app::PRICE_THRESHOLD_SETTING)?
         .and_then(|value| value.parse::<f64>().ok())
         .filter(|value| value.is_finite() && *value >= 0.0);
     let mut sync_config = sync_config;
@@ -807,17 +809,17 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
     // Seed the tracker from the stored selection and the tabs in the current data, so the popup
     // works before the first sync with an explicit league.
-    let available: Vec<stash_tui::tabs::AvailableTab> = data
+    let available: Vec<wealthytui::tabs::AvailableTab> = data
         .tabs
         .iter()
-        .map(stash_tui::tabs::AvailableTab::from_stash_tab)
+        .map(wealthytui::tabs::AvailableTab::from_stash_tab)
         .collect();
     let stored_tracks: Vec<String> = store
         .tracked_tabs(game, &league)?
         .into_iter()
         .map(|tab| tab.id)
         .collect();
-    let tracker = stash_tui::tabs::TabTracker::from_available(&available, &stored_tracks);
+    let tracker = wealthytui::tabs::TabTracker::from_available(&available, &stored_tracks);
     let points: Vec<_> = store.points(game, &league)?;
     let tab_points = store.tab_points(game, &league)?;
     let gains = store.hourly_gains(game, &league)?;
@@ -849,12 +851,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
         if error == SyncError::AuthExpired {
             // Only the official source is live now.
             state.status_error =
-                Some("Path of Exile login required — run `stash-tui auth oauth login`".to_owned());
+                Some("Path of Exile login required — run `wealthytui auth oauth login`".to_owned());
         }
     }
     if sync_config.fault.is_some() {
         // Fault demos load the last good snapshot first, then trigger the failing sync.
-        stash_tui::app::update(&mut state, Action::Sync);
+        wealthytui::app::update(&mut state, Action::Sync);
     }
     if source == Source::Ggg && stored_tracks.is_empty() {
         // Nothing tracked yet: open the tracker straight away so the first thing the user sees is
@@ -894,7 +896,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stash_tui::oauth::{OAuthConfig, StoredTokens};
+    use wealthytui::oauth::{OAuthConfig, StoredTokens};
 
     fn config() -> OAuthConfig {
         let mut config = OAuthConfig::new("tester@example.invalid");
@@ -916,7 +918,7 @@ mod tests {
             contact: "tester@example.invalid".to_owned(),
             token_type: Some("bearer".to_owned()),
         };
-        stash_tui::oauth::save_tokens(&path, &tokens).unwrap();
+        wealthytui::oauth::save_tokens(&path, &tokens).unwrap();
         ensure_tui_login(Source::Ggg, &mut config(), None, &path, 1)
             .expect("a valid token should not open a browser");
     }

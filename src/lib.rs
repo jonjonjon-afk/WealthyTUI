@@ -1,4 +1,4 @@
-//! stash-tui — sync a Path of Exile stash and show wealth in Divine Orbs.
+//! wealthytui — sync a Path of Exile stash and show wealth in Divine Orbs.
 //!
 //! The crate is deliberately split into a pure core (money, model, clock, providers, aggregate)
 //! and a thin shell (main, terminal, ui, input). `main` only wires things together; all logic is

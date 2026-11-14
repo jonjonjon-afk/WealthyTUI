@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
-use stash_tui::app::{AppState, History, StateMeta};
-use stash_tui::icons::IconRuntime;
-use stash_tui::model::{Game, PriceData, SnapshotPoint, Timestamp};
-use stash_tui::providers::{LoadRequest, MockProvider, StashProvider};
-use stash_tui::{FakeClock, ui};
+use wealthytui::app::{AppState, History, StateMeta};
+use wealthytui::icons::IconRuntime;
+use wealthytui::model::{Game, PriceData, SnapshotPoint, Timestamp};
+use wealthytui::providers::{LoadRequest, MockProvider, StashProvider};
+use wealthytui::{FakeClock, ui};
 
 const NOW: Timestamp = 1_800_000_000_000;
 
@@ -67,7 +67,7 @@ fn state_with(items: usize) -> AppState {
 fn frame_time(state: &AppState) -> Duration {
     let backend = TestBackend::new(110, 100);
     let mut terminal = Terminal::new(backend).expect("terminal");
-    let mut hits = stash_tui::hit::HitRegistry::new();
+    let mut hits = wealthytui::hit::HitRegistry::new();
     let started = Instant::now();
     terminal
         .draw(|frame| ui::render(state, &mut hits, &mut IconRuntime::disabled(), frame))
@@ -103,7 +103,7 @@ fn five_thousand_items_with_filters_open_and_search() {
 fn frame_time_with_icons(state: &AppState, icons: &mut IconRuntime) -> Duration {
     let backend = TestBackend::new(110, 100);
     let mut terminal = Terminal::new(backend).expect("terminal");
-    let mut hits = stash_tui::hit::HitRegistry::new();
+    let mut hits = wealthytui::hit::HitRegistry::new();
     let started = Instant::now();
     terminal
         .draw(|frame| ui::render(state, &mut hits, icons, frame))

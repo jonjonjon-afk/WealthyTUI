@@ -101,4 +101,4 @@ expression: screen
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-ERROR: Path of Exile login required — run `stash-tui auth oauth login`
+ERROR: Path of Exile login required — run `wealthytui auth oauth login`

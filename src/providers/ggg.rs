@@ -43,7 +43,7 @@ pub struct GggConfig {
 }
 
 impl GggConfig {
-    /// Real defaults. The token path is the platform config file for `stash-tui`.
+    /// Real defaults. The token path is the platform config file for `wealthytui`.
     pub fn new(oauth: OAuthConfig) -> Result<Self, ProviderError> {
         let token_path = oauth::default_token_path().ok_or_else(|| ProviderError::Unavailable {
             provider: PROVIDER_NAME,
@@ -477,7 +477,7 @@ impl StashProvider for GggProvider {
 
         let selection = request.tab_filter();
         // `Some([])` from the tab tracker: the caller only wants the tab list (the tracker and
-        // `stash-tui tabs` read it directly; this keeps a sync from reading every tab).
+        // `wealthytui tabs` read it directly; this keeps a sync from reading every tab).
         let leaves: Vec<Leaf> = match selection {
             Some(wanted) => {
                 let missing: Vec<&str> = wanted
@@ -1317,7 +1317,7 @@ mod tests {
                 .and(header("authorization", "Bearer access-token-for-tests"))
                 .and(header(
                     "user-agent",
-                    "OAuth test-client/0.1.0 (contact: tester@example.invalid) stash-tui",
+                    "OAuth test-client/0.1.0 (contact: tester@example.invalid) wealthytui",
                 ))
                 .and(header("accept", "application/json"))
                 .respond_with(ResponseTemplate::new(200).set_body_string(

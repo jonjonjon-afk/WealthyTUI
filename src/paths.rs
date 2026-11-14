@@ -15,9 +15,36 @@ pub enum PathError {
     NoDataDir,
 }
 
-/// Platform data directory for this app (`~/.local/share/stash-tui` on Linux).
+/// Platform data directory for this app (`~/.local/share/wealthytui` on Linux).
 pub fn data_dir() -> Option<PathBuf> {
-    ProjectDirs::from("", "", "stash-tui").map(|dirs| dirs.data_local_dir().to_path_buf())
+    ProjectDirs::from("", "", "wealthytui").map(|dirs| dirs.data_local_dir().to_path_buf())
+}
+
+/// Move the old `stash-tui` config/data directories to the `wealthytui` names once, before any
+/// logging or database work starts. Existing installs keep their token, history, logs and caches.
+pub fn migrate_legacy() {
+    let Some(new) = ProjectDirs::from("", "", "wealthytui") else {
+        return;
+    };
+    let Some(old) = ProjectDirs::from("", "", "stash-tui") else {
+        return;
+    };
+    move_if_new_is_missing(old.config_dir(), new.config_dir());
+    move_if_new_is_missing(old.data_local_dir(), new.data_local_dir());
+}
+
+fn move_if_new_is_missing(old: &Path, new: &Path) {
+    if old == new || !old.exists() || new.exists() {
+        return;
+    }
+    if let Some(parent) = new.parent()
+        && std::fs::create_dir_all(parent).is_err()
+    {
+        return;
+    }
+    // A failed rename leaves the old directory untouched; the app then starts fresh and the user
+    // can still point `--db` at the old file.
+    let _ = std::fs::rename(old, new);
 }
 
 /// Database file for a source. One file per source, unless the user passes `--db`.
@@ -59,5 +86,28 @@ mod tests {
         for source in [Source::Mock, Source::Poe1, Source::Live, Source::Ggg] {
             assert_eq!(database_path(source, Some(path)).unwrap(), path);
         }
+    }
+
+    #[test]
+    fn legacy_directories_move_when_the_new_name_does_not_exist_yet() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let old = dir.path().join("stash-tui");
+        let new = dir.path().join("wealthytui");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("ggg.sqlite3"), b"old data").unwrap();
+
+        move_if_new_is_missing(&old, &new);
+        assert!(
+            new.join("ggg.sqlite3").exists(),
+            "data moved to the new name"
+        );
+        assert!(!old.exists(), "the old directory is gone after the move");
+
+        // A second run must never overwrite a directory that already exists.
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("do-not-touch"), b"old").unwrap();
+        move_if_new_is_missing(&old, &new);
+        assert!(old.join("do-not-touch").exists());
+        assert!(!new.join("do-not-touch").exists());
     }
 }

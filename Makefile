@@ -27,4 +27,4 @@ e2e:
 
 # Real network; never part of check.
 live-smoke:
-	STASH_TUI_LIVE_SMOKE=1 cargo test -- --ignored
+	WEALTHYTUI_LIVE_SMOKE=1 cargo test -- --ignored

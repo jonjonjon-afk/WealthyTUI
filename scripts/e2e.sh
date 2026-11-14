@@ -20,8 +20,8 @@ mkdir -p "$scratch"
 out="docs/evidence/e2e-dump.txt"
 demo_out="docs/evidence/e2e-demo.txt"
 
-./target/debug/stash-tui --source mock --db "$scratch/dump.sqlite3" --dump >"$out"
-grep -q "stash-tui dump" "$out"
+./target/debug/wealthytui --source mock --db "$scratch/dump.sqlite3" --dump >"$out"
+grep -q "wealthytui dump" "$out"
 grep -q "synthetic" "$out"
 grep -q "Divine Orb" "$out"
 grep -q "database: " "$out"
@@ -29,12 +29,12 @@ grep -q "ranges:" "$out"
 grep -q "items across" "$out"
 echo "e2e: dump ok ($(wc -l <"$out") lines in $out)"
 
-./target/debug/stash-tui --source mock --db "$scratch/demo.sqlite3" --demo-history 1d --dump >"$demo_out"
+./target/debug/wealthytui --source mock --db "$scratch/demo.sqlite3" --demo-history 1d --dump >"$demo_out"
 grep -q "49 snapshots" "$demo_out"
 echo "e2e: demo history ok ($(grep -c snapshot "$demo_out") range lines in $demo_out)"
 
 if command -v python3 >/dev/null 2>&1; then
-    python3 scripts/pty_smoke.py ./target/debug/stash-tui
+    python3 scripts/pty_smoke.py ./target/debug/wealthytui
 else
     echo "e2e: python3 unavailable; PTY terminal-restore checks skipped" >&2
 fi
@@ -44,7 +44,7 @@ capture_tmux() {
     tmux kill-session -t "$name" 2>/dev/null || true
     # Run the binary directly so a slow login shell (fastfetch etc.) cannot eat the capture.
     tmux new-session -d -s "$name" -x "$width" -y "$height" \
-        "exec $PWD/target/debug/stash-tui --no-icons $args"
+        "exec $PWD/target/debug/wealthytui --no-icons $args"
     tmux set-option -t "$name" status off
     local tries=0
     while [ "$tries" -lt 40 ]; do
@@ -81,7 +81,7 @@ if command -v tmux >/dev/null 2>&1; then
     # M4: real SGR mouse clicks and wheel scrolling.
     tmux kill-session -t stash-e2e-m4 2>/dev/null || true
     tmux new-session -d -s stash-e2e-m4 -x 110 -y 100 \
-        "exec $PWD/target/debug/stash-tui --source mock --db $PWD/target/e2e/tmux-m4.sqlite3 --demo-history 30d"
+        "exec $PWD/target/debug/wealthytui --source mock --db $PWD/target/e2e/tmux-m4.sqlite3 --demo-history 30d"
     tmux set-option -t stash-e2e-m4 status off
     if ! python3 scripts/tmux_m4.py stash-e2e-m4 docs/evidence; then
         tmux kill-session -t stash-e2e-m4 2>/dev/null || true
@@ -92,7 +92,7 @@ if command -v tmux >/dev/null 2>&1; then
     # M4.1: checkbox/search/filters/drill-in before+after captures with diffs.
     tmux kill-session -t stash-e2e-m41 2>/dev/null || true
     tmux new-session -d -s stash-e2e-m41 -x 110 -y 100 \
-        "exec $PWD/target/debug/stash-tui --source mock --db $PWD/target/e2e/tmux-m41.sqlite3 --demo-history 30d"
+        "exec $PWD/target/debug/wealthytui --source mock --db $PWD/target/e2e/tmux-m41.sqlite3 --demo-history 30d"
     tmux set-option -t stash-e2e-m41 status off
     if ! python3 scripts/tmux_m4_1.py stash-e2e-m41 docs/evidence; then
         tmux kill-session -t stash-e2e-m41 2>/dev/null || true
@@ -101,7 +101,7 @@ if command -v tmux >/dev/null 2>&1; then
     tmux kill-session -t stash-e2e-m41 2>/dev/null || true
 
     # M5: every injected fault shows a readable error while keeping the last good data.
-    if ! python3 scripts/tmux_faults.py docs/evidence "$PWD/target/debug/stash-tui"; then
+    if ! python3 scripts/tmux_faults.py docs/evidence "$PWD/target/debug/wealthytui"; then
         exit 1
     fi
 else

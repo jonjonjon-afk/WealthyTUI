@@ -8,7 +8,7 @@ import sys
 import time
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "docs/evidence"
-BINARY = sys.argv[2] if len(sys.argv) > 2 else "./target/debug/stash-tui"
+BINARY = sys.argv[2] if len(sys.argv) > 2 else "./target/debug/wealthytui"
 CASES = [
     ("auth", "Path of Exile login required"),
     ("ratelimit", "Rate limited"),

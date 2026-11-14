@@ -560,8 +560,8 @@ pub fn run(
         // Debug-build self-test for the panic hook: the PTY e2e script sets this to prove the
         // terminal (raw mode, alternate screen, mouse capture) is restored after a panic.
         #[cfg(debug_assertions)]
-        if std::env::var_os("STASH_TUI_TEST_PANIC").is_some() {
-            panic!("deliberate panic: terminal restore self-test (STASH_TUI_TEST_PANIC)");
+        if std::env::var_os("WEALTHYTUI_TEST_PANIC").is_some() {
+            panic!("deliberate panic: terminal restore self-test (WEALTHYTUI_TEST_PANIC)");
         }
 
         if event::poll(TICK)? {

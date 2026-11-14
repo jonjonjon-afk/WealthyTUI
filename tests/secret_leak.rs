@@ -8,11 +8,11 @@ use std::path::PathBuf;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
-use stash_tui::app::{AppState, History, StateMeta};
-use stash_tui::errors::SyncError;
-use stash_tui::hit::HitRegistry;
-use stash_tui::icons::IconRuntime;
-use stash_tui::model::{Game, PriceData, StashData, StashItem, StashTab, Timestamp};
+use wealthytui::app::{AppState, History, StateMeta};
+use wealthytui::errors::SyncError;
+use wealthytui::hit::HitRegistry;
+use wealthytui::icons::IconRuntime;
+use wealthytui::model::{Game, PriceData, StashData, StashItem, StashTab, Timestamp};
 
 fn render_status(status: String) -> String {
     let now: Timestamp = 1_800_000_000_000;
@@ -62,7 +62,9 @@ fn render_status(status: String) -> String {
     let mut terminal = Terminal::new(backend).unwrap();
     let mut hits = HitRegistry::new();
     terminal
-        .draw(|frame| stash_tui::ui::render(&state, &mut hits, &mut IconRuntime::disabled(), frame))
+        .draw(|frame| {
+            wealthytui::ui::render(&state, &mut hits, &mut IconRuntime::disabled(), frame)
+        })
         .unwrap();
     terminal.backend().to_string()
 }

@@ -38,16 +38,22 @@ cd WealthyTUI
 cargo build --release
 ```
 
+Optionally install it on your `PATH` so you can run `wealthytui` from anywhere:
+
+```bash
+cargo install --path .
+```
+
 Try it with synthetic data first — no account or network needed:
 
 ```bash
-./target/release/stash-tui --source mock --demo-history 30d
+./target/release/wealthytui --source mock --demo-history 30d
 ```
 
 For your real stash, just start the app:
 
 ```bash
-./target/release/stash-tui
+./target/release/wealthytui
 ```
 
 On the first launch it asks for a contact email (used only in the GGG API `User-Agent`) and opens
@@ -63,13 +69,13 @@ The first launch opens the consent page automatically. If you prefer the command
 sign in again later:
 
 ```bash
-./target/release/stash-tui auth oauth login --oauth-contact you@example.com
-./target/release/stash-tui auth oauth check
-./target/release/stash-tui auth oauth logout
+./target/release/wealthytui auth oauth login --oauth-contact you@example.com
+./target/release/wealthytui auth oauth check
+./target/release/wealthytui auth oauth logout
 ```
 
 You can also set `GGG_API_CONTACT` to skip the first-launch email prompt. The token is stored in
-`<config>/stash-tui/ggg-oauth.json` with mode `0600`. Access tokens last about 10 hours and refresh
+`<config>/wealthytui/ggg-oauth.json` with mode `0600`. Access tokens last about 10 hours and refresh
 tokens about 7 days. Revoke the grant on your
 [Path of Exile applications page](https://www.pathofexile.com/my-account/applications) if needed.
 
@@ -133,7 +139,7 @@ Text fields accept normal typing and backspace; `Ctrl+C` quits. Everything else 
 | What you see | What to do |
 |---|---|
 | `No tracked tabs` | Click `[Track …]`, tick up to 10 tabs and click `[Save]`. |
-| `EXPIRED` from `auth oauth check` | Run `stash-tui auth oauth login` again. |
+| `EXPIRED` from `auth oauth check` | Run `wealthytui auth oauth login` again. |
 | `FORBIDDEN` / `403` | The token lacks `account:stashes`. Re-run `auth oauth login`; if GGG still omits it, the OAuth client scope needs enabling. |
 | `429` / rate limited | Wait; the app honours `Retry-After` and GGG's windows. Fewer tracked tabs keep syncs small. |
 | `n/a` for a range | You need at least two snapshots, at least 15 minutes apart. |
@@ -155,7 +161,7 @@ providers (GGG, poe.ninja, mock), app state, input, rendering and the non-blocki
 injected through a clock so history ranges are testable, and providers are traits so the UI does not
 care which source is active.
 
-Run `stash-tui --help` for advanced flags. Planning and evidence notes stay local under `docs/` and are
+Run `wealthytui --help` for advanced flags. Planning and evidence notes stay local under `docs/` and are
 not published.
 
 ## PoE2 and the archived integration

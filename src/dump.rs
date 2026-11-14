@@ -86,7 +86,7 @@ pub fn render(context: &DumpContext<'_>) -> String {
     } else {
         "provider data"
     };
-    out.push_str(&format!("stash-tui dump — {flavour}\n"));
+    out.push_str(&format!("wealthytui dump — {flavour}\n"));
     out.push_str(&format!(
         "source={}  game={}  league={}  divine_rate={}c  items={}\n",
         context.source,

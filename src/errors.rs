@@ -133,7 +133,7 @@ impl SyncError {
     pub fn advice(&self) -> &'static str {
         match self {
             Self::AuthExpired => {
-                "Press L in the app (or run `stash-tui auth login`), log in, save the cookie with scripts/we_cookie.py, then retry."
+                "Press L in the app (or run `wealthytui auth login`), log in, save the cookie with scripts/we_cookie.py, then retry."
             }
             Self::RateLimited { .. } => {
                 "Wait for the retry delay; the next sync is blocked until then."
@@ -145,7 +145,7 @@ impl SyncError {
             }
             Self::ApiServer(_) => "Wait and retry; the official Path of Exile API is failing.",
             Self::Forbidden(_) => {
-                "Re-run `stash-tui auth oauth login` and make sure `account:stashes` was granted."
+                "Re-run `wealthytui auth oauth login` and make sure `account:stashes` was granted."
             }
             Self::Malformed(_) => {
                 "Update the app or report the parser failure; no snapshot was written."

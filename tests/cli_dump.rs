@@ -9,7 +9,7 @@ use tempfile::TempDir;
 fn run(args: &[&str]) -> (TempDir, Output) {
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("test.sqlite3");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .arg("--db")
         .arg(&db)
         .args(args)
@@ -32,7 +32,7 @@ fn dump_prints_a_table_and_exits() {
     );
     let text = stdout(&output);
     for expected in [
-        "stash-tui dump",
+        "wealthytui dump",
         "synthetic",
         "source=mock",
         "game=poe1",
@@ -93,7 +93,7 @@ fn demo_history_produces_ranges_and_snapshots() {
 fn oauth_check_without_a_token_prints_no_credential_and_writes_no_db() {
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("must-not-exist.sqlite3");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .arg("--db")
         .arg(&db)
         .args(["auth", "oauth", "check"])
@@ -112,7 +112,7 @@ fn oauth_check_without_a_token_prints_no_credential_and_writes_no_db() {
 fn oauth_logout_without_a_token_is_idempotent() {
     let dir = TempDir::new().expect("tempdir");
     for _ in 0..2 {
-        let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
             .args(["auth", "oauth", "logout"])
             .env("XDG_CONFIG_HOME", dir.path())
             .env("HOME", dir.path())
@@ -126,7 +126,7 @@ fn oauth_logout_without_a_token_is_idempotent() {
 #[test]
 fn oauth_login_requires_a_contact_before_it_opens_a_browser() {
     let dir = TempDir::new().expect("tempdir");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .args(["auth", "oauth", "login"])
         .env_remove("GGG_API_CONTACT")
         .env("XDG_CONFIG_HOME", dir.path())
@@ -137,7 +137,7 @@ fn oauth_login_requires_a_contact_before_it_opens_a_browser() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("contact is required"), "{stderr}");
     assert!(
-        !dir.path().join("stash-tui/ggg-oauth.json").exists(),
+        !dir.path().join("wealthytui/ggg-oauth.json").exists(),
         "a failed login must not write a token"
     );
 }
@@ -146,7 +146,7 @@ fn oauth_login_requires_a_contact_before_it_opens_a_browser() {
 fn the_ggg_source_is_poe1_only() {
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("must-not-exist.sqlite3");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .arg("--db")
         .arg(&db)
         .args(["--source", "ggg", "--game", "poe2", "--dump"])
@@ -165,7 +165,7 @@ fn the_default_source_is_the_official_api_and_needs_a_login() {
     // No --source: the default is now the official API, so a fresh config has no token.
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("test.sqlite3");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .arg("--db")
         .arg(&db)
         .arg("--league")
@@ -179,7 +179,7 @@ fn the_default_source_is_the_official_api_and_needs_a_login() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("stash-tui auth oauth login"),
+        stderr.contains("wealthytui auth oauth login"),
         "the error must point at the OAuth login: {stderr}"
     );
     assert!(!db.exists(), "a failed provider must not create a database");
@@ -188,7 +188,7 @@ fn the_default_source_is_the_official_api_and_needs_a_login() {
 #[test]
 fn the_site_sync_flag_is_rejected_for_the_official_source() {
     let dir = TempDir::new().expect("tempdir");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .args([
             "--db",
             "/tmp/should-not-exist.sqlite3",
@@ -219,7 +219,7 @@ fn demo_history_is_rejected_for_real_sources() {
 fn the_archived_wealthy_exile_source_and_auth_commands_say_so() {
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("must-not-exist.sqlite3");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .arg("--db")
         .arg(&db)
         .args(["--source", "live", "--league", "Standard", "--dump"])
@@ -233,7 +233,7 @@ fn the_archived_wealthy_exile_source_and_auth_commands_say_so() {
     assert!(!db.exists());
 
     for subcommand in [["auth", "check"], ["auth", "login"], ["auth", "logout"]] {
-        let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
             .args(subcommand)
             .env("XDG_CONFIG_HOME", dir.path())
             .env("HOME", dir.path())

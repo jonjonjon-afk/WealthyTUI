@@ -25,12 +25,12 @@ import urllib.request
 from datetime import datetime, timezone
 
 HOST = "wealthyexile.com"
-UA = "stash-tui-cookie-helper/0.1"
+UA = "wealthytui-cookie-helper/0.1"
 
 
 def default_path():
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    return os.path.join(base, "stash-tui", "wealthy-exile.cookie")
+    return os.path.join(base, "wealthytui", "wealthy-exile.cookie")
 
 
 def host_matches(host):

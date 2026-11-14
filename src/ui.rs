@@ -320,7 +320,7 @@ fn render_too_small(area: Rect, frame: &mut Frame<'_>) {
         )),
         Line::from("Resize the terminal to continue."),
     ];
-    let block = Block::bordered().title(" stash-tui ");
+    let block = Block::bordered().title(" wealthytui ");
     frame.render_widget(
         Paragraph::new(lines)
             .block(block)

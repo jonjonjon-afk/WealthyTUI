@@ -756,7 +756,7 @@ impl AppState {
             // The archived Wealthy Exile flow is not reachable any more; the official source is
             // the only live one, so this always points at the OAuth login.
             self.status_error =
-                Some("Path of Exile login required — run `stash-tui auth oauth login`".to_owned());
+                Some("Path of Exile login required — run `wealthytui auth oauth login`".to_owned());
         }
         self.sync_throttle.record_error(&error, now);
         if error != SyncError::AuthExpired {
@@ -1263,7 +1263,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::OpenSessionPrompt => {
             // The Wealthy Exile browser prompt is archived; only the official source is live.
             state.set_message(
-                "Run `stash-tui auth oauth login` to sign in to Path of Exile",
+                "Run `wealthytui auth oauth login` to sign in to Path of Exile",
                 state.now,
             );
         }
@@ -1677,7 +1677,7 @@ mod tests {
         assert!(!state.syncing);
         assert_eq!(
             state.status_error.as_deref(),
-            Some("Path of Exile login required — run `stash-tui auth oauth login`")
+            Some("Path of Exile login required — run `wealthytui auth oauth login`")
         );
     }
 

@@ -29,7 +29,7 @@ pub const MAX_IN_FLIGHT: usize = 8;
 pub const MAX_ICON_BYTES: u64 = 2 * 1024 * 1024;
 /// Width of the one-row table icon. Breakdown icons scale this by their row height.
 pub const ICON_WIDTH: u16 = 2;
-pub const USER_AGENT: &str = "stash-tui/0.1 (local Path of Exile wealth viewer)";
+pub const USER_AGENT: &str = "wealthytui/0.1 (local Path of Exile wealth viewer)";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(8);
 

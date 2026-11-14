@@ -3,7 +3,7 @@
 //! The implied divine rate is 394c. Some screenshot values are rounded or truncated, so rows carry
 //! the value the site displayed; we assert the *formatting* of that value, not recomputation.
 
-use stash_tui::money::{format_divines, format_quantity, format_value};
+use wealthytui::money::{format_divines, format_quantity, format_value};
 
 const RATE: f64 = 394.0;
 

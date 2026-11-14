@@ -21,7 +21,7 @@ use super::{LoadRequest, PriceProvider, ProviderError};
 
 pub const CACHE_TTL: Duration = Duration::from_secs(300);
 pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
-pub const USER_AGENT: &str = "stash-tui/0.1 (local Path of Exile wealth viewer)";
+pub const USER_AGENT: &str = "wealthytui/0.1 (local Path of Exile wealth viewer)";
 
 const POE1_EXCHANGE: &[&str] = &[
     "Currency",

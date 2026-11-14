@@ -5,12 +5,12 @@
 
 use std::process::{Command, Output};
 
-use stash_tui::Game;
-use stash_tui::store::Store;
 use tempfile::TempDir;
+use wealthytui::Game;
+use wealthytui::store::Store;
 
 fn binary() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+    Command::new(env!("CARGO_BIN_EXE_wealthytui"))
 }
 
 fn stdout(output: &Output) -> String {
@@ -33,7 +33,7 @@ fn a_mock_run_does_not_touch_the_live_or_poe1_database() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let base = data.path().join("stash-tui");
+    let base = data.path().join("wealthytui");
     assert!(base.join("mock.sqlite3").exists(), "mock db should exist");
     assert!(
         !base.join("live.sqlite3").exists(),
@@ -65,7 +65,7 @@ fn a_failed_live_run_creates_no_database_at_all() {
         .expect("run binary");
     assert!(!output.status.success());
 
-    let base = data.path().join("stash-tui");
+    let base = data.path().join("wealthytui");
     for name in ["live.sqlite3", "mock.sqlite3", "poe1.sqlite3"] {
         assert!(
             !base.join(name).exists(),
@@ -88,7 +88,7 @@ fn a_db_override_is_used_instead_of_the_source_path() {
         .expect("run binary");
     assert!(output.status.success());
     assert!(db.exists(), "override database should exist");
-    assert!(!data.path().join("stash-tui/mock.sqlite3").exists());
+    assert!(!data.path().join("wealthytui/mock.sqlite3").exists());
     assert!(stdout(&output).contains("custom.sqlite3"));
 }
 
