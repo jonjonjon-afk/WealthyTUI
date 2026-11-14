@@ -45,12 +45,15 @@ fn snapshot(taken_at: Timestamp) -> Snapshot {
 
 fn seed(path: &Path) -> Timestamp {
     let now = SystemClock.now();
+    // Anchor the two 40-day-old snapshots to the same UTC day, so the daily bucket always keeps
+    // exactly one of them regardless of the current time of day.
+    let day_start = now - now.rem_euclid(DAY);
     let mut store = Store::open(path).unwrap();
     store
         .save_snapshots(&[
             snapshot(now - 45 * DAY),
-            snapshot(now - 40 * DAY),
-            snapshot(now - 40 * DAY + 3_600_000),
+            snapshot(day_start - 40 * DAY + 3_600_000),
+            snapshot(day_start - 40 * DAY + 7_200_000),
             snapshot(now - DAY),
             snapshot(now - 3_600_000),
         ])

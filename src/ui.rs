@@ -264,12 +264,8 @@ fn render_chip_tooltip(
     else {
         return;
     };
-    let label = hovered.tab.as_deref().unwrap_or("All tabs");
     let total = chip_total_chaos(state, hovered.tab.as_deref());
-    let text = format!(
-        "{label} · {}",
-        money::format_value(total, state.view_rate())
-    );
+    let text = money::format_value(total, state.view_rate());
     let text = truncate_display(&text, area.width.saturating_sub(2) as usize);
     let width = (display_width(&text) + 2) as u16;
     if width > area.width {

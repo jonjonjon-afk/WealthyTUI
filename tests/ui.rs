@@ -1442,11 +1442,7 @@ fn hovering_a_chip_shows_the_tab_total() {
         .filter(|item| item.tab == tab.name)
         .map(|item| item.total_chaos())
         .sum();
-    let expected = format!(
-        "{} · {}",
-        tab.name,
-        stash_tui::money::format_value(total, RATE)
-    );
+    let expected = stash_tui::money::format_value(total, RATE);
 
     let (_, hits) = render(&state, 110, 100);
     let rect = hits
