@@ -42,130 +42,58 @@ Try it with pretend data first (no account, no network needed):
 When you're ready for your real stash:
 
 ```bash
-./target/release/stash-tui auth login   # one-time: connect to Wealthy Exile
-./target/release/stash-tui              # start the app
+./target/release/stash-tui auth oauth login --oauth-contact you@example.com   # once
+./target/release/stash-tui                                                   # start the app
 ```
 
 ## Connecting to your real stash
 
-The app uses your **Wealthy Exile** session, and it borrows it from your **Zen Browser** so you
-never have to copy cookies by hand.
+The app reads your Path of Exile 1 stashes straight from **Grinding Gear Games' official API**
+using a public OAuth client, with Authorization Code + PKCE. No password is entered in this app:
+you approve the request in your browser.
 
-1. Run `./target/release/stash-tui auth login`.
-2. A tab opens at <https://wealthyexile.com/stash>. Log in there (Cloudflare and your normal
-   Path of Exile account login happen on the website, not in this app).
-3. Once the site shows your stash, the app notices, checks that the session works, and saves it.
+1. Run `./target/release/stash-tui auth oauth login --oauth-contact <your email>`.
+2. A tab opens in your running browser at the GGG consent page. Approve the request (your normal
+   Steam/GGG login happens in the browser).
+3. The app saves the token and prints the scopes it was granted.
 
 ```bash
-./target/release/stash-tui auth login
-# Found a Wealthy Exile session — validating…
-# Session valid — saving…
-# Session saved to ~/.config/stash-tui/wealthy-exile.cookie
+./target/release/stash-tui auth oauth login --oauth-contact you@example.com
+# Opening the Path of Exile authorization page…
+# Logged in as <account>
+# Granted scopes: account:leagues account:stashes
+# Session saved to ~/.config/stash-tui/ggg-oauth.json
 ```
 
-You can check it at any time without touching your database:
+Check it at any time without touching your database:
 
 ```bash
-./target/release/stash-tui auth check
-# OK lastSynced=2026-11-05T18:41:40Z tabs=9 items=528
+./target/release/stash-tui auth oauth check
+# OK user=<account> league=Standard tabs=313 scopes=account:leagues account:stashes
+# rate-limit: account 10/15/60 state 1/15/0
 ```
 
-To forget the saved session:
+To forget the saved token:
 
 ```bash
-./target/release/stash-tui auth logout
+./target/release/stash-tui auth oauth logout
 ```
 
 A few things worth knowing:
 
-- The app only reads Wealthy Exile's own session cookies. It never touches your Path of Exile
-  login, never writes to your browser profile, and never closes your browser.
-- The saved file is readable only by you (permissions `0600`), and it is only written after the
-  session has been verified.
-- If you use a different browser, or login doesn't work, see [Manual sign-in](#manual-sign-in).
+- The token file is readable only by you (`0600`). Access tokens last 10 hours; refresh tokens
+  7 days.
+- GGG requires a contact in the User-Agent. It is stored with the token, so later runs do not need
+  the flag (or set `GGG_API_CONTACT`).
+- `--oauth-redirect` changes the local redirect URI (default `http://localhost:8080`); it must match
+  the URI registered with GGG.
+- The official stash API is **PoE1 only**. Use `--source mock` to explore PoE2 offline.
 
-### Manual sign-in
+### Archived: the Wealthy Exile login
 
-If Zen isn't installed or the automatic flow fails, you can paste the cookie yourself. These
-helpers never print the value and save the file with the right permissions:
-
-```bash
-python3 scripts/we_cookie.py --paste      # paste a Cookie header (typed/silent)
-python3 scripts/we_cookie.py --write      # read cookies from Firefox/Zen
-xclip -o | python3 scripts/we_cookie.py --from-curl   # from "Copy as cURL"
-```
-
-You can also press `L` inside the app and then `v` (paste) or `c` (read from Firefox/Zen).
-
-If you prefer environment variables, they take priority over the saved file. In order:
-
-1. `WEALTHY_EXILE_COOKIE_HEADER` — the complete cookie header.
-2. `WEALTHY_EXILE_COOKIE` — a complete header, or a bare value.
-3. `WEALTHY_EXILE_TOKEN` — a bare value (older name for the same thing).
-4. `~/.config/stash-tui/wealthy-exile.cookie` — the file saved by `auth login`.
-5. `~/.config/stash-tui/credentials` — an older file format.
-
-For a bare value, set `WEALTHY_EXILE_COOKIE_NAME` if the cookie isn't called `session`. The site
-currently uses per-league names such as `session-Allflame-1`, so a complete header is the safer
-option.
-
-Never commit the cookie file, a database, or a log.
-
-## Using the app
-
-### Keyboard
-
-**Actions**
-
-| Key | What it does |
-|---|---|
-| `s` | Sync now (live: also asks Wealthy Exile to refresh your stash) |
-| `c` | Copy the selected item's name to the clipboard |
-| `y` | Accept a result the app flagged as suspicious |
-| `L` | Open the sign-in prompt |
-| `t` | Open Settings (price threshold per stack) |
-| `g` | Switch between Path of Exile 1 and 2 |
-| `q`, `Esc`, `Ctrl+C` | Quit |
-
-**Changing what you see**
-
-| Key | What it does |
-|---|---|
-| `1` `2` `3` `4` | Lifetime / 1 day / 7 days / 30 days |
-| `m` | Chart: total ⇄ per hour |
-| `b` | Breakdown: Divines ⇄ percentages |
-| `v` | Show items ⇄ past snapshots |
-| `Tab` / `Shift+Tab` | Next / previous category tab |
-| `/` | Search |
-| `f` | Open filters |
-
-**Moving around**
-
-| Key | What it does |
-|---|---|
-| `↑` `↓` | Move the selection |
-| `PageUp` / `PageDown` | Scroll 10 rows |
-| `Home` / `End` | Jump to top / bottom |
-| `o` / `r` | Change the sort column / reverse the order |
-| `Space` | Include or exclude the selected item |
-| `a` | Include or exclude everything visible |
-| `l`, `Esc` | Leave a past snapshot and go back to the latest data |
-
-Inside the sign-in prompt: `b` uses Zen, `v` pastes a cookie, `c` reads Firefox/Zen, `x` forgets
-the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc` closes, digits and
-`.` edit the minimum value, `c` changes category, `t` changes tab, `x` clears everything.
-
-### Mouse
-
-- Click any button, tab, column header, item row, snapshot row or checkbox.
-- Click `[Settings]` (or press `t`) to set the sync price threshold.
-- Clicking an item copies its name to the clipboard.
-- The scroll wheel moves the table under the cursor.
-- Hover a breakdown icon to see its category; click it to show only that category in the table
-  (click the same icon again to clear).
-- Hover the chart to read the exact snapshot time and value under the cursor.
-- Clicking empty space does nothing.
-- On Kitty, **hold Shift while dragging** to select text the normal way.
+The previous Wealthy Exile / Zen Browser integration (cookie scraping, site sync) is kept under
+`archived/` but is not built. `--source live` and `auth check|login|logout` now report that they are
+archived. See [`archived/README.md`](archived/README.md).
 
 ## Options
 
@@ -175,7 +103,7 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 | `--game poe1\|poe2` | Which game (default `poe1`) |
 | `--league <LEAGUE>` | Use a specific league instead of the source's current one |
 | `--db <PATH>` | Use a specific database file |
-| `--no-site-sync` | Sync only re-reads the site; it won't ask Wealthy Exile to refresh |
+| `--all-tabs` | Read every tab once, ignoring the tracked tabs |
 | `--no-icons` | Turn off item icons |
 | `--dump` | Print the table and exit instead of opening the app |
 | `--demo-history <N>d` | With `mock`, fill in N days of fake history (1–365) |
@@ -190,8 +118,7 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 | `--mock-divine-rate <CHAOS>` | Override the mock Divine Orb price |
 | `--mock-sync-delay <SECONDS>` | Make mock syncs take longer (0–120) |
 | `--inject-fault auth\|ratelimit\|timeout\|malformed\|partial\|empty` | Make the mock source fail on purpose, for testing error screens |
-| `--zen-profile <PATH>` | Use a specific Zen profile instead of the active one |
-| `--login-timeout <SECONDS>` | How long to wait for a browser login (default 300, 30–1800) |
+| `--login-timeout <SECONDS>` | How long to wait for the OAuth browser callback (default 300, 30–1800) |
 | `--oauth-contact <CONTACT>` | Contact string for the official GGG API User-Agent |
 | `--oauth-client-id <ID>` | GGG OAuth client id (default `archpoe2currencytracker`) |
 | `--oauth-redirect <URL>` | Local redirect URI (default `http://localhost:8080`; must match the GGG client) |
@@ -202,7 +129,7 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 |---|---|---|---|
 | `mock` | generated test data | generated | none |
 | `poe1` | a saved snapshot from this repo | poe.ninja | poe.ninja only |
-| `live` | Wealthy Exile | poe.ninja | Wealthy Exile and poe.ninja |
+| `live` | **archived** Wealthy Exile | — | — |
 | `ggg` | official GGG API (PoE1 only) | poe.ninja | Path of Exile and poe.ninja |
 
 Each source gets its own database under your platform's data directory unless you pass `--db`.
@@ -272,15 +199,8 @@ about 10 minutes. The app waits for the server's windows rather than exceeding t
 
 | Variable | What it does |
 |---|---|
-| `WEALTHY_EXILE_COOKIE_HEADER` | Complete cookie header (highest priority) |
-| `WEALTHY_EXILE_COOKIE` | Complete header, or a bare value |
-| `WEALTHY_EXILE_COOKIE_NAME` | Cookie name for a bare value |
-| `WEALTHY_EXILE_TOKEN` | Older name for a bare value |
-| `STASH_TUI_ZEN_PROFILE` | Zen profile directory |
-| `STASH_TUI_ZEN_ROOT` | Zen installation root (default `~/.zen`) |
-| `STASH_TUI_ZEN_BROWSER` | Zen executable (default `zen-browser`) |
 | `GGG_API_CONTACT` | Contact for the official API User-Agent (used if `--oauth-contact` is omitted) |
-| `XDG_CONFIG_HOME` | Where the session file lives |
+| `XDG_CONFIG_HOME` | Where the token file lives |
 | `XDG_DATA_HOME` | Where databases, logs and caches live |
 | `RUST_LOG` | Log level (default `info`); logs go to a file, never to the screen |
 
@@ -308,7 +228,7 @@ about 10 minutes. The app waits for the server's windows rather than exceeding t
 | What you see | What to do |
 |---|---|
 | `EXPIRED` | Your Wealthy Exile session ran out. Run `auth login` again (or press `L`). |
-| `NO_CREDENTIAL` | No saved session found. Run `auth login` (Wealthy Exile) or `auth oauth login` (GGG). |
+| `NO_CREDENTIAL` | No saved token. Run `auth oauth login`. |
 | `FORBIDDEN ...` from `auth oauth check` | The token was not granted `account:stashes`. Re-run `auth oauth login`; if GGG's consent page still omits it, the client scope has not been enabled yet. |
 | `UNEXPECTED status=429` | You're being rate limited. Wait a bit and try again. |
 | `poe.ninja market error` | Prices failed to load, but your stash was read. Retry; a single failing category is skipped. |

@@ -97,24 +97,28 @@ fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<Ex
         .map(|tab| tab.id)
         .collect();
     let tracker = stash_tui::tabs::TabTracker::from_tabs(&visible.tabs, &tracked);
-    println!(
-        "league={} tabs={} tracked={}",
+    // Assemble the whole listing first: printing line by line would panic on a closed pipe
+    // (`stash-tui tabs | head`).
+    let mut out = String::new();
+    out.push_str(&format!(
+        "league={} tabs={} tracked={}\n",
         visible.league,
         visible.tabs.len(),
         tracker.tracked_count()
-    );
+    ));
     for tab in &tracker.tabs {
-        println!(
-            "{} {:<10} {:<28} {}",
+        out.push_str(&format!(
+            "{} {:<10} {:<28} {}\n",
             if tab.tracked { ">" } else { " " },
             tab.id,
             truncate_name(&tab.name, 28),
             tab.kind
-        );
+        ));
     }
     if tracker.tracked_count() == 0 {
-        println!("nothing tracked: syncs read no tabs (tick tabs in the TUI with T)");
+        out.push_str("nothing tracked: syncs read no tabs (tick tabs in the TUI with T)\n");
     }
+    print!("{out}");
     Ok(ExitCode::SUCCESS)
 }
 
