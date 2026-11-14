@@ -186,20 +186,25 @@ pub fn run(
             let league = state.league.clone();
             match store.set_tracked_tabs(game, &league, &tabs) {
                 Ok(()) => {
-                    config.request.tabs = if tabs.is_empty() {
-                        None
-                    } else {
-                        Some(tabs.iter().map(|tab| tab.id.clone()).collect())
-                    };
+                    // The tracker is authoritative: an empty selection reads no tabs.
+                    config.request.tabs = Some(tabs.iter().map(|tab| tab.id.clone()).collect());
                     let summary = state.tracker.summary();
                     state.set_message(
                         format!("Tracked tabs saved ({summary})"),
                         crate::SystemClock.now(),
                     );
                     if !state.syncing {
-                        state.pending_sync = true;
-                        state.syncing = true;
-                        state.set_message("Syncing the tracked tabs…", crate::SystemClock.now());
+                        if tabs.is_empty() {
+                            state.set_message(
+                                "No tabs tracked — press T to choose tabs to read",
+                                crate::SystemClock.now(),
+                            );
+                        } else {
+                            state.pending_sync = true;
+                            state.syncing = true;
+                            state
+                                .set_message("Syncing the tracked tabs…", crate::SystemClock.now());
+                        }
                     }
                 }
                 Err(error) => {

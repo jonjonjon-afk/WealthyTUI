@@ -574,6 +574,7 @@ fn category_error_can_skip(error: &ProviderError) -> bool {
             | ProviderError::Timeout { .. }
             | ProviderError::Malformed { .. }
             | ProviderError::Empty { .. }
+            | ProviderError::NoTrackedTabs { .. }
             | ProviderError::Unavailable { .. }
     )
 }

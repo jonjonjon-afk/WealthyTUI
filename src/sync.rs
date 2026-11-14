@@ -184,6 +184,7 @@ impl SyncThrottle {
             | SyncError::Timeout
             | SyncError::Malformed(_)
             | SyncError::Forbidden(_)
+            | SyncError::NoTrackedTabs
             | SyncError::Empty
             | SyncError::PartialTabs { .. }
             | SyncError::Unavailable
@@ -581,6 +582,7 @@ impl From<crate::providers::ProviderError> for SyncError {
             }
             ProviderError::Malformed { detail, .. } => SyncError::Malformed(detail),
             ProviderError::Empty { .. } => SyncError::Empty,
+            ProviderError::NoTrackedTabs { .. } => SyncError::NoTrackedTabs,
             ProviderError::SessionExpired { .. } => SyncError::AuthExpired,
             ProviderError::RateLimited {
                 retry_after_secs, ..

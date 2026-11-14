@@ -89,9 +89,10 @@ fn run_auth_logout() -> Result<ExitCode> {
 
 /// The tab ids a sync should read, from the saved tracker.
 ///
-/// `None` means "read every tab": `--all-tabs`, a non-official source, or nothing tracked yet.
-/// A league that is not explicit uses the most recent stored snapshot's league so the selection
-/// follows what the UI shows.
+/// `None` means "read every tab": `--all-tabs`, or a non-official source. On the official source
+/// the tracker is authoritative, so an empty selection is `Some(vec![])` and reads **no** tabs —
+/// the user has to choose tabs in the tracker first. A league that is not explicit uses the most
+/// recent stored snapshot's league so the selection follows what the UI shows.
 fn tracked_tab_filter(
     database: &std::path::Path,
     source: Source,
@@ -99,22 +100,29 @@ fn tracked_tab_filter(
     requested_league: Option<&str>,
     all_tabs: bool,
 ) -> Result<Option<Vec<String>>, anyhow::Error> {
-    if all_tabs || source != Source::Ggg || !database.exists() {
+    if all_tabs || source != Source::Ggg {
         return Ok(None);
+    }
+    if !database.exists() {
+        // Fresh database: nothing has been tracked yet.
+        return Ok(Some(Vec::new()));
     }
     let store = Store::open(database)?;
     let league = match requested_league {
         Some(league) => league.to_owned(),
         None => match store.latest_league(game)? {
             Some(league) => league,
-            None => return Ok(None),
+            // No snapshot yet: the league is unknown, so nothing can be tracked for it.
+            None => return Ok(Some(Vec::new())),
         },
     };
-    let tracked = store.tracked_tabs(game, &league)?;
-    if tracked.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(tracked.into_iter().map(|tab| tab.id).collect()))
+    Ok(Some(
+        store
+            .tracked_tabs(game, &league)?
+            .into_iter()
+            .map(|tab| tab.id)
+            .collect(),
+    ))
 }
 
 /// `stash-tui tabs [--league <L>]`: list the league's tabs and the tracked ones.
@@ -153,7 +161,7 @@ fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<Ex
         );
     }
     if tracker.tracked_count() == 0 {
-        println!("no tracked tabs: every tab is read on sync");
+        println!("nothing tracked: syncs read no tabs (tick tabs in the TUI with T)");
     }
     Ok(ExitCode::SUCCESS)
 }

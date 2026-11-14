@@ -1846,7 +1846,7 @@ fn render_tracker(
     }
 
     let empty: String = if tracker.tracked_count() == 0 {
-        "Nothing tracked = read every tab on sync.".to_owned()
+        "Nothing tracked = syncs read no tabs. Tick up to 10.".to_owned()
     } else {
         let names = tracker.tracked_names();
         format!("Reading: {}", names.join(", "))

@@ -463,6 +463,13 @@ impl StashProvider for GggProvider {
                     .map(String::as_str)
                     .filter(|id| !leaves.iter().any(|leaf| leaf.id == *id))
                     .collect();
+                if wanted.is_empty() {
+                    // The user is tracking nothing yet: read no tab and say so, rather than
+                    // silently reading the whole (expensive) league.
+                    return Err(ProviderError::NoTrackedTabs {
+                        provider: PROVIDER_NAME,
+                    });
+                }
                 if missing.len() == wanted.len() {
                     return Err(ProviderError::Malformed {
                         provider: PROVIDER_NAME,
@@ -1399,6 +1406,37 @@ mod tests {
         assert_eq!(
             provider.warning().as_deref(),
             Some("1 tracked tab(s) no longer exist and were skipped")
+        );
+    }
+
+    #[test]
+    fn tracking_nothing_reads_no_tab_at_all() {
+        // Chosen behaviour (user, 2026-11-14): an empty tracked set means "read no tabs".
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/stash/Standard",
+            r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let mut request = request();
+        request.league = Some("Standard".to_owned());
+        request.tabs = Some(Vec::new());
+        assert!(matches!(
+            provider.load_stash(&request, &FakeClock::new(NOW)),
+            Err(ProviderError::NoTrackedTabs { .. })
+        ));
+        let requests = server
+            .runtime
+            .block_on(server.server.received_requests())
+            .unwrap();
+        assert_eq!(
+            requests.len(),
+            1,
+            "only the tab list is read; no tab request: {requests:?}"
         );
     }
 

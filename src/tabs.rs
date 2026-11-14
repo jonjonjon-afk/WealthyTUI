@@ -1,8 +1,8 @@
 //! Tracked stash tabs: which tabs a sync reads, stored per game and league.
 //!
 //! The official API returns the tab list in one request, so the UI can always show every tab while
-//! a sync only reads the tracked ones. An empty tracked set means "all tabs" (the older behaviour),
-//! so a fresh install works immediately and the cap only applies to an explicit selection.
+//! a sync only reads the tracked ones. An empty tracked set means "read no tabs": the user chooses
+//! what to sync (up to [`MAX_TRACKED_TABS`]) and the sync never reads the whole league by accident.
 
 use std::collections::BTreeSet;
 
@@ -145,7 +145,7 @@ impl TabTracker {
     /// One-line summary used by the popup title and the tab row.
     pub fn summary(&self) -> String {
         match self.tracked_count() {
-            0 => "All tabs".to_owned(),
+            0 => "Nothing tracked".to_owned(),
             count => format!("{count}/{MAX_TRACKED_TABS} tracked"),
         }
     }
@@ -205,11 +205,11 @@ mod tests {
     }
 
     #[test]
-    fn nothing_tracked_means_all_tabs() {
+    fn nothing_tracked_means_no_tabs() {
         let tracker = TabTracker::from_tabs(&available(), &[]);
         assert_eq!(tracker.tracked_count(), 0);
         assert!(tracker.tracked_ids().is_empty());
-        assert_eq!(tracker.summary(), "All tabs");
+        assert_eq!(tracker.summary(), "Nothing tracked");
     }
 
     #[test]

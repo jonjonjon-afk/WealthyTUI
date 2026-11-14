@@ -23,6 +23,8 @@ pub enum SyncError {
     Forbidden(String),
     Malformed(String),
     Empty,
+    /// The official source has no tracked tabs, so nothing was read.
+    NoTrackedTabs,
     PartialTabs {
         ok: usize,
         failed: Vec<String>,
@@ -48,6 +50,7 @@ impl SyncError {
             SyncError::Forbidden("the token was not granted account:stashes (HTTP 403)".to_owned()),
             SyncError::Malformed("unexpected field".to_owned()),
             SyncError::Empty,
+            SyncError::NoTrackedTabs,
             SyncError::PartialTabs {
                 ok: 11,
                 failed: vec!["Gem Stash".to_owned()],
@@ -69,6 +72,7 @@ impl SyncError {
             Self::Forbidden(_) => "Forbidden",
             Self::Malformed(_) => "Malformed",
             Self::Empty => "Empty",
+            Self::NoTrackedTabs => "NoTrackedTabs",
             Self::PartialTabs { .. } => "PartialTabs",
             Self::Unavailable => "Unavailable",
             Self::ThrottledLocal { .. } => "ThrottledLocal",
@@ -99,6 +103,9 @@ impl SyncError {
                 format!("Could not read stash data: {}", sanitize_detail(reason))
             }
             Self::Empty => "Empty stash returned — snapshot ignored".to_owned(),
+            Self::NoTrackedTabs => {
+                "No stash tabs tracked — press T to choose tabs to read".to_owned()
+            }
             Self::PartialTabs { ok, failed } => {
                 let total = ok + failed.len();
                 format!("{ok}/{total} tabs synced ({} stale)", failed.join(", "))
@@ -133,6 +140,9 @@ impl SyncError {
                 "Update the app or report the parser failure; no snapshot was written."
             }
             Self::Empty => "Check the Wealthy Exile stash sync; no snapshot was written.",
+            Self::NoTrackedTabs => {
+                "Open the tab tracker (T) and tick up to 10 tabs; no snapshot was written."
+            }
             Self::PartialTabs { .. } => {
                 "The stale tabs kept their previous items; sync again later."
             }

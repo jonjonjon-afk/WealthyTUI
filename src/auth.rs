@@ -81,6 +81,9 @@ pub fn validate_candidate(provider: &WealthyExileProvider, clock: &dyn Clock) ->
         Ok(data) => SessionValidation::Valid { data: Some(data) },
         Err(ProviderError::SessionExpired { .. }) => SessionValidation::Expired,
         Err(ProviderError::Empty { .. }) => SessionValidation::Valid { data: None },
+        Err(ProviderError::NoTrackedTabs { .. }) => {
+            SessionValidation::Failed("no stash tabs are tracked yet".to_owned())
+        }
         Err(ProviderError::RateLimited {
             retry_after_secs, ..
         }) => SessionValidation::Failed(format!("rate limited; retry in {retry_after_secs}s")),
@@ -132,6 +135,9 @@ pub fn check(provider: &WealthyExileProvider, clock: &dyn Clock) -> AuthCheck {
         Err(ProviderError::Forbidden { .. }) => AuthCheck::Unexpected("forbidden".to_owned()),
         Err(ProviderError::Malformed { .. }) => AuthCheck::Unexpected("malformed".to_owned()),
         Err(ProviderError::Empty { .. }) => AuthCheck::Unexpected("empty".to_owned()),
+        Err(ProviderError::NoTrackedTabs { .. }) => {
+            AuthCheck::Unexpected("no_tracked_tabs".to_owned())
+        }
         Err(ProviderError::Unavailable { .. }) | Err(ProviderError::NotImplemented { .. }) => {
             AuthCheck::Unexpected("unavailable".to_owned())
         }

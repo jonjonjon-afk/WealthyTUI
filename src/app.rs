@@ -1114,7 +1114,7 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::TrackerClear => {
             state.tracker.clear();
-            state.set_message("Tracking cleared — syncs read every tab again", state.now);
+            state.set_message("Tracking cleared — syncs read no tabs now", state.now);
         }
         Action::TrackerSave => {
             if state.tracker_open {

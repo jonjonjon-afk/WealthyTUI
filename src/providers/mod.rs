@@ -25,15 +25,15 @@ pub struct LoadRequest {
     /// `None` means "use the provider's default league".
     pub league: Option<String>,
     pub seed: u64,
-    /// Stash tab ids to read. `None` reads every tab; `Some(list)` reads only those (an empty
-    /// list is treated as `None` so a tracked set can never silently produce nothing).
+    /// Stash tab ids to read. `None` reads every tab; `Some(list)` reads only those, in that
+    /// order. An empty list is a deliberate "track nothing": no tab is read.
     pub tabs: Option<Vec<String>>,
 }
 
 impl LoadRequest {
-    /// The tab filter that actually applies: an empty selection means "all tabs".
+    /// The tab filter that applies. `Some(&[])` means "no tabs"; `None` means "all tabs".
     pub fn tab_filter(&self) -> Option<&[String]> {
-        self.tabs.as_deref().filter(|tabs| !tabs.is_empty())
+        self.tabs.as_deref()
     }
 }
 
@@ -66,6 +66,8 @@ pub enum ProviderError {
     },
     #[error("{provider} returned an empty stash")]
     Empty { provider: &'static str },
+    #[error("{provider}: no stash tabs are tracked yet")]
+    NoTrackedTabs { provider: &'static str },
     #[error("Session expired — update {variable}")]
     SessionExpired { variable: &'static str },
     #[error("{provider} timed out")]
