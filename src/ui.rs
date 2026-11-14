@@ -1672,9 +1672,10 @@ fn render_tracker(
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
-    // Clicking outside closes without saving.
+    // Clicking outside closes without saving; the popup itself absorbs clicks and wheel events.
     hits.push(area, Action::ToggleTabTracker);
     let rect = tracker_popup_rect(area);
+    hits.push(rect, Action::TrackerScrollTarget);
     let title = if state.tracker_loading {
         "Tracked tabs · reading your tabs…".to_owned()
     } else {
@@ -1769,8 +1770,6 @@ fn render_tracker(
     let footer = 3u16.min(inner.height.saturating_sub(2));
     let list_height = inner.height.saturating_sub(2 + footer);
     let list_area = Rect::new(inner.x, list_top, inner.width, list_height);
-    // Wheel events over the list must scroll this popup, not the table behind it.
-    hits.push(list_area, Action::TrackerScrollTarget);
 
     if state.tracker.tabs.is_empty() {
         let text = if state.tracker_loading {
