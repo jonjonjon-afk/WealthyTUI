@@ -246,6 +246,11 @@ Limitations: GGG exposes **PoE1 stashes only**, and its item JSON has no poe.nin
 price. Prices still come from poe.ninja; unmatched items contribute nothing. The app follows the
 server's `X-Rate-Limit-*` and `Retry-After` headers and never retries an auth failure.
 
+A full official sync reads **every tab** (the tab list contains no items), so a large account is
+slow: GGG's live account limit is 30 requests per minute, and a 300-tab account therefore takes
+about 10 minutes. The app waits for the server's windows rather than exceeding them. Wealthy Exile
+(`--source live`) remains much faster for frequent syncs.
+
 **Other commands**
 
 - `stash-tui auth check` — check the Wealthy Exile session with one request; no database is created.

@@ -737,6 +737,23 @@ fn item_from_json(item: ItemJson, tab: &Leaf) -> Option<StashItem> {
 
 fn category_for(tab: &Leaf, item: &ItemJson) -> String {
     let tab_type = tab.stash_type.to_ascii_lowercase();
+    let frame_id = item
+        .frame_type_id
+        .as_deref()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    // A special tab can contain items of another kind (a unique bow in a currency tab is the real
+    // example). The item's frame wins unless the tab itself is the better signal (map/unique
+    // tabs), so a unique map stays under Maps.
+    if frame_id.contains("unique") && !tab_type.contains("map") && !tab_type.contains("unique") {
+        return "Unique Items".to_owned();
+    }
+    if frame_id.contains("gem") && !tab_type.contains("gem") {
+        return "Skill Gems".to_owned();
+    }
+    if frame_id.contains("divination") && !tab_type.contains("divination") {
+        return "Divination Cards".to_owned();
+    }
     let from_tab = if tab_type.contains("currency") {
         Some("Currency")
     } else if tab_type.contains("fragment") {
@@ -761,11 +778,6 @@ fn category_for(tab: &Leaf, item: &ItemJson) -> String {
     if let Some(category) = from_tab {
         return category.to_owned();
     }
-    let frame_id = item
-        .frame_type_id
-        .as_deref()
-        .unwrap_or("")
-        .to_ascii_lowercase();
     let from_frame = match item.frame_type {
         Some(5) => Some("Currency"),
         Some(6) => Some("Divination Cards"),
@@ -916,7 +928,8 @@ mod tests {
             "/stash/Allflame/aaa111",
             r#"{"stash":{"id":"aaa111","items":[
                 {"name":"","typeLine":"Chaos Orb","frameType":5,"stackSize":40,"icon":"https://web.poecdn.com/chaos.png"},
-                {"name":"Divine Orb","typeLine":"Divine Orb","frameType":5,"stackSize":2}
+                {"name":"Divine Orb","typeLine":"Divine Orb","frameType":5,"stackSize":2},
+                {"name":"Voltaxic Rift","typeLine":"Spine Bow","frameType":3,"frameTypeId":"Unique"}
             ]}}"#,
         );
         server.mount_json(
@@ -931,7 +944,8 @@ mod tests {
             "/stash/Allflame/folder1/child1",
             r#"{"stash":{"id":"folder1","type":"Folder","children":[
                 {"id":"child1","name":"Maps","type":"MapStash","items":[
-                    {"name":"Strand Map","typeLine":"Strand Map","frameType":0}
+                    {"name":"Strand Map","typeLine":"Strand Map","frameType":0},
+                    {"name":"The Beachhead","typeLine":"Strand Map","frameType":3,"frameTypeId":"Unique"}
                 ]}
             ]}}"#,
         );
@@ -946,11 +960,16 @@ mod tests {
         assert_eq!(data.tabs.len(), 3);
         assert_eq!(data.tabs[0].name, "Currency");
         assert_eq!(data.tabs[0].colour.as_deref(), Some("#ff0000"));
-        assert_eq!(data.tabs[0].item_count, 2);
+        assert_eq!(data.tabs[0].item_count, 3);
         assert_eq!(data.tabs[2].name, "Maps", "the folder child is a tab");
         assert!(data.items.iter().any(|item| item.name == "Chaos Orb"
             && item.quantity == 40
             && item.category == "Currency"));
+        assert!(
+            data.items
+                .iter()
+                .any(|item| item.name == "Voltaxic Rift" && item.category == "Unique Items")
+        );
         assert!(
             data.items
                 .iter()
@@ -960,6 +979,11 @@ mod tests {
             data.items
                 .iter()
                 .any(|item| item.name == "Strand Map" && item.category == "Maps")
+        );
+        assert!(
+            data.items
+                .iter()
+                .any(|item| item.name == "The Beachhead" && item.category == "Maps")
         );
         assert!(data.items.iter().all(|item| item.unit_price_chaos == 0.0));
     }
