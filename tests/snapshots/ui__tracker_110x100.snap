@@ -43,11 +43,11 @@ expression: screen
 │[x]   Harvest Scarab of Doubling                                      Fragment …       4      142c      1.4d│
 │[x]   Waystone (Tier 15)                                              Map Stash       28       19c      1.4d│
 │[x]   Regal Orb                                                       Currency …     308      1.5c      1.2d│
-│[x]   Exalted Orb ┌ Tracked tabs · 2/10 tracked ─────────────────────────────────────────┐    0.6c      1.2d│
-│[x]   Prismatic Ca│[x] $$$                                               (CurrencyStash) │     81c        1d│
-│[x]   Precursor Ta│[ ] Maps                                                   (MapStash) │    119c      357c│
-│[x]   Expedition L│[x] Gems                                                   (GemStash) │     60c      242c│
-│[x]   The Journali│[ ] Uniques                                            (PremiumStash) │    221c      221c│
+│[x]   Exalted Orb ╭ Tracked tabs · 2/10 tracked ─────────────────────────────────────────╮    0.6c      1.2d│
+│[x]   Prismatic Ca│ [x] $$$                                             (CurrencyStash)  │     81c        1d│
+│[x]   Precursor Ta│ [ ] Maps                                                 (MapStash)  │    119c      357c│
+│[x]   Expedition L│ [x] Gems                                                 (GemStash)  │     60c      242c│
+│[x]   The Journali│ [ ] Uniques                                          (PremiumStash)  │    221c      221c│
 │[x]   Morior Invic│                                                                      │    201c      201c│
 │[x]   Rogue's Mark│                                                                      │ 0.0059c      163c│
 │[x]   Scroll of Wi│                                                                      │    0.2c      140c│
@@ -58,9 +58,9 @@ expression: screen
 │                  │                                                                      │                  │
 │                  │                                                                      │                  │
 │                  │                                                                      │                  │
-│                  │Reading: $$$, Gems                                                    │                  │
-│                  │[Save]  [Clear all]  [Close]                                          │                  │
-│                  └ ↑↓ move · Space toggle · Enter save · x all · Esc close ─────────────┘                  │
+│                  │ Reading: $$$, Gems                                                   │                  │
+│                  │ [Save]  [Clear all]  [Close]                                         │                  │
+│                  ╰ ↑↓ move · Space toggle · Enter save · x all · Esc close ─────────────╯                  │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

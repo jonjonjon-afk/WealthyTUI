@@ -30,6 +30,7 @@ pub mod sync;
 pub mod tabs;
 pub mod terminal;
 pub mod text;
+pub mod theme;
 pub mod timefmt;
 pub mod tui;
 pub mod ui;

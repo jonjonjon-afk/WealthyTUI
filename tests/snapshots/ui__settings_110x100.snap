@@ -47,15 +47,15 @@ expression: screen
 │[x]   Prismatic Catalyst                                              Misc Stash       5       81c        1d│
 │[x]   Precursor Tablet (Irradiated)                                   Map Stash        3      119c      357c│
 │[x]   Expedition Logbook                                              Fragment …       4       60c      242c│
-│[x]   The Journalist  ┌ Settings ────────────────────────────────────────────────────┐ 1      221c      221c│
-│[x]   Morior Invictus │Price threshold per stack (chaos)                             │ 1      201c      201c│
-│[x]   Rogue's Marker  │[2]                                                           │44   0.0059c      163c│
-│[x]   Scroll of Wisdom│Blank uses Wealthy Exile's value.                             │88      0.2c      140c│
-│[x]   Uncut Support Ge│Applies on the next Wealthy Exile sync.                       │ 4       35c      139c│
+│[x]   The Journalist  ╭ Settings ────────────────────────────────────────────────────╮ 1      221c      221c│
+│[x]   Morior Invictus │ Price threshold per stack (chaos)                            │ 1      201c      201c│
+│[x]   Rogue's Marker  │ [2]                                                          │44   0.0059c      163c│
+│[x]   Scroll of Wisdom│ Blank uses Wealthy Exile's value.                            │88      0.2c      140c│
+│[x]   Uncut Support Ge│ Applies on the next Wealthy Exile sync.                      │ 4       35c      139c│
 │[x]   Chromatic Orb   │                                                              │19      4.2c       81c│
-│[x]   The Three Dragon│[Save]       [Clear]       [Close]                            │ 2      7.8c       16c│
+│[x]   The Three Dragon│ [Save]  [Clear]                                      [Close] │ 2      7.8c       16c│
 │[x]   Widowhail       │                                                              │ 4      0.6c      2.4c│
-│                      └──────────────────────────────────────────────────────────────┘                      │
+│                      ╰ Enter save · x clear · Esc close ────────────────────────────╯                      │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

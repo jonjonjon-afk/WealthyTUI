@@ -47,15 +47,15 @@ expression: screen
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
-│                           ┌ Filters ───────────────────────────────────────────┐                           │
-│                           │Min total (chaos): [50]                             │                           │
-│                           │Category:  < Currency >                             │                           │
-│                           │Tab:       < Currency Stash >                       │                           │
+│                           ╭ Filters ───────────────────────────────────────────╮                           │
+│                           │ Min total (chaos): [50]                            │                           │
+│                           │ Category:  < Currency >                            │                           │
+│                           │ Tab:       < Currency Stash >                      │                           │
 │                           │                                                    │                           │
-│                           │digits min · c category · t tab · x clear           │                           │
-│                           │[Clear]        [Close]                              │                           │
+│                           │ [Clear]                                    [Close] │                           │
 │                           │                                                    │                           │
-│                           └────────────────────────────────────────────────────┘                           │
+│                           │                                                    │                           │
+│                           ╰ digits min · c category · t tab · x clear · Esc clo╯                           │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

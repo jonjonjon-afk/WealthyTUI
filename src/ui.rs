@@ -145,6 +145,7 @@ fn centered_popup(area: Rect, width: u16, height: u16) -> Rect {
 }
 
 fn filters_popup_rect(area: Rect) -> Rect {
+    // Three fields, a gap, then Clear/Close, plus the rounded frame and the hint line.
     centered_popup(
         area,
         area.width.saturating_sub(4).clamp(30, 54),
@@ -163,7 +164,8 @@ fn settings_popup_rect(area: Rect) -> Rect {
 /// The tab tracker: wide enough for long tab names, tall enough for the visible rows plus the
 /// title, the footer and the action line.
 fn tracker_popup_rect(area: Rect) -> Rect {
-    let rows = (crate::app::TRACKER_VISIBLE_ROWS as u16).min(area.height.saturating_sub(10));
+    // Border + ("Reading" + buttons) + the hint line leave eight rows for the list.
+    let rows = (crate::app::TRACKER_VISIBLE_ROWS as u16).min(area.height.saturating_sub(9));
     centered_popup(
         area,
         area.width.saturating_sub(4).clamp(44, 72),
@@ -264,13 +266,10 @@ fn render_session_prompt(
     let Some(popup) = session_popup_rect(area) else {
         return;
     };
-    frame.render_widget(Clear, popup);
     hits.push(popup, Action::CloseSessionPrompt);
-    let block = Block::bordered()
-        .title(" Wealthy Exile login ")
-        .border_style(Style::default().fg(Color::Yellow));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
+    let inner = crate::theme::Popup::new("Wealthy Exile login")
+        .with_hint("Esc close")
+        .draw(frame, popup);
     if inner.width < 10 || inner.height < 6 {
         return;
     }
@@ -1516,16 +1515,17 @@ fn render_table(
             Span::raw(" "),
             Span::raw(total_text),
         ]);
-        let mut row_x = inner.x + checkbox + 1;
-        if icon > 0 {
+        let row_x = if icon > 0 {
             icons.draw(
                 frame,
-                Rect::new(row_x, y, icon, 1),
+                Rect::new(inner.x + checkbox + 1, y, icon, 1),
                 item.icon_url.as_deref(),
                 category_colour(&item.category),
             );
-            row_x += icon + 1;
-        }
+            inner.x + checkbox + 1 + icon + 1
+        } else {
+            inner.x + checkbox + 1
+        };
         hits.push(
             Rect::new(
                 inner.x + checkbox,
@@ -1687,10 +1687,9 @@ fn render_filters(
     // Clicking anywhere outside the popup closes it.
     hits.push(area, Action::ToggleFilters);
     let rect = filters_popup_rect(area);
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered().title(" Filters ");
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let inner = crate::theme::Popup::new("Filters")
+        .with_hint("digits min · c category · t tab · x clear · Esc close")
+        .draw(frame, rect);
 
     let min = if state.filters.min_input.is_empty() {
         format!("{}", state.filters.min_total_chaos)
@@ -1700,15 +1699,15 @@ fn render_filters(
     let category = state.filters.category.as_deref().unwrap_or("All");
     let tab = state.filters.tab.as_deref().unwrap_or("All");
     let lines = vec![
-        Line::from(format!("Min total (chaos): [{min}]")),
+        Line::from(Span::styled(
+            format!("Min total (chaos): [{min}]"),
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
         Line::from(format!("Category:  < {category} >")),
         Line::from(format!("Tab:       < {tab} >")),
-        Line::from(""),
-        Line::from("digits min · c category · t tab · x clear"),
-        Line::from("[Clear]        [Close]"),
     ];
     frame.render_widget(Paragraph::new(lines), inner);
-    if inner.height >= 6 {
+    if inner.height >= 5 {
         hits.push(
             Rect::new(inner.x, inner.y + 1, inner.width, 1),
             Action::CycleFilterCategory(1),
@@ -1717,11 +1716,12 @@ fn render_filters(
             Rect::new(inner.x, inner.y + 2, inner.width, 1),
             Action::CycleFilterTab(1),
         );
-        hits.push(Rect::new(inner.x, inner.y + 5, 7, 1), Action::ClearFilters);
-        hits.push(
-            Rect::new(inner.x + inner.width.saturating_sub(7), inner.y + 5, 7, 1),
-            Action::ToggleFilters,
-        );
+        let y = inner.y + 4;
+        let clear = crate::theme::button(frame, inner, inner.x, y, "[Clear]");
+        let close_x = inner.x + inner.width.saturating_sub(7);
+        let close = crate::theme::button(frame, inner, close_x, y, "[Close]");
+        hits.push(clear, Action::ClearFilters);
+        hits.push(close, Action::ToggleFilters);
     }
 }
 
@@ -1734,10 +1734,12 @@ fn render_settings(
     // Clicking outside the popup closes it without saving.
     hits.push(area, Action::ToggleSettings);
     let rect = settings_popup_rect(area);
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered().title(" Settings ");
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let mut popup =
+        crate::theme::Popup::new("Settings").with_hint("Enter save · x clear · Esc close");
+    if state.settings_error.is_some() {
+        popup = popup.warn();
+    }
+    let inner = popup.draw(frame, rect);
 
     let input = if state.settings_input.is_empty() {
         "(site default)".to_owned()
@@ -1745,34 +1747,39 @@ fn render_settings(
         state.settings_input.clone()
     };
     let detail = match &state.settings_error {
-        Some(error) => Line::from(Span::styled(error.clone(), Style::default().fg(Color::Red))),
+        Some(error) => Line::from(Span::styled(
+            error.clone(),
+            Style::default().fg(crate::theme::DANGER),
+        )),
         None => Line::from(Span::styled(
             "Applies on the next Wealthy Exile sync.",
-            Style::default().fg(Color::Gray),
+            Style::default().fg(crate::theme::MUTED),
         )),
     };
     let lines = vec![
-        Line::from("Price threshold per stack (chaos)"),
+        Line::from(Span::styled(
+            "Price threshold per stack (chaos)",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
         Line::from(format!("[{input}]")),
         Line::from(Span::styled(
             "Blank uses Wealthy Exile's value.",
-            Style::default().fg(Color::Gray),
+            Style::default().fg(crate::theme::MUTED),
         )),
         detail,
         Line::from(""),
-        Line::from("[Save]       [Clear]       [Close]"),
+        Line::from(""),
     ];
     frame.render_widget(Paragraph::new(lines), inner);
     if inner.height >= 6 {
-        hits.push(Rect::new(inner.x, inner.y + 5, 6, 1), Action::SaveSettings);
-        hits.push(
-            Rect::new(inner.x + 13, inner.y + 5, 7, 1),
-            Action::ClearThreshold,
-        );
-        hits.push(
-            Rect::new(inner.x + inner.width.saturating_sub(7), inner.y + 5, 7, 1),
-            Action::ToggleSettings,
-        );
+        let y = inner.y + 5;
+        let save = crate::theme::button(frame, inner, inner.x, y, "[Save]");
+        let clear = crate::theme::button(frame, inner, save.x + save.width + 2, y, "[Clear]");
+        let close_x = inner.x + inner.width.saturating_sub(7);
+        let close = crate::theme::button(frame, inner, close_x, y, "[Close]");
+        hits.push(save, Action::SaveSettings);
+        hits.push(clear, Action::ClearThreshold);
+        hits.push(close, Action::ToggleSettings);
     }
 }
 
@@ -1786,14 +1793,9 @@ fn render_tracker(
     // Clicking outside closes without saving.
     hits.push(area, Action::ToggleTabTracker);
     let rect = tracker_popup_rect(area);
-    frame.render_widget(Clear, rect);
-    let title = format!(" Tracked tabs · {} ", state.tracker.summary());
-    let block = Block::bordered()
-        .title(title)
-        .title_bottom(" ↑↓ move · Space toggle · Enter save · x all · Esc close ")
-        .border_style(Style::default().fg(Color::Cyan));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let inner = crate::theme::Popup::new(format!("Tracked tabs · {}", state.tracker.summary()))
+        .with_hint("↑↓ move · Space toggle · Enter save · x all · Esc close")
+        .draw(frame, rect);
     if inner.width < 12 || inner.height < 4 {
         return;
     }
@@ -1825,7 +1827,12 @@ fn render_tracker(
     {
         let y = inner.y + (row - tracker.scroll) as u16;
         let marker = if tab.tracked { "[x]" } else { "[ ]" };
-        let kind = format!("({})", tab.kind);
+        // The tab type is a hint; a source without one shows an empty suffix, not "()".
+        let kind = if tab.kind.trim().is_empty() {
+            String::new()
+        } else {
+            format!("({})", tab.kind)
+        };
         let kind_width = display_width(&kind).min(width.saturating_sub(8));
         let name_width = width.saturating_sub(4 + kind_width + 2);
         let text = format!(
@@ -1833,6 +1840,7 @@ fn render_tracker(
             pad_display(&truncate_display(&tab.name, name_width), name_width),
             kind
         );
+        let text = text.trim_end().to_owned();
         let mut style = Style::default();
         if tab.tracked {
             style = style.add_modifier(Modifier::BOLD);
@@ -1855,7 +1863,7 @@ fn render_tracker(
     frame.render_widget(
         Paragraph::new(Span::styled(
             truncate_display(&empty, width),
-            Style::default().fg(Color::Gray),
+            Style::default().fg(crate::theme::MUTED),
         )),
         Rect::new(inner.x, footer_y, inner.width, 1),
     );
@@ -1870,11 +1878,7 @@ fn render_tracker(
         if x + label_width > inner.x + inner.width {
             break;
         }
-        let action_rect = Rect::new(x, footer_y + 1, label_width, 1);
-        frame.render_widget(
-            Paragraph::new(Span::styled(label, Style::default().fg(Color::Cyan))),
-            action_rect,
-        );
+        let action_rect = crate::theme::button(frame, inner, x, footer_y + 1, label);
         hits.push(action_rect, action);
         x += label_width + 2;
     }

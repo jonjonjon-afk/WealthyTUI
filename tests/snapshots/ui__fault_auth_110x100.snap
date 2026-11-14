@@ -44,22 +44,22 @@ expression: screen
 │[x]   Waystone (Tier 15)                                              Map Stash       28       19c      1.4d│
 │[x]   Regal Orb                                                       Currency …     308      1.5c      1.2d│
 │[x]   Exalted Orb                                                     Currency …     833      0.6c      1.2d│
-│[x]   Prismati┌ Wealthy Exile login ─────────────────────────────────────────────────────────┐ 81c        1d│
-│[x]   Precurso│Wealthy Exile did not accept the saved cookie.                                │119c      357c│
-│[x]   Expediti│Log in with Zen Browser, or paste a cookie.                                   │ 60c      242c│
-│[x]   The Jour│A tab will open at wealthyexile.com/stash in Zen.                             │221c      221c│
-│[x]   Morior I│Complete the Cloudflare check and PoE login there.                            │201c      201c│
-│[x]   Rogue's │WealthyTUI reads only the Wealthy Exile session                               │059c      163c│
-│[x]   Scroll o│cookie from Zen's active profile.                                             │0.2c      140c│
+│[x]   Prismati╭ Wealthy Exile login ─────────────────────────────────────────────────────────╮ 81c        1d│
+│[x]   Precurso│ Wealthy Exile did not accept the saved cookie.                               │119c      357c│
+│[x]   Expediti│ Log in with Zen Browser, or paste a cookie.                                  │ 60c      242c│
+│[x]   The Jour│ A tab will open at wealthyexile.com/stash in Zen.                            │221c      221c│
+│[x]   Morior I│ Complete the Cloudflare check and PoE login there.                           │201c      201c│
+│[x]   Rogue's │ WealthyTUI reads only the Wealthy Exile session                              │059c      163c│
+│[x]   Scroll o│ cookie from Zen's active profile.                                            │0.2c      140c│
 │[x]   Uncut Su│                                                                              │ 35c      139c│
-│[x]   Chromati│[b] Log in with Zen  [v] Paste cookie                                         │4.2c       81c│
-│[x]   The Thre│[c] Firefox cookie  [x] Forget session                                        │7.8c       16c│
-│[x]   Widowhai│[r] Retry sync  [Esc] Close                                                   │0.6c      2.4c│
+│[x]   Chromati│ [b] Log in with Zen  [v] Paste cookie                                        │4.2c       81c│
+│[x]   The Thre│ [c] Firefox cookie  [x] Forget session                                       │7.8c       16c│
+│[x]   Widowhai│ [r] Retry sync  [Esc] Close                                                  │0.6c      2.4c│
 │              │                                                                              │              │
 │              │                                                                              │              │
 │              │                                                                              │              │
 │              │                                                                              │              │
-│              └──────────────────────────────────────────────────────────────────────────────┘              │
+│              ╰ Esc close ───────────────────────────────────────────────────────────────────╯              │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
