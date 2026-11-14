@@ -499,8 +499,14 @@ fn render_chart(
     let padding = ((max_y - min_y) * 0.15).max(max_y.abs() * 0.02).max(0.01);
     min_y -= padding;
     max_y += padding;
-    if state.chart_mode == ChartMode::Total {
-        min_y = min_y.max(0.0);
+    match state.chart_mode {
+        // The total is a running value, so it never goes below zero.
+        ChartMode::Total => min_y = min_y.max(0.0),
+        // Rates can be negative. Keep zero on the chart so every column has a baseline.
+        ChartMode::Hourly => {
+            min_y = min_y.min(0.0);
+            max_y = max_y.max(0.0);
+        }
     }
 
     // Hourly values start at the second snapshot, so label the range the plotted values cover.
@@ -651,6 +657,92 @@ impl Widget for BrailleArea<'_> {
     }
 }
 
+/// Draws one vertical column per hourly rate sample. Columns sit on a baseline (zero when the
+/// chart spans it) and keep a blank cell between neighbours whenever the width allows. The colours
+/// use the same green/amber/red gradient and vertical brightness falloff as the Total area, so the
+/// two chart modes still look like one component.
+struct BrailleColumns<'a> {
+    values: &'a [(f64, f64)],
+    min_y: f64,
+    max_y: f64,
+}
+
+impl Widget for BrailleColumns<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        if area.width == 0 || area.height == 0 || self.values.is_empty() {
+            return;
+        }
+        let width = area.width as usize;
+        let height = area.height as usize;
+        let sub_height = height * 4;
+        let span = (self.max_y - self.min_y).max(f64::EPSILON);
+        let y_of = |value: f64| -> i32 {
+            (((self.max_y - value) / span) * (sub_height - 1) as f64)
+                .round()
+                .clamp(0.0, (sub_height - 1) as f64) as i32
+        };
+        let zero = y_of(0.0);
+
+        // One cell-wide bar with at least one blank cell between bars; bucket adjacent samples
+        // when there are more samples than that can show.
+        let max_bars = (width / 2).max(1);
+        let bucket_len = self.values.len().div_ceil(max_bars).max(1);
+        let bars: Vec<f64> = self
+            .values
+            .chunks(bucket_len)
+            .map(|chunk| chunk.last().map(|(_, value)| *value).unwrap_or(0.0))
+            .collect();
+        if bars.is_empty() {
+            return;
+        }
+
+        let mut dots = vec![0u8; width * height];
+        let mut trends = vec![0.0f64; width];
+        let mut used = vec![false; width];
+        let last = (bars.len() - 1).max(1) as f64;
+        for (index, value) in bars.iter().enumerate() {
+            let column = if bars.len() == 1 {
+                width / 2
+            } else {
+                ((index as f64 / last) * (width - 1) as f64).round() as usize
+            }
+            .min(width - 1);
+            if used[column] {
+                continue;
+            }
+            used[column] = true;
+            trends[column] = if *value >= 0.0 { 1.0 } else { -1.0 };
+            let top = y_of(*value);
+            let (start, end) = if top <= zero {
+                (top, zero)
+            } else {
+                (zero, top)
+            };
+            for row in start..=end {
+                let cell_y = row as usize / 4;
+                if cell_y >= height {
+                    continue;
+                }
+                let dot_y = (row as usize % 4) as u16;
+                dots[cell_y * width + column] |= braille_bit(0, dot_y);
+                dots[cell_y * width + column] |= braille_bit(1, dot_y);
+            }
+        }
+
+        let rows = height.saturating_sub(1).max(1) as f64;
+        for (index, mask) in dots.iter().enumerate() {
+            if *mask == 0 {
+                continue;
+            }
+            let row = index / width;
+            let column = index % width;
+            let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
+            cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
+            cell.set_fg(trend_colour(trends[column], 1.0 - row as f64 / rows));
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_braille_area(
     frame: &mut Frame<'_>,
@@ -697,14 +789,24 @@ fn render_braille_area(
         Paragraph::new(bottom_label).style(label_style),
         Rect::new(area.x, plot.y + plot.height - 1, label_width, 1),
     );
-    frame.render_widget(
-        BrailleArea {
-            values,
-            min_y,
-            max_y,
-        },
-        plot,
-    );
+    match mode {
+        ChartMode::Total => frame.render_widget(
+            BrailleArea {
+                values,
+                min_y,
+                max_y,
+            },
+            plot,
+        ),
+        ChartMode::Hourly => frame.render_widget(
+            BrailleColumns {
+                values,
+                min_y,
+                max_y,
+            },
+            plot,
+        ),
+    }
     let dates = Rect::new(plot.x, area.y + area.height - 1, plot.width, 1);
     frame.render_widget(
         Paragraph::new(x_labels[0].clone()).style(label_style),
@@ -717,13 +819,23 @@ fn render_braille_area(
         dates,
     );
 
-    // One hover target per chart cell column; the readout interpolates the same line the bars use.
+    // One hover target per chart cell column. Total follows the interpolated line; Hourly snaps to
+    // the column under the cursor so the readout matches the bar being pointed at.
     let first_x = values.first().map(|(x, _)| *x).unwrap_or(0.0);
     let last_x = values.last().map(|(x, _)| *x).unwrap_or(first_x + 1.0);
     for column in 0..plot.width {
         let progress = (f64::from(column) + 0.5) / f64::from(plot.width);
-        let taken_at = first_x + (last_x - first_x) * progress;
-        let value = sample_value(values, progress);
+        let (taken_at, value) = match mode {
+            ChartMode::Total => (
+                first_x + (last_x - first_x) * progress,
+                sample_value(values, progress),
+            ),
+            ChartMode::Hourly => {
+                let index = (progress.clamp(0.0, 1.0) * (values.len() - 1) as f64).round() as usize;
+                let (x, y) = values[index];
+                (x, y)
+            }
+        };
         let text = match mode {
             ChartMode::Total => format!(
                 "{}  {}",
@@ -2064,6 +2176,62 @@ mod tests {
             });
             assert!(filled, "column {column} should contain a bar");
         }
+    }
+
+    #[test]
+    fn hourly_columns_leave_gaps_between_bars() {
+        let values = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)];
+        let area = Rect::new(0, 0, 20, 5);
+        let mut buffer = Buffer::empty(area);
+        BrailleColumns {
+            values: &values,
+            min_y: 0.0,
+            max_y: 4.0,
+        }
+        .render(area, &mut buffer);
+        let bottom: Vec<u16> = (0..area.width)
+            .filter(|column| {
+                let symbol = buffer[(*column, area.height - 1)].symbol();
+                symbol
+                    .chars()
+                    .next()
+                    .is_some_and(|character| ('\u{2800}'..='\u{28ff}').contains(&character))
+            })
+            .collect();
+        assert_eq!(bottom.len(), 3, "three distinct columns, not a filled area");
+        assert!(
+            bottom.windows(2).all(|pair| pair[1] - pair[0] >= 2),
+            "at least one blank cell between columns: {bottom:?}"
+        );
+    }
+
+    #[test]
+    fn negative_hourly_columns_hang_from_the_zero_baseline() {
+        let values = [(0.0, -1.0), (1.0, -2.0)];
+        let area = Rect::new(0, 0, 12, 5);
+        let mut buffer = Buffer::empty(area);
+        BrailleColumns {
+            values: &values,
+            min_y: -3.0,
+            max_y: 0.0,
+        }
+        .render(area, &mut buffer);
+        let filled_top = (0..area.width).any(|column| {
+            let symbol = buffer[(column, 0)].symbol();
+            symbol
+                .chars()
+                .next()
+                .is_some_and(|character| ('\u{2800}'..='\u{28ff}').contains(&character))
+        });
+        let filled_bottom = (0..area.width).any(|column| {
+            let symbol = buffer[(column, area.height - 1)].symbol();
+            symbol
+                .chars()
+                .next()
+                .is_some_and(|character| ('\u{2800}'..='\u{28ff}').contains(&character))
+        });
+        assert!(filled_top, "negative bars hang from zero at the top");
+        assert!(!filled_bottom, "they do not reach the bottom baseline");
     }
 
     #[test]
