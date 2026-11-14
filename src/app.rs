@@ -201,9 +201,16 @@ pub enum Action {
     TrackerRefresh,
     /// Switch the session to a league by id (the tab list follows).
     TrackerSelectLeague(String),
-    /// Cycle the league list forwards/backwards and reload that league's tabs.
-    TrackerNextLeague,
-    TrackerPrevLeague,
+    /// Open/close the league picker popup attached to the tracker.
+    ToggleLeaguePicker,
+    TrackerCloseLeaguePicker,
+    /// Move the league picker cursor or scroll its list.
+    TrackerLeagueMove(i32),
+    /// Choose the league under the picker cursor (Enter).
+    TrackerLeagueChooseCursor,
+    /// Mouse wheel over the league picker.
+    TrackerLeagueScrollTarget,
+    TrackerLeagueScroll(i32),
     /// Toggle the "(Remove-only)" filter in the tracker.
     TrackerToggleRemoveOnly,
     /// Mouse wheel over the tracker list.
@@ -255,6 +262,8 @@ pub struct PendingSuspicion {
 
 /// Rows the tracker list shows at once (the popup scrolls beyond this).
 pub const TRACKER_VISIBLE_ROWS: usize = 12;
+/// Leagues the picker shows at once (the popup scrolls beyond this).
+pub const LEAGUE_PICKER_VISIBLE_ROWS: usize = 12;
 /// Status text when the user tries to track an eleventh tab.
 pub const TRACKER_FULL_MESSAGE: &str = "At most 10 tabs can be tracked — untick one first";
 
@@ -298,6 +307,11 @@ pub struct AppState {
     pub tracker_refresh_requested: bool,
     /// A league chosen in the tracker; the I/O loop switches the session and reloads the list.
     pub pending_league: Option<String>,
+    /// The league picker popup is open over the tracker.
+    pub league_picker_open: bool,
+    /// Cursor row and first visible row in the league picker.
+    pub league_cursor: usize,
+    pub league_scroll: usize,
     /// Minimum stack value in chaos. Items below it are dropped after pricing on the next sync.
     pub price_threshold: Option<f64>,
     /// Set after Save/Clear so the I/O loop persists the value and updates the sync config.
@@ -385,6 +399,9 @@ impl AppState {
             tracker_fetched: false,
             tracker_refresh_requested: false,
             pending_league: None,
+            league_picker_open: false,
+            league_cursor: 0,
+            league_scroll: 0,
             price_threshold: None,
             pending_settings: false,
             settings_open: false,
@@ -764,21 +781,35 @@ impl AppState {
     }
 }
 
-/// The next league id in the account's list, wrapping around.
-fn next_league(
-    leagues: &[crate::providers::ggg::LeagueOption],
-    current: &str,
-    delta: i32,
-) -> Option<String> {
-    if leagues.is_empty() {
-        return None;
+/// Choose a league from the picker: switch the session, or explain why nothing changed.
+fn choose_league(state: &mut AppState, league: String) {
+    state.league_picker_open = false;
+    if state.tracker_loading {
+        state.set_message("Still reading the tab list…", state.now);
+    } else if league == state.league && !state.tracker.tabs.is_empty() {
+        state.set_message(format!("Already showing {league}"), state.now);
+    } else {
+        state.pending_league = Some(league);
     }
-    let index = leagues
-        .iter()
-        .position(|league| league.id == current)
-        .unwrap_or(0) as i32;
-    let next = (index + delta).rem_euclid(leagues.len() as i32) as usize;
-    Some(leagues[next].id.clone())
+}
+
+/// Keep the league picker cursor visible in its list.
+pub(crate) fn clamp_league_picker_scroll(state: &mut AppState) {
+    let len = state.leagues.len();
+    if len == 0 {
+        state.league_cursor = 0;
+        state.league_scroll = 0;
+        return;
+    }
+    state.league_cursor = state.league_cursor.min(len - 1);
+    let max_scroll = len.saturating_sub(LEAGUE_PICKER_VISIBLE_ROWS);
+    state.league_scroll = state.league_scroll.min(max_scroll);
+    if state.league_cursor < state.league_scroll {
+        state.league_scroll = state.league_cursor;
+    } else if state.league_cursor >= state.league_scroll + LEAGUE_PICKER_VISIBLE_ROWS {
+        state.league_scroll = state.league_cursor + 1 - LEAGUE_PICKER_VISIBLE_ROWS;
+    }
+    state.league_scroll = state.league_scroll.min(max_scroll);
 }
 
 fn next_choice<T: Clone + PartialEq>(
@@ -977,6 +1008,8 @@ pub fn update(state: &mut AppState, action: Action) {
             state.search_focused = false;
             if state.filters_open {
                 state.settings_open = false;
+                state.tracker_open = false;
+                state.league_picker_open = false;
                 state.filters.min_input = if state.filters.min_total_chaos > 0.0 {
                     format!("{}", state.filters.min_total_chaos)
                 } else {
@@ -1000,6 +1033,8 @@ pub fn update(state: &mut AppState, action: Action) {
                     if !state.tracker_fetched && !state.tracker_loading {
                         state.tracker_refresh_requested = true;
                     }
+                } else {
+                    state.league_picker_open = false;
                 }
             }
         }
@@ -1050,20 +1085,50 @@ pub fn update(state: &mut AppState, action: Action) {
             state.tracker_refresh_requested = true;
             state.set_message("Reading your leagues and tabs…", state.now);
         }
-        Action::TrackerNextLeague => {
-            state.pending_league = next_league(&state.leagues, &state.league, 1);
-            if state.pending_league.is_none() && state.leagues.is_empty() {
-                state.tracker_refresh_requested = true;
-                state.set_message("Reading your leagues…", state.now);
+        Action::ToggleLeaguePicker => {
+            if !state.tracker_open {
+                return;
+            }
+            state.league_picker_open = !state.league_picker_open;
+            if state.league_picker_open {
+                state.league_cursor = state
+                    .leagues
+                    .iter()
+                    .position(|league| league.id == state.league)
+                    .unwrap_or(0);
+                state.league_scroll = state
+                    .league_cursor
+                    .saturating_sub(LEAGUE_PICKER_VISIBLE_ROWS.saturating_sub(1));
+                if state.leagues.is_empty() && !state.tracker_loading {
+                    state.tracker_refresh_requested = true;
+                    state.set_message("Reading your leagues…", state.now);
+                }
             }
         }
-        Action::TrackerPrevLeague => {
-            state.pending_league = next_league(&state.leagues, &state.league, -1);
-            if state.pending_league.is_none() && state.leagues.is_empty() {
-                state.tracker_refresh_requested = true;
-                state.set_message("Reading your leagues…", state.now);
+        Action::TrackerCloseLeaguePicker => state.league_picker_open = false,
+        Action::TrackerLeagueMove(delta) => {
+            if state.leagues.is_empty() {
+                state.league_cursor = 0;
+            } else {
+                let last = (state.leagues.len() - 1) as i32;
+                state.league_cursor = (state.league_cursor as i32 + delta).clamp(0, last) as usize;
+            }
+            clamp_league_picker_scroll(state);
+        }
+        Action::TrackerLeagueChooseCursor => {
+            if let Some(league) = state.leagues.get(state.league_cursor).cloned() {
+                choose_league(state, league.id);
             }
         }
+        Action::TrackerLeagueScroll(delta) => {
+            let max = state
+                .leagues
+                .len()
+                .saturating_sub(LEAGUE_PICKER_VISIBLE_ROWS) as i32;
+            state.league_scroll = (state.league_scroll as i32 + delta).clamp(0, max) as usize;
+        }
+        // Registered only so wheel events can find the league picker.
+        Action::TrackerLeagueScrollTarget => {}
         Action::TrackerToggleRemoveOnly => {
             state.tracker.toggle_remove_only();
             let message = if state.tracker.hide_remove_only {
@@ -1082,21 +1147,14 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         // Registered only so wheel events can find the tracker list.
         Action::TrackerScrollTarget => {}
-        Action::TrackerSelectLeague(league) => {
-            if state.tracker_loading {
-                state.set_message("Still reading the tab list…", state.now);
-            } else if league == state.league && !state.tracker.tabs.is_empty() {
-                state.set_message(format!("Already showing {league}"), state.now);
-            } else {
-                state.pending_league = Some(league);
-            }
-        }
+        Action::TrackerSelectLeague(league) => choose_league(state, league),
         Action::ToggleSettings => {
             state.settings_open = !state.settings_open;
             state.search_focused = false;
             if state.settings_open {
                 state.filters_open = false;
                 state.tracker_open = false;
+                state.league_picker_open = false;
                 state.settings_input = state
                     .price_threshold
                     .map(|value| format!("{value}"))

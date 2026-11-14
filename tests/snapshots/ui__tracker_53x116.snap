@@ -51,7 +51,7 @@ expression: screen
 │[x]   Essence of the… Essen…     61     12c    1.8d│
 │[x]   Chaos Orb       Curre…    720      1c    1.8d│
 │[╭ Tracked tabs · 1/10 tracked ──────────────────╮d│
-│[│ League: ◀[Hardcore] ▶  2/2                    │d│
+│[│ [League: Hardcore ▾]                          │d│
 │[│                                               │d│
 │[│ [x] $$$                      (CurrencyStash)  │d│
 │[│ [ ] Maps                     (MapStash)       │d│
@@ -66,7 +66,7 @@ expression: screen
 │[│                                               │c│
 │[│                                               │c│
 │ │ Reading: $$$  ·  1 remove-only hidden         │ │
-│ │ [Save]  [Clear all]  [Next league]            │ │
+│ │ [Save]  [Clear all]                           │ │
 │ │ [Show remove-only]  [Close]                   │ │
 │ ╰ ↑↓ · Space · Enter · Esc ─────────────────────╯ │
 │                                                   │

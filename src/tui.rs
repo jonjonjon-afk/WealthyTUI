@@ -40,6 +40,7 @@ fn apply_tab_list(
 ) {
     state.leagues = leagues;
     state.league = list.league.clone();
+    crate::app::clamp_league_picker_scroll(state);
     let cursor = state.tracker.cursor;
     state.tracker = crate::tabs::TabTracker::from_available(&list.tabs, tracked);
     state.tracker.cursor_to(cursor);

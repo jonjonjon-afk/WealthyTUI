@@ -74,18 +74,19 @@ Keys:
 | `↑`/`↓` | move in the tracker |
 | `Space` | tick/untick the highlighted tab |
 | `Enter` | save the selection and sync it |
-| `l` | next league (reloads that league's tabs) |
+| click `[League: … ▾]` | open the league picker |
 | `h` | show/hide `(Remove-only)` tabs |
 | `r` | re-read the tab list from GGG |
-| `Esc` | close the tracker |
+| `Esc` | close the tracker (or the league picker first) |
 | `s` | sync (manual only; no auto-sync) |
 | `f` | filters |
 | `/` | search |
 | `t` | **threshold popup** (minimum stack value, chaos) |
 | `q` | quit |
 
-The tracker footer and the live key help are clickable. The UI advertises only `[/ search]`; other
-single-key bindings still work but are not shown as shortcut labels.
+The tracker footer is clickable. The UI advertises no keyboard shortcut labels; the search button
+next to Filters is the only search entry point. The league picker is a separate list popup over the
+tracker: click a league to choose it, scroll the wheel for long league lists.
 
 ---
 

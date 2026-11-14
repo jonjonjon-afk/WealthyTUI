@@ -987,8 +987,12 @@ fn live_state_shows_both_clocks_and_the_re_read_hint() {
     assert!(screen.contains("synced 1 h ago"), "{screen}");
     assert!(screen.contains("read 1 min ago"), "{screen}");
     assert!(
-        screen.contains("[/ search]"),
-        "the live view shows the one shortcut hint: {screen}"
+        !screen.contains("[/ search]"),
+        "the redundant shortcut line is gone: {screen}"
+    );
+    assert!(
+        screen.contains("[ / Search… ]"),
+        "the toolbar still has the search button: {screen}"
     );
 }
 
@@ -1480,11 +1484,11 @@ fn the_tracker_primary_actions_share_one_row() {
     let save = rows(&Action::TrackerSave);
     assert_eq!(save.len(), 1, "Save has one hit rect");
     assert!(rows(&Action::TrackerClear).contains(&save[0]));
-    assert!(rows(&Action::TrackerNextLeague).contains(&save[0]));
+    assert!(!save.is_empty());
 }
 
 #[test]
-fn the_tracker_shows_the_league_row_and_the_league_buttons() {
+fn the_tracker_shows_the_league_button_and_opens_the_picker() {
     let mut state = state_for(Source::Mock);
     state.leagues = vec![
         stash_tui::providers::ggg::LeagueOption {
@@ -1505,14 +1509,18 @@ fn the_tracker_shows_the_league_row_and_the_league_buttons() {
     );
     state.tracker_open = true;
     let (screen, hits) = render(&state, 110, 100);
-    assert!(screen.contains("League:"), "{screen}");
-    assert!(screen.contains("◀[Covens] ▶  2/2"), "{screen}");
-    for action in [Action::TrackerPrevLeague, Action::TrackerNextLeague] {
-        assert!(
-            hits.iter().any(|(_, hit)| *hit == action),
-            "missing clickable {action:?}"
-        );
-    }
+    assert!(screen.contains("[League: Covens ▾]"), "{screen}");
+    assert!(
+        !screen.contains("◀"),
+        "no left/right league arrows: {screen}"
+    );
+    assert!(
+        hits.iter()
+            .any(|(_, hit)| *hit == Action::ToggleLeaguePicker),
+        "the league dropdown is clickable"
+    );
+    click_action(&mut state, &hits, &Action::ToggleLeaguePicker);
+    assert!(state.league_picker_open);
 }
 
 #[test]
@@ -1572,7 +1580,7 @@ fn the_wheel_over_the_tracker_scrolls_the_tracker_not_the_table() {
 }
 
 #[test]
-fn the_league_shortcut_cycles_and_the_popup_has_clickable_actions() {
+fn the_league_picker_lists_leagues_and_selects_one() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
     state.leagues = vec![
@@ -1597,28 +1605,112 @@ fn the_league_shortcut_cycles_and_the_popup_has_clickable_actions() {
         &[],
     );
     state.tracker_open = true;
+    stash_tui::app::update(&mut state, Action::ToggleLeaguePicker);
+    assert!(state.league_picker_open);
+
     let (screen, hits) = render(&state, 110, 100);
-    assert!(screen.contains("League: ◀[Standard] ▶"), "{screen}");
-    assert!(screen.contains("[Next league]"), "{screen}");
-    assert!(screen.contains("[Show remove-only]"), "{screen}");
-    assert!(!screen.contains("[l next league]"), "{screen}");
-    assert!(!screen.contains("[h show remove-only]"), "{screen}");
-    for action in [
-        Action::TrackerNextLeague,
-        Action::TrackerToggleRemoveOnly,
-        Action::TrackerSave,
-        Action::ToggleTabTracker,
-    ] {
+    assert!(screen.contains("Leagues"), "{screen}");
+    assert!(screen.contains("Standard"), "{screen}");
+    assert!(screen.contains("Hardcore"), "{screen}");
+    assert!(screen.contains("(current)"), "{screen}");
+    for league in ["Standard", "Hardcore"] {
         assert!(
-            hits.iter().any(|(_, hit)| *hit == action),
-            "missing clickable {action:?}"
+            hits.iter()
+                .any(|(_, hit)| { *hit == Action::TrackerSelectLeague(league.to_owned()) }),
+            "missing clickable row for {league}"
         );
     }
+    assert!(
+        hits.iter()
+            .any(|(_, hit)| *hit == Action::TrackerCloseLeaguePicker),
+        "clicking outside closes the picker"
+    );
+
+    click_action(
+        &mut state,
+        &hits,
+        &Action::TrackerSelectLeague("Hardcore".to_owned()),
+    );
+    assert!(!state.league_picker_open);
+    assert_eq!(state.pending_league.as_deref(), Some("Hardcore"));
+
+    // Simulate the switch the I/O loop performs, then use the keyboard to choose Standard.
+    state.league = "Hardcore".to_owned();
+    stash_tui::app::update(&mut state, Action::ToggleLeaguePicker);
+    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
     stash_tui::input::handle_key(
         &mut state,
-        KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
     );
-    assert_eq!(state.pending_league.as_deref(), Some("Hardcore"));
+    assert!(!state.league_picker_open);
+    assert_eq!(state.pending_league.as_deref(), Some("Standard"));
+}
+
+#[test]
+fn escape_closes_only_the_league_picker() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut state = state_for(Source::Mock);
+    state.leagues = vec![stash_tui::providers::ggg::LeagueOption {
+        id: "Standard".to_owned(),
+        name: "Standard".to_owned(),
+        current: true,
+    }];
+    state.league = "Standard".to_owned();
+    state.tracker_open = true;
+    state.league_picker_open = true;
+    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(!state.league_picker_open);
+    assert!(state.tracker_open, "the tracker stays open");
+}
+
+#[test]
+fn league_picker_popup_110x100() {
+    let mut state = state_for(Source::Mock);
+    state.leagues = ["Standard", "Hardcore", "Covens", "Settlers"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| stash_tui::providers::ggg::LeagueOption {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            current: index == 0,
+        })
+        .collect();
+    state.league = "Standard".to_owned();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned())],
+        &[],
+    );
+    state.tracker_open = true;
+    state.league_picker_open = true;
+    state.league_cursor = 1;
+    let (screen, _) = render(&state, 110, 100);
+    insta::assert_snapshot!("league_picker_110x100", screen);
+}
+
+#[test]
+fn the_wheel_over_the_league_picker_scrolls_it() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    state.leagues = (0..30)
+        .map(|index| stash_tui::providers::ggg::LeagueOption {
+            id: format!("League {index}"),
+            name: format!("League {index}"),
+            current: index == 0,
+        })
+        .collect();
+    state.league = "League 0".to_owned();
+    state.tracker_open = true;
+    state.league_picker_open = true;
+    let (_, hits) = render(&state, 110, 100);
+    let rect = action_rect(&hits, &Action::TrackerLeagueScrollTarget);
+    let mouse = MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: rect.x + 2,
+        row: rect.y + 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    assert_eq!(state.league_scroll, 3, "the league list scrolls");
 }
 
 #[test]

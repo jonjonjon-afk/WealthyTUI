@@ -127,6 +127,9 @@ pub fn render(
     if state.tracker_open {
         render_tracker(state, hits, frame, area);
     }
+    if state.league_picker_open {
+        render_league_picker(state, hits, frame, area);
+    }
     render_breakdown_tooltip(state, hits, frame, area);
 }
 
@@ -168,6 +171,14 @@ fn tracker_popup_rect(area: Rect) -> Rect {
     )
 }
 
+/// The league picker: a centered list over the tracker, sized to the league count.
+fn league_picker_popup_rect(area: Rect, leagues: usize) -> Rect {
+    let width = area.width.saturating_sub(10).clamp(28, 48);
+    let rows = (leagues.max(1) as u16).min(crate::app::LEAGUE_PICKER_VISIBLE_ROWS as u16);
+    let height = (rows + 2).min(area.height.saturating_sub(4)).max(4);
+    centered_popup(area, width, height)
+}
+
 /// Popups whose text must stay above item images.
 fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     let mut rects = Vec::new();
@@ -179,6 +190,9 @@ fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     }
     if state.tracker_open {
         rects.push(tracker_popup_rect(area));
+    }
+    if state.league_picker_open {
+        rects.push(league_picker_popup_rect(area, state.leagues.len()));
     }
     rects
 }
@@ -398,22 +412,6 @@ fn render_wealth(
             Paragraph::new(Line::from(spans)),
             Rect::new(inner.x, y, inner.width, 1),
         );
-        y += 1;
-    }
-
-    if state.is_live() && y < inner.y + inner.height {
-        // The only keyboard shortcut the UI advertises; everything else is a visible button.
-        let items: [(&str, Action); 1] = [("[/ search]", Action::FocusSearch)];
-        let mut x = inner.x;
-        for (label, action) in items {
-            let width = display_width(label) as u16;
-            if x + width > inner.x + inner.width {
-                break;
-            }
-            let rect = crate::theme::button(frame, inner, x, y, label);
-            hits.push(rect, action);
-            x += width + 1;
-        }
         y += 1;
     }
 
@@ -1694,80 +1692,13 @@ fn render_tracker(
         return;
     }
 
-    // League selector: a compact cycle that fits narrow terminals. Clicking the arrows or the
-    // league name changes league; `l` does the same from the keyboard.
-    let league_row = Rect::new(inner.x, inner.y, inner.width, 1);
-    let current_index = state
-        .leagues
-        .iter()
-        .position(|league| league.id == state.league);
-    let total = state.leagues.len();
-    let mut spans = vec![Span::raw("League: ")];
-    let mut x = inner.x + display_width("League: ") as u16;
-    for (label, action, width) in [
-        ("◀", Action::TrackerPrevLeague, 1u16),
-        (
-            "",
-            Action::TrackerNextLeague,
-            0, // filled below with the league label
-        ),
-    ] {
-        if action == Action::TrackerNextLeague {
-            let name = format!("[{}]", state.league);
-            let width = display_width(&name) as u16;
-            if x + width <= inner.x + inner.width {
-                spans.push(Span::styled(
-                    name,
-                    Style::default()
-                        .fg(crate::theme::ACCENT)
-                        .add_modifier(Modifier::BOLD),
-                ));
-                hits.push(
-                    Rect::new(x, league_row.y, width, 1),
-                    Action::TrackerNextLeague,
-                );
-                x += width;
-            }
-            continue;
-        }
-        if x + width <= inner.x + inner.width {
-            spans.push(Span::styled(
-                label,
-                Style::default()
-                    .fg(crate::theme::ACCENT)
-                    .add_modifier(Modifier::BOLD),
-            ));
-            hits.push(Rect::new(x, league_row.y, width, 1), action);
-            x += width;
-        }
-    }
-    let counter = if total > 0 {
-        format!(
-            " ▶  {}/{}",
-            current_index.map(|index| index + 1).unwrap_or(1),
-            total
-        )
-    } else {
-        " ▶  (press l to read leagues)".to_owned()
-    };
-    if x + display_width(&counter) as u16 <= inner.x + inner.width {
-        let counter_width = display_width(&counter) as u16;
-        // The right arrow (and the counter) is clickable too, so `l next league` works by mouse.
-        hits.push(
-            Rect::new(x, league_row.y, counter_width.min(2), 1),
-            Action::TrackerNextLeague,
-        );
-        spans.push(Span::styled(
-            counter,
-            Style::default().fg(crate::theme::MUTED),
-        ));
-    } else if x < inner.x + inner.width {
-        spans.push(Span::styled(
-            " ▶",
-            Style::default().fg(crate::theme::ACCENT),
-        ));
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), league_row);
+    // League selector: a dropdown-style button that opens the full league list.
+    let label = truncate_display(
+        &format!("[League: {} ▾]", state.league),
+        inner.width as usize,
+    );
+    let league_button = crate::theme::button(frame, inner, inner.x, inner.y, &label);
+    hits.push(league_button, Action::ToggleLeaguePicker);
 
     let list_top = inner.y + 2;
     let footer = 3u16.min(inner.height.saturating_sub(2));
@@ -1891,10 +1822,9 @@ fn render_tracker(
 
     // Clickable actions, all on one row for the primary actions. The keyboard equivalents stay
     // available but are intentionally not advertised as shortcut labels.
-    let row_one: [(&str, Action); 3] = [
+    let row_one: [(&str, Action); 2] = [
         ("[Save]", Action::TrackerSave),
         ("[Clear all]", Action::TrackerClear),
-        ("[Next league]", Action::TrackerNextLeague),
     ];
     let row_two_label = if tracker.hide_remove_only {
         "[Show remove-only]"
@@ -1919,6 +1849,70 @@ fn render_tracker(
             hits.push(action_rect, action.clone());
             x += label_width + 2;
         }
+    }
+}
+
+fn render_league_picker(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    // A click outside the picker closes only the picker; the tracker stays open underneath.
+    hits.push(area, Action::TrackerCloseLeaguePicker);
+    let rect = league_picker_popup_rect(area, state.leagues.len());
+    // Clicks on the frame itself (not a league row) are absorbed, not treated as "outside".
+    hits.push(rect, Action::TrackerLeagueScrollTarget);
+    let inner = crate::theme::Popup::new("Leagues")
+        .with_hint("↑↓ · Enter · Esc")
+        .draw(frame, rect);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    if state.leagues.is_empty() {
+        let text = if state.tracker_loading {
+            "Reading your leagues…"
+        } else {
+            "No leagues read yet."
+        };
+        frame.render_widget(
+            Paragraph::new(text).style(Style::default().fg(crate::theme::MUTED)),
+            inner,
+        );
+        return;
+    }
+
+    let visible = inner.height as usize;
+    let max_scroll = state.leagues.len().saturating_sub(visible);
+    let scroll = state.league_scroll.min(max_scroll);
+    for (row, league) in state.leagues.iter().enumerate().skip(scroll).take(visible) {
+        let y = inner.y + (row - scroll) as u16;
+        let current = league.id == state.league;
+        let label = league.name.clone();
+        let marker = if row == state.league_cursor {
+            "▸ "
+        } else {
+            "  "
+        };
+        let suffix = if current { "  (current)" } else { "" };
+        let text = truncate_display(&format!("{marker}{label}{suffix}"), inner.width as usize);
+        let mut style = Style::default().add_modifier(Modifier::BOLD);
+        if current {
+            style = style.fg(crate::theme::ACCENT);
+        }
+        if row == state.league_cursor {
+            style = style.add_modifier(Modifier::REVERSED);
+        }
+        let row_rect = Rect::new(inner.x, y, inner.width, 1);
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                pad_display(&text, inner.width as usize),
+                style,
+            )),
+            row_rect,
+        );
+        hits.push(row_rect, Action::TrackerSelectLeague(league.id.clone()));
     }
 }
 

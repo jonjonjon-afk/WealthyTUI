@@ -18,6 +18,24 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return true;
     }
 
+    if state.league_picker_open {
+        let action = match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => Some(Action::TrackerCloseLeaguePicker),
+            KeyCode::Down | KeyCode::Char('j') => Some(Action::TrackerLeagueMove(1)),
+            KeyCode::Up | KeyCode::Char('k') => Some(Action::TrackerLeagueMove(-1)),
+            KeyCode::PageDown => Some(Action::TrackerLeagueMove(10)),
+            KeyCode::PageUp => Some(Action::TrackerLeagueMove(-10)),
+            KeyCode::Home => Some(Action::TrackerLeagueMove(-100_000)),
+            KeyCode::End => Some(Action::TrackerLeagueMove(100_000)),
+            KeyCode::Enter | KeyCode::Char(' ') => Some(Action::TrackerLeagueChooseCursor),
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
     if state.tracker_open {
         let action = match key.code {
             KeyCode::Esc | KeyCode::Char('q') => Some(Action::ToggleTabTracker),
@@ -30,7 +48,6 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
             KeyCode::Char(' ') => Some(Action::TrackerToggleCursor),
             KeyCode::Char('x') => Some(Action::TrackerClear),
             KeyCode::Char('r') => Some(Action::TrackerRefresh),
-            KeyCode::Char('l') => Some(Action::TrackerNextLeague),
             KeyCode::Char('h') => Some(Action::TrackerToggleRemoveOnly),
             KeyCode::Enter => Some(Action::TrackerSave),
             _ => None,
@@ -177,6 +194,24 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
                 };
                 crate::app::update(state, action);
             }
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(
+                mouse.column,
+                mouse.row,
+                &Action::TrackerLeagueScrollTarget,
+            ) =>
+        {
+            crate::app::update(state, Action::TrackerLeagueScroll(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(
+                mouse.column,
+                mouse.row,
+                &Action::TrackerLeagueScrollTarget,
+            ) =>
+        {
+            crate::app::update(state, Action::TrackerLeagueScroll(-3));
         }
         MouseEventKind::ScrollDown
             if hits.contains_action(mouse.column, mouse.row, &Action::TrackerScrollTarget) =>

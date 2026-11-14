@@ -43,7 +43,7 @@ expression: screen
 │[x]   Harvest Scarab of Doubling                                      Fragment …       4      142c      1.4d│
 │[x]   Waystone (Tier 15)                                              Map Stash       28       19c      1.4d│
 │[x]   Regal Orb   ╭ Tracked tabs · 2/10 tracked ─────────────────────────────────────────╮    1.5c      1.2d│
-│[x]   Exalted Orb │ League: ◀[Forbidden Rites] ▶  (press l to read leagues)              │    0.6c      1.2d│
+│[x]   Exalted Orb │ [League: Forbidden Rites ▾]                                          │    0.6c      1.2d│
 │[x]   Prismatic Ca│                                                                      │     81c        1d│
 │[x]   Precursor Ta│ [x] $$$                                             (CurrencyStash)  │    119c      357c│
 │[x]   Expedition L│ [ ] Maps                                            (MapStash)       │     60c      242c│
@@ -58,7 +58,7 @@ expression: screen
 │                  │                                                                      │                  │
 │                  │                                                                      │                  │
 │                  │ Reading: $$$, Gems                                                   │                  │
-│                  │ [Save]  [Clear all]  [Next league]                                   │                  │
+│                  │ [Save]  [Clear all]                                                  │                  │
 │                  │ [Show remove-only]  [Close]                                          │                  │
 │                  ╰ Arrow keys move · Space toggles · Enter saves · Esc closes ──────────╯                  │
 │                                                                                                            │
