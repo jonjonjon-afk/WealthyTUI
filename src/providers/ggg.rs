@@ -318,34 +318,49 @@ impl GggProvider {
         Ok(())
     }
 
-    fn account_league(&self, tokens: &StoredTokens) -> Result<String, ProviderError> {
+    /// The account's Path of Exile 1 leagues, with the ones marked current first reported.
+    pub fn leagues(&self, now: Timestamp) -> Result<(Vec<LeagueOption>, String), ProviderError> {
+        let tokens = self.tokens(now)?;
+        let leagues = self.account_leagues(&tokens)?;
+        let current = pick_current(&leagues)?;
+        Ok((
+            leagues
+                .into_iter()
+                .map(|league| LeagueOption {
+                    id: league.id,
+                    name: league
+                        .name
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or_default(),
+                    current: league
+                        .category
+                        .as_ref()
+                        .and_then(|category| category.current)
+                        .unwrap_or(false),
+                })
+                .collect(),
+            current,
+        ))
+    }
+
+    fn account_leagues(&self, tokens: &StoredTokens) -> Result<Vec<League>, ProviderError> {
         let url = format!(
             "{}/account/leagues",
             self.config.base_url.trim_end_matches('/')
         );
         let response: LeagueList = self.get_json(tokens, &url)?;
-        let leagues = response.leagues;
+        Ok(response.leagues)
+    }
+
+    fn account_league(&self, tokens: &StoredTokens) -> Result<String, ProviderError> {
+        let leagues = self.account_leagues(tokens)?;
         if leagues.is_empty() {
             return Err(ProviderError::Malformed {
                 provider: PROVIDER_NAME,
                 detail: "the account has no Path of Exile 1 leagues".to_owned(),
             });
         }
-        let current = leagues
-            .iter()
-            .find(|league| {
-                league
-                    .category
-                    .as_ref()
-                    .and_then(|category| category.current)
-                    .unwrap_or(false)
-            })
-            .or_else(|| leagues.first())
-            .ok_or_else(|| ProviderError::Malformed {
-                provider: PROVIDER_NAME,
-                detail: "the account has no Path of Exile 1 leagues".to_owned(),
-            })?;
-        Ok(current.id.clone())
+        pick_current(&leagues)
     }
 
     fn stash_list(
@@ -456,6 +471,8 @@ impl StashProvider for GggProvider {
         }
 
         let selection = request.tab_filter();
+        // `Some([])` from the tab tracker: the caller only wants the tab list (the tracker and
+        // `stash-tui tabs` read it directly; this keeps a sync from reading every tab).
         let leaves: Vec<Leaf> = match selection {
             Some(wanted) => {
                 let missing: Vec<&str> = wanted
@@ -609,6 +626,25 @@ fn read_body(response: Response) -> Result<Vec<u8>, ProviderError> {
     Ok(body)
 }
 
+/// The current league: the one the API marks current, else the first reported.
+fn pick_current(leagues: &[League]) -> Result<String, ProviderError> {
+    leagues
+        .iter()
+        .find(|league| {
+            league
+                .category
+                .as_ref()
+                .and_then(|category| category.current)
+                .unwrap_or(false)
+        })
+        .or_else(|| leagues.first())
+        .map(|league| league.id.clone())
+        .ok_or_else(|| ProviderError::Malformed {
+            provider: PROVIDER_NAME,
+            detail: "the account has no Path of Exile 1 leagues".to_owned(),
+        })
+}
+
 #[derive(Debug, Deserialize)]
 struct LeagueList {
     #[serde(default)]
@@ -619,7 +655,17 @@ struct LeagueList {
 struct League {
     id: String,
     #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
     category: Option<LeagueCategory>,
+}
+
+/// One league the account can read stashes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeagueOption {
+    pub id: String,
+    pub name: String,
+    pub current: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1595,5 +1641,65 @@ mod tests {
             "the spent 1s budget must delay the next tab read (took {:?})",
             started.elapsed()
         );
+    }
+}
+
+#[cfg(test)]
+mod league_tests {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn the_league_list_reports_every_league_and_marks_the_current_one() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let server = runtime.block_on(async {
+            let server = MockServer::start().await;
+            Mock::given(method("GET"))
+                .and(path("/account/leagues"))
+                .respond_with(ResponseTemplate::new(200).set_body_string(
+                    r#"{"leagues":[
+                        {"id":"Standard","name":"Standard"},
+                        {"id":"Covens","name":"Covens","category":{"current":true}},
+                        {"id":"HC Covens","name":"HC Covens"}
+                    ]}"#,
+                ))
+                .mount(&server)
+                .await;
+            server
+        });
+        let dir = tempfile::TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let now: Timestamp = 1_800_000_000_000;
+        let tokens = StoredTokens {
+            access_token: "access-token-for-tests".to_owned(),
+            refresh_token: None,
+            expires_at: now + 3_600_000,
+            scope: "account:stashes account:leagues".to_owned(),
+            username: None,
+            client_id: "test-client".to_owned(),
+            contact: "tester@example.invalid".to_owned(),
+            token_type: None,
+        };
+        oauth::save_tokens(&token_path, &tokens).unwrap();
+        let mut oauth = OAuthConfig::new("tester@example.invalid");
+        oauth.client_id = "test-client".to_owned();
+        let provider = GggProvider::new(GggConfig {
+            base_url: server.uri(),
+            token_path,
+            timeout: Duration::from_secs(2),
+            oauth,
+            cancel: None,
+        })
+        .unwrap();
+        let (leagues, current) = provider.leagues(now).unwrap();
+        assert_eq!(current, "Covens");
+        assert_eq!(
+            leagues.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            vec!["Standard", "Covens", "HC Covens"]
+        );
+        assert!(!leagues[0].current);
+        assert!(leagues[1].current);
+        assert_eq!(leagues[2].name, "HC Covens");
     }
 }

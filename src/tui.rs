@@ -13,6 +13,43 @@ use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
 use crate::{Clock, input, ui};
 
+/// What the tracker worker reports back: the account's leagues, the current one, and the tab list
+/// of the league it read.
+struct ProviderList {
+    leagues: Vec<crate::providers::ggg::LeagueOption>,
+    current: String,
+    list: crate::providers::ggg::TabList,
+}
+
+type TrackerResult = Result<ProviderList, crate::providers::ProviderError>;
+
+fn tracker_channel() -> (
+    std::sync::mpsc::Sender<TrackerResult>,
+    std::sync::mpsc::Receiver<TrackerResult>,
+) {
+    std::sync::mpsc::channel()
+}
+
+/// Put a freshly fetched tab list into the tracker, keeping the stored selection.
+fn apply_tab_list(
+    state: &mut AppState,
+    leagues: Vec<crate::providers::ggg::LeagueOption>,
+    current: String,
+    list: crate::providers::ggg::TabList,
+    tracked: &[String],
+) {
+    state.leagues = leagues;
+    state.league = list.league.clone();
+    let cursor = state.tracker.cursor;
+    state.tracker = crate::tabs::TabTracker::from_tabs(&list.tabs, tracked);
+    state.tracker.cursor_to(cursor);
+    state.tracker.clamp_scroll(crate::app::TRACKER_VISIBLE_ROWS);
+    // The provider may report a different current league; keep it for the league picker.
+    if state.pending_league.as_deref() == Some(current.as_str()) {
+        state.pending_league = None;
+    }
+}
+
 /// Load a snapshot selected in the UI directly from SQLite (no background plumbing).
 pub fn load_pending_snapshot(state: &mut AppState, store: &Store) {
     let Some(id) = state.pending_snapshot.take() else {
@@ -177,9 +214,96 @@ pub fn run(
 ) -> io::Result<()> {
     let mut config = config;
     let mut handle: Option<SyncHandle> = None;
+    let (tracker_tx, tracker_rx) = tracker_channel();
+    let mut pending_refresh_league: Option<String> = None;
     loop {
         icons.poll();
         load_pending_snapshot(state, &*store);
+
+        // A league chosen in the tracker: switch the session and read that league's tab list.
+        if let Some(league) = state.pending_league.take() {
+            state.set_message(format!("Reading {league} tabs…"), crate::SystemClock.now());
+            state.tracker_refresh_requested = true;
+            pending_refresh_league = Some(league);
+        }
+
+        // The tracker's tab list and league list come from the provider, not from a sync, so a
+        // fresh database can choose tabs before anything is tracked.
+        if state.tracker_refresh_requested {
+            state.tracker_refresh_requested = false;
+            state.tracker_loading = true;
+            let ggg = config.ggg.clone();
+            let game = state.game;
+            let leagues = state.leagues.clone();
+            let league = match pending_refresh_league.take() {
+                Some(league) => {
+                    config.league = league.clone();
+                    config.request.league = Some(league.clone());
+                    Some(league)
+                }
+                // An explicit --league (already in the sync config) wins over the stored league.
+                None if !leagues.is_empty() => Some(state.league.clone()),
+                None => config
+                    .request
+                    .league
+                    .clone()
+                    .or_else(|| Some(state.league.clone())),
+            };
+            let tx = tracker_tx.clone();
+            std::thread::spawn(move || {
+                let result = (|| {
+                    let provider = crate::providers::GggProvider::new(ggg)?;
+                    let now = crate::SystemClock.now();
+                    let (leagues, current) = provider.leagues(now)?;
+                    let list = provider.tab_list(game, league.as_deref(), now)?;
+                    Ok(ProviderList {
+                        leagues,
+                        current,
+                        list,
+                    })
+                })();
+                let _ = tx.send(result);
+            });
+        }
+        if let Ok(result) = tracker_rx.try_recv() {
+            state.tracker_loading = false;
+            match result {
+                Ok(ProviderList {
+                    leagues,
+                    current,
+                    list,
+                }) => {
+                    // Mark the fetch done before touching the tracker, so the synced-tab step
+                    // below cannot overwrite the fresh list in the same iteration.
+                    state.tracker_loading = false;
+                    state.tracker_fetched = true;
+                    let tracked = store
+                        .tracked_tabs(state.game, &list.league)
+                        .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect::<Vec<_>>())
+                        .unwrap_or_default();
+                    let read_league = list.league.clone();
+                    apply_tab_list(state, leagues, current, list, &tracked);
+                    // Follow the league the list belongs to, so saving tracks the right tabs.
+                    config.league = read_league;
+                    config.request.league = None;
+                    state.set_message(
+                        format!(
+                            "{} — {} tabs, {}",
+                            state.league,
+                            state.tracker.tabs.len(),
+                            state.tracker.summary()
+                        ),
+                        crate::SystemClock.now(),
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "tracker tab list failed");
+                    let error = crate::errors::SyncError::in_context(&state.source, error.into());
+                    state.status_error =
+                        Some(format!("Could not read your tabs: {}", error.status_text()));
+                }
+            }
+        }
 
         if state.pending_tracker_save {
             state.pending_tracker_save = false;
@@ -188,7 +312,11 @@ pub fn run(
             let league = state.league.clone();
             match store.set_tracked_tabs(game, &league, &tabs) {
                 Ok(()) => {
-                    // The tracker is authoritative: an empty selection reads no tabs.
+                    // The tracker is authoritative, and its league is the one the user is
+                    // looking at: pin both on the sync config so the next sync reads exactly
+                    // these tabs in this league.
+                    config.league = league.clone();
+                    config.request.league = Some(league.clone());
                     config.request.tabs = Some(tabs.iter().map(|tab| tab.id.clone()).collect());
                     let summary = state.tracker.summary();
                     state.set_message(
@@ -198,7 +326,7 @@ pub fn run(
                     if !state.syncing {
                         if tabs.is_empty() {
                             state.set_message(
-                                "No tabs tracked — press T to choose tabs to read",
+                                "No tabs tracked — press k to choose tabs to read",
                                 crate::SystemClock.now(),
                             );
                         } else {
@@ -216,32 +344,40 @@ pub fn run(
         }
 
         // Keep the tracker in step with the synced tab list and the stored selection. Runs after
-        // a save so the just-saved choice is what stays visible.
-        let available: Vec<(String, String, String)> = state
-            .data
-            .tabs
-            .iter()
-            .map(|tab| {
-                (
-                    tab.id.clone(),
-                    tab.name.clone(),
-                    tab.kind.clone().unwrap_or_default(),
-                )
-            })
-            .collect();
-        let differs = available.len() != state.tracker.tabs.len()
-            || available
+        // a save so the just-saved choice is what stays visible. Skipped while the tracker's own
+        // fetch is in flight: the synced snapshot has no tabs on a fresh database and would wipe
+        // the list the fetch just returned.
+        // A successful tracker fetch is authoritative until the next sync replaces it: the synced
+        // snapshot has no tab list on a fresh database, so the two would fight every frame.
+        if state.tracker_loading || state.tracker_fetched {
+            // leave the tracker list alone
+        } else {
+            let available: Vec<(String, String, String)> = state
+                .data
+                .tabs
                 .iter()
-                .zip(state.tracker.tabs.iter())
-                .any(|((id, name, _), tracked)| tracked.id != *id || tracked.name != *name);
-        if differs {
-            let stored: Vec<String> = store
-                .tracked_tabs(state.game, &state.league)
-                .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
-                .unwrap_or_default();
-            let previous_cursor = state.tracker.cursor;
-            state.tracker = crate::tabs::TabTracker::from_tabs(&available, &stored);
-            state.tracker.cursor_to(previous_cursor);
+                .map(|tab| {
+                    (
+                        tab.id.clone(),
+                        tab.name.clone(),
+                        tab.kind.clone().unwrap_or_default(),
+                    )
+                })
+                .collect();
+            let differs = available.len() != state.tracker.tabs.len()
+                || available
+                    .iter()
+                    .zip(state.tracker.tabs.iter())
+                    .any(|((id, name, _), tracked)| tracked.id != *id || tracked.name != *name);
+            if differs {
+                let stored: Vec<String> = store
+                    .tracked_tabs(state.game, &state.league)
+                    .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
+                    .unwrap_or_default();
+                let previous_cursor = state.tracker.cursor;
+                state.tracker = crate::tabs::TabTracker::from_tabs(&available, &stored);
+                state.tracker.cursor_to(previous_cursor);
+            }
         }
 
         if state.pending_settings {

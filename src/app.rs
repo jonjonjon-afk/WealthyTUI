@@ -197,6 +197,10 @@ pub enum Action {
     TrackerSave,
     /// Toggle tracking for a tab by its provider id (tab chips).
     TrackerToggleTab(String),
+    /// Ask the I/O loop to fetch the account's leagues and the current league's tab list.
+    TrackerRefresh,
+    /// Switch the session to a league by id (the tab list follows).
+    TrackerSelectLeague(String),
     ToggleSettings,
     SettingsInput(char),
     SettingsBackspace,
@@ -276,6 +280,16 @@ pub struct AppState {
     pub tracker_open: bool,
     /// Set after Save so the I/O loop persists the selection and starts a sync.
     pub pending_tracker_save: bool,
+    /// The account's leagues, fetched by the tracker (empty until the first fetch).
+    pub leagues: Vec<crate::providers::ggg::LeagueOption>,
+    /// A tab-list / league fetch is in flight.
+    pub tracker_loading: bool,
+    /// The tab list came from the provider's own fetch (not from a snapshot); keep it.
+    pub tracker_fetched: bool,
+    /// Set by the tracker; the I/O loop performs the fetch and clears it.
+    pub tracker_refresh_requested: bool,
+    /// A league chosen in the tracker; the I/O loop switches the session and reloads the list.
+    pub pending_league: Option<String>,
     /// Minimum stack value in chaos sent to Wealthy Exile's sync. `None` uses the site's value.
     pub price_threshold: Option<f64>,
     /// Set after Save/Clear so the I/O loop persists the value and updates the sync config.
@@ -358,6 +372,11 @@ impl AppState {
             tracker: crate::tabs::TabTracker::default(),
             tracker_open: false,
             pending_tracker_save: false,
+            leagues: Vec::new(),
+            tracker_loading: false,
+            tracker_fetched: false,
+            tracker_refresh_requested: false,
+            pending_league: None,
             price_threshold: None,
             pending_settings: false,
             settings_open: false,
@@ -954,11 +973,18 @@ pub fn update(state: &mut AppState, action: Action) {
                     state.filters_open = false;
                     state.settings_open = false;
                     state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
+                    if state.tracker.tabs.is_empty() {
+                        // No tab list yet (fresh database): read it now instead of waiting for a
+                        // sync that needs a tracked tab first.
+                        state.tracker_refresh_requested = true;
+                    }
                 }
             }
         }
         Action::TrackerMove(delta) => {
             state.tracker.move_cursor(delta);
+            // The popup clamps to its real list height when it draws; this keeps the cursor sane
+            // between frames.
             state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
         }
         Action::TrackerToggleCursor => match state.tracker.toggle_cursor() {
@@ -998,6 +1024,19 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.set_message(format!("Tracked tabs: {summary}"), state.now);
             }
         },
+        Action::TrackerRefresh => {
+            state.tracker_refresh_requested = true;
+            state.set_message("Reading your leagues and tabs…", state.now);
+        }
+        Action::TrackerSelectLeague(league) => {
+            if state.tracker_loading {
+                state.set_message("Still reading the tab list…", state.now);
+            } else if league == state.league && !state.tracker.tabs.is_empty() {
+                state.set_message(format!("Already showing {league}"), state.now);
+            } else {
+                state.pending_league = Some(league);
+            }
+        }
         Action::ToggleSettings => {
             state.settings_open = !state.settings_open;
             state.search_focused = false;

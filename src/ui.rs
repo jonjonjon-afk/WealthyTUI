@@ -406,9 +406,10 @@ fn render_wealth(
     }
 
     if state.is_live() && y < inner.y + inner.height {
+        // A short key help line: the most useful keys were previously undocumented in the app.
+        let hint = "k tabs · s sync · 1-4 range · f filters · / search · q quit";
         frame.render_widget(
-            Paragraph::new("Sync re-reads Wealthy Exile's last sync")
-                .style(Style::default().fg(Color::DarkGray)),
+            Paragraph::new(hint).style(Style::default().fg(Color::DarkGray)),
             Rect::new(inner.x, y, inner.width, 1),
         );
         y += 1;
@@ -1661,30 +1662,104 @@ fn render_tracker(
     // Clicking outside closes without saving.
     hits.push(area, Action::ToggleTabTracker);
     let rect = tracker_popup_rect(area);
-    let inner = crate::theme::Popup::new(format!("Tracked tabs · {}", state.tracker.summary()))
-        .with_hint("↑↓ move · Space toggle · Enter save · x all · Esc close")
+    let title = if state.tracker_loading {
+        "Tracked tabs · reading your tabs…".to_owned()
+    } else {
+        format!("Tracked tabs · {}", state.tracker.summary())
+    };
+    let inner = crate::theme::Popup::new(title)
+        .with_hint("↑↓ move · Space toggle · Enter save · l league · x all · Esc close")
         .draw(frame, rect);
-    if inner.width < 12 || inner.height < 4 {
+    if inner.width < 12 || inner.height < 5 {
         return;
     }
 
+    // League selector: click a league to switch; the current one is marked.
+    let league_row = Rect::new(inner.x, inner.y, inner.width, 1);
+    let mut spans = vec![Span::raw("League: ")];
+    if state.leagues.is_empty() {
+        spans.push(Span::styled(
+            format!("[{}] ", state.league),
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ));
+    } else {
+        for league in &state.leagues {
+            let selected = league.id == state.league;
+            let label = if selected {
+                format!("[{}{}] ", league.id, if league.current { " ●" } else { "" })
+            } else if league.current {
+                format!(" {}● ", league.id)
+            } else {
+                format!(" {} ", league.id)
+            };
+            spans.push(Span::styled(
+                label,
+                if selected {
+                    Style::default()
+                        .fg(crate::theme::ACCENT)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                },
+            ));
+            let width = display_width(
+                &spans
+                    .last()
+                    .map(|span| span.content.to_string())
+                    .unwrap_or_default(),
+            ) as u16;
+            let x = inner.x
+                + spans[..spans.len() - 1]
+                    .iter()
+                    .map(|span| display_width(&span.content) as u16)
+                    .sum::<u16>();
+            hits.push(
+                Rect::new(x, league_row.y, width, 1),
+                Action::TrackerSelectLeague(league.id.clone()),
+            );
+        }
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), league_row);
+
+    let list_top = inner.y + 2;
+    let list_area = Rect::new(
+        inner.x,
+        list_top,
+        inner.width,
+        inner.height.saturating_sub(2 + 2),
+    );
     if state.tracker.tabs.is_empty() {
-        let lines = vec![
-            Line::from(Span::styled(
-                "No tabs are known for this league yet.",
-                Style::default().add_modifier(Modifier::BOLD),
-            )),
-            Line::from(""),
-            Line::from("Sync once so the tab list can be read, then reopen this list."),
-        ];
-        frame.render_widget(Paragraph::new(lines), inner);
+        let text = if state.tracker_loading {
+            "Reading the tab list from Path of Exile…"
+        } else {
+            "No tabs read yet — press r to read them from Path of Exile."
+        };
+        frame.render_widget(Paragraph::new(text), list_area);
+        if !state.tracker_loading {
+            let retry = crate::theme::button(
+                frame,
+                inner,
+                inner.x,
+                inner.y + inner.height - 2,
+                "[Read tabs]",
+            );
+            hits.push(retry, Action::TrackerRefresh);
+        }
         return;
     }
+    let inner = Rect {
+        y: list_area.y,
+        height: list_area.height,
+        ..inner
+    };
 
     let footer = 2u16.min(inner.height);
     let list_height = inner.height.saturating_sub(footer) as usize;
     let mut tracker = state.tracker.clone();
-    tracker.clamp_scroll(list_height);
+    // Clamp against the cursor's list view; the same capacity is used to browse with PageUp/Down.
+    tracker.clamp_scroll(list_height.max(1));
     let width = inner.width as usize;
     // One column for the type hint, wide enough for the longest type in the list.
     let kind_column = tracker

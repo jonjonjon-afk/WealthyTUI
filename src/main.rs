@@ -56,7 +56,9 @@ fn tracked_tab_filter(
         return Ok(None);
     }
     if !database.exists() {
-        // Fresh database: nothing has been tracked yet.
+        // Fresh database: nothing has been tracked yet. `None` reads every tab, which on a large
+        // account is hundreds of requests; the official provider answers an empty filter with the
+        // tab list only (one request) and `NoTrackedTabs`, so the tracker can be filled.
         return Ok(Some(Vec::new()));
     }
     let store = Store::open(database)?;
@@ -71,6 +73,29 @@ fn tracked_tab_filter(
     Ok(Some(
         store
             .tracked_tabs(game, &league)?
+            .into_iter()
+            .map(|tab| tab.id)
+            .collect(),
+    ))
+}
+
+/// The tracked ids for this exact league, for both the first sync and the tracker.
+fn keep_tracker_selection(
+    database: &std::path::Path,
+    source: Source,
+    game: Game,
+    league: &str,
+) -> Result<Option<Vec<String>>, anyhow::Error> {
+    if source != Source::Ggg {
+        return Ok(None);
+    }
+    if !database.exists() {
+        return Ok(Some(Vec::new()));
+    }
+    let store = Store::open(database)?;
+    Ok(Some(
+        store
+            .tracked_tabs(game, league)?
             .into_iter()
             .map(|tab| tab.id)
             .collect(),
@@ -461,15 +486,33 @@ fn run(cli: Cli) -> Result<ExitCode> {
         } else {
             Box::new(SystemClock)
         };
-        let stash = providers
-            .stash
-            .load_stash(&request, clock.as_ref())
-            .map_err(|error| match error {
-                ProviderError::SessionExpired { .. } if source == Source::Ggg => {
-                    anyhow::anyhow!("official GGG login required; run `stash-tui auth oauth login`")
+        let stash = match providers.stash.load_stash(&request, clock.as_ref()) {
+            Ok(stash) => stash,
+            Err(ProviderError::NoTrackedTabs { .. }) => {
+                // Nothing is tracked yet, so the provider only read the tab list. Print it and
+                // stop: a dump of "no tabs" would be misleading.
+                let provider = GggProvider::new(ggg.clone())?;
+                let list = provider.tab_list(game, request.league.as_deref(), SystemClock.now())?;
+                let mut out = String::new();
+                out.push_str(&format!(
+                    "league={} tabs={} — nothing tracked yet\n",
+                    list.league,
+                    list.tabs.len()
+                ));
+                for (id, name, kind) in &list.tabs {
+                    out.push_str(&format!("  {id:<12} {name:<40} {kind}\n"));
                 }
-                other => anyhow::Error::from(other),
-            })?;
+                out.push_str("track up to 10 tabs in the app (k) or with `stash-tui tabs`\n");
+                print!("{out}");
+                return Ok(ExitCode::SUCCESS);
+            }
+            Err(ProviderError::SessionExpired { .. }) if source == Source::Ggg => {
+                return Err(anyhow::anyhow!(
+                    "official GGG login required; run `stash-tui auth oauth login`"
+                ));
+            }
+            Err(other) => return Err(anyhow::Error::from(other)),
+        };
         let league = sync::effective_league(
             request.league.as_deref(),
             stash.league.as_deref(),
@@ -574,6 +617,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
         allow_sync_post: false,
         ..sync_config.clone()
     };
+    // An explicit --league stays authoritative for both the tracker and the first sync.
+    sync_config.request.tabs = keep_tracker_selection(&database, source, game, &league)?;
     let latest = store.latest_snapshot(game, &league)?;
     let (data, prices, synced_at, read_at, snapshot_id, league, initial_error) = match latest {
         Some(snapshot) => {
@@ -703,6 +748,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     state.site_sync = site_sync;
     state.price_threshold = price_threshold;
     state.tracker = tracker;
+    let had_initial_error = initial_error.is_some();
     if let Some(error) = initial_error {
         state.status_error = Some(error.status_text());
         if error == SyncError::AuthExpired {
@@ -714,6 +760,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
     if sync_config.fault.is_some() {
         // Fault demos load the last good snapshot first, then trigger the failing sync.
         stash_tui::app::update(&mut state, Action::Sync);
+    }
+    if source == Source::Ggg && stored_tracks.is_empty() {
+        // Nothing tracked yet: open the tracker straight away so the first thing the user sees is
+        // "pick your tabs" (the TUI loop fetches the league and tab list).
+        state.tracker_open = true;
+        state.tracker_refresh_requested = true;
+        if had_initial_error {
+            // The start-up sync could not read anything, but the tracker may still be able to
+            // list the tabs (for example right after a fresh login). Keep the reason visible
+            // inside the popup instead of as an error that hides it.
+            state.status_message = Some("No tabs tracked yet — choose up to 10 below".to_owned());
+        }
     }
 
     let mut hits: HitRegistry<Action> = HitRegistry::new();

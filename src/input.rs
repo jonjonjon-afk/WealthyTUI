@@ -29,6 +29,17 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
             KeyCode::End => Some(Action::TrackerMove(100_000)),
             KeyCode::Char(' ') => Some(Action::TrackerToggleCursor),
             KeyCode::Char('x') => Some(Action::TrackerClear),
+            KeyCode::Char('r') => Some(Action::TrackerRefresh),
+            KeyCode::Char('l') => {
+                let leagues = state.leagues.clone();
+                let next = leagues
+                    .iter()
+                    .position(|league| league.id == state.league)
+                    .map(|index| (index + 1) % leagues.len().max(1))
+                    .and_then(|index| leagues.get(index))
+                    .map(|league| league.id.clone());
+                next.map(Action::TrackerSelectLeague)
+            }
             KeyCode::Enter => Some(Action::TrackerSave),
             _ => None,
         };
@@ -98,7 +109,8 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char('/') => Some(Action::FocusSearch),
         KeyCode::Char('f') => Some(Action::ToggleFilters),
         KeyCode::Char('t') => Some(Action::ToggleSettings),
-        KeyCode::Char('T') => Some(Action::ToggleTabTracker),
+        // Shift+t is indistinguishable from t in a plain terminal (both arrive as `t`).
+        KeyCode::Char('k') => Some(Action::ToggleTabTracker),
         KeyCode::Char('m') => Some(Action::SetChartMode(match state.chart_mode {
             ChartMode::Total => ChartMode::Hourly,
             ChartMode::Hourly => ChartMode::Total,

@@ -987,11 +987,11 @@ fn live_state_shows_both_clocks_and_the_re_read_hint() {
     state.synced_at = NOW - 3_600_000;
     state.read_at = NOW - 60_000;
     let (screen, _) = render(&state, 110, 100);
-    assert!(screen.contains("Wealthy Exile synced 1 h ago"), "{screen}");
+    assert!(screen.contains("synced 1 h ago"), "{screen}");
     assert!(screen.contains("read 1 min ago"), "{screen}");
     assert!(
-        screen.contains("Sync re-reads Wealthy Exile's last sync"),
-        "{screen}"
+        screen.contains("k tabs · s sync"),
+        "the live view shows the key help: {screen}"
     );
 }
 
@@ -1374,7 +1374,8 @@ fn the_keyboard_opens_and_edits_the_tracker() {
     fn key(state: &mut AppState, code: KeyCode) {
         stash_tui::input::handle_key(state, KeyEvent::new(code, KeyModifiers::NONE));
     }
-    key(&mut state, KeyCode::Char('T'));
+    // `k` opens the tracker: a plain terminal cannot tell Shift+t from t.
+    key(&mut state, KeyCode::Char('k'));
     assert!(state.tracker_open);
     key(&mut state, KeyCode::Down);
     assert_eq!(state.tracker.cursor, 1);
@@ -1421,4 +1422,61 @@ fn tracker_popup_110x100() {
     state.tracker_open = true;
     let (screen, _) = render(&state, 110, 100);
     insta::assert_snapshot!("tracker_110x100", screen);
+}
+
+#[test]
+fn the_tracker_shows_the_league_row_and_the_league_buttons() {
+    let mut state = state_for(Source::Mock);
+    state.leagues = vec![
+        stash_tui::providers::ggg::LeagueOption {
+            id: "Standard".to_owned(),
+            name: "Standard".to_owned(),
+            current: false,
+        },
+        stash_tui::providers::ggg::LeagueOption {
+            id: "Covens".to_owned(),
+            name: "Covens".to_owned(),
+            current: true,
+        },
+    ];
+    state.league = "Covens".to_owned();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned())],
+        &[],
+    );
+    state.tracker_open = true;
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("League:"), "{screen}");
+    assert!(screen.contains("[Covens ●]"), "{screen}");
+    assert!(screen.contains(" Standard "), "{screen}");
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::TrackerSelectLeague("Standard".to_owned())),
+        "clicking a league switches to it"
+    );
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::TrackerSelectLeague("Covens".to_owned())),
+        "the current league is clickable too"
+    );
+}
+
+#[test]
+fn the_tracker_explains_a_missing_tab_list_and_offers_a_read_button() {
+    let mut state = state_for(Source::Mock);
+    state.tracker = stash_tui::tabs::TabTracker::default();
+    state.tracker_open = true;
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("Read tabs"), "{screen}");
+    assert!(screen.contains("press r"), "{screen}");
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::TrackerRefresh),
+        "the read button is clickable"
+    );
+
+    // While a fetch is running the popup says so instead of showing the retry.
+    state.tracker_loading = true;
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains("Reading the tab list"), "{screen}");
 }

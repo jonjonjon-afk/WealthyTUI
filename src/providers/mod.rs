@@ -34,6 +34,12 @@ impl LoadRequest {
     pub fn tab_filter(&self) -> Option<&[String]> {
         self.tabs.as_deref()
     }
+
+    /// The same request, limited to one tab list read: used for `stash-tui tabs` and for the
+    /// tracker's own refresh, which must not read any tab's items.
+    pub fn tab_list_only(&self) -> bool {
+        self.tabs.as_deref() == Some(&[])
+    }
 }
 
 impl LoadRequest {
