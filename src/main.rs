@@ -167,6 +167,93 @@ fn oauth_token_path() -> Result<PathBuf> {
         .context("could not determine the config directory for the GGG OAuth token")
 }
 
+/// Ask for the GGG User-Agent contact when the first login has none from flags or env.
+fn prompt_oauth_contact() -> Result<String> {
+    if !std::io::stdin().is_terminal() {
+        bail!(
+            "a contact is required for the GGG API User-Agent; pass --oauth-contact <email> \
+             or set GGG_API_CONTACT"
+        );
+    }
+    print!("Path of Exile API contact email (used in the User-Agent): ");
+    std::io::stdout().flush()?;
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    let contact = line.trim().to_owned();
+    if contact.is_empty() {
+        bail!("a contact is required; run the app again and enter an email address");
+    }
+    Ok(contact)
+}
+
+/// Open the GGG browser login when the saved token is missing, expired or lacks the stash scope.
+///
+/// This is the normal first-run path, so users do not need to know the `auth oauth login`
+/// subcommand. A valid token makes this a no-op.
+fn ensure_tui_login(
+    source: Source,
+    config: &mut stash_tui::oauth::OAuthConfig,
+    contact: Option<String>,
+    token_path: &std::path::Path,
+    timeout_secs: u64,
+) -> Result<()> {
+    if source != Source::Ggg {
+        return Ok(());
+    }
+    let now = SystemClock.now();
+    let tokens = match stash_tui::oauth::ensure_access_token(config, token_path, now) {
+        Ok(tokens) => Some(tokens),
+        Err(
+            stash_tui::oauth::OAuthError::Missing
+            | stash_tui::oauth::OAuthError::Expired
+            | stash_tui::oauth::OAuthError::Malformed(_)
+            | stash_tui::oauth::OAuthError::Config(_),
+        ) => None,
+        Err(stash_tui::oauth::OAuthError::InsecurePermissions { path }) => {
+            bail!(
+                "the OAuth token file {} is accessible by other users; chmod 600 it",
+                path.display()
+            );
+        }
+        Err(error) => {
+            // A network/server failure is not an auth failure: let the app report it after start.
+            tracing::warn!(error = %error, "could not validate the saved OAuth token");
+            return Ok(());
+        }
+    };
+    let needs_login = tokens
+        .as_ref()
+        .is_none_or(|tokens| !tokens.has_scope("account:stashes"));
+    if !needs_login {
+        return Ok(());
+    }
+
+    let contact = contact
+        .or_else(|| tokens.as_ref().map(|tokens| tokens.contact.clone()))
+        .filter(|contact| !contact.trim().is_empty())
+        .map_or_else(prompt_oauth_contact, Ok)?;
+    config.contact = contact;
+    println!("WealthyTUI needs to connect to Path of Exile.");
+    println!("Opening your browser for the GGG login…");
+    let result = stash_tui::oauth::login(
+        config,
+        token_path,
+        Duration::from_secs(timeout_secs),
+        |phase| {
+            // The URL is only useful when the browser did not open; the browser error path prints
+            // its own instructions. Keep the normal first-run output short.
+            if !phase.starts_with("Authorization URL") && !phase.starts_with("Waiting") {
+                println!("{phase}");
+            }
+        },
+    )?;
+    if let Some(username) = &result.tokens.username {
+        println!("Logged in as {username}.");
+    }
+    println!("Login saved. Starting WealthyTUI…");
+    Ok(())
+}
+
 fn run_auth_oauth_login(
     contact: Option<String>,
     client_id: &str,
@@ -593,6 +680,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
         bail!("stdout is not a terminal; use --dump for non-interactive output");
     }
 
+    // First launch (or an invalid saved session) should just open the GGG consent page instead of
+    // asking the user to know the `auth oauth login` subcommand.
+    let mut login_config = ggg.oauth.clone();
+    let token_path = oauth_token_path()?;
+    ensure_tui_login(
+        source,
+        &mut login_config,
+        oauth_contact(cli.oauth_contact.clone()),
+        &token_path,
+        cli.login_timeout,
+    )?;
+
     let mut store = Store::open(&database)?;
     let price_threshold = store
         .setting(stash_tui::app::PRICE_THRESHOLD_SETTING)?
@@ -790,4 +889,56 @@ fn run(cli: Cli) -> Result<ExitCode> {
     drop(session);
     result.context("TUI session failed")?;
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stash_tui::oauth::{OAuthConfig, StoredTokens};
+
+    fn config() -> OAuthConfig {
+        let mut config = OAuthConfig::new("tester@example.invalid");
+        config.client_id = "test-client".to_owned();
+        config
+    }
+
+    #[test]
+    fn a_valid_token_skips_the_browser_login() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("ggg-oauth.json");
+        let tokens = StoredTokens {
+            access_token: "access".to_owned(),
+            refresh_token: None,
+            expires_at: SystemClock.now() + 3_600_000,
+            scope: "account:leagues account:stashes".to_owned(),
+            username: Some("Tester".to_owned()),
+            client_id: "test-client".to_owned(),
+            contact: "tester@example.invalid".to_owned(),
+            token_type: Some("bearer".to_owned()),
+        };
+        stash_tui::oauth::save_tokens(&path, &tokens).unwrap();
+        ensure_tui_login(Source::Ggg, &mut config(), None, &path, 1)
+            .expect("a valid token should not open a browser");
+    }
+
+    #[test]
+    fn a_missing_token_asks_for_login_instead_of_starting_the_tui() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("ggg-oauth.json");
+        let error = ensure_tui_login(Source::Ggg, &mut config(), None, &path, 1)
+            .expect_err("a missing token must not start the app silently");
+        assert!(
+            error.to_string().contains("contact") || error.to_string().contains("login"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn non_official_sources_do_not_touch_the_token() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("ggg-oauth.json");
+        ensure_tui_login(Source::Mock, &mut config(), None, &path, 1)
+            .expect("mock does not need a login");
+        assert!(!path.exists());
+    }
 }

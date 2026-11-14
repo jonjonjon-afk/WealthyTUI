@@ -44,17 +44,23 @@ Try it with synthetic data first — no account or network needed:
 ./target/release/stash-tui --source mock --demo-history 30d
 ```
 
-For your real stash, connect your account once:
+For your real stash, just start the app:
 
 ```bash
-./target/release/stash-tui auth oauth login --oauth-contact you@example.com
 ./target/release/stash-tui
 ```
 
+On the first launch it asks for a contact email (used only in the GGG API `User-Agent`) and opens
+GGG's consent page in your browser. Later launches reuse the saved token and do not open a browser
+unless the session has expired.
+
 ## Connecting your account
 
-The app opens GGG's consent page in your browser; your normal Steam/GGG login happens on the Path of
-Exile website. WealthyTUI only receives a token for `account:leagues` and `account:stashes`.
+Your normal Steam/GGG login happens on the Path of Exile website. WealthyTUI only receives a token for
+`account:leagues` and `account:stashes`.
+
+The first launch opens the consent page automatically. If you prefer the command-line flow, or need to
+sign in again later:
 
 ```bash
 ./target/release/stash-tui auth oauth login --oauth-contact you@example.com
@@ -62,8 +68,9 @@ Exile website. WealthyTUI only receives a token for `account:leagues` and `accou
 ./target/release/stash-tui auth oauth logout
 ```
 
-The token is stored in `<config>/stash-tui/ggg-oauth.json` with mode `0600`. Access tokens last about
-10 hours and refresh tokens about 7 days. Revoke the grant on your
+You can also set `GGG_API_CONTACT` to skip the first-launch email prompt. The token is stored in
+`<config>/stash-tui/ggg-oauth.json` with mode `0600`. Access tokens last about 10 hours and refresh
+tokens about 7 days. Revoke the grant on your
 [Path of Exile applications page](https://www.pathofexile.com/my-account/applications) if needed.
 
 If the default redirect (`http://localhost:8080`) is busy, register another local URI and pass

@@ -42,7 +42,9 @@ cargo build --release          # IMPORTANT: rebuild; a stale release binary caus
 ./target/release/stash-tui     # default: --source ggg --game poe1
 ```
 
-First-time login (done already on this machine):
+First-time login is automatic: the first run asks for a contact email (unless `--oauth-contact` or
+`GGG_API_CONTACT` is set), opens the GGG consent page and saves the token before the TUI starts. If
+you need to sign in again, the manual command is still available:
 
 ```bash
 ./target/release/stash-tui auth oauth login --oauth-contact <email>
