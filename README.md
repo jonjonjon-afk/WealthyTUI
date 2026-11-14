@@ -218,6 +218,10 @@ stash-tui --league Covens auth oauth check   # force the current league
 stash-tui --source ggg --league Covens --dump
 ```
 
+The login opens a **new tab in your running Zen Browser** (the same launcher as the Wealthy Exile
+login), so your existing Steam/GGG session is reused. If Zen is not installed, it falls back to
+`xdg-open`; the authorization URL is always printed so you can open it manually.
+
 The contact is required by GGG's User-Agent policy and is stored with the token, so later runs do
 not need the flag (or set `GGG_API_CONTACT`). The token file is
 `<config>/stash-tui/ggg-oauth.json` with mode `0600`; access tokens last 10 hours and refresh tokens

@@ -461,29 +461,19 @@ fn respond(stream: &mut TcpStream, status: u16, message: &str) {
     let _ = stream.flush();
 }
 
-/// Open a URL in the user's default browser. A failure is not fatal: the caller prints the URL.
+/// Open the authorization page in the running Zen Browser, exactly like the Wealthy Exile login.
+///
+/// `zen::open_tab` uses `zen-browser --new-tab` (so the user's existing Steam/GGG session is
+/// reused) and falls back to `xdg-open` when Zen is not installed. A failure is not fatal: the
+/// caller prints the URL so it can be opened manually.
 pub fn open_in_browser(url: &str) -> Result<(), String> {
-    use std::process::Command;
-    let mut command = if cfg!(target_os = "macos") {
-        let mut command = Command::new("open");
-        command.arg(url);
-        command
-    } else if cfg!(target_os = "windows") {
-        let mut command = Command::new("cmd");
-        command.args(["/C", "start", "", url]);
-        command
-    } else {
-        let mut command = Command::new("xdg-open");
-        command.arg(url);
-        command
-    };
-    command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    match crate::zen::open_tab(url) {
+        Ok(()) => Ok(()),
+        Err(crate::zen::ZenError::BrowserUnavailable) => {
+            Err("no supported browser was found (Zen or xdg-open)".to_owned())
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 /// Run the full authorization-code flow and save the tokens.

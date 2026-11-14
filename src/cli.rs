@@ -23,7 +23,7 @@ pub struct Cli {
     pub source: SourceArg,
 
     /// League id (for example "Forbidden Rites"). Defaults to the current league.
-    #[arg(long, value_name = "LEAGUE")]
+    #[arg(long, global = true, value_name = "LEAGUE")]
     pub league: Option<String>,
 
     /// Seed for the deterministic mock source.
@@ -64,15 +64,20 @@ pub struct Cli {
 
     /// Contact string for the GGG API User-Agent (required by `auth oauth login`).
     /// Can also be supplied with the GGG_API_CONTACT environment variable.
-    #[arg(long, value_name = "CONTACT")]
+    #[arg(long, global = true, value_name = "CONTACT")]
     pub oauth_contact: Option<String>,
 
     /// GGG OAuth client id (default: the registered public client).
-    #[arg(long, value_name = "ID", default_value = crate::oauth::DEFAULT_CLIENT_ID)]
+    #[arg(
+        long,
+        global = true,
+        value_name = "ID",
+        default_value = crate::oauth::DEFAULT_CLIENT_ID
+    )]
     pub oauth_client_id: String,
 
     /// Browser-login timeout in seconds (30..=1800).
-    #[arg(long, default_value_t = 300, value_parser = parse_login_timeout)]
+    #[arg(long, global = true, default_value_t = 300, value_parser = parse_login_timeout)]
     pub login_timeout: u64,
 
     /// Print a plain-text table and exit instead of starting the TUI.
@@ -348,6 +353,27 @@ mod tests {
                 })
             );
         }
+
+        // The OAuth flags are global so they work after the subcommand, which is the natural
+        // order users type: `auth oauth login --oauth-contact ...`.
+        let cli = Cli::try_parse_from([
+            "stash-tui",
+            "auth",
+            "oauth",
+            "login",
+            "--oauth-contact",
+            "me@example.invalid",
+        ])
+        .unwrap();
+        assert_eq!(
+            cli.command,
+            Some(Command::Auth {
+                action: AuthCommand::Oauth {
+                    action: OauthCommand::Login
+                }
+            })
+        );
+        assert_eq!(cli.oauth_contact.as_deref(), Some("me@example.invalid"));
 
         assert!(
             Cli::try_parse_from(["stash-tui", "--login-timeout", "1", "auth", "login"]).is_err()
