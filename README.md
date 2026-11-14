@@ -1,71 +1,82 @@
 # WealthyTUI
 
-A terminal dashboard for your Path of Exile stash. It reads your stash, looks up prices, and tells
-you what your stuff is worth in **Divine Orbs** — right now, per hour, and over the last day, week
-or month. It also shows a loot breakdown and a sortable table of every item.
+**A fast, local-first Path of Exile stash dashboard for your terminal.**
 
-It works like the [Wealthy Exile](https://wealthyexile.com/stash) stash page, but it runs in your
-terminal and keeps your history on your own machine.
+WealthyTUI reads your Path of Exile 1 stashes from Grinding Gear Games' official API, prices them with
+poe.ninja, and shows what your stash is worth in Divine Orbs — right now, per hour, and over the last
+day, week or month. It keeps its own snapshot history in SQLite, so your progress stays on your
+machine.
 
-> This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+It is inspired by the [Wealthy Exile](https://wealthyexile.com/stash) stash page, but it runs entirely
+in the terminal and is built around a small, explicit sync model: **you** decide when it reads your
+stash.
 
-<img src="wealthytui.png" alt="stash-tui showing total wealth, a wealth chart, loot breakdown and item table" width="950">
+<p align="center">
+  <img src="wealthytui.png" width="900" alt="WealthyTUI showing total wealth, hourly progress chart, loot breakdown and the sortable item table">
+</p>
 
-## What you get
+> WealthyTUI is not affiliated with or endorsed by Grinding Gear Games. Path of Exile is a trademark
+> of Grinding Gear Games.
 
-- **Total wealth** in Divine Orbs, plus **Divines per hour**.
-- **History ranges**: Lifetime, 1 day, 7 days, 30 days.
-- **Loot breakdown** by category (currency, divination cards, gems, maps, …).
-- **Sortable item table** with prices, quantities and totals.
-- Works with **mouse or keyboard**, and can show **item icons** in Kitty and similar terminals.
-- Keeps its own snapshot history, so it gets more useful every time you sync.
+---
 
-**Syncing is manual.** There is no auto-sync timer or setting. Press `s` (or click `[⟳ Sync]`)
-whenever you want fresh numbers.
+## Highlights
+
+- **Official GGG API** — OAuth 2.0 Authorization Code + PKCE, no password sharing, no cookie scraping.
+- **Tracked tabs** — track up to 10 tabs per league so a sync stays small, fast and rate-limit friendly.
+- **Manual sync only** — no background timer, no surprise requests. Press `s` or click `[⟳ Sync]`.
+- **Wealth in Divine Orbs** — total value, divines per hour, and Lifetime / 1D / 7D / 30D ranges.
+- **Hourly progress columns** — quantity-based gains, so market price changes do not look like farming.
+- **Loot breakdown** — category tiles with item icons, hover labels and a divines/percentage toggle.
+- **Sortable item table** — search, filter, exclude rows, copy item names, and see tab colours.
+- **Local history** — snapshots live in SQLite under your data directory, not in the cloud.
+- **Mouse and keyboard** — clickable controls, hover tooltips, wheel scrolling and keyboard shortcuts.
+- **Optional item icons** — native images on Kitty-compatible terminals, coloured glyphs everywhere else.
+
+## Requirements
+
+- Rust (stable) and Cargo.
+- A Path of Exile 1 account.
+- `stash-tui` reads **PoE1** stashes only. PoE2 has no official stash API; use the offline mock source
+  to explore the UI.
 
 ## Quick start
 
-You need [Rust](https://rustup.rs) installed. Then:
-
 ```bash
-git clone <this-repository>
-cd stash-tui
+git clone https://github.com/jonjonjon-afk/WealthyTUI.git
+cd WealthyTUI
 cargo build --release
 ```
 
-Try it with pretend data first (no account, no network needed):
+Try the app with synthetic data first — no account and no network needed:
 
 ```bash
 ./target/release/stash-tui --source mock --demo-history 30d
 ```
 
-When you're ready for your real stash:
-
-```bash
-./target/release/stash-tui auth oauth login --oauth-contact you@example.com   # once
-./target/release/stash-tui                                                   # start the app
-```
-
-## Connecting to your real stash
-
-The app reads your Path of Exile 1 stashes straight from **Grinding Gear Games' official API**
-using a public OAuth client, with Authorization Code + PKCE. No password is entered in this app:
-you approve the request in your browser.
-
-1. Run `./target/release/stash-tui auth oauth login --oauth-contact <your email>`.
-2. A tab opens in your running browser at the GGG consent page. Approve the request (your normal
-   Steam/GGG login happens in the browser).
-3. The app saves the token and prints the scopes it was granted.
+When you are ready for your real stash, connect your account once:
 
 ```bash
 ./target/release/stash-tui auth oauth login --oauth-contact you@example.com
-# Opening the Path of Exile authorization page…
-# Logged in as <account>
-# Granted scopes: account:leagues account:stashes
-# Session saved to ~/.config/stash-tui/ggg-oauth.json
+./target/release/stash-tui
 ```
 
-Check it at any time without touching your database:
+## Connect your Path of Exile account
+
+WealthyTUI uses GGG's official OAuth flow. Your normal browser login (Steam or GGG) happens on the
+Path of Exile website; the app only receives an access token for the two scopes it needs:
+`account:leagues` and `account:stashes`.
+
+1. Run:
+
+   ```bash
+   ./target/release/stash-tui auth oauth login --oauth-contact you@example.com
+   ```
+
+2. A browser tab opens at the GGG consent page. Approve the request.
+3. The app saves the token and prints the account and granted scopes.
+
+Check the token at any time without touching the database:
 
 ```bash
 ./target/release/stash-tui auth oauth check
@@ -73,200 +84,223 @@ Check it at any time without touching your database:
 # rate-limit: account 10/15/60 state 1/15/0
 ```
 
-To forget the saved token:
+Force a specific league when checking:
+
+```bash
+./target/release/stash-tui --league Standard auth oauth check
+```
+
+Remove the local token when you no longer need it:
 
 ```bash
 ./target/release/stash-tui auth oauth logout
 ```
 
-A few things worth knowing:
+You can also revoke the grant itself on your
+[Path of Exile applications page](https://www.pathofexile.com/my-account/applications).
 
-- The token file is readable only by you (`0600`). Access tokens last 10 hours; refresh tokens
-  7 days.
-- GGG requires a contact in the User-Agent. It is stored with the token, so later runs do not need
-  the flag (or set `GGG_API_CONTACT`).
-- `--oauth-redirect` changes the local redirect URI (default `http://localhost:8080`); it must match
-  the URI registered with GGG.
-- The official stash API is **PoE1 only**. Use `--source mock` to explore PoE2 offline.
+### Token details
 
-### Archived: the Wealthy Exile login
+- Token file: `<config>/stash-tui/ggg-oauth.json`, mode `0600`.
+- Access tokens last about 10 hours; refresh tokens about 7 days.
+- GGG requires a contact address in the API `User-Agent`. Pass `--oauth-contact` once or set
+  `GGG_API_CONTACT`.
+- The default redirect URI is `http://localhost:8080`. It must match the URI registered for the OAuth
+  client. If port 8080 is busy, register another local URI and pass `--oauth-redirect`.
 
-The previous Wealthy Exile / Zen Browser integration (cookie scraping, site sync) is kept under
-`archived/` but is not built. `--source live` and `auth check|login|logout` now report that they are
-archived. See [`archived/README.md`](archived/README.md).
+## Using the app
 
-## Options
+### Track the tabs you care about
+
+A large Standard stash can contain hundreds of tabs. Reading every tab would be slow and would hit
+GGG's request limits, so WealthyTUI syncs **only the tabs you track**.
+
+1. Open the tab tracker with `k`, or click the `[Track …]` button in the toolbar.
+2. Tick up to 10 tabs. Use `↑`/`↓` to move, `Space` to toggle, and `Enter` to save.
+3. Saving starts a sync of exactly those tabs.
+
+If nothing is tracked, a sync reads no tabs. Open the tracker, choose some tabs, and save. The tracker
+also has a league picker for switching between leagues.
+
+### Sync
+
+Sync is **manual**:
+
+- Press `s` or click `[⟳ Sync]`.
+- Saving tracked tabs also starts a sync of the new selection.
+- There is no auto-sync timer or config option.
+
+The app follows GGG's `X-Rate-Limit-*` and `Retry-After` headers, waits when a rate-limit window is
+spent, and never retries auth failures. With 10 tracked tabs a normal sync is only a handful of
+requests.
+
+### Threshold
+
+The `[Threshold]` button (or `t`) sets a minimum stack value in chaos. After prices load, items whose
+whole stack is worth less than the threshold are dropped from the next snapshot. Leave it blank to
+include everything. The value is stored in the local database and applies to the next manual sync.
+
+### Controls
+
+| Key | Action |
+|---|---|
+| `s` | Sync now |
+| `k` | Open/close the tab tracker |
+| `/` | Focus search |
+| `f` | Open filters |
+| `t` | Open the threshold popup |
+| `m` | Switch the chart between Total and Hourly |
+| `b` | Switch the breakdown between divines and percentage |
+| `v` | Switch between Tabs and Snapshots |
+| `1` / `2` / `3` / `4` | Lifetime / 1 day / 7 days / 30 days |
+| `Tab` / `Shift+Tab` | Cycle tab chips |
+| `↑` / `↓`, `PageUp` / `PageDown` | Move in the table |
+| `Space` | Include/exclude the cursor row |
+| `a` | Include/exclude every row |
+| `o` / `r` | Cycle sort column / reverse sort |
+| `c` | Copy the cursor item's name |
+| `g` | Switch between PoE1 and PoE2 |
+| `q` / `Esc` | Quit |
+
+Inside the tracker:
+
+| Key | Action |
+|---|---|
+| `↑` / `↓`, `PageUp` / `PageDown`, `Home` / `End` | Move |
+| `Space` | Tick/untick |
+| `Enter` | Save and sync |
+| `Esc` | Close |
+
+The league picker is a separate list over the tracker: click a league to choose it, scroll long lists
+with the wheel, or use `↑`/`↓` and `Enter`.
+
+### Mouse
+
+- Click tab chips to filter the table; hover a chip to see that tab's total.
+- Click column headers to sort, checkboxes to include/exclude rows, and rows to copy the item name.
+- Wheel over the item table, tracker list, league picker or chart.
+- Hover breakdown icons and chart columns for a readout.
+
+## Prices, history and privacy
+
+- Prices come from **poe.ninja**. Responses are cached for at least 5 minutes, and the app identifies
+  itself with a descriptive `User-Agent`.
+- Every sync stores a snapshot with the item quantities and the prices that were in effect. Historical
+  totals do not silently change when the market moves.
+- The Hourly chart compares **item quantities** between snapshots and values the gained/lost stacks at
+  that interval's prices. Unchanged holdings contribute zero, so a divine-rate move is not reported as
+  farming progress.
+- Item icons are fetched only from `web.poecdn.com`, lazily and off the UI thread, and cached on disk.
+  No session token or cookie is sent to the image host.
+- Databases, logs, caches and the OAuth token live under your platform config/data directories. Logs
+  never go to the screen while the TUI is running.
+
+## CLI reference
+
+```text
+stash-tui [OPTIONS] [COMMAND]
+```
 
 | Flag | What it does |
 |---|---|
-| `--source ggg\|live\|poe1\|mock` | Where stash data comes from (default `ggg`, the official API) |
-| `--game poe1\|poe2` | Which game (default `poe1`) |
-| `--league <LEAGUE>` | Use a specific league instead of the source's current one |
-| `--db <PATH>` | Use a specific database file |
-| `--all-tabs` | Read every tab once, ignoring the tracked tabs |
-| `--no-icons` | Turn off item icons |
-| `--dump` | Print the table and exit instead of opening the app |
-| `--demo-history <N>d` | With `mock`, fill in N days of fake history (1–365) |
+| `--source ggg\|mock\|poe1\|live` | Data source. Default: `ggg` (official API). `live` is archived. |
+| `--game poe1\|poe2` | Game. Default: `poe1`. |
+| `--league <LEAGUE>` | Force a league instead of the account's current one. |
+| `--db <PATH>` | Use a specific SQLite database. |
+| `--all-tabs` | Read every tab once, ignoring the tracked selection. |
+| `--no-icons` | Use coloured glyphs instead of terminal images. |
+| `--dump` | Print a plain-text table and exit. |
+| `--demo-history <N>d` | With `mock`, backfill N days of synthetic history (1–365). |
 
 <details>
 <summary>More flags, sources and maintenance commands</summary>
 
 | Flag | What it does |
 |---|---|
-| `--seed <N>` | Seed for the mock data (default 1337) |
-| `--mock-items <N>` | How many items the mock data has (default 28) |
-| `--mock-divine-rate <CHAOS>` | Override the mock Divine Orb price |
-| `--mock-sync-delay <SECONDS>` | Make mock syncs take longer (0–120) |
-| `--inject-fault auth\|ratelimit\|timeout\|malformed\|partial\|empty` | Make the mock source fail on purpose, for testing error screens |
-| `--login-timeout <SECONDS>` | How long to wait for the OAuth browser callback (default 300, 30–1800) |
-| `--oauth-contact <CONTACT>` | Contact string for the official GGG API User-Agent |
-| `--oauth-client-id <ID>` | GGG OAuth client id (default `archpoe2currencytracker`) |
-| `--oauth-redirect <URL>` | Local redirect URI (default `http://localhost:8080`; must match the GGG client) |
+| `--seed <N>` | Seed for the deterministic mock data (default `1337`). |
+| `--mock-items <N>` | Number of mock items (default `28`). |
+| `--mock-divine-rate <CHAOS>` | Override the mock Divine Orb price. |
+| `--mock-sync-delay <SECONDS>` | Make mock syncs take longer (0–120). |
+| `--inject-fault auth\|ratelimit\|timeout\|malformed\|partial\|empty` | Make the mock source fail on purpose to test error UI. |
+| `--login-timeout <SECONDS>` | Browser-login timeout (30–1800, default `300`). |
+| `--oauth-contact <CONTACT>` | Contact string for the GGG User-Agent. |
+| `--oauth-client-id <ID>` | GGG OAuth client id. |
+| `--oauth-redirect <URL>` | Local OAuth redirect URI (default `http://localhost:8080`). |
+| `--no-site-sync` | Archived; rejected outside the archived live source. |
 
 **Sources**
 
 | `--source` | Stash data | Prices | Network |
 |---|---|---|---|
-| `mock` | generated test data | generated | none |
-| `poe1` | a saved snapshot from this repo | poe.ninja | poe.ninja only |
-| `live` | **archived** Wealthy Exile | — | — |
-| `ggg` | official GGG API (PoE1 only) | poe.ninja | Path of Exile and poe.ninja |
+| `ggg` | Official GGG API (PoE1 only) | poe.ninja | Path of Exile and poe.ninja |
+| `mock` | Generated synthetic data | Generated | None |
+| `poe1` | A saved fixture in this repository | poe.ninja | poe.ninja only |
+| `live` | Archived Wealthy Exile integration | — | — |
 
-Each source gets its own database under your platform's data directory unless you pass `--db`.
+**Commands**
 
-**The official source is the default.** With no flags, `stash-tui` uses `--source ggg` and reads only
-the tabs you track (click `[Track …]`). A fresh install has nothing tracked, so it shows instructions
-instead of reading anything; choose up to 10 tabs once and every later sync is a handful of
-requests. `--game poe2` is not available on this source (GGG exposes PoE1 stashes only); use
-`--source mock` to explore PoE2 offline.
-
-**Official GGG OAuth source (experimental)**
-
-`--source ggg` reads PoE1 stashes directly from Grinding Gear Games' OAuth API instead of through
-Wealthy Exile. It needs a one-time browser login:
-
-```bash
-stash-tui auth oauth login --oauth-contact you@example.com
-stash-tui auth oauth check
-stash-tui --league Covens auth oauth check   # force the current league
-stash-tui --source ggg --league Covens --dump
-```
-
-The login opens a **new tab in your running Zen Browser** (the same launcher as the Wealthy Exile
-login), so your existing Steam/GGG session is reused. If Zen is not installed, it falls back to
-`xdg-open`; the authorization URL is always printed so you can open it manually.
-
-The default redirect is `http://localhost:8080`. If that port is already used (for example by a
-qBittorrent Web UI), either stop/change that program, or register another local URI on the GGG
-applications page and pass it explicitly:
-
-```bash
-stash-tui auth oauth login --oauth-contact you@example.com \
-  --oauth-redirect http://localhost:8081
-```
-
-The contact is required by GGG's User-Agent policy and is stored with the token, so later runs do
-not need the flag (or set `GGG_API_CONTACT`). The token file is
-`<config>/stash-tui/ggg-oauth.json` with mode `0600`; access tokens last 10 hours and refresh tokens
-7 days. `auth oauth check` makes one `/account/leagues` read and one `/stash/<league>` read and
-prints `OK`, `EXPIRED`, `NO_CREDENTIAL` or `FORBIDDEN`, plus the server's reported rate-limit
-policy. Pass `--league Standard` (or `--league Covens`) to force a specific league. `auth oauth
-logout` deletes the local token file; revoke the grant itself on GGG's
-[applications page](https://www.pathofexile.com/my-account/applications) if you want it invalidated
-server-side.
-
-Limitations: GGG exposes **PoE1 stashes only**, and its item JSON has no poe.ninja category or unit
-price. Prices still come from poe.ninja; unmatched items contribute nothing. The app follows the
-server's `X-Rate-Limit-*` and `Retry-After` headers and never retries an auth failure.
-
-A full official sync reads **every tab** (the tab list contains no items), so a large account is
-slow: GGG's live account limit is 30 requests per minute, and a 300-tab account therefore takes
-about 10 minutes. The app waits for the server's windows rather than exceeding them. Wealthy Exile
-(`--source live`) remains much faster for frequent syncs.
-
-**Other commands**
-
-- `stash-tui auth check` — check the Wealthy Exile session with one request; no database is created.
-- `stash-tui auth login` — open a Zen tab, wait for the login, verify and save it.
-- `stash-tui auth logout` — delete the saved Wealthy Exile session file (environment variables are
-  left alone).
-- `stash-tui auth oauth login|check|logout` — the official GGG OAuth token used by `--source ggg`.
-- `stash-tui db compact [--apply]` — shrink the database. It keeps full item detail for 7 days,
-  hourly detail for 30 days and daily totals after that. Without `--apply` it only reports what it
-  would do.
+| Command | What it does |
+|---|---|
+| `stash-tui auth oauth login` | Open the GGG consent page and save the token. |
+| `stash-tui auth oauth check` | Validate the token with two read-only requests. |
+| `stash-tui auth oauth logout` | Delete the local token file. |
+| `stash-tui tabs [--league <L>]` | List the league's tabs and which ones are tracked. |
+| `stash-tui db compact [--apply]` | Report (or apply) database compaction. Keeps full detail for 7 days, hourly detail for 30 days, daily totals after that. |
 
 **Environment variables**
 
 | Variable | What it does |
 |---|---|
-| `GGG_API_CONTACT` | Contact for the official API User-Agent (used if `--oauth-contact` is omitted) |
-| `XDG_CONFIG_HOME` | Where the token file lives |
-| `XDG_DATA_HOME` | Where databases, logs and caches live |
-| `RUST_LOG` | Log level (default `info`); logs go to a file, never to the screen |
+| `GGG_API_CONTACT` | Contact for the official API `User-Agent` if `--oauth-contact` is omitted. |
+| `XDG_CONFIG_HOME` | Where the OAuth token lives. |
+| `XDG_DATA_HOME` | Where databases, logs and caches live. |
+| `RUST_LOG` | Log level (default `info`). Logs are written to a file, never to the TUI. |
 
 </details>
-
-## About syncing
-
-- **You are always in control.** A sync happens only when you press `s`.
-- On `live`, a sync asks Wealthy Exile to refresh your stash (the same action as the site's own
-  **Sync stash** button), waits for it, then reloads the page. The site's own cooldown still
-  applies, and the app never tries to get around it.
-- If the site is still cooling down, the status bar shows its message and your last good data stays
-  on screen.
-- If your stash hasn't changed, you still get fresh prices, but no duplicate history entry is saved.
-- Past snapshots keep the prices they were recorded with, so your history doesn't quietly change.
-- Prices from poe.ninja are cached for 5 minutes, and the app identifies itself with a proper
-  User-Agent.
-- **Threshold** (`[Threshold]` or `t`) sets a minimum stack value in chaos. After prices load, any
-  item whose whole stack is worth less than the threshold is dropped from the next snapshot. This
-  works on the official API (and the offline sources); it no longer depends on Wealthy Exile. Leave
-  it blank to include every item. The value lives in the local database and changes take effect on
-  the next manual sync.
 
 ## Troubleshooting
 
 | What you see | What to do |
 |---|---|
-| `EXPIRED` | Your Wealthy Exile session ran out. Run `auth login` again (or press `L`). |
-| `NO_CREDENTIAL` | No saved token. Run `auth oauth login`. |
-| `FORBIDDEN ...` from `auth oauth check` | The token was not granted `account:stashes`. Re-run `auth oauth login`; if GGG's consent page still omits it, the client scope has not been enabled yet. |
-| `UNEXPECTED status=429` | You're being rate limited. Wait a bit and try again. |
-| `poe.ninja market error` | Prices failed to load, but your stash was read. Retry; a single failing category is skipped. |
-| Wrong league shown | Pass `--league <name>`. |
-| Totals show `n/a` | Ranges need at least two snapshots, at least 15 minutes apart, before per-hour numbers make sense. |
-| PoE2 says it's unavailable | Wealthy Exile doesn't expose PoE2 stashes yet, and the official GGG stash API is PoE1 only. Use `--source mock` to explore offline. |
-| No item icons | Use Kitty or a compatible terminal and make sure `--no-icons` isn't set. Icons covered by a popup show a glyph until it closes. |
-| "Terminal too small" | Make the window bigger — 110×100 is the comfortable size. |
-| Tests ask for a temporary HOME | Run `make check` instead of `cargo test`. |
+| Nothing is read / `No tracked tabs` | Open the tracker (`k` or `[Track …]`) and tick up to 10 tabs, then save. |
+| `auth oauth check` says `EXPIRED` | Run `stash-tui auth oauth login` again. |
+| `FORBIDDEN` or `403` | The token was not granted `account:stashes`. Re-run `auth oauth login`; if GGG still omits it, the OAuth client needs the scope enabled. |
+| `429` / rate limited | Wait; the app honors `Retry-After` and GGG's rate-limit windows. Tracking fewer tabs keeps syncs small. |
+| Hourly/ranges show `n/a` | You need at least two snapshots, at least 15 minutes apart. |
+| PoE2 is unavailable | There is no live PoE2 stash API. Use `--source mock` for offline PoE2. |
+| No item icons | Use a Kitty-compatible terminal and make sure `--no-icons` is not set. |
+| "Terminal too small" | Make the window bigger. 110×100 is the comfortable target; the minimum is 50×30. |
+| Tests ask for a temporary `HOME` | Run `make check`; it sets temporary `HOME` / `XDG_*` roots for the test process. |
 
-## For developers
+## Development
 
 ```bash
-make check       # formatting, lints and tests (uses temporary config/data folders)
-make e2e         # drive the real app in tmux and save terminal captures locally
-make live-smoke  # tests that hit the real network; needs a session, never part of check
+make check       # fmt + clippy -D warnings + all tests under temporary config/data roots
+make demo        # cargo run -- --source mock --demo-history 30d
+make e2e         # drive the real binary in tmux and save captures locally
+make live-smoke  # ignored tests that touch the real network; never part of make check
 ```
 
-The code is split into a library (money, data model, aggregation, storage, providers, app state,
-rendering, input) and a thin `main.rs`. The UI loop is `event → action → update(state) → render`,
-and all time comes from an injectable clock so history ranges are testable. Providers are traits,
-so the UI never knows whether data is mock, a fixture or live.
+The code is split into a library and a thin `main.rs`:
 
-Planning, research and test-evidence notes are kept locally under `docs/` and are not published.
+- `money`, `model`, `aggregate` — formatting, data model and range calculations.
+- `store` — versioned SQLite schema, snapshots, tracked tabs, compaction.
+- `providers` — GGG OAuth provider, poe.ninja prices, mock and fixture providers.
+- `app`, `input`, `ui`, `tui` — Elm-style state (`event → action → update → render`), hit-testing,
+  rendering and the non-blocking event loop.
 
-Icons come from `web.poecdn.com` only, are loaded lazily, decoded off the UI thread and cached on
-disk. Nothing else is fetched, and no session is ever sent to the image host.
+All time goes through an injectable `Clock`, so history ranges are testable. Providers are traits, so
+the UI never knows whether data is mock, a fixture or the official API. Planning and evidence notes
+are kept locally under `docs/` and are not published.
 
-## Path of Exile 2: launch-day checklist
+## PoE2 and the archived integration
 
-1. Update and build: `git pull && cargo build --release && make check`.
-2. Run `./target/release/stash-tui auth check` and expect `OK lastSynced=… tabs=… items=…`.
-3. Note the exact league names the site shows for PoE2.
-4. Try a read-only dump with that league:
-   ```bash
-   ./target/release/stash-tui --source live --game poe2 --league <id> \
-     --db /tmp/stash-tui-poe2-read.sqlite3 --dump
-   ```
-5. If it fails, share the `auth check` line, the dump error, the league names and whether the PoE2
-   stash page loads in a browser. Never share the cookie.
+The official GGG stash API exposes **Path of Exile 1 stashes only**. For PoE2, use:
+
+```bash
+./target/release/stash-tui --source mock --game poe2
+```
+
+The old Wealthy Exile / Zen Browser cookie integration is preserved under `archived/` for reference
+but is not compiled. `--source live` and the legacy `auth check|login|logout` commands report that they
+are archived. See [`archived/README.md`](archived/README.md).
