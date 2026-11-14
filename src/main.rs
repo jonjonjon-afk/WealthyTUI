@@ -111,6 +111,7 @@ fn oauth_token_path() -> Result<PathBuf> {
 fn run_auth_oauth_login(
     contact: Option<String>,
     client_id: &str,
+    redirect_uri: &str,
     timeout_secs: u64,
 ) -> Result<ExitCode> {
     let contact = contact.context(
@@ -119,6 +120,7 @@ fn run_auth_oauth_login(
     )?;
     let mut config = stash_tui::oauth::OAuthConfig::new(contact);
     config.client_id = client_id.to_owned();
+    config.redirect_uri = redirect_uri.to_owned();
     let token_path = oauth_token_path()?;
     let result = stash_tui::oauth::login(
         &config,
@@ -277,9 +279,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }) => {
             let contact = oauth_contact(cli.oauth_contact.clone());
             return match action {
-                OauthCommand::Login => {
-                    run_auth_oauth_login(contact, &cli.oauth_client_id, cli.login_timeout)
-                }
+                OauthCommand::Login => run_auth_oauth_login(
+                    contact,
+                    &cli.oauth_client_id,
+                    &cli.oauth_redirect,
+                    cli.login_timeout,
+                ),
                 OauthCommand::Check => {
                     run_auth_oauth_check(contact, &cli.oauth_client_id, cli.league.as_deref())
                 }

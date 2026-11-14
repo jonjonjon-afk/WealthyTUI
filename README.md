@@ -194,6 +194,7 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 | `--login-timeout <SECONDS>` | How long to wait for a browser login (default 300, 30–1800) |
 | `--oauth-contact <CONTACT>` | Contact string for the official GGG API User-Agent |
 | `--oauth-client-id <ID>` | GGG OAuth client id (default `archpoe2currencytracker`) |
+| `--oauth-redirect <URL>` | Local redirect URI (default `http://localhost:8080`; must match the GGG client) |
 
 **Sources**
 
@@ -221,6 +222,15 @@ stash-tui --source ggg --league Covens --dump
 The login opens a **new tab in your running Zen Browser** (the same launcher as the Wealthy Exile
 login), so your existing Steam/GGG session is reused. If Zen is not installed, it falls back to
 `xdg-open`; the authorization URL is always printed so you can open it manually.
+
+The default redirect is `http://localhost:8080`. If that port is already used (for example by a
+qBittorrent Web UI), either stop/change that program, or register another local URI on the GGG
+applications page and pass it explicitly:
+
+```bash
+stash-tui auth oauth login --oauth-contact you@example.com \
+  --oauth-redirect http://localhost:8081
+```
 
 The contact is required by GGG's User-Agent policy and is stored with the token, so later runs do
 not need the flag (or set `GGG_API_CONTACT`). The token file is

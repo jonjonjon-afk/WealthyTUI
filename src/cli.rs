@@ -76,6 +76,15 @@ pub struct Cli {
     )]
     pub oauth_client_id: String,
 
+    /// Local redirect URI registered for the OAuth client.
+    #[arg(
+        long,
+        global = true,
+        value_name = "URL",
+        default_value = crate::oauth::DEFAULT_REDIRECT_URI
+    )]
+    pub oauth_redirect: String,
+
     /// Browser-login timeout in seconds (30..=1800).
     #[arg(long, global = true, default_value_t = 300, value_parser = parse_login_timeout)]
     pub login_timeout: u64,
@@ -277,6 +286,7 @@ mod tests {
         assert!(!cli.dump);
         assert!(!cli.no_site_sync);
         assert_eq!(cli.oauth_client_id, crate::oauth::DEFAULT_CLIENT_ID);
+        assert_eq!(cli.oauth_redirect, crate::oauth::DEFAULT_REDIRECT_URI);
         assert_eq!(cli.oauth_contact, None);
         assert_eq!(Game::from(cli.game), Game::Poe1);
         assert!(
@@ -374,6 +384,17 @@ mod tests {
             })
         );
         assert_eq!(cli.oauth_contact.as_deref(), Some("me@example.invalid"));
+
+        let cli = Cli::try_parse_from([
+            "stash-tui",
+            "auth",
+            "oauth",
+            "login",
+            "--oauth-redirect",
+            "http://localhost:9090",
+        ])
+        .unwrap();
+        assert_eq!(cli.oauth_redirect, "http://localhost:9090");
 
         assert!(
             Cli::try_parse_from(["stash-tui", "--login-timeout", "1", "auth", "login"]).is_err()

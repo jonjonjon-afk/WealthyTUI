@@ -11,7 +11,7 @@
 
 use std::fmt;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -328,28 +328,48 @@ pub fn parse_callback_target(target: &str) -> Option<CallbackRequest> {
 /// cannot race the listener.
 pub fn bind_callback_listener(redirect_uri: &str) -> Result<Vec<TcpListener>, OAuthError> {
     let (host, port) = parse_bind_address(redirect_uri)?;
-    let mut listeners = Vec::new();
-    let mut errors = Vec::new();
-    let addresses: Vec<String> = if host == "localhost" {
-        vec!["127.0.0.1".to_owned(), "[::1]".to_owned()]
-    } else {
-        vec![host.clone()]
-    };
-    for address in addresses {
-        match TcpListener::bind((address.as_str(), port)) {
-            Ok(listener) => {
-                listener
-                    .set_nonblocking(true)
-                    .map_err(|error| OAuthError::Listen(error.to_string()))?;
-                listeners.push(listener);
-            }
-            Err(error) => errors.push(format!("{address}:{port}: {error}")),
+    if host == "localhost" {
+        // IPv4 is the primary listener. If it cannot bind, fail with the actionable message
+        // instead of silently proceeding on IPv6 (the browser may then reach the other program).
+        let ipv4 = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let primary = TcpListener::bind(ipv4).map_err(|error| listen_error(ipv4, error))?;
+        primary
+            .set_nonblocking(true)
+            .map_err(|error| OAuthError::Listen(error.to_string()))?;
+        let mut listeners = vec![primary];
+        // IPv6 is optional; some systems have it disabled. Never fail the login over it.
+        let ipv6 = SocketAddr::from((Ipv6Addr::LOCALHOST, port));
+        if let Ok(secondary) = TcpListener::bind(ipv6)
+            && secondary.set_nonblocking(true).is_ok()
+        {
+            listeners.push(secondary);
         }
+        return Ok(listeners);
     }
-    if listeners.is_empty() {
-        return Err(OAuthError::Listen(errors.join("; ")));
+    let ip: IpAddr = host.parse().map_err(|_| {
+        OAuthError::Config(format!(
+            "the redirect URI host {host:?} is not an IP address"
+        ))
+    })?;
+    let address = SocketAddr::new(ip, port);
+    let listener = TcpListener::bind(address).map_err(|error| listen_error(address, error))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| OAuthError::Listen(error.to_string()))?;
+    Ok(vec![listener])
+}
+
+fn listen_error(address: SocketAddr, error: std::io::Error) -> OAuthError {
+    let port = address.port();
+    if error.kind() == std::io::ErrorKind::AddrInUse {
+        OAuthError::Listen(format!(
+            "port {port} is already in use ({address}); stop the program listening on it \
+             (`ss -ltnp 'sport = :{port}'`) or register another local redirect URI and pass \
+             `--oauth-redirect <URL>`"
+        ))
+    } else {
+        OAuthError::Listen(format!("{address}: {error}"))
     }
-    Ok(listeners)
 }
 
 /// Bind and wait for one authorization callback. Used by tests and by [`login`] indirectly.
@@ -820,6 +840,17 @@ mod tests {
     }
 
     #[test]
+    fn a_custom_registered_redirect_uri_is_used_verbatim() {
+        let mut config = config();
+        config.redirect_uri = "http://localhost:9090".to_owned();
+        let url = authorization_url(&config, "challenge", "state").unwrap();
+        assert!(
+            url.contains("redirect_uri=http%3A%2F%2Flocalhost%3A9090"),
+            "{url}"
+        );
+    }
+
+    #[test]
     fn the_contact_is_required_for_the_user_agent() {
         let mut config = config();
         config.contact.clear();
@@ -914,6 +945,16 @@ mod tests {
             }
             other => panic!("expected an authorization error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_busy_callback_port_is_reported_clearly() {
+        let occupied = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = occupied.local_addr().unwrap().port();
+        let error = bind_callback_listener(&format!("http://localhost:{port}")).unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains("already in use"), "{text}");
+        assert!(text.contains("sport = :"), "{text}");
     }
 
     #[test]
