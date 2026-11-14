@@ -12,7 +12,7 @@ in the terminal and is built around a small, explicit sync model: **you** decide
 stash.
 
 <p align="center">
-  <img src="wealthytui.png" width="900" alt="WealthyTUI showing total wealth, hourly progress chart, loot breakdown and the sortable item table">
+  <img src="screenshot_main.png" width="900" alt="WealthyTUI showing total wealth, hourly progress chart, loot breakdown and the sortable item table">
 </p>
 
 > WealthyTUI is not affiliated with or endorsed by Grinding Gear Games. Path of Exile is a trademark
@@ -32,6 +32,12 @@ stash.
 - **Local history** — snapshots live in SQLite under your data directory, not in the cloud.
 - **Mouse and keyboard** — clickable controls, hover tooltips, wheel scrolling and keyboard shortcuts.
 - **Optional item icons** — native images on Kitty-compatible terminals, coloured glyphs everywhere else.
+
+## Screenshots
+
+| **Tracked tabs** | **League picker** | **Threshold** |
+|:---:|:---:|:---:|
+| <img src="screenshot_track.png" width="420" alt="Tracked tabs popup with coloured tab rows and Save/Clear all/Show remove-only/Close buttons"> | <img src="screenshot_league.png" width="420" alt="League picker popup listing Standard, Hardcore and other leagues"> | <img src="screenshot_threshold.png" width="420" alt="Threshold popup with the minimum stack value field and Save/Clear/Close buttons"> |
 
 ## Requirements
 
