@@ -116,6 +116,7 @@ mod tests {
             game: Game::Poe2,
             league: None,
             seed: 1337,
+            tabs: None,
         };
         let count = backfill(&mut store, &MockProvider::new(1337), &request, now, 1).unwrap();
 
@@ -142,6 +143,7 @@ mod tests {
             game: Game::Poe2,
             league: None,
             seed: 5,
+            tabs: None,
         };
         let provider = MockProvider::new(5);
         backfill(&mut store, &provider, &request, now, 1).unwrap();
@@ -159,6 +161,7 @@ mod tests {
             game: Game::Poe2,
             league: None,
             seed: 1337,
+            tabs: None,
         };
         backfill(
             &mut store,
@@ -188,6 +191,7 @@ mod tests {
             game: Game::Poe2,
             league: None,
             seed: 1337,
+            tabs: None,
         };
         backfill(&mut store, &MockProvider::new(1337), &request, now, 30).unwrap();
         let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();

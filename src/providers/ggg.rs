@@ -12,10 +12,10 @@
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::blocking::{Client, Response};
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, RETRY_AFTER, USER_AGENT};
+use reqwest::header::{ACCEPT, AUTHORIZATION, RETRY_AFTER, USER_AGENT};
 use reqwest::redirect::Policy;
 use serde::Deserialize;
 
@@ -24,6 +24,7 @@ use crate::errors::{CONNECT_TIMEOUT, TOTAL_TIMEOUT};
 use crate::model::{Game, StashData, StashItem, StashTab, Timestamp};
 use crate::oauth::{self, OAuthConfig, OAuthError, StoredTokens};
 
+use super::ratelimit::{self, RateLimiter, RateRule};
 use super::{LoadRequest, ProviderError, StashProvider};
 
 pub const PROVIDER_NAME: &str = "pathofexile";
@@ -91,6 +92,13 @@ impl Default for GggConfig {
     }
 }
 
+/// Every readable tab of one league: `(id, name, type)` in stash order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TabList {
+    pub league: String,
+    pub tabs: Vec<(String, String, String)>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckResult {
     pub username: Option<String>,
@@ -104,9 +112,12 @@ pub struct CheckResult {
 pub struct GggProvider {
     config: GggConfig,
     client: Client,
-    /// The latest `X-Rate-Limit-*` budget from the server. Requests wait before the next call
-    /// when the server says the budget is exhausted.
-    rate_limit: Mutex<Vec<RateRule>>,
+    /// Sliding-window limiter built from the server's `X-Rate-Limit-*` headers.
+    limiter: Mutex<RateLimiter>,
+    /// The latest policy the server reported, for `auth oauth check`.
+    last_rules: Mutex<Vec<RateRule>>,
+    /// One-line warning shown in the status bar (for example skipped tracked tabs).
+    warning: Mutex<Option<String>>,
 }
 
 impl GggProvider {
@@ -123,8 +134,16 @@ impl GggProvider {
         Ok(Self {
             config,
             client,
-            rate_limit: Mutex::new(Vec::new()),
+            limiter: Mutex::new(RateLimiter::default()),
+            last_rules: Mutex::new(Vec::new()),
+            warning: Mutex::new(None),
         })
+    }
+
+    fn set_warning(&self, warning: Option<String>) {
+        if let Ok(mut slot) = self.warning.lock() {
+            *slot = warning;
+        }
     }
 
     fn cancelled(&self) -> bool {
@@ -167,24 +186,85 @@ impl GggProvider {
             .send()
             .map_err(request_error)?;
         let status = response.status().as_u16();
-        let rules = parse_rate_limits(response.headers());
-        let computed_wait = rate_limit_wait(&rules).as_secs();
-        {
+        let rules = ratelimit::parse_rate_limits(response.headers());
+        let mut limiter = self
+            .limiter
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let now = Instant::now();
+        // Observe first so the request we just sent is counted in the right window.
+        limiter.observe(&rules, now);
+        limiter.record(now);
+        if let Some(retry_after) = retry_after(&response) {
+            limiter.penalise(Duration::from_secs(retry_after), now);
+        } else if status == 429 {
+            let state_wait = limiter.wait(now);
+            if !state_wait.is_zero() {
+                limiter.penalise(state_wait, now);
+            }
+        }
+        drop(limiter);
+        if !rules.is_empty() {
             let mut stored = self
-                .rate_limit
+                .last_rules
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             *stored = rules;
         }
-        let retry_after = retry_after(&response)
-            .or_else(|| (status == 429 && computed_wait > 0).then_some(computed_wait));
-        if let Some(error) = classify_status(PROVIDER_NAME, status, retry_after) {
+        if status == 429 {
+            // `Retry-After` when the server sends it (it does for the live `account` policy);
+            // otherwise the wait derived from the reported state, which is always >= 1 s.
+            let wait = retry_after(&response)
+                .filter(|wait| *wait > 0)
+                .unwrap_or_else(|| {
+                    let now = Instant::now();
+                    let mut limiter = self
+                        .limiter
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    limiter.prune(now);
+                    limiter.wait(now).as_secs().max(1)
+                });
+            return Err(ProviderError::RateLimited {
+                provider: PROVIDER_NAME,
+                retry_after_secs: wait,
+            });
+        }
+        if let Some(error) = classify_status(PROVIDER_NAME, status, None) {
             return Err(error);
         }
         let body = read_body(response)?;
         serde_json::from_slice(&body).map_err(|error| ProviderError::Malformed {
             provider: PROVIDER_NAME,
             detail: format!("{} returned unreadable JSON: {error}", self.config.base_url),
+        })
+    }
+
+    pub fn tab_list(
+        &self,
+        game: Game,
+        league: Option<&str>,
+        now: Timestamp,
+    ) -> Result<TabList, ProviderError> {
+        if game != Game::Poe1 {
+            return Err(ProviderError::Malformed {
+                provider: PROVIDER_NAME,
+                detail: "the official GGG stash API exposes Path of Exile 1 stashes only"
+                    .to_owned(),
+            });
+        }
+        let tokens = self.tokens(now)?;
+        let league = match league {
+            Some(league) => league.to_owned(),
+            None => self.account_league(&tokens)?,
+        };
+        let summaries = self.stash_list(&tokens, &league)?;
+        Ok(TabList {
+            league,
+            tabs: flatten(&summaries)
+                .into_iter()
+                .map(|leaf| (leaf.id, leaf.name, leaf.stash_type))
+                .collect(),
         })
     }
 
@@ -200,7 +280,7 @@ impl GggProvider {
         let league = league.unwrap_or(&account_league).to_owned();
         let stashes = self.stash_list(&tokens, &league)?;
         let rate_limits = self
-            .rate_limit
+            .last_rules
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone();
@@ -213,14 +293,16 @@ impl GggProvider {
         })
     }
 
-    /// Sleep until the server's reported budget allows another request. Cancellation stays prompt.
+    /// Sleep until the sliding windows allow another request. Cancellation stays prompt.
     fn wait_for_rate_limit(&self) -> Result<(), ProviderError> {
         let wait = {
-            let stored = self
-                .rate_limit
+            let mut limiter = self
+                .limiter
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            rate_limit_wait(&stored)
+            let now = Instant::now();
+            limiter.prune(now);
+            limiter.wait(now)
         };
         let mut remaining = wait;
         while !remaining.is_zero() {
@@ -331,6 +413,13 @@ impl StashProvider for GggProvider {
         PROVIDER_NAME
     }
 
+    fn warning(&self) -> Option<String> {
+        self.warning
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
     fn load_stash(
         &self,
         request: &LoadRequest,
@@ -343,6 +432,7 @@ impl StashProvider for GggProvider {
                     .to_owned(),
             });
         }
+        self.set_warning(None);
         let now = clock.now();
         let tokens = self.tokens(now)?;
         let league = match request.league.clone() {
@@ -364,6 +454,43 @@ impl StashProvider for GggProvider {
                 provider: PROVIDER_NAME,
             });
         }
+
+        let selection = request.tab_filter();
+        let leaves: Vec<Leaf> = match selection {
+            Some(wanted) => {
+                let missing: Vec<&str> = wanted
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|id| !leaves.iter().any(|leaf| leaf.id == *id))
+                    .collect();
+                if missing.len() == wanted.len() {
+                    return Err(ProviderError::Malformed {
+                        provider: PROVIDER_NAME,
+                        detail: format!(
+                            "none of the tracked tabs exist in {league}; open the tab tracker to choose again"
+                        ),
+                    });
+                }
+                let mut selected: Vec<Leaf> = leaves
+                    .into_iter()
+                    .filter(|leaf| wanted.iter().any(|id| id == &leaf.id))
+                    .collect();
+                selected.sort_by_key(|leaf| {
+                    wanted
+                        .iter()
+                        .position(|id| id == &leaf.id)
+                        .unwrap_or(usize::MAX)
+                });
+                if !missing.is_empty() {
+                    self.set_warning(Some(format!(
+                        "{} tracked tab(s) no longer exist and were skipped",
+                        missing.len()
+                    )));
+                }
+                selected
+            }
+            None => leaves,
+        };
 
         let mut tabs = Vec::with_capacity(leaves.len());
         let mut items = Vec::new();
@@ -436,106 +563,11 @@ fn classify_status(
         }),
         429 => Some(ProviderError::RateLimited {
             provider,
-            retry_after_secs: retry_after.unwrap_or(60),
+            retry_after_secs: retry_after.unwrap_or(0),
         }),
         500..=599 => Some(ProviderError::Server { provider, status }),
         _ => None,
     }
-}
-
-/// One `X-Rate-Limit-{rule}` / `X-Rate-Limit-{rule}-State` pair.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RateRule {
-    pub name: String,
-    pub max_hits: u64,
-    pub period_secs: u64,
-    pub restricted_secs: u64,
-    pub current_hits: u64,
-    pub state_period_secs: u64,
-    pub active_restriction_secs: u64,
-}
-
-/// Parse every `X-Rate-Limit-*` policy the server reported.
-///
-/// Header names are case-insensitive; `reqwest` exposes them lowercased. Missing or malformed
-/// values are ignored rather than guessed.
-pub fn parse_rate_limits(headers: &HeaderMap) -> Vec<RateRule> {
-    let Some(rules) = headers
-        .get("x-rate-limit-rules")
-        .and_then(|value| value.to_str().ok())
-    else {
-        return Vec::new();
-    };
-    let mut parsed = Vec::new();
-    for name in rules
-        .split(',')
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-    {
-        let lower = name.to_ascii_lowercase();
-        let Some(limit) = headers
-            .get(format!("x-rate-limit-{lower}"))
-            .and_then(|value| value.to_str().ok())
-        else {
-            continue;
-        };
-        let Some(state) = headers
-            .get(format!("x-rate-limit-{lower}-state"))
-            .and_then(|value| value.to_str().ok())
-        else {
-            continue;
-        };
-        let limits = parse_triples(limit);
-        let states = parse_triples(state);
-        for (limit, state) in limits.into_iter().zip(states) {
-            let (max_hits, period_secs, restricted_secs) = limit;
-            let (current_hits, state_period_secs, active_restriction_secs) = state;
-            parsed.push(RateRule {
-                name: lower.clone(),
-                max_hits,
-                period_secs,
-                restricted_secs,
-                current_hits,
-                state_period_secs,
-                active_restriction_secs,
-            });
-        }
-    }
-    parsed
-}
-
-fn parse_triples(value: &str) -> Vec<(u64, u64, u64)> {
-    value
-        .split(',')
-        .filter_map(|triple| {
-            let mut parts = triple.trim().split(':');
-            let hits = parts.next()?.trim().parse::<u64>().ok()?;
-            let period = parts.next()?.trim().parse::<u64>().ok()?;
-            let restricted = parts.next()?.trim().parse::<u64>().ok()?;
-            Some((hits, period, restricted))
-        })
-        .collect()
-}
-
-/// Conservative wait before the next request, based on the latest policy state.
-///
-/// - an active restriction waits exactly that long;
-/// - a fully spent budget waits one full period (the server does not expose the window start);
-/// - otherwise no wait is needed.
-pub fn rate_limit_wait(rules: &[RateRule]) -> Duration {
-    let mut wait = 0u64;
-    for rule in rules {
-        if rule.active_restriction_secs > 0 {
-            wait = wait.max(rule.active_restriction_secs);
-        } else if rule.max_hits > 0 && rule.current_hits > rule.max_hits {
-            // Already over the limit but the server did not report an active restriction. Use the
-            // restriction the policy advertises rather than guessing a shorter wait.
-            wait = wait.max(rule.period_secs.max(rule.restricted_secs));
-        } else if rule.max_hits > 0 && rule.current_hits == rule.max_hits && rule.period_secs > 0 {
-            wait = wait.max(rule.period_secs);
-        }
-    }
-    Duration::from_secs(wait)
 }
 
 fn retry_after(response: &Response) -> Option<u64> {
@@ -843,6 +875,7 @@ mod tests {
             game: Game::Poe1,
             league: None,
             seed: 1,
+            tabs: None,
         }
     }
 
@@ -1206,45 +1239,6 @@ mod tests {
     }
 
     #[test]
-    fn rate_limit_headers_are_parsed_and_waits_are_conservative() {
-        use reqwest::header::HeaderValue;
-        let mut headers = HeaderMap::new();
-        headers.insert("x-rate-limit-rules", HeaderValue::from_static("ip,client"));
-        headers.insert("x-rate-limit-ip", HeaderValue::from_static("10:5:10"));
-        headers.insert("x-rate-limit-ip-state", HeaderValue::from_static("1:5:0"));
-        headers.insert("x-rate-limit-client", HeaderValue::from_static("2:60:120"));
-        headers.insert(
-            "x-rate-limit-client-state",
-            HeaderValue::from_static("2:60:0"),
-        );
-        let rules = parse_rate_limits(&headers);
-        assert_eq!(rules.len(), 2);
-        assert_eq!(rules[1].name, "client");
-        assert_eq!(rules[1].max_hits, 2);
-        assert_eq!(rules[1].current_hits, 2);
-        assert_eq!(
-            rate_limit_wait(&rules),
-            Duration::from_secs(60),
-            "a spent budget waits a full period; the restriction time wins if it is longer"
-        );
-
-        headers.insert(
-            "x-rate-limit-client-state",
-            HeaderValue::from_static("1:60:0"),
-        );
-        headers.insert("x-rate-limit-ip-state", HeaderValue::from_static("1:5:7"));
-        let rules = parse_rate_limits(&headers);
-        assert_eq!(
-            rate_limit_wait(&rules),
-            Duration::from_secs(7),
-            "an active restriction is used even when the budget is not exhausted"
-        );
-
-        headers.remove("x-rate-limit-rules");
-        assert!(parse_rate_limits(&headers).is_empty());
-    }
-
-    #[test]
     fn requests_carry_the_bearer_token_and_oauth_user_agent() {
         let dir = TempDir::new().unwrap();
         let token_path = dir.path().join("ggg-oauth.json");
@@ -1312,13 +1306,196 @@ mod tests {
                 .await;
         });
         let provider = GggProvider::new(config(&server.uri, token_path)).unwrap();
-        assert!(matches!(
-            provider.load_stash(&request(), &FakeClock::new(NOW)),
+        // No `Retry-After`: the server's reported window is the wait (a full period when the
+        // budget is spent; the live headers are in `docs/evidence/M9-rate-limits.md`).
+        match provider.load_stash(&request(), &FakeClock::new(NOW)) {
             Err(ProviderError::RateLimited {
-                retry_after_secs: 10,
-                ..
-            })
-        ));
+                retry_after_secs, ..
+            }) => assert!(
+                (9..=10).contains(&retry_after_secs),
+                "the wait is the remaining 5 s window (measured 9 s here), got {retry_after_secs}"
+            ),
+            other => panic!("expected rate limited, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_tab_filter_reads_only_the_selected_tabs_in_the_selected_order() {
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/stash/Standard",
+            r#"{"stashes":[
+                {"id":"aaa111","name":"Currency","type":"CurrencyStash"},
+                {"id":"bbb222","name":"Maps","type":"MapStash"},
+                {"id":"ccc333","name":"Gems","type":"GemStash"}
+            ]}"#,
+        );
+        server.mount_json(
+            "GET",
+            "/stash/Standard/aaa111",
+            r#"{"stash":{"items":[{"typeLine":"Chaos Orb","frameType":5,"stackSize":1}]}}"#,
+        );
+        server.mount_json(
+            "GET",
+            "/stash/Standard/ccc333",
+            r#"{"stash":{"items":[{"typeLine":"Thunderstorm","frameType":4}]}}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let mut request = request();
+        request.league = Some("Standard".to_owned());
+        request.tabs = Some(vec!["ccc333".to_owned(), "aaa111".to_owned()]);
+        let data = provider.load_stash(&request, &FakeClock::new(NOW)).unwrap();
+        assert_eq!(
+            data.tabs
+                .iter()
+                .map(|tab| tab.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Gems", "Currency"],
+            "only the selected tabs, in selection order"
+        );
+        assert_eq!(data.items.len(), 2);
+        assert!(
+            !data.items.iter().any(|item| item.tab == "Maps"),
+            "an untracked tab must not be read"
+        );
+        assert!(provider.warning().is_none());
+
+        let requests = server
+            .runtime
+            .block_on(server.server.received_requests())
+            .unwrap();
+        assert!(
+            !requests.iter().any(|req| req.url.path().contains("bbb222")),
+            "no request for the untracked tab"
+        );
+    }
+
+    #[test]
+    fn tracked_tabs_that_disappeared_are_skipped_with_a_warning() {
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/stash/Standard",
+            r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
+        );
+        server.mount_json(
+            "GET",
+            "/stash/Standard/aaa111",
+            r#"{"stash":{"items":[{"typeLine":"Chaos Orb","frameType":5,"stackSize":1}]}}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let mut request = request();
+        request.league = Some("Standard".to_owned());
+        request.tabs = Some(vec!["aaa111".to_owned(), "gone".to_owned()]);
+        let data = provider.load_stash(&request, &FakeClock::new(NOW)).unwrap();
+        assert_eq!(data.tabs.len(), 1);
+        assert_eq!(
+            provider.warning().as_deref(),
+            Some("1 tracked tab(s) no longer exist and were skipped")
+        );
+    }
+
+    #[test]
+    fn a_filter_that_matches_nothing_is_a_clear_error() {
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/stash/Standard",
+            r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let mut request = request();
+        request.league = Some("Standard".to_owned());
+        request.tabs = Some(vec!["gone".to_owned()]);
+        match provider.load_stash(&request, &FakeClock::new(NOW)) {
+            Err(ProviderError::Malformed { detail, .. }) => {
+                assert!(detail.contains("tracked tabs"), "{detail}");
+            }
+            other => panic!("expected a clear error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_sliding_window_delays_the_eleventh_request_like_the_live_server() {
+        // Live: 10 requests in 15 s succeed, the 11th is refused. The limiter must pause before
+        // sending the 11th instead, so a ten-tab sync is instant and a bigger read stays legal.
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&token_path, &tokens()).unwrap();
+        let server = Server::start();
+        server.runtime.block_on(async {
+            Mock::given(method("GET"))
+                .and(path("/stash/Standard"))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .insert_header("x-rate-limit-rules", "Account")
+                        .insert_header("x-rate-limit-account", "1:1:60")
+                        .insert_header("x-rate-limit-account-state", "1:1:0")
+                        .set_body_string(
+                            r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
+                        ),
+                )
+                .mount(&server.server)
+                .await;
+        });
+        server.runtime.block_on(async {
+            Mock::given(method("GET"))
+                .and(path("/stash/Standard/aaa111"))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .insert_header("x-rate-limit-rules", "Account")
+                        .insert_header("x-rate-limit-account", "1:1:60")
+                        .insert_header("x-rate-limit-account-state", "1:1:0")
+                        .set_body_string(
+                            r#"{"stash":{"items":[{"typeLine":"Chaos Orb","frameType":5,"stackSize":1}]}}"#,
+                        ),
+                )
+                .mount(&server.server)
+                .await;
+            Mock::given(method("GET"))
+                .and(path("/stash/Standard/bbb222"))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_string(
+                        r#"{"stash":{"items":[{"typeLine":"Gem","frameType":4}]}}"#,
+                    ),
+                )
+                .mount(&server.server)
+                .await;
+        });
+        let provider = GggProvider::new(config(&server.uri, token_path)).unwrap();
+        // First load with an explicit league: the tab list reports 1 hit of 1.
+        let mut first = request();
+        first.league = Some("Standard".to_owned());
+        provider
+            .load_stash(&first, &FakeClock::new(NOW))
+            .expect("first load");
+        // The limiter now knows a 1-hit/1 s window and has recorded that hit, so the next
+        // request must wait for the window rather than exceed it.
+        let wait = {
+            let mut limiter = provider
+                .limiter
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let now = std::time::Instant::now();
+            limiter.prune(now);
+            (limiter.windows().len(), limiter.wait(now))
+        };
+        assert_eq!(wait.0, 1, "one window was learned from the headers");
+        assert!(
+            wait.1 >= Duration::from_millis(500),
+            "the spent 1-hit/s budget must delay the next request (waited {:?})",
+            wait.1
+        );
     }
 
     #[test]

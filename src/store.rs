@@ -18,6 +18,8 @@ pub enum StoreError {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error("at most {max} stash tabs can be tracked (requested {requested})")]
+    TooManyTrackedTabs { requested: usize, max: usize },
 }
 
 /// A snapshot header without item detail, used by compaction.
@@ -99,7 +101,23 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     );
     "#,
+    // v5 — stash tabs the user tracks for syncs, per game and league.
+    r#"
+    CREATE TABLE tracked_tabs (
+        game TEXT NOT NULL,
+        league TEXT NOT NULL,
+        tab_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (game, league, tab_id)
+    );
+    CREATE INDEX idx_tracked_tabs_lookup ON tracked_tabs(game, league, position);
+    "#,
 ];
+
+/// The most tabs a user can track. Ten tab reads is at most a few seconds of traffic and keeps a
+/// sync well inside GGG's account windows.
+pub const MAX_TRACKED_TABS: usize = 10;
 
 /// Latest schema version this build knows about.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -191,6 +209,88 @@ impl Store {
         Ok(self
             .conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))?)
+    }
+
+    /// The tracked tabs for a game and league, in stash order.
+    pub fn tracked_tabs(&self, game: Game, league: &str) -> Result<Vec<StashTab>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT tab_id, name, position FROM tracked_tabs
+             WHERE game = ?1 AND league = ?2 ORDER BY position ASC, name ASC",
+        )?;
+        let rows = statement.query_map(params![game.as_str(), league], |row| {
+            Ok(StashTab {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                colour: None,
+                position: row.get(2)?,
+                item_count: 0,
+                total_chaos: 0.0,
+                stale: false,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Replace the tracked tabs for a game and league in one transaction.
+    ///
+    /// More than [`MAX_TRACKED_TABS`] duplicates are refused; duplicates are collapsed keeping the
+    /// first occurrence.
+    pub fn set_tracked_tabs(
+        &mut self,
+        game: Game,
+        league: &str,
+        tabs: &[StashTab],
+    ) -> Result<(), StoreError> {
+        let mut seen = std::collections::BTreeSet::new();
+        let unique: Vec<&StashTab> = tabs
+            .iter()
+            .filter(|tab| seen.insert(tab.id.as_str()))
+            .collect();
+        if unique.len() > MAX_TRACKED_TABS {
+            return Err(StoreError::TooManyTrackedTabs {
+                requested: unique.len(),
+                max: MAX_TRACKED_TABS,
+            });
+        }
+        let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "DELETE FROM tracked_tabs WHERE game = ?1 AND league = ?2",
+            params![game.as_str(), league],
+        )?;
+        for tab in unique {
+            transaction.execute(
+                "INSERT INTO tracked_tabs(game, league, tab_id, name, position)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![game.as_str(), league, tab.id, tab.name, tab.position as i64],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Drop tracked tabs that no longer exist in the league's tab list.
+    ///
+    /// Returns the names that were removed so the UI can say so.
+    pub fn prune_tracked_tabs(
+        &mut self,
+        game: Game,
+        league: &str,
+        available_ids: &[String],
+    ) -> Result<Vec<String>, StoreError> {
+        let known: std::collections::BTreeSet<&str> =
+            available_ids.iter().map(String::as_str).collect();
+        let tracked = self.tracked_tabs(game, league)?;
+        let mut removed = Vec::new();
+        for tab in &tracked {
+            if !known.contains(tab.id.as_str()) {
+                self.conn.execute(
+                    "DELETE FROM tracked_tabs WHERE game = ?1 AND league = ?2 AND tab_id = ?3",
+                    params![game.as_str(), league, tab.id],
+                )?;
+                removed.push(tab.name.clone());
+            }
+        }
+        Ok(removed)
     }
 
     /// Insert a snapshot, replacing any snapshot with the same `(taken_at, game, league)`.
@@ -579,6 +679,115 @@ mod tests {
         assert_eq!(
             second.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
             1
+        );
+    }
+
+    fn tab(id: &str, name: &str, position: u32) -> StashTab {
+        StashTab {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            colour: None,
+            position,
+            item_count: 0,
+            total_chaos: 0.0,
+            stale: false,
+        }
+    }
+
+    #[test]
+    fn tracked_tabs_are_stored_per_game_and_league() {
+        let (_dir, mut store) = store();
+        store
+            .set_tracked_tabs(
+                Game::Poe1,
+                "Standard",
+                &[tab("b", "Currency", 1), tab("a", "Maps", 0)],
+            )
+            .expect("save");
+        let tracked = store.tracked_tabs(Game::Poe1, "Standard").expect("load");
+        assert_eq!(
+            tracked
+                .iter()
+                .map(|tab| tab.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["a", "b"],
+            "stash order"
+        );
+        assert!(store.tracked_tabs(Game::Poe1, "Covens").unwrap().is_empty());
+        assert!(
+            store
+                .tracked_tabs(Game::Poe2, "Standard")
+                .unwrap()
+                .is_empty()
+        );
+
+        store
+            .set_tracked_tabs(Game::Poe1, "Standard", &[tab("c", "Gems", 0)])
+            .expect("replace");
+        let tracked = store.tracked_tabs(Game::Poe1, "Standard").unwrap();
+        assert_eq!(tracked.len(), 1);
+        assert_eq!(tracked[0].name, "Gems");
+    }
+
+    #[test]
+    fn tracked_tabs_are_capped_and_deduplicated() {
+        let (_dir, mut store) = store();
+        let eleven: Vec<StashTab> = (0..11)
+            .map(|index| tab(&format!("t{index}"), "Tab", index))
+            .collect();
+        let error = store
+            .set_tracked_tabs(Game::Poe1, "Standard", &eleven)
+            .expect_err("eleven tabs exceed the cap");
+        assert!(matches!(
+            error,
+            StoreError::TooManyTrackedTabs {
+                requested: 11,
+                max: 10
+            }
+        ));
+        assert!(
+            store
+                .tracked_tabs(Game::Poe1, "Standard")
+                .unwrap()
+                .is_empty(),
+            "a refused save must not partially write"
+        );
+
+        store
+            .set_tracked_tabs(
+                Game::Poe1,
+                "Standard",
+                &[tab("a", "Currency", 0), tab("a", "Currency", 0)],
+            )
+            .unwrap();
+        assert_eq!(store.tracked_tabs(Game::Poe1, "Standard").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn pruning_drops_tracks_for_tabs_that_no_longer_exist() {
+        let (_dir, mut store) = store();
+        store
+            .set_tracked_tabs(
+                Game::Poe1,
+                "Standard",
+                &[
+                    tab("a", "Currency", 0),
+                    tab("b", "Maps", 1),
+                    tab("c", "Gems", 2),
+                ],
+            )
+            .unwrap();
+        let removed = store
+            .prune_tracked_tabs(Game::Poe1, "Standard", &["a".to_owned(), "c".to_owned()])
+            .unwrap();
+        assert_eq!(removed, vec!["Maps".to_owned()]);
+        let tracked = store.tracked_tabs(Game::Poe1, "Standard").unwrap();
+        assert_eq!(
+            tracked
+                .iter()
+                .map(|tab| tab.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["a", "c"]
         );
     }
 

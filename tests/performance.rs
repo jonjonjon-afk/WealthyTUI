@@ -20,6 +20,7 @@ fn state_with(items: usize) -> AppState {
         game: Game::Poe2,
         league: None,
         seed: 1337,
+        tabs: None,
     };
     let provider = MockProvider::with_options(1337, Some(394.0), items);
     let data = provider.load_stash(&request, &clock).expect("mock data");

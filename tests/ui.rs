@@ -30,6 +30,7 @@ fn state_for(source: Source) -> AppState {
                 game: Game::Poe2,
                 league: None,
                 seed: 1337,
+                tabs: None,
             };
             (
                 provider.load_stash(&request, &clock).unwrap(),
@@ -44,6 +45,7 @@ fn state_for(source: Source) -> AppState {
                 game: Game::Poe1,
                 league: None,
                 seed: 1,
+                tabs: None,
             };
             (
                 provider.load_stash(&request, &clock).unwrap(),
@@ -1135,6 +1137,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
             game: Game::Poe2,
             league: None,
             seed: 1337,
+            tabs: None,
         },
         database: dir.path().join("slow.sqlite3"),
         league: "Forbidden Rites".to_owned(),

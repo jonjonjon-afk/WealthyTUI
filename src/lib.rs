@@ -27,6 +27,7 @@ pub mod paths;
 pub mod providers;
 pub mod store;
 pub mod sync;
+pub mod tabs;
 pub mod terminal;
 pub mod text;
 pub mod timefmt;

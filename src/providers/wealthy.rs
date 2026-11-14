@@ -1140,6 +1140,7 @@ mod tests {
             game: Game::Poe1,
             league: None,
             seed: 1,
+            tabs: None,
         };
         provider.load_stash(&request, &clock)
     }
@@ -1466,6 +1467,7 @@ mod tests {
             game: Game::Poe1,
             league: None,
             seed: 1,
+            tabs: None,
         };
         let result = provider.load_stash(&request, &clock);
         let warning = provider.warning();
@@ -1545,6 +1547,7 @@ mod tests {
             game: Game::Poe2,
             league: None,
             seed: 1,
+            tabs: None,
         };
         let result = provider.load_stash(&request, &clock);
         match result {

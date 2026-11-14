@@ -8,6 +8,7 @@ pub mod fixture;
 pub mod ggg;
 pub mod mock;
 pub mod poeninja;
+pub mod ratelimit;
 pub mod wealthy;
 
 pub use fixture::Poe1FixtureProvider;
@@ -24,6 +25,16 @@ pub struct LoadRequest {
     /// `None` means "use the provider's default league".
     pub league: Option<String>,
     pub seed: u64,
+    /// Stash tab ids to read. `None` reads every tab; `Some(list)` reads only those (an empty
+    /// list is treated as `None` so a tracked set can never silently produce nothing).
+    pub tabs: Option<Vec<String>>,
+}
+
+impl LoadRequest {
+    /// The tab filter that actually applies: an empty selection means "all tabs".
+    pub fn tab_filter(&self) -> Option<&[String]> {
+        self.tabs.as_deref().filter(|tabs| !tabs.is_empty())
+    }
 }
 
 impl LoadRequest {
@@ -197,12 +208,14 @@ mod tests {
             game: Game::Poe2,
             league: None,
             seed: 1,
+            tabs: None,
         };
         assert_eq!(request.league(), "Forbidden Rites");
         let explicit = LoadRequest {
             game: Game::Poe2,
             league: Some("Standard".into()),
             seed: 1,
+            tabs: None,
         };
         assert_eq!(explicit.league(), "Standard");
     }

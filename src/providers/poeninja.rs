@@ -742,6 +742,7 @@ mod tests {
                 game,
                 league: Some("TestLeague".to_owned()),
                 seed: 1,
+                tabs: None,
             };
             let prices = provider.load_prices(&request).expect("prices");
             let _ = stop_tx.send(());
@@ -802,6 +803,7 @@ mod tests {
             game: Game::Poe1,
             league: Some("Standard".to_owned()),
             seed: 1,
+            tabs: None,
         };
         let started = std::time::Instant::now();
         let prices = provider.load_prices(&request).expect("real PoE1 prices");
@@ -830,6 +832,7 @@ mod tests {
             game: Game::Poe2,
             league: Some("Forbidden Rites".to_owned()),
             seed: 1,
+            tabs: None,
         };
         let started = std::time::Instant::now();
         let prices = provider.load_prices(&request).expect("real PoE2 prices");
@@ -908,6 +911,7 @@ mod tests {
             game: Game::Poe1,
             league: Some("TestLeague".to_owned()),
             seed: 1,
+            tabs: None,
         };
         let prices = provider
             .load_prices(&request)
@@ -967,6 +971,7 @@ mod tests {
             game: Game::Poe1,
             league: Some("TestLeague".to_owned()),
             seed: 1,
+            tabs: None,
         };
         let prices = provider.load_prices(&request).expect("retry succeeds");
         assert_eq!(prices.chaos_per_divine, 399.0);

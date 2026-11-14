@@ -445,6 +445,7 @@ pub fn run_sync(
     );
     let price_request = LoadRequest {
         league: Some(league.clone()),
+        tabs: None,
         ..config.request.clone()
     };
     let prices = match providers.prices.load_prices(&price_request) {
@@ -710,6 +711,7 @@ mod tests {
                 game: Game::Poe2,
                 league: None,
                 seed: 1337,
+                tabs: None,
             },
             database,
             league: "Forbidden Rites".to_owned(),
@@ -1156,6 +1158,7 @@ mod tests {
             game: Game::Poe2,
             league: None,
             seed: 1337,
+            tabs: None,
         };
         let data = provider.load_stash(&request, &clock).unwrap();
         let new_total: f64 = data.items.iter().map(|item| item.total_chaos()).sum();

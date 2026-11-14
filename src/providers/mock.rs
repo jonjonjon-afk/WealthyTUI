@@ -520,6 +520,7 @@ mod tests {
             game,
             league: None,
             seed: 1337,
+            tabs: None,
         }
     }
 

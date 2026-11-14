@@ -87,6 +87,87 @@ fn run_auth_logout() -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The tab ids a sync should read, from the saved tracker.
+///
+/// `None` means "read every tab": `--all-tabs`, a non-official source, or nothing tracked yet.
+/// A league that is not explicit uses the most recent stored snapshot's league so the selection
+/// follows what the UI shows.
+fn tracked_tab_filter(
+    database: &std::path::Path,
+    source: Source,
+    game: Game,
+    requested_league: Option<&str>,
+    all_tabs: bool,
+) -> Result<Option<Vec<String>>, anyhow::Error> {
+    if all_tabs || source != Source::Ggg || !database.exists() {
+        return Ok(None);
+    }
+    let store = Store::open(database)?;
+    let league = match requested_league {
+        Some(league) => league.to_owned(),
+        None => match store.latest_league(game)? {
+            Some(league) => league,
+            None => return Ok(None),
+        },
+    };
+    let tracked = store.tracked_tabs(game, &league)?;
+    if tracked.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(tracked.into_iter().map(|tab| tab.id).collect()))
+}
+
+/// `stash-tui tabs [--league <L>]`: list the league's tabs and the tracked ones.
+fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<ExitCode> {
+    let game = Game::from(cli.game);
+    let config = ggg.clone();
+    let provider = GggProvider::new(config)?;
+    let visible = provider
+        .tab_list(game, cli.league.as_deref(), SystemClock.now())
+        .map_err(|error| match error {
+            ProviderError::SessionExpired { .. } => {
+                anyhow::anyhow!("official GGG login required; run `stash-tui auth oauth login`")
+            }
+            other => anyhow::Error::from(other),
+        })?;
+    let store = Store::open(database)?;
+    let tracked: Vec<String> = store
+        .tracked_tabs(game, &visible.league)?
+        .into_iter()
+        .map(|tab| tab.id)
+        .collect();
+    let tracker = stash_tui::tabs::TabTracker::from_tabs(&visible.tabs, &tracked);
+    println!(
+        "league={} tabs={} tracked={}",
+        visible.league,
+        visible.tabs.len(),
+        tracker.tracked_count()
+    );
+    for tab in &tracker.tabs {
+        println!(
+            "{} {:<10} {:<28} {}",
+            if tab.tracked { ">" } else { " " },
+            tab.id,
+            truncate_name(&tab.name, 28),
+            tab.kind
+        );
+    }
+    if tracker.tracked_count() == 0 {
+        println!("no tracked tabs: every tab is read on sync");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn truncate_name(name: &str, width: usize) -> String {
+    if name.chars().count() <= width {
+        name.to_owned()
+    } else {
+        let mut text: String = name.chars().take(width.saturating_sub(1)).collect();
+        text.push('…');
+        text
+    }
+}
+
 fn run_auth_check() -> Result<ExitCode> {
     let provider = WealthyExileProvider::new(WealthyConfig::new(Game::Poe1, false))?;
     let result = stash_tui::auth::check(&provider, &SystemClock);
@@ -294,6 +375,20 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::Db {
             action: DbCommand::Compact { apply },
         }) => return run_db_compact(cli.db.as_deref(), apply),
+        Some(Command::Tabs) => {
+            if Game::from(cli.game) != Game::Poe1 {
+                bail!(
+                    "`stash-tui tabs` is Path of Exile 1 only (the official stash API is PoE1-only)"
+                );
+            }
+            let mut oauth_config = stash_tui::oauth::OAuthConfig::new(
+                oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
+            );
+            oauth_config.client_id = cli.oauth_client_id.clone();
+            let ggg = GggConfig::new(oauth_config)?;
+            let database = paths::database_path(Source::Ggg, cli.db.as_deref())?;
+            return run_tabs(&cli, &ggg, &database);
+        }
         None => {}
     }
 
@@ -316,6 +411,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         game,
         league: cli.league.clone(),
         seed: cli.seed,
+        tabs: None,
     };
 
     if cli.demo_history.is_some() && source != Source::Mock {
@@ -361,6 +457,19 @@ fn run(cli: Cli) -> Result<ExitCode> {
     let database = paths::database_path(source, cli.db.as_deref())?;
     let league = request.league().to_owned();
     let site_sync = !cli.no_site_sync;
+
+    // Tracked tabs are per game and league. The saved league is only known after the database
+    // exists for the TUI path; the dump path resolves it from the provider below.
+    let mut request = request;
+    if let Some(tabs) = tracked_tab_filter(
+        &database,
+        source,
+        game,
+        request.league.as_deref(),
+        cli.all_tabs,
+    )? {
+        request.tabs = Some(tabs);
+    }
     let sync_config = SyncConfig {
         source,
         request: request.clone(),
@@ -412,6 +521,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         );
         let price_request = LoadRequest {
             league: Some(league.clone()),
+            tabs: None,
             ..request.clone()
         };
         let prices = providers.prices.load_prices(&price_request)?;

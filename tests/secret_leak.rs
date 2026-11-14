@@ -150,6 +150,7 @@ fn a_failing_request_keeps_the_cookie_out_of_the_log_and_the_ui() {
             game: Game::Poe1,
             league: None,
             seed: 1,
+            tabs: None,
         };
         let error = provider
             .load_stash(&request, &clock)

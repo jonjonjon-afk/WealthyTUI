@@ -93,6 +93,10 @@ pub struct Cli {
     #[arg(long)]
     pub dump: bool,
 
+    /// Read every stash tab for this sync, ignoring the tracked tabs.
+    #[arg(long)]
+    pub all_tabs: bool,
+
     /// Disable item icons and use coloured glyphs.
     #[arg(long)]
     pub no_icons: bool,
@@ -110,6 +114,8 @@ pub enum Command {
         #[command(subcommand)]
         action: DbCommand,
     },
+    /// List the league's official stash tabs and which ones are tracked.
+    Tabs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]

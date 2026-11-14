@@ -239,6 +239,7 @@ mod tests {
             game,
             league: None,
             seed: 1,
+            tabs: None,
         }
     }
 
