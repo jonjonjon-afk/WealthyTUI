@@ -160,11 +160,11 @@ fn settings_popup_rect(area: Rect) -> Rect {
 /// title, the footer and the action line.
 fn tracker_popup_rect(area: Rect) -> Rect {
     // Border + ("Reading" + buttons) + the hint line leave eight rows for the list.
-    let rows = (crate::app::TRACKER_VISIBLE_ROWS as u16).min(area.height.saturating_sub(9));
+    let rows = (crate::app::TRACKER_VISIBLE_ROWS as u16).min(area.height.saturating_sub(11));
     centered_popup(
         area,
         area.width.saturating_sub(4).clamp(44, 72),
-        (rows + 6).min(area.height),
+        (rows + 7).min(area.height),
     )
 }
 
@@ -374,14 +374,10 @@ fn render_wealth(
 
     if y < inner.y + inner.height {
         let stale = state.now.saturating_sub(state.synced_at) > 3_600_000;
-        let sync_label = if state.is_live() {
-            format!(
-                "Wealthy Exile synced {}",
-                timefmt::relative(state.now, state.synced_at)
-            )
-        } else {
-            format!("Synced {}", timefmt::relative(state.now, state.synced_at))
-        };
+        let sync_label = format!(
+            "Stash synced {}",
+            timefmt::relative(state.now, state.synced_at)
+        );
         let mut spans = vec![
             Span::styled(sync_label, Style::default().fg(Color::Gray)),
             Span::styled(
@@ -406,12 +402,29 @@ fn render_wealth(
     }
 
     if state.is_live() && y < inner.y + inner.height {
-        // A short key help line: the most useful keys were previously undocumented in the app.
-        let hint = "k tabs · s sync · 1-4 range · f filters · / search · q quit";
-        frame.render_widget(
-            Paragraph::new(hint).style(Style::default().fg(Color::DarkGray)),
-            Rect::new(inner.x, y, inner.width, 1),
-        );
+        // A short key help line, with each shortcut clickable.
+        let items: [(&str, Action); 4] = [
+            ("[k tabs]", Action::ToggleTabTracker),
+            ("[s sync]", Action::Sync),
+            ("[f filters]", Action::ToggleFilters),
+            ("[/ search]", Action::FocusSearch),
+        ];
+        let mut x = inner.x;
+        for (label, action) in items {
+            let width = display_width(label) as u16;
+            if x + width > inner.x + inner.width {
+                break;
+            }
+            let rect = crate::theme::button(frame, inner, x, y, label);
+            hits.push(rect, action);
+            x += width + 1;
+        }
+        if x + 7 <= inner.x + inner.width {
+            frame.render_widget(
+                Paragraph::new(" q quit").style(Style::default().fg(Color::DarkGray)),
+                Rect::new(x, y, inner.width.saturating_sub(x - inner.x), 1),
+            );
+        }
         y += 1;
     }
 
@@ -1621,7 +1634,7 @@ fn render_settings(
             Style::default().fg(crate::theme::DANGER),
         )),
         None => Line::from(Span::styled(
-            "Applies on the next Wealthy Exile sync.",
+            "Applies on the next sync.",
             Style::default().fg(crate::theme::MUTED),
         )),
     };
@@ -1632,7 +1645,7 @@ fn render_settings(
         )),
         Line::from(format!("[{input}]")),
         Line::from(Span::styled(
-            "Blank uses Wealthy Exile's value.",
+            "Blank uses the default value.",
             Style::default().fg(crate::theme::MUTED),
         )),
         detail,
@@ -1667,100 +1680,127 @@ fn render_tracker(
     } else {
         format!("Tracked tabs · {}", state.tracker.summary())
     };
+    let hint = if rect.width < 60 {
+        "↑↓ · Space · Enter · Esc"
+    } else {
+        "↑↓ move · Space toggle · Enter save · Esc close"
+    };
     let inner = crate::theme::Popup::new(title)
-        .with_hint("↑↓ move · Space toggle · Enter save · l league · x all · Esc close")
+        .with_hint(hint)
         .draw(frame, rect);
-    if inner.width < 12 || inner.height < 5 {
+    if inner.width < 12 || inner.height < 6 {
         return;
     }
 
-    // League selector: click a league to switch; the current one is marked.
+    // League selector: a compact cycle that fits narrow terminals. Clicking the arrows or the
+    // league name changes league; `l` does the same from the keyboard.
     let league_row = Rect::new(inner.x, inner.y, inner.width, 1);
+    let current_index = state
+        .leagues
+        .iter()
+        .position(|league| league.id == state.league);
+    let total = state.leagues.len();
     let mut spans = vec![Span::raw("League: ")];
-    if state.leagues.is_empty() {
-        spans.push(Span::styled(
-            format!("[{}] ", state.league),
-            Style::default()
-                .fg(crate::theme::ACCENT)
-                .add_modifier(Modifier::BOLD),
-        ));
-    } else {
-        for league in &state.leagues {
-            let selected = league.id == state.league;
-            let label = if selected {
-                format!("[{}{}] ", league.id, if league.current { " ●" } else { "" })
-            } else if league.current {
-                format!(" {}● ", league.id)
-            } else {
-                format!(" {} ", league.id)
-            };
-            spans.push(Span::styled(
-                label,
-                if selected {
+    let mut x = inner.x + display_width("League: ") as u16;
+    for (label, action, width) in [
+        ("◀", Action::TrackerPrevLeague, 1u16),
+        (
+            "",
+            Action::TrackerNextLeague,
+            0, // filled below with the league label
+        ),
+    ] {
+        if action == Action::TrackerNextLeague {
+            let name = format!("[{}]", state.league);
+            let width = display_width(&name) as u16;
+            if x + width <= inner.x + inner.width {
+                spans.push(Span::styled(
+                    name,
                     Style::default()
                         .fg(crate::theme::ACCENT)
-                        .add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default()
-                },
-            ));
-            let width = display_width(
-                &spans
-                    .last()
-                    .map(|span| span.content.to_string())
-                    .unwrap_or_default(),
-            ) as u16;
-            let x = inner.x
-                + spans[..spans.len() - 1]
-                    .iter()
-                    .map(|span| display_width(&span.content) as u16)
-                    .sum::<u16>();
-            hits.push(
-                Rect::new(x, league_row.y, width, 1),
-                Action::TrackerSelectLeague(league.id.clone()),
-            );
+                        .add_modifier(Modifier::BOLD),
+                ));
+                hits.push(
+                    Rect::new(x, league_row.y, width, 1),
+                    Action::TrackerNextLeague,
+                );
+                x += width;
+            }
+            continue;
         }
+        if x + width <= inner.x + inner.width {
+            spans.push(Span::styled(
+                label,
+                Style::default().fg(crate::theme::ACCENT),
+            ));
+            hits.push(Rect::new(x, league_row.y, width, 1), action);
+            x += width;
+        }
+    }
+    let counter = if total > 0 {
+        format!(
+            " ▶  {}/{}",
+            current_index.map(|index| index + 1).unwrap_or(1),
+            total
+        )
+    } else {
+        " ▶  (press l to read leagues)".to_owned()
+    };
+    if x + display_width(&counter) as u16 <= inner.x + inner.width {
+        let counter_width = display_width(&counter) as u16;
+        // The right arrow (and the counter) is clickable too, so `l next league` works by mouse.
+        hits.push(
+            Rect::new(x, league_row.y, counter_width.min(2), 1),
+            Action::TrackerNextLeague,
+        );
+        spans.push(Span::styled(
+            counter,
+            Style::default().fg(crate::theme::MUTED),
+        ));
+    } else if x < inner.x + inner.width {
+        spans.push(Span::styled(
+            " ▶",
+            Style::default().fg(crate::theme::ACCENT),
+        ));
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), league_row);
 
     let list_top = inner.y + 2;
-    let list_area = Rect::new(
-        inner.x,
-        list_top,
-        inner.width,
-        inner.height.saturating_sub(2 + 2),
-    );
+    let footer = 3u16.min(inner.height.saturating_sub(2));
+    let list_height = inner.height.saturating_sub(2 + footer);
+    let list_area = Rect::new(inner.x, list_top, inner.width, list_height);
+    // Wheel events over the list must scroll this popup, not the table behind it.
+    hits.push(list_area, Action::TrackerScrollTarget);
+
     if state.tracker.tabs.is_empty() {
         let text = if state.tracker_loading {
-            "Reading the tab list from Path of Exile…"
+            "Reading the tab list from Path of Exile…".to_owned()
+        } else if state.tracker.hidden_count() > 0 {
+            format!(
+                "All {} tab(s) are remove-only — press h or click [Show remove-only].",
+                state.tracker.hidden_count()
+            )
         } else {
-            "No tabs read yet — press r to read them from Path of Exile."
+            "No tabs read yet — press r or click [Read tabs].".to_owned()
         };
         frame.render_widget(Paragraph::new(text), list_area);
+        let mut x = inner.x;
+        let y = inner.y + inner.height - 2;
         if !state.tracker_loading {
-            let retry = crate::theme::button(
-                frame,
-                inner,
-                inner.x,
-                inner.y + inner.height - 2,
-                "[Read tabs]",
-            );
-            hits.push(retry, Action::TrackerRefresh);
+            let read = crate::theme::button(frame, inner, x, y, "[r read tabs]");
+            hits.push(read, Action::TrackerRefresh);
+            x += read.width + 2;
+        }
+        if state.tracker.hidden_count() > 0 {
+            let show = crate::theme::button(frame, inner, x, y, "[h show remove-only]");
+            hits.push(show, Action::TrackerToggleRemoveOnly);
         }
         return;
     }
-    let inner = Rect {
-        y: list_area.y,
-        height: list_area.height,
-        ..inner
-    };
 
-    let footer = 2u16.min(inner.height);
-    let list_height = inner.height.saturating_sub(footer) as usize;
-    let mut tracker = state.tracker.clone();
-    // Clamp against the cursor's list view; the same capacity is used to browse with PageUp/Down.
-    tracker.clamp_scroll(list_height.max(1));
     let width = inner.width as usize;
+    let mut tracker = state.tracker.clone();
+    tracker.clamp_scroll((list_height as usize).max(1));
     // One column for the type hint, wide enough for the longest type in the list.
     let kind_column = tracker
         .tabs
@@ -1780,18 +1820,17 @@ fn render_tracker(
         .iter()
         .enumerate()
         .skip(tracker.scroll)
-        .take(list_height)
+        .take(list_height as usize)
     {
-        let y = inner.y + (row - tracker.scroll) as u16;
+        let y = list_area.y + (row - tracker.scroll) as u16;
         let marker = if tab.tracked { "[x]" } else { "[ ]" };
-        // The tab type is a hint; a source without one shows an empty suffix, not "()".
         let kind = if tab.kind.trim().is_empty() {
             String::new()
         } else {
             format!("({})", tab.kind)
         };
         let name_width = width.saturating_sub(4 + display_width(&kind).max(kind_column) + 2);
-        let text = if kind.trim().is_empty() {
+        let text = if kind.is_empty() {
             format!(
                 "{marker} {}",
                 truncate_display(&tab.name, width.saturating_sub(4))
@@ -1811,39 +1850,60 @@ fn render_tracker(
         if row == tracker.cursor {
             style = style.add_modifier(Modifier::REVERSED);
         }
-        let row_rect = Rect::new(inner.x, y, inner.width, 1);
+        let row_rect = Rect::new(list_area.x, y, list_area.width, 1);
         frame.render_widget(Paragraph::new(Span::styled(text, style)), row_rect);
         hits.push(row_rect, Action::TrackerToggleRow(row));
     }
 
-    let empty: String = if tracker.tracked_count() == 0 {
+    let footer_y = inner.y + inner.height - footer;
+    let mut summary = if tracker.tracked_count() == 0 {
         "Nothing tracked = syncs read no tabs. Tick up to 10.".to_owned()
     } else {
-        let names = tracker.tracked_names();
-        format!("Reading: {}", names.join(", "))
+        format!("Reading: {}", tracker.tracked_names().join(", "))
     };
-    let footer_y = inner.y + inner.height - footer;
+    if tracker.hidden_count() > 0 {
+        summary.push_str(&format!(
+            "  ·  {} remove-only hidden",
+            tracker.hidden_count()
+        ));
+    }
     frame.render_widget(
         Paragraph::new(Span::styled(
-            truncate_display(&empty, width),
+            truncate_display(&summary, width),
             Style::default().fg(crate::theme::MUTED),
         )),
         Rect::new(inner.x, footer_y, inner.width, 1),
     );
-    let actions: [(&str, Action); 3] = [
+
+    // Clickable actions; the keyboard equivalents are in the frame footer.
+    let row_one: [(&str, Action); 3] = [
         ("[Save]", Action::TrackerSave),
-        ("[Clear all]", Action::TrackerClear),
-        ("[Close]", Action::ToggleTabTracker),
+        ("[x clear all]", Action::TrackerClear),
+        ("[l next league]", Action::TrackerNextLeague),
     ];
-    let mut x = inner.x;
-    for (label, action) in actions {
-        let label_width = display_width(label) as u16;
-        if x + label_width > inner.x + inner.width {
+    let row_two_label = if tracker.hide_remove_only {
+        "[h show remove-only]"
+    } else {
+        "[h hide remove-only]"
+    };
+    let row_two: [(&str, Action); 2] = [
+        (row_two_label, Action::TrackerToggleRemoveOnly),
+        ("[Esc close]", Action::ToggleTabTracker),
+    ];
+    for (row, actions) in [(footer_y + 1, &row_one[..]), (footer_y + 2, &row_two[..])] {
+        if row >= inner.y + inner.height {
             break;
         }
-        let action_rect = crate::theme::button(frame, inner, x, footer_y + 1, label);
-        hits.push(action_rect, action);
-        x += label_width + 2;
+        let mut x = inner.x;
+        for (label, action) in actions {
+            let label_width = display_width(label) as u16;
+            if x + label_width > inner.x + inner.width {
+                break;
+            }
+            let action_rect = crate::theme::button(frame, inner, x, row, label);
+            hits.push(action_rect, action.clone());
+            x += label_width + 2;
+        }
     }
 }
 

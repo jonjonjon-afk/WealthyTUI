@@ -1,0 +1,120 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ───────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D        │
+│56.4d  0.024d/h  ·  all tabs                       │
+│Stash synced 2 min ago · read 1 min ago            │
+│57.5d                                              │
+│                                        ⢀⣀⣀⣠⣤⣤⣴⣶⣶⣾⣿│
+│                            ⢀⣀⣀⣠⣤⣤⣴⣶⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│                ⢀⣀⣀⣠⣤⣤⣴⣶⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│      ⣀⣠⣤⣤⣴⣶⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│      Jan 08                                 Jan 15│
+└───────────────────────────────────────────────────┘
+┌ Breakdown ────────────────────────────────────────┐
+│[Divines]  Percentage                              │
+│╭────╮       ╭────╮       ╭────╮       ╭────╮      │
+││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d │
+│╰────╯       ╰────╯       ╰────╯       ╰────╯      │
+│╭────╮       ╭────╮       ╭────╮       ╭────╮      │
+││ ◆  │ 5.3d  │ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c │
+│╰────╯       ╰────╯       ╰────╯       ╰────╯      │
+│╭────╮       ╭────╮       ╭────╮                   │
+││ ▭  │ 221c  │ ▣  │ 217c  │ ⚔  │ 2.4c              │
+│╰────╯       ╰────╯       ╰────╯                   │
+│                                                   │
+│                                                   │
+└───────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash                
+ Fragment Stash     Map Stash     Gem Stash          
+ Unique Stash     Delirium Stash     Essence Stash   
+[Tabs]  Snapshots                       PoE1  [PoE2] 
+[ / Search… ] [Filters] [Settings]                   
+                                             [⟳ Sync]
+┌ Items 28 ─────────────────────────────────────────┐
+│[x]   Name            Tab    Qty    Price   Total▼ │
+│───────────────────────────────────────────────────│
+│[x]  ▸Breach Splinter Fragm…  3,557    1.2c   10.4d│
+│[x]   Divine Orb      Curre…      7    394c      7d│
+│[x]   Simulacrum Spl… Fragm…    230    7.6c    4.4d│
+│[x]   Perfect Essenc… Essen…      4    345c    3.5d│
+│[x]   Uncut Skill Ge… Gem S…      5    236c      3d│
+│[x]   Greater Essenc… Essen…     14     78c    2.8d│
+│[x]   Liquid Emotion… Delir…     25     44c    2.8d│
+│[x]   Liquid Emotion… Delir…     69     16c    2.7d│
+│[x]   Artificer's Orb Curre…    103    7.9c    2.1d│
+│[x]   Thunderstorm -… Gem S…      2    382c    1.9d│
+│[x]   Orb of Annulme… Curre…     15     49c    1.9d│
+│[x]   Essence of the… Essen…     61     12c    1.8d│
+│[x]   Chaos Orb       Curre…    720      1c    1.8d│
+│[╭ Tracked tabs · 1/10 tracked ──────────────────╮d│
+│[│ League: ◀[Hardcore] ▶  2/2                    │d│
+│[│                                               │d│
+│[│ [x] $$$                      (CurrencyStash)  │d│
+│[│ [ ] Maps                     (MapStash)       │d│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│ │ Reading: $$$  ·  1 remove-only hidden         │ │
+│ │ [Save]  [x clear all]  [l next league]        │ │
+│ │ [h show remove-only]  [Esc close]             │ │
+│ ╰ ↑↓ · Space · Enter · Esc ─────────────────────╯ │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+└───────────────────────────────────────────────────┘
+stash-tui · source=mock · game=poe2 · league=Hardcor…

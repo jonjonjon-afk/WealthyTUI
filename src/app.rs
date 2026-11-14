@@ -201,6 +201,14 @@ pub enum Action {
     TrackerRefresh,
     /// Switch the session to a league by id (the tab list follows).
     TrackerSelectLeague(String),
+    /// Cycle the league list forwards/backwards and reload that league's tabs.
+    TrackerNextLeague,
+    TrackerPrevLeague,
+    /// Toggle the "(Remove-only)" filter in the tracker.
+    TrackerToggleRemoveOnly,
+    /// Mouse wheel over the tracker list.
+    TrackerScrollTarget,
+    TrackerScroll(i32),
     ToggleSettings,
     SettingsInput(char),
     SettingsBackspace,
@@ -639,11 +647,7 @@ impl AppState {
         } else if let Some(partial) = partial {
             self.set_message(partial.status_text(), now);
         } else if self.is_live() {
-            if self.site_sync && self.provider_warning.is_none() {
-                self.set_message("Wealthy Exile site sync completed", now);
-            } else {
-                self.set_message("Re-read Wealthy Exile's last sync", now);
-            }
+            self.set_message("Stash synced just now", now);
         } else {
             self.set_message("Synced just now", now);
         }
@@ -682,7 +686,7 @@ impl AppState {
         self.sync_throttle.record_success(now);
         self.set_message(
             format!(
-                "no new data from Wealthy Exile since {} (trigger a sync on wealthyexile.com)",
+                "no new data since {} (the stash has not changed)",
                 crate::timefmt::format_utc(taken_at)
             ),
             now,
@@ -758,6 +762,23 @@ impl AppState {
     pub fn selection_narrowed(&self) -> bool {
         !self.search.is_empty() || !self.excluded.is_empty() || self.filters.is_active()
     }
+}
+
+/// The next league id in the account's list, wrapping around.
+fn next_league(
+    leagues: &[crate::providers::ggg::LeagueOption],
+    current: &str,
+    delta: i32,
+) -> Option<String> {
+    if leagues.is_empty() {
+        return None;
+    }
+    let index = leagues
+        .iter()
+        .position(|league| league.id == current)
+        .unwrap_or(0) as i32;
+    let next = (index + delta).rem_euclid(leagues.len() as i32) as usize;
+    Some(leagues[next].id.clone())
 }
 
 fn next_choice<T: Clone + PartialEq>(
@@ -973,9 +994,10 @@ pub fn update(state: &mut AppState, action: Action) {
                     state.filters_open = false;
                     state.settings_open = false;
                     state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
-                    if state.tracker.tabs.is_empty() {
-                        // No tab list yet (fresh database): read it now instead of waiting for a
-                        // sync that needs a tracked tab first.
+                    // A tracker built from a synced snapshot only knows the tracked tabs. Fetch
+                    // the league's full list when this session has not read it yet; after a fetch
+                    // (or within the same session) the list is already complete.
+                    if !state.tracker_fetched && !state.tracker_loading {
                         state.tracker_refresh_requested = true;
                     }
                 }
@@ -1028,6 +1050,38 @@ pub fn update(state: &mut AppState, action: Action) {
             state.tracker_refresh_requested = true;
             state.set_message("Reading your leagues and tabs…", state.now);
         }
+        Action::TrackerNextLeague => {
+            state.pending_league = next_league(&state.leagues, &state.league, 1);
+            if state.pending_league.is_none() && state.leagues.is_empty() {
+                state.tracker_refresh_requested = true;
+                state.set_message("Reading your leagues…", state.now);
+            }
+        }
+        Action::TrackerPrevLeague => {
+            state.pending_league = next_league(&state.leagues, &state.league, -1);
+            if state.pending_league.is_none() && state.leagues.is_empty() {
+                state.tracker_refresh_requested = true;
+                state.set_message("Reading your leagues…", state.now);
+            }
+        }
+        Action::TrackerToggleRemoveOnly => {
+            state.tracker.toggle_remove_only();
+            let message = if state.tracker.hide_remove_only {
+                format!(
+                    "Hiding {} remove-only tab(s) — h shows them",
+                    state.tracker.hidden_count()
+                )
+            } else {
+                "Showing remove-only tabs".to_owned()
+            };
+            state.set_message(message, state.now);
+            state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
+        }
+        Action::TrackerScroll(delta) => {
+            state.tracker.scroll_by(delta, TRACKER_VISIBLE_ROWS);
+        }
+        // Registered only so wheel events can find the tracker list.
+        Action::TrackerScrollTarget => {}
         Action::TrackerSelectLeague(league) => {
             if state.tracker_loading {
                 state.set_message("Still reading the tab list…", state.now);
@@ -1184,9 +1238,9 @@ pub fn update(state: &mut AppState, action: Action) {
                         state.syncing = true;
                         state.status_error = None;
                         let message = if site_sync {
-                            "Triggering Wealthy Exile's site sync…"
+                            "Triggering a stash sync…"
                         } else if state.is_live() {
-                            "Re-reading Wealthy Exile's last sync…"
+                            "Reading the stash…"
                         } else {
                             "Syncing…"
                         };
@@ -1469,7 +1523,7 @@ mod tests {
     }
 
     #[test]
-    fn a_site_sync_success_reports_completion() {
+    fn a_live_success_reports_completion() {
         let mut state = state();
         state.source = "live".to_owned();
         state.site_sync = true;
@@ -1479,20 +1533,17 @@ mod tests {
         state.apply_sync_success(data, prices, History::default(), state.now, None, false);
         assert_eq!(
             state.status_message.as_deref(),
-            Some("Wealthy Exile site sync completed")
+            Some("Stash synced just now")
         );
     }
 
     #[test]
-    fn live_sync_says_it_re_reads_the_last_sync() {
+    fn a_live_sync_says_it_is_reading_the_stash() {
         let mut state = state();
         state.source = "live".to_owned();
         state.now = 1_800_000_000_000;
         update(&mut state, Action::Sync);
-        assert_eq!(
-            state.status_message.as_deref(),
-            Some("Re-reading Wealthy Exile's last sync…")
-        );
+        assert_eq!(state.status_message.as_deref(), Some("Reading the stash…"));
         assert!(state.pending_sync);
     }
 
@@ -1507,9 +1558,7 @@ mod tests {
         state.apply_sync_no_new_data(data, prices, 7, now - 3_600_000, now);
         assert_eq!(
             state.status_message.as_deref(),
-            Some(
-                "no new data from Wealthy Exile since 2027-01-15 07:00 (trigger a sync on wealthyexile.com)"
-            )
+            Some("no new data since 2027-01-15 07:00 (the stash has not changed)")
         );
         assert_eq!(state.visible_total_divines(), before);
         assert_eq!(state.snapshot_id, 7);

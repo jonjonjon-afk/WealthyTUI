@@ -10,7 +10,7 @@ import time
 OUT = sys.argv[1] if len(sys.argv) > 1 else "docs/evidence"
 BINARY = sys.argv[2] if len(sys.argv) > 2 else "./target/debug/stash-tui"
 CASES = [
-    ("auth", "Session expired"),
+    ("auth", "Path of Exile login required"),
     ("ratelimit", "Rate limited"),
     ("timeout", "Sync timed out"),
     ("malformed", "Could not read stash data"),

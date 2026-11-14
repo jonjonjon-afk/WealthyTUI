@@ -6,7 +6,7 @@ expression: screen
 │VIEWING SNAPSHOT 2027-01-14 08:00 · read-only    ││[Divines]  Percentage                                    │
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││╭────╮                                                   │
 │1d  n/a  ·  snapshot (read-only)                 │││ ◉  │ 394c                                              │
-│Synced 2 min ago · read 1 min ago                ││╰────╯                                                   │
+│Stash synced 2 min ago · read 1 min ago          ││╰────╯                                                   │
 │n/a — need at least 2 snapshots in this range    ││                                                         │
 │                                                 ││                                                         │
 │                                                 ││                                                         │

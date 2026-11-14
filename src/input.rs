@@ -30,16 +30,8 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
             KeyCode::Char(' ') => Some(Action::TrackerToggleCursor),
             KeyCode::Char('x') => Some(Action::TrackerClear),
             KeyCode::Char('r') => Some(Action::TrackerRefresh),
-            KeyCode::Char('l') => {
-                let leagues = state.leagues.clone();
-                let next = leagues
-                    .iter()
-                    .position(|league| league.id == state.league)
-                    .map(|index| (index + 1) % leagues.len().max(1))
-                    .and_then(|index| leagues.get(index))
-                    .map(|league| league.id.clone());
-                next.map(Action::TrackerSelectLeague)
-            }
+            KeyCode::Char('l') => Some(Action::TrackerNextLeague),
+            KeyCode::Char('h') => Some(Action::TrackerToggleRemoveOnly),
             KeyCode::Enter => Some(Action::TrackerSave),
             _ => None,
         };
@@ -185,6 +177,16 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
                 };
                 crate::app::update(state, action);
             }
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::TrackerScrollTarget) =>
+        {
+            crate::app::update(state, Action::TrackerScroll(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::TrackerScrollTarget) =>
+        {
+            crate::app::update(state, Action::TrackerScroll(-3));
         }
         MouseEventKind::ScrollDown
             if hits.contains_action(mouse.column, mouse.row, &Action::ScrollTarget) =>

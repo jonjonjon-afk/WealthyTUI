@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
 │56.4d  0.024d/h  ·  all tabs                     ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
-│Synced 2 min ago · read 1 min ago                │││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d       │
+│Stash synced 2 min ago · read 1 min ago          │││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d       │
 │57.5d                                            ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
 │                                                 ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
 │                                            ⢀⣠⣤⣶⣾│││ ◆  │ 5.3d  │ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c       │
@@ -42,25 +42,25 @@ expression: screen
 │[x]   Chaos Orb                                                       Currency …     720        1c      1.8d│
 │[x]   Harvest Scarab of Doubling                                      Fragment …       4      142c      1.4d│
 │[x]   Waystone (Tier 15)                                              Map Stash       28       19c      1.4d│
-│[x]   Regal Orb                                                       Currency …     308      1.5c      1.2d│
-│[x]   Exalted Orb ╭ Tracked tabs · 2/10 tracked ─────────────────────────────────────────╮    0.6c      1.2d│
-│[x]   Prismatic Ca│ League: [Forbidden Rites]                                            │     81c        1d│
-│[x]   Precursor Ta│                                                                      │    119c      357c│
-│[x]   Expedition L│ [x] $$$                                             (CurrencyStash)  │     60c      242c│
-│[x]   The Journali│ [ ] Maps                                            (MapStash)       │    221c      221c│
-│[x]   Morior Invic│ [x] Gems                                            (GemStash)       │    201c      201c│
-│[x]   Rogue's Mark│ [ ] Uniques                                         (PremiumStash)   │ 0.0059c      163c│
+│[x]   Regal Orb   ╭ Tracked tabs · 2/10 tracked ─────────────────────────────────────────╮    1.5c      1.2d│
+│[x]   Exalted Orb │ League: ◀[Forbidden Rites] ▶  (press l to read leagues)              │    0.6c      1.2d│
+│[x]   Prismatic Ca│                                                                      │     81c        1d│
+│[x]   Precursor Ta│ [x] $$$                                             (CurrencyStash)  │    119c      357c│
+│[x]   Expedition L│ [ ] Maps                                            (MapStash)       │     60c      242c│
+│[x]   The Journali│ [x] Gems                                            (GemStash)       │    221c      221c│
+│[x]   Morior Invic│ [ ] Uniques                                         (PremiumStash)   │    201c      201c│
+│[x]   Rogue's Mark│                                                                      │ 0.0059c      163c│
 │[x]   Scroll of Wi│                                                                      │    0.2c      140c│
 │[x]   Uncut Suppor│                                                                      │     35c      139c│
 │[x]   Chromatic Or│                                                                      │    4.2c       81c│
 │[x]   The Three Dr│                                                                      │    7.8c       16c│
 │[x]   Widowhail   │                                                                      │    0.6c      2.4c│
 │                  │                                                                      │                  │
+│                  │                                                                      │                  │
 │                  │ Reading: $$$, Gems                                                   │                  │
-│                  │ [Save]  [Clear all]  [Close]                                         │                  │
-│                  │                                                                      │                  │
-│                  │                                                                      │                  │
-│                  ╰ ↑↓ move · Space toggle · Enter save · l league · x all · Esc close ──╯                  │
+│                  │ [Save]  [x clear all]  [l next league]                               │                  │
+│                  │ [h show remove-only]  [Esc close]                                    │                  │
+│                  ╰ ↑↓ move · Space toggle · Enter save · Esc close ─────────────────────╯                  │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

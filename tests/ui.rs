@@ -709,7 +709,7 @@ fn chart_exclusion_note_and_single_synced_line() {
         "{screen}"
     );
     assert_eq!(
-        screen.matches("Synced ").count(),
+        screen.matches("synced ").count(),
         1,
         "no duplicate synced label"
     );
@@ -990,7 +990,7 @@ fn live_state_shows_both_clocks_and_the_re_read_hint() {
     assert!(screen.contains("synced 1 h ago"), "{screen}");
     assert!(screen.contains("read 1 min ago"), "{screen}");
     assert!(
-        screen.contains("k tabs · s sync"),
+        screen.contains("[k tabs]"),
         "the live view shows the key help: {screen}"
     );
 }
@@ -1447,18 +1447,13 @@ fn the_tracker_shows_the_league_row_and_the_league_buttons() {
     state.tracker_open = true;
     let (screen, hits) = render(&state, 110, 100);
     assert!(screen.contains("League:"), "{screen}");
-    assert!(screen.contains("[Covens ●]"), "{screen}");
-    assert!(screen.contains(" Standard "), "{screen}");
-    assert!(
-        hits.iter()
-            .any(|(_, action)| *action == Action::TrackerSelectLeague("Standard".to_owned())),
-        "clicking a league switches to it"
-    );
-    assert!(
-        hits.iter()
-            .any(|(_, action)| *action == Action::TrackerSelectLeague("Covens".to_owned())),
-        "the current league is clickable too"
-    );
+    assert!(screen.contains("◀[Covens] ▶  2/2"), "{screen}");
+    for action in [Action::TrackerPrevLeague, Action::TrackerNextLeague] {
+        assert!(
+            hits.iter().any(|(_, hit)| *hit == action),
+            "missing clickable {action:?}"
+        );
+    }
 }
 
 #[test]
@@ -1479,4 +1474,173 @@ fn the_tracker_explains_a_missing_tab_list_and_offers_a_read_button() {
     state.tracker_loading = true;
     let (screen, _) = render(&state, 110, 100);
     assert!(screen.contains("Reading the tab list"), "{screen}");
+}
+
+#[test]
+fn the_wheel_over_the_tracker_scrolls_the_tracker_not_the_table() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+    let mut state = state_for(Source::Mock);
+    let many: Vec<(String, String, String)> = (0..40)
+        .map(|index| {
+            (
+                format!("tab{index}"),
+                format!("Tab {index}"),
+                "NormalStash".to_owned(),
+            )
+        })
+        .collect();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(&many, &[]);
+    state.tracker_open = true;
+    let table_before = state.scroll;
+    let (_, hits) = render(&state, 110, 100);
+    let rect = hits
+        .iter()
+        .find(|(_, action)| *action == Action::TrackerScrollTarget)
+        .map(|(rect, _)| *rect)
+        .expect("the tracker list is a scroll target");
+    let mouse = MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: rect.x + 2,
+        row: rect.y + 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    stash_tui::input::handle_mouse(&mut state, mouse, &hits);
+    assert_eq!(
+        state.scroll, table_before,
+        "the table behind must not scroll"
+    );
+    assert_eq!(state.tracker.scroll, 3, "the tracker list scrolls");
+}
+
+#[test]
+fn the_league_shortcut_cycles_and_the_popup_has_clickable_actions() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut state = state_for(Source::Mock);
+    state.leagues = vec![
+        stash_tui::providers::ggg::LeagueOption {
+            id: "Standard".to_owned(),
+            name: "Standard".to_owned(),
+            current: true,
+        },
+        stash_tui::providers::ggg::LeagueOption {
+            id: "Hardcore".to_owned(),
+            name: "Hardcore".to_owned(),
+            current: false,
+        },
+    ];
+    state.league = "Standard".to_owned();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[(
+            "a".to_owned(),
+            "Currency".to_owned(),
+            "CurrencyStash".to_owned(),
+        )],
+        &[],
+    );
+    state.tracker_open = true;
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("League: ◀[Standard] ▶"), "{screen}");
+    assert!(screen.contains("[l next league]"), "{screen}");
+    assert!(screen.contains("[h show remove-only]"), "{screen}");
+    for action in [
+        Action::TrackerNextLeague,
+        Action::TrackerToggleRemoveOnly,
+        Action::TrackerSave,
+        Action::ToggleTabTracker,
+    ] {
+        assert!(
+            hits.iter().any(|(_, hit)| *hit == action),
+            "missing clickable {action:?}"
+        );
+    }
+    stash_tui::input::handle_key(
+        &mut state,
+        KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
+    );
+    assert_eq!(state.pending_league.as_deref(), Some("Hardcore"));
+}
+
+#[test]
+fn remove_only_tabs_are_hidden_by_default_and_h_shows_them() {
+    let mut state = state_for(Source::Mock);
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[
+            (
+                "a".to_owned(),
+                "Currency".to_owned(),
+                "CurrencyStash".to_owned(),
+            ),
+            (
+                "b".to_owned(),
+                "Old (Remove-only)".to_owned(),
+                "NormalStash".to_owned(),
+            ),
+        ],
+        &[],
+    );
+    assert_eq!(state.tracker.tabs.len(), 1);
+    assert_eq!(state.tracker.hidden_count(), 1);
+    stash_tui::app::update(&mut state, Action::TrackerToggleRemoveOnly);
+    assert_eq!(state.tracker.tabs.len(), 2);
+    assert_eq!(state.tracker.hidden_count(), 0);
+}
+
+#[test]
+fn tracker_popup_fits_the_narrow_terminal() {
+    let mut state = state_for(Source::Mock);
+    state.leagues = vec![
+        stash_tui::providers::ggg::LeagueOption {
+            id: "Standard".to_owned(),
+            name: "Standard".to_owned(),
+            current: false,
+        },
+        stash_tui::providers::ggg::LeagueOption {
+            id: "Hardcore".to_owned(),
+            name: "Hardcore".to_owned(),
+            current: true,
+        },
+    ];
+    state.league = "Hardcore".to_owned();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[
+            ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
+            ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
+            (
+                "c".to_owned(),
+                "Old (Remove-only)".to_owned(),
+                "NormalStash".to_owned(),
+            ),
+        ],
+        &["a".to_owned()],
+    );
+    state.tracker_open = true;
+    let (screen, _) = render(&state, 53, 116);
+    insta::assert_snapshot!("tracker_53x116", screen);
+}
+
+#[test]
+fn tracking_ten_tabs_keeps_the_rest_of_the_list_visible() {
+    let mut state = state_for(Source::Mock);
+    let many: Vec<(String, String, String)> = (0..20)
+        .map(|index| {
+            (
+                format!("tab{index}"),
+                format!("Tab {index}"),
+                "NormalStash".to_owned(),
+            )
+        })
+        .collect();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(&many, &[]);
+    state.tracker_open = true;
+    for index in 0..10 {
+        stash_tui::app::update(&mut state, Action::TrackerToggleRow(index));
+    }
+    assert_eq!(state.tracker.tracked_count(), 10);
+    assert_eq!(state.tracker.tabs.len(), 20, "the list is not truncated");
+    let (screen, _) = render(&state, 110, 100);
+    assert!(
+        screen.contains("Tab 10"),
+        "rows after the tenth stay visible: {screen}"
+    );
+    assert!(screen.contains("Tab 11"), "{screen}");
 }
