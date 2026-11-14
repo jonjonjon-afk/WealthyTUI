@@ -263,8 +263,52 @@ fn the_live_source_fails_loudly_and_without_writing_data() {
 }
 
 #[test]
+fn the_default_source_is_the_official_api_and_needs_a_login() {
+    // No --source: the default is now the official API, so a fresh config has no token.
+    let dir = TempDir::new().expect("tempdir");
+    let db = dir.path().join("test.sqlite3");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .arg("--db")
+        .arg(&db)
+        .arg("--league")
+        .arg("Standard")
+        .arg("--dump")
+        .env_remove("GGG_API_CONTACT")
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("stash-tui auth oauth login"),
+        "the error must point at the OAuth login: {stderr}"
+    );
+    assert!(!db.exists(), "a failed provider must not create a database");
+}
+
+#[test]
+fn the_site_sync_flag_is_rejected_for_the_official_source() {
+    let dir = TempDir::new().expect("tempdir");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .args([
+            "--db",
+            "/tmp/should-not-exist.sqlite3",
+            "--no-site-sync",
+            "--dump",
+        ])
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("--no-site-sync"), "{stderr}");
+}
+
+#[test]
 fn demo_history_is_rejected_for_real_sources() {
-    let (_dir, output) = run(&["--source", "live", "--demo-history", "30d", "--dump"]);
+    let (_dir, output) = run(&["--source", "ggg", "--demo-history", "30d", "--dump"]);
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(

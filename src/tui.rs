@@ -34,7 +34,7 @@ fn unsupported_game_note(source: &str, game: Game) -> Option<&'static str> {
         }
         ("poe1", Game::Poe2) => Some("The poe1 fixture is PoE1-only; use --source mock for PoE2"),
         ("ggg", Game::Poe2) => {
-            Some("The official GGG stash API exposes PoE1 stashes only; use --source live for PoE2")
+            Some("The official GGG stash API is PoE1-only; --source mock has offline PoE2 data")
         }
         _ => None,
     }
@@ -366,7 +366,10 @@ pub fn run(
                     },
                     now,
                 ),
-                SyncOutcome::Failed(error) => state.apply_sync_failure(error, now),
+                SyncOutcome::Failed(error) => {
+                    let error = crate::errors::SyncError::in_context(&state.source, error);
+                    state.apply_sync_failure(error, now)
+                }
                 SyncOutcome::Cancelled => state.syncing = false,
             }
         }

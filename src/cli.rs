@@ -19,7 +19,7 @@ pub struct Cli {
     pub game: GameArg,
 
     /// Where the data comes from.
-    #[arg(long, value_enum, default_value = "live")]
+    #[arg(long, value_enum, default_value = "ggg")]
     pub source: SourceArg,
 
     /// League id (for example "Forbidden Rites"). Defaults to the current league.
@@ -283,10 +283,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_live_poe1_with_a_seed() {
+    fn defaults_are_official_poe1_with_a_seed() {
         let cli = Cli::try_parse_from(["stash-tui"]).unwrap();
         assert_eq!(cli.game, GameArg::Poe1);
-        assert_eq!(cli.source, SourceArg::Live);
+        assert_eq!(cli.source, SourceArg::Ggg);
         assert_eq!(cli.seed, 1337);
         assert_eq!(cli.mock_items, 28);
         assert!(!cli.dump);

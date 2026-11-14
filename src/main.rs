@@ -432,7 +432,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
         bail!("--mock-items only works with --source mock");
     }
     if source == Source::Ggg && game != Game::Poe1 {
-        bail!("--source ggg is Path of Exile 1 only; use --source live for PoE2");
+        bail!(
+            "the official GGG stash API is Path of Exile 1 only; \
+             use --source mock for offline PoE2 data"
+        );
+    }
+    // The site-sync flag only ever applied to Wealthy Exile.
+    if cli.no_site_sync && source != Source::Live {
+        bail!("--no-site-sync only applies to --source live");
     }
     if cli
         .db

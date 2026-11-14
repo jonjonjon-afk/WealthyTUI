@@ -171,7 +171,7 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 
 | Flag | What it does |
 |---|---|
-| `--source mock\|poe1\|live\|ggg` | Where stash data comes from (default `live`) |
+| `--source ggg\|live\|poe1\|mock` | Where stash data comes from (default `ggg`, the official API) |
 | `--game poe1\|poe2` | Which game (default `poe1`) |
 | `--league <LEAGUE>` | Use a specific league instead of the source's current one |
 | `--db <PATH>` | Use a specific database file |
@@ -206,6 +206,12 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 | `ggg` | official GGG API (PoE1 only) | poe.ninja | Path of Exile and poe.ninja |
 
 Each source gets its own database under your platform's data directory unless you pass `--db`.
+
+**The official source is the default.** With no flags, `stash-tui` uses `--source ggg` and reads only
+the tabs you track (press `T`). A fresh install has nothing tracked, so it shows instructions
+instead of reading anything; choose up to 10 tabs once and every later sync is a handful of
+requests. `--game poe2` is not available on this source (GGG exposes PoE1 stashes only); use
+`--source mock` to explore PoE2 offline.
 
 **Official GGG OAuth source (experimental)**
 

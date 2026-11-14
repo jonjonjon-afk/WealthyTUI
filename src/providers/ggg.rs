@@ -572,7 +572,12 @@ fn classify_status(
             provider,
             retry_after_secs: retry_after.unwrap_or(0),
         }),
-        500..=599 => Some(ProviderError::Server { provider, status }),
+        // The official API constant is clearer than a provider-specific field, and the
+        // sync maps it to `SyncError::ApiServer` for the user-facing text.
+        500..=599 => Some(ProviderError::Server {
+            provider: "pathofexile",
+            status,
+        }),
         _ => None,
     }
 }
@@ -1110,7 +1115,10 @@ mod tests {
         ));
         assert!(matches!(
             error_for(500, "", None),
-            ProviderError::Server { status: 500, .. }
+            ProviderError::Server {
+                provider: "pathofexile",
+                status: 500
+            }
         ));
         assert!(matches!(
             error_for(200, "not json", None),

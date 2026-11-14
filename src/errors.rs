@@ -38,6 +38,17 @@ pub enum SyncError {
 }
 
 impl SyncError {
+    /// Replace a failure whose text names the wrong source with the right one.
+    ///
+    /// Providers map their HTTP failures into the same variants; the official API's 5xx must not
+    /// read "Wealthy Exile server error" when the user is on `--source ggg`.
+    pub fn in_context(source: &str, error: SyncError) -> SyncError {
+        match (source, &error) {
+            ("ggg", SyncError::Server(status)) => SyncError::ApiServer(*status),
+            _ => error,
+        }
+    }
+
     /// Sample values used by the documentation test. Keep one per variant.
     pub fn all() -> Vec<SyncError> {
         vec![
@@ -240,6 +251,22 @@ mod tests {
             );
             assert!(!error.advice().is_empty());
         }
+    }
+
+    #[test]
+    fn official_api_errors_are_named_after_the_official_api() {
+        // A 5xx from the official source must not read "Wealthy Exile server error".
+        let text = SyncError::in_context("ggg", SyncError::Server(502)).status_text();
+        assert_eq!(text, "Path of Exile API server error (HTTP 502)");
+        assert_eq!(
+            SyncError::in_context("live", SyncError::Server(502)).status_text(),
+            "Wealthy Exile server error (HTTP 502)"
+        );
+        assert_eq!(
+            SyncError::in_context("ggg", SyncError::Timeout).status_text(),
+            SyncError::Timeout.status_text(),
+            "other variants are unchanged"
+        );
     }
 
     #[test]
