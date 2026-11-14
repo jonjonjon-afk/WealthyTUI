@@ -188,6 +188,17 @@ pub enum Action {
     SearchInput(char),
     SearchBackspace,
     ToggleFilters,
+    /// Open/close the tab tracker popup.
+    ToggleTabTracker,
+    /// Move the tab tracker cursor or scroll it.
+    TrackerMove(i32),
+    TrackerToggleCursor,
+    /// Toggle one row of the tracker list by index (mouse).
+    TrackerToggleRow(usize),
+    TrackerClear,
+    TrackerSave,
+    /// Toggle tracking for a tab by its provider id (tab chips).
+    TrackerToggleTab(String),
     ToggleSettings,
     SettingsInput(char),
     SettingsBackspace,
@@ -268,6 +279,11 @@ impl LoginUi {
     }
 }
 
+/// Rows the tracker list shows at once (the popup scrolls beyond this).
+pub const TRACKER_VISIBLE_ROWS: usize = 12;
+/// Status text when the user tries to track an eleventh tab.
+pub const TRACKER_FULL_MESSAGE: &str = "At most 10 tabs can be tracked — untick one first";
+
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub data: StashData,
@@ -292,6 +308,12 @@ pub struct AppState {
     pub hovered_breakdown: Option<String>,
     /// Chart column under the mouse, if any.
     pub hovered_chart: Option<ChartHover>,
+    /// Tabs the user can track for this league and which are selected. Rebuilt when the synced tab
+    /// list changes.
+    pub tracker: crate::tabs::TabTracker,
+    pub tracker_open: bool,
+    /// Set after Save so the I/O loop persists the selection and starts a sync.
+    pub pending_tracker_save: bool,
     /// Minimum stack value in chaos sent to Wealthy Exile's sync. `None` uses the site's value.
     pub price_threshold: Option<f64>,
     /// Set after Save/Clear so the I/O loop persists the value and updates the sync config.
@@ -377,6 +399,9 @@ impl AppState {
             row_cursor: 0,
             hovered_breakdown: None,
             hovered_chart: None,
+            tracker: crate::tabs::TabTracker::default(),
+            tracker_open: false,
+            pending_tracker_save: false,
             price_threshold: None,
             pending_settings: false,
             settings_open: false,
@@ -1055,11 +1080,67 @@ pub fn update(state: &mut AppState, action: Action) {
                 };
             }
         }
+        Action::ToggleTabTracker => {
+            if state.is_historical() {
+                state.set_message("Tracking is disabled while viewing a snapshot", state.now);
+            } else {
+                state.tracker_open = !state.tracker_open;
+                state.search_focused = false;
+                if state.tracker_open {
+                    state.filters_open = false;
+                    state.settings_open = false;
+                    state.session_prompt = None;
+                    state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
+                }
+            }
+        }
+        Action::TrackerMove(delta) => {
+            state.tracker.move_cursor(delta);
+            state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
+        }
+        Action::TrackerToggleCursor => match state.tracker.toggle_cursor() {
+            Some(crate::tabs::TrackError::Full) => {
+                state.set_message(TRACKER_FULL_MESSAGE, state.now);
+            }
+            Some(crate::tabs::TrackError::Cleared) => {}
+            None => {}
+        },
+        Action::TrackerToggleRow(index) => {
+            state.tracker.cursor_to(index);
+            state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
+            if let Some(crate::tabs::TrackError::Full) = state.tracker.toggle(index) {
+                state.set_message(TRACKER_FULL_MESSAGE, state.now);
+            }
+        }
+        Action::TrackerClear => {
+            state.tracker.clear();
+            state.set_message("Tracking cleared — syncs read every tab again", state.now);
+        }
+        Action::TrackerSave => {
+            if state.tracker_open {
+                state.pending_tracker_save = true;
+                state.tracker_open = false;
+                let summary = state.tracker.summary();
+                state.set_message(format!("Saving tracked tabs ({summary})…"), state.now);
+            }
+        }
+        Action::TrackerToggleTab(id) => match state.tracker.toggle_id(&id) {
+            Some(crate::tabs::TrackError::Full) => {
+                state.set_message(TRACKER_FULL_MESSAGE, state.now);
+            }
+            Some(crate::tabs::TrackError::Cleared) => {}
+            None => {
+                state.pending_tracker_save = true;
+                let summary = state.tracker.summary();
+                state.set_message(format!("Tracked tabs: {summary}"), state.now);
+            }
+        },
         Action::ToggleSettings => {
             state.settings_open = !state.settings_open;
             state.search_focused = false;
             if state.settings_open {
                 state.filters_open = false;
+                state.tracker_open = false;
                 state.settings_input = state
                     .price_threshold
                     .map(|value| format!("{value}"))

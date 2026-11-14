@@ -111,6 +111,17 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
     );
     state.site_sync = previous.site_sync;
     state.price_threshold = previous.price_threshold;
+    let available: Vec<(String, String, String)> = state
+        .data
+        .tabs
+        .iter()
+        .map(|tab| (tab.id.clone(), tab.name.clone(), String::new()))
+        .collect();
+    let stored: Vec<String> = store
+        .tracked_tabs(game, &state.league)
+        .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
+        .unwrap_or_default();
+    state.tracker = crate::tabs::TabTracker::from_tabs(&available, &stored);
     state
 }
 
@@ -157,7 +168,7 @@ pub fn run(
     state: &mut AppState,
     hits: &mut HitRegistry<Action>,
     icons: &mut IconRuntime,
-    store: &Store,
+    store: &mut Store,
     config: SyncConfig,
     login_config: ZenLoginConfig,
 ) -> io::Result<()> {
@@ -166,7 +177,60 @@ pub fn run(
     let mut login_handle: Option<LoginHandle> = None;
     loop {
         icons.poll();
-        load_pending_snapshot(state, store);
+        load_pending_snapshot(state, &*store);
+
+        if state.pending_tracker_save {
+            state.pending_tracker_save = false;
+            let tabs = state.tracker.to_stash_tabs();
+            let game = state.game;
+            let league = state.league.clone();
+            match store.set_tracked_tabs(game, &league, &tabs) {
+                Ok(()) => {
+                    config.request.tabs = if tabs.is_empty() {
+                        None
+                    } else {
+                        Some(tabs.iter().map(|tab| tab.id.clone()).collect())
+                    };
+                    let summary = state.tracker.summary();
+                    state.set_message(
+                        format!("Tracked tabs saved ({summary})"),
+                        crate::SystemClock.now(),
+                    );
+                    if !state.syncing {
+                        state.pending_sync = true;
+                        state.syncing = true;
+                        state.set_message("Syncing the tracked tabs…", crate::SystemClock.now());
+                    }
+                }
+                Err(error) => {
+                    state.status_error = Some(format!("Could not save tracked tabs: {error}"));
+                }
+            }
+        }
+
+        // Keep the tracker in step with the synced tab list and the stored selection. Runs after
+        // a save so the just-saved choice is what stays visible.
+        let available: Vec<(String, String, String)> = state
+            .data
+            .tabs
+            .iter()
+            .map(|tab| (tab.id.clone(), tab.name.clone(), String::new()))
+            .collect();
+        let differs = available.len() != state.tracker.tabs.len()
+            || available
+                .iter()
+                .zip(state.tracker.tabs.iter())
+                .any(|((id, name, _), tracked)| tracked.id != *id || tracked.name != *name);
+        if differs {
+            let stored: Vec<String> = store
+                .tracked_tabs(state.game, &state.league)
+                .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
+                .unwrap_or_default();
+            let previous_cursor = state.tracker.cursor;
+            state.tracker = crate::tabs::TabTracker::from_tabs(&available, &stored);
+            state.tracker.cursor_to(previous_cursor);
+        }
+
         if state.pending_settings {
             state.pending_settings = false;
             let value = state.price_threshold.map(|value| value.to_string());
@@ -180,7 +244,7 @@ pub fn run(
 
         if let Some(game) = state.pending_game.take() {
             let now = crate::SystemClock.now();
-            let new_state = state_for_game(store, state, game, now);
+            let new_state = state_for_game(&*store, state, game, now);
             let has_snapshot = new_state.snapshot_id != 0 || !new_state.data.items.is_empty();
             let league = new_state.league.clone();
             *state = new_state;

@@ -705,6 +705,19 @@ fn run(cli: Cli) -> Result<ExitCode> {
         },
     };
 
+    // Seed the tracker from the stored selection and the tabs in the current data, so the popup
+    // works before the first sync with an explicit league.
+    let available: Vec<(String, String, String)> = data
+        .tabs
+        .iter()
+        .map(|tab| (tab.id.clone(), tab.name.clone(), String::new()))
+        .collect();
+    let stored_tracks: Vec<String> = store
+        .tracked_tabs(game, &league)?
+        .into_iter()
+        .map(|tab| tab.id)
+        .collect();
+    let tracker = stash_tui::tabs::TabTracker::from_tabs(&available, &stored_tracks);
     let points: Vec<_> = store.points(game, &league)?;
     let tab_points = store.tab_points(game, &league)?;
     let mut state = AppState::new(
@@ -727,6 +740,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     );
     state.site_sync = site_sync;
     state.price_threshold = price_threshold;
+    state.tracker = tracker;
     if let Some(error) = initial_error {
         state.status_error = Some(error.status_text());
         if error == SyncError::AuthExpired {
@@ -763,7 +777,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         &mut state,
         &mut hits,
         &mut icons,
-        &store,
+        &mut store,
         sync_config,
         login_config,
     );

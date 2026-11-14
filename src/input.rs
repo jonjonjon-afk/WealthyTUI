@@ -35,6 +35,26 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
+    if state.tracker_open {
+        let action = match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => Some(Action::ToggleTabTracker),
+            KeyCode::Down | KeyCode::Char('j') => Some(Action::TrackerMove(1)),
+            KeyCode::Up | KeyCode::Char('k') => Some(Action::TrackerMove(-1)),
+            KeyCode::PageDown => Some(Action::TrackerMove(10)),
+            KeyCode::PageUp => Some(Action::TrackerMove(-10)),
+            KeyCode::Home => Some(Action::TrackerMove(-100_000)),
+            KeyCode::End => Some(Action::TrackerMove(100_000)),
+            KeyCode::Char(' ') => Some(Action::TrackerToggleCursor),
+            KeyCode::Char('x') => Some(Action::TrackerClear),
+            KeyCode::Enter => Some(Action::TrackerSave),
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
     if state.settings_open {
         let action = match key.code {
             KeyCode::Esc => Some(Action::ToggleSettings),
@@ -95,6 +115,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char('/') => Some(Action::FocusSearch),
         KeyCode::Char('f') => Some(Action::ToggleFilters),
         KeyCode::Char('t') => Some(Action::ToggleSettings),
+        KeyCode::Char('T') => Some(Action::ToggleTabTracker),
         KeyCode::Char('m') => Some(Action::SetChartMode(match state.chart_mode {
             ChartMode::Total => ChartMode::Hourly,
             ChartMode::Hourly => ChartMode::Total,

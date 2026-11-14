@@ -126,6 +126,9 @@ pub fn render(
     if state.settings_open {
         render_settings(state, hits, frame, area);
     }
+    if state.tracker_open {
+        render_tracker(state, hits, frame, area);
+    }
     if state.session_prompt.is_some() {
         render_session_prompt(state, hits, frame, area);
     }
@@ -157,6 +160,17 @@ fn settings_popup_rect(area: Rect) -> Rect {
     )
 }
 
+/// The tab tracker: wide enough for long tab names, tall enough for the visible rows plus the
+/// title, the footer and the action line.
+fn tracker_popup_rect(area: Rect) -> Rect {
+    let rows = (crate::app::TRACKER_VISIBLE_ROWS as u16).min(area.height.saturating_sub(10));
+    centered_popup(
+        area,
+        area.width.saturating_sub(4).clamp(44, 72),
+        (rows + 6).min(area.height),
+    )
+}
+
 fn session_popup_rect(area: Rect) -> Option<Rect> {
     let width = area.width.saturating_sub(6).clamp(48, 80);
     let height = 16u16.min(area.height.saturating_sub(2));
@@ -171,6 +185,9 @@ fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     }
     if state.settings_open {
         rects.push(settings_popup_rect(area));
+    }
+    if state.tracker_open {
+        rects.push(tracker_popup_rect(area));
     }
     if state.session_prompt.is_some()
         && let Some(popup) = session_popup_rect(area)
@@ -190,6 +207,7 @@ fn render_breakdown_tooltip(
 ) {
     if state.filters_open
         || state.settings_open
+        || state.tracker_open
         || state.session_prompt.is_some()
         || state.status_error.is_some()
     {
@@ -1066,27 +1084,51 @@ struct Chip {
     selected: bool,
     colour: Option<Color>,
     action: Action,
+    /// True when this tab is in the tracked set (drawn underlined).
+    tracked: bool,
+    /// Provider tab id for the tracking toggle; `None` for the "All" chip.
+    tab_id: Option<String>,
 }
 
-fn chip_rows(state: &AppState, width: usize) -> Vec<Vec<(usize, u16)>> {
-    let mut chips = vec![Chip {
-        label: "All".to_owned(),
-        selected: state.selected_tab.is_none(),
-        colour: None,
-        action: Action::SelectTab(None),
-    }];
+fn chip(label: String, selected: bool, colour: Option<Color>, action: Action) -> Chip {
+    Chip {
+        label,
+        selected,
+        colour,
+        action,
+        tracked: false,
+        tab_id: None,
+    }
+}
+
+/// The chips in draw order. One source for `chip_rows` and `render_tabs` so hit rects line up.
+fn chip_list(state: &AppState) -> Vec<Chip> {
+    let mut chips = vec![chip(
+        "All".to_owned(),
+        state.selected_tab.is_none(),
+        None,
+        Action::SelectTab(None),
+    )];
     for tab in state.tabs() {
-        chips.push(Chip {
-            label: if tab.stale {
+        let mut entry = chip(
+            if tab.stale {
                 format!("{}*", tab.name)
             } else {
                 tab.name.clone()
             },
-            selected: state.selected_tab.as_deref() == Some(tab.name.as_str()),
-            colour: tab.colour.as_deref().and_then(parse_colour),
-            action: Action::SelectTab(Some(tab.name.clone())),
-        });
+            state.selected_tab.as_deref() == Some(tab.name.as_str()),
+            tab.colour.as_deref().and_then(parse_colour),
+            Action::SelectTab(Some(tab.name.clone())),
+        );
+        entry.tracked = state.tracker.is_tracked(&tab.id);
+        entry.tab_id = Some(tab.id.clone());
+        chips.push(entry);
     }
+    chips
+}
+
+fn chip_rows(state: &AppState, width: usize) -> Vec<Vec<(usize, u16)>> {
+    let chips = chip_list(state);
 
     let mut rows: Vec<Vec<(usize, u16)>> = Vec::new();
     let mut row: Vec<(usize, u16)> = Vec::new();
@@ -1127,25 +1169,8 @@ fn render_tabs(
     area: Rect,
     rows: &[Vec<(usize, u16)>],
 ) {
-    // Rebuild the same chip order as `chip_rows`.
-    let mut chips = vec![Chip {
-        label: "All".to_owned(),
-        selected: state.selected_tab.is_none(),
-        colour: None,
-        action: Action::SelectTab(None),
-    }];
-    for tab in state.tabs() {
-        chips.push(Chip {
-            label: if tab.stale {
-                format!("{}*", tab.name)
-            } else {
-                tab.name.clone()
-            },
-            selected: state.selected_tab.as_deref() == Some(tab.name.as_str()),
-            colour: tab.colour.as_deref().and_then(parse_colour),
-            action: Action::SelectTab(Some(tab.name.clone())),
-        });
-    }
+    // Same chip order as `chip_rows`, from the same source.
+    let chips = chip_list(state);
 
     for (row_index, row) in rows.iter().enumerate() {
         let y = area.y + row_index as u16;
@@ -1168,13 +1193,49 @@ fn render_tabs(
             if chip.selected {
                 style = style.add_modifier(Modifier::BOLD);
             }
+            if chip.tracked {
+                style = style.add_modifier(Modifier::UNDERLINED);
+            }
             let text = pad_display(&label, *chip_width as usize);
             frame.render_widget(
                 Paragraph::new(Span::styled(text, style)),
                 Rect::new(x, y, *chip_width, 1),
             );
-            hits.push(Rect::new(x, y, *chip_width, 1), chip.action.clone());
+            // A tracked chip toggles tracking; every other chip selects the table filter.
+            let action = match (&chip.tab_id, chip.tracked) {
+                (Some(id), true) => Action::TrackerToggleTab(id.clone()),
+                _ => chip.action.clone(),
+            };
+            hits.push(Rect::new(x, y, *chip_width, 1), action);
             x += chip_width + 1;
+        }
+    }
+
+    // Tracking entry point on the left of the last chip row.
+    if let Some(first_row) = rows.last() {
+        let used: u16 = first_row
+            .iter()
+            .map(|(_, width)| width + 1)
+            .fold(0u16, |sum, width| sum.saturating_add(width));
+        let label = format!("[Track {}]", state.tracker.summary());
+        let width = display_width(&label) as u16;
+        if used + width <= area.width {
+            let x = area.x + used;
+            let style = if state.tracker_open {
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Cyan)
+            };
+            frame.render_widget(
+                Paragraph::new(Span::styled(label, style)),
+                Rect::new(x, area.y + rows.len() as u16 - 1, width, 1),
+            );
+            hits.push(
+                Rect::new(x, area.y + rows.len() as u16 - 1, width, 1),
+                Action::ToggleTabTracker,
+            );
         }
     }
 
@@ -1712,6 +1773,110 @@ fn render_settings(
             Rect::new(inner.x + inner.width.saturating_sub(7), inner.y + 5, 7, 1),
             Action::ToggleSettings,
         );
+    }
+}
+
+/// The tab tracker popup: every tab of the league with a checkbox, the cap counter and actions.
+fn render_tracker(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    // Clicking outside closes without saving.
+    hits.push(area, Action::ToggleTabTracker);
+    let rect = tracker_popup_rect(area);
+    frame.render_widget(Clear, rect);
+    let title = format!(" Tracked tabs · {} ", state.tracker.summary());
+    let block = Block::bordered()
+        .title(title)
+        .title_bottom(" ↑↓ move · Space toggle · Enter save · x all · Esc close ")
+        .border_style(Style::default().fg(Color::Cyan));
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+    if inner.width < 12 || inner.height < 4 {
+        return;
+    }
+
+    if state.tracker.tabs.is_empty() {
+        let lines = vec![
+            Line::from(Span::styled(
+                "No tabs are known for this league yet.",
+                Style::default().add_modifier(Modifier::BOLD),
+            )),
+            Line::from(""),
+            Line::from("Sync once so the tab list can be read, then reopen this list."),
+        ];
+        frame.render_widget(Paragraph::new(lines), inner);
+        return;
+    }
+
+    let footer = 2u16.min(inner.height);
+    let list_height = inner.height.saturating_sub(footer) as usize;
+    let mut tracker = state.tracker.clone();
+    tracker.clamp_scroll(list_height);
+    let width = inner.width as usize;
+    for (row, tab) in tracker
+        .tabs
+        .iter()
+        .enumerate()
+        .skip(tracker.scroll)
+        .take(list_height)
+    {
+        let y = inner.y + (row - tracker.scroll) as u16;
+        let marker = if tab.tracked { "[x]" } else { "[ ]" };
+        let kind = format!("({})", tab.kind);
+        let kind_width = display_width(&kind).min(width.saturating_sub(8));
+        let name_width = width.saturating_sub(4 + kind_width + 2);
+        let text = format!(
+            "{marker} {} {}",
+            pad_display(&truncate_display(&tab.name, name_width), name_width),
+            kind
+        );
+        let mut style = Style::default();
+        if tab.tracked {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        if row == tracker.cursor {
+            style = style.add_modifier(Modifier::REVERSED);
+        }
+        let row_rect = Rect::new(inner.x, y, inner.width, 1);
+        frame.render_widget(Paragraph::new(Span::styled(text, style)), row_rect);
+        hits.push(row_rect, Action::TrackerToggleRow(row));
+    }
+
+    let empty: String = if tracker.tracked_count() == 0 {
+        "Nothing tracked = read every tab on sync.".to_owned()
+    } else {
+        let names = tracker.tracked_names();
+        format!("Reading: {}", names.join(", "))
+    };
+    let footer_y = inner.y + inner.height - footer;
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            truncate_display(&empty, width),
+            Style::default().fg(Color::Gray),
+        )),
+        Rect::new(inner.x, footer_y, inner.width, 1),
+    );
+    let actions: [(&str, Action); 3] = [
+        ("[Save]", Action::TrackerSave),
+        ("[Clear all]", Action::TrackerClear),
+        ("[Close]", Action::ToggleTabTracker),
+    ];
+    let mut x = inner.x;
+    for (label, action) in actions {
+        let label_width = display_width(label) as u16;
+        if x + label_width > inner.x + inner.width {
+            break;
+        }
+        let action_rect = Rect::new(x, footer_y + 1, label_width, 1);
+        frame.render_widget(
+            Paragraph::new(Span::styled(label, Style::default().fg(Color::Cyan))),
+            action_rect,
+        );
+        hits.push(action_rect, action);
+        x += label_width + 2;
     }
 }
 

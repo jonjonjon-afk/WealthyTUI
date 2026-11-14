@@ -1396,3 +1396,129 @@ fn clicking_outside_the_filters_popup_closes_it() {
     stash_tui::input::handle_mouse(&mut state, mouse, &hits);
     assert!(!state.filters_open);
 }
+
+// ---- Tab tracker (step 2) ----
+
+#[test]
+fn the_tracker_popup_lists_the_tabs_and_toggles_tracking() {
+    let mut state = state_for(Source::Mock);
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[
+            ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
+            ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
+        ],
+        &[],
+    );
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::ToggleTabTracker);
+    assert!(state.tracker_open, "opening the tracker");
+    assert_eq!(state.tracker.tabs.len(), 2);
+
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("Tracked tabs"), "{screen}");
+    assert!(screen.contains("[ ] $$$"), "{screen}");
+    assert!(screen.contains("(CurrencyStash)"), "{screen}");
+
+    click_action(&mut state, &hits, &Action::TrackerToggleRow(0));
+    assert_eq!(state.tracker.tracked_count(), 1);
+    assert_eq!(state.tracker.cursor, 0, "clicking a row moves the cursor");
+
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("[x] $$$"), "{screen}");
+    assert!(screen.contains("1/10 tracked"), "{screen}");
+    assert!(screen.contains("Reading: $$$"), "{screen}");
+
+    click_action(&mut state, &hits, &Action::TrackerSave);
+    assert!(!state.tracker_open);
+    assert!(
+        state.pending_tracker_save,
+        "Save asks the I/O loop to persist"
+    );
+}
+
+#[test]
+fn the_tracker_cap_is_ten_tabs() {
+    let mut state = state_for(Source::Mock);
+    let available: Vec<(String, String, String)> = (0..12)
+        .map(|index| {
+            (
+                format!("tab{index}"),
+                format!("Tab {index}"),
+                "NormalStash".to_owned(),
+            )
+        })
+        .collect();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(&available, &[]);
+    for index in 0..10 {
+        stash_tui::app::update(&mut state, Action::TrackerToggleRow(index));
+    }
+    stash_tui::app::update(&mut state, Action::TrackerToggleRow(10));
+    assert_eq!(state.tracker.tracked_count(), 10);
+    assert_eq!(
+        state.status_message.as_deref(),
+        Some(stash_tui::app::TRACKER_FULL_MESSAGE)
+    );
+}
+
+#[test]
+fn the_keyboard_opens_and_edits_the_tracker() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut state = state_for(Source::Mock);
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[
+            ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
+            ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
+        ],
+        &[],
+    );
+    fn key(state: &mut AppState, code: KeyCode) {
+        stash_tui::input::handle_key(state, KeyEvent::new(code, KeyModifiers::NONE));
+    }
+    key(&mut state, KeyCode::Char('T'));
+    assert!(state.tracker_open);
+    key(&mut state, KeyCode::Down);
+    assert_eq!(state.tracker.cursor, 1);
+    key(&mut state, KeyCode::Char(' '));
+    assert_eq!(state.tracker.tracked_count(), 1);
+    key(&mut state, KeyCode::Char('x'));
+    assert_eq!(state.tracker.tracked_count(), 0);
+    key(&mut state, KeyCode::Char(' '));
+    key(&mut state, KeyCode::Enter);
+    assert!(!state.tracker_open);
+    assert!(state.pending_tracker_save);
+}
+
+#[test]
+fn tracked_chips_toggle_tracking_and_other_chips_filter() {
+    let mut state = state_for(Source::Mock);
+    let tab = state.tabs()[0].clone();
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[(tab.id.clone(), tab.name.clone(), String::new())],
+        std::slice::from_ref(&tab.id),
+    );
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::TrackerToggleTab(tab.id.clone()));
+    assert_eq!(state.tracker.tracked_count(), 0, "a tracked chip untracks");
+    assert!(state.pending_tracker_save);
+    assert_eq!(state.selected_tab, None, "the table filter did not change");
+}
+
+#[test]
+fn tracker_popup_110x100() {
+    let mut state = state_for(Source::Mock);
+    let available: Vec<(String, String, String)> = vec![
+        ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
+        ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
+        ("c".to_owned(), "Gems".to_owned(), "GemStash".to_owned()),
+        (
+            "d".to_owned(),
+            "Uniques".to_owned(),
+            "PremiumStash".to_owned(),
+        ),
+    ];
+    state.tracker =
+        stash_tui::tabs::TabTracker::from_tabs(&available, &["a".to_owned(), "c".to_owned()]);
+    state.tracker_open = true;
+    let (screen, _) = render(&state, 110, 100);
+    insta::assert_snapshot!("tracker_110x100", screen);
+}
