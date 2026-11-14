@@ -58,6 +58,8 @@ pub struct SyncConfig {
     pub preloaded_stash: Option<StashData>,
     /// Shared with the worker; used to interrupt a long site-sync wait.
     pub cancel: Option<Arc<AtomicBool>>,
+    /// Official GGG OAuth source configuration. Ignored by the other sources.
+    pub ggg: crate::providers::GggConfig,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -172,7 +174,7 @@ impl SyncThrottle {
             SyncError::RateLimited { retry_after } => {
                 self.retry_at = Some(now + i64::try_from(*retry_after).unwrap_or(60) * 1_000);
             }
-            SyncError::Server(_) | SyncError::Market(_) => {
+            SyncError::Server(_) | SyncError::Market(_) | SyncError::ApiServer(_) => {
                 let factor = 1u64 << self.backoff_step.min(6);
                 let delay = (BACKOFF_BASE * factor as u32).min(BACKOFF_MAX);
                 self.retry_at = Some(now + delay.as_millis() as i64);
@@ -181,6 +183,7 @@ impl SyncThrottle {
             SyncError::AuthExpired
             | SyncError::Timeout
             | SyncError::Malformed(_)
+            | SyncError::Forbidden(_)
             | SyncError::Empty
             | SyncError::PartialTabs { .. }
             | SyncError::Unavailable
@@ -419,6 +422,7 @@ pub fn run_sync(
         config.allow_sync_post,
         config.price_threshold,
         config.cancel.clone(),
+        config.ggg.clone(),
     ) {
         Ok(providers) => providers,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
@@ -587,7 +591,12 @@ impl From<crate::providers::ProviderError> for SyncError {
                 provider: "poe.ninja",
                 status,
             } => SyncError::Market(status),
+            ProviderError::Server {
+                provider: "pathofexile",
+                status,
+            } => SyncError::ApiServer(status),
             ProviderError::Server { status, .. } => SyncError::Server(status),
+            ProviderError::Forbidden { detail, .. } => SyncError::Forbidden(detail),
             ProviderError::Cancelled { .. } => SyncError::Unavailable,
         }
     }
@@ -713,6 +722,7 @@ mod tests {
             price_threshold: None,
             preloaded_stash: None,
             cancel: None,
+            ggg: crate::providers::GggConfig::default(),
         }
     }
 

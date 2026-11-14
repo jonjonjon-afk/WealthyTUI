@@ -42,18 +42,21 @@ mod tests {
         let mock = database_path(Source::Mock, None).unwrap();
         let poe1 = database_path(Source::Poe1, None).unwrap();
         let live = database_path(Source::Live, None).unwrap();
+        let ggg = database_path(Source::Ggg, None).unwrap();
         assert_ne!(mock, live);
         assert_ne!(mock, poe1);
         assert_ne!(poe1, live);
+        assert_ne!(ggg, live);
         assert_eq!(mock.file_name().unwrap(), "mock.sqlite3");
         assert_eq!(poe1.file_name().unwrap(), "poe1.sqlite3");
         assert_eq!(live.file_name().unwrap(), "live.sqlite3");
+        assert_eq!(ggg.file_name().unwrap(), "ggg.sqlite3");
     }
 
     #[test]
     fn override_wins_for_every_source() {
         let path = Path::new("/tmp/custom-stash.sqlite3");
-        for source in [Source::Mock, Source::Poe1, Source::Live] {
+        for source in [Source::Mock, Source::Poe1, Source::Live, Source::Ggg] {
             assert_eq!(database_path(source, Some(path)).unwrap(), path);
         }
     }

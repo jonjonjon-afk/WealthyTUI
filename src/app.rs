@@ -729,7 +729,13 @@ impl AppState {
         self.status_message = None;
         self.status_message_until = None;
         if error == SyncError::AuthExpired {
-            self.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+            if self.source == "ggg" {
+                self.status_error = Some(
+                    "Path of Exile login required — run `stash-tui auth oauth login`".to_owned(),
+                );
+            } else {
+                self.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+            }
         }
         self.sync_throttle.record_error(&error, now);
         if error != SyncError::AuthExpired {
@@ -1162,7 +1168,14 @@ pub fn update(state: &mut AppState, action: Action) {
             }
         }
         Action::OpenSessionPrompt => {
-            state.open_session_prompt("Update the Wealthy Exile session cookie.");
+            if state.source == "ggg" {
+                state.set_message(
+                    "Run `stash-tui auth oauth login` to sign in to Path of Exile",
+                    state.now,
+                );
+            } else {
+                state.open_session_prompt("Update the Wealthy Exile session cookie.");
+            }
         }
         Action::CloseSessionPrompt => {
             if state.login_running() {

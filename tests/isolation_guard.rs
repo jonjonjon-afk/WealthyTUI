@@ -31,6 +31,7 @@ fn the_test_process_resolves_config_and_home_under_a_temp_dir() {
     for path in [
         stash_tui::credentials::default_config_path(),
         stash_tui::credentials::default_cookie_path(),
+        stash_tui::oauth::default_token_path(),
     ]
     .into_iter()
     .flatten()

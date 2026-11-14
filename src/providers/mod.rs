@@ -5,11 +5,13 @@
 //! data.
 
 pub mod fixture;
+pub mod ggg;
 pub mod mock;
 pub mod poeninja;
 pub mod wealthy;
 
 pub use fixture::Poe1FixtureProvider;
+pub use ggg::{GggConfig, GggProvider};
 pub use mock::MockProvider;
 
 use crate::clock::Clock;
@@ -59,6 +61,12 @@ pub enum ProviderError {
     Timeout { provider: &'static str },
     #[error("{provider} returned HTTP {status}")]
     Server { provider: &'static str, status: u16 },
+    /// Authenticated, but the token does not grant the requested resource (HTTP 403).
+    #[error("{provider} refused the request: {detail}")]
+    Forbidden {
+        provider: &'static str,
+        detail: String,
+    },
     #[error("{provider} rate-limited us; retrying in {retry_after_secs}s")]
     RateLimited {
         provider: &'static str,
@@ -118,6 +126,7 @@ pub fn for_source(
     allow_sync_post: bool,
     price_threshold: Option<f64>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    ggg: GggConfig,
 ) -> Result<ProviderSet, ProviderError> {
     match source {
         crate::model::Source::Mock => {
@@ -145,6 +154,14 @@ pub fn for_source(
                 prices: Box::new(poeninja::PoeNinjaProvider::new(game, None)),
             })
         }
+        crate::model::Source::Ggg => {
+            let config = ggg.with_cancel(cancel);
+            let provider = ggg::GggProvider::new(config)?;
+            Ok(ProviderSet {
+                stash: Box::new(provider),
+                prices: Box::new(poeninja::PoeNinjaProvider::new(game, None)),
+            })
+        }
     }
 }
 
@@ -155,9 +172,20 @@ mod tests {
 
     #[test]
     fn every_source_can_be_constructed() {
-        for source in [Source::Mock, Source::Poe1, Source::Live] {
+        for source in [Source::Mock, Source::Poe1, Source::Live, Source::Ggg] {
             assert!(
-                for_source(source, 1, None, 28, Game::Poe1, false, None, None).is_ok(),
+                for_source(
+                    source,
+                    1,
+                    None,
+                    28,
+                    Game::Poe1,
+                    false,
+                    None,
+                    None,
+                    GggConfig::default()
+                )
+                .is_ok(),
                 "{source:?}"
             );
         }

@@ -33,6 +33,9 @@ fn unsupported_game_note(source: &str, game: Game) -> Option<&'static str> {
             Some("Wealthy Exile's live provider does not expose PoE2 stashes yet")
         }
         ("poe1", Game::Poe2) => Some("The poe1 fixture is PoE1-only; use --source mock for PoE2"),
+        ("ggg", Game::Poe2) => {
+            Some("The official GGG stash API exposes PoE1 stashes only; use --source live for PoE2")
+        }
         _ => None,
     }
 }

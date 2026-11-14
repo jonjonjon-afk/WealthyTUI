@@ -1,0 +1,1212 @@
+//! Path of Exile OAuth 2.1 (Authorization Code + PKCE) for the official stash API.
+//!
+//! This is deliberately separate from the Wealthy Exile cookie flow. It only knows how to obtain,
+//! refresh and store a public-client token; the provider in [`crate::providers::ggg`] uses it.
+//!
+//! Security rules:
+//! - the token file is written atomically with mode `0600`;
+//! - access and refresh tokens never appear in `Debug`, errors or logs;
+//! - the callback state is generated per login and checked before the code is exchanged;
+//! - the PKCE verifier is 32 random bytes, never reused.
+
+use std::fmt;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::clock::Clock;
+use crate::credentials::{self, CredentialError};
+use crate::model::Timestamp;
+
+pub const DEFAULT_CLIENT_ID: &str = "archpoe2currencytracker";
+pub const DEFAULT_AUTHORIZATION_URL: &str = "https://www.pathofexile.com/oauth/authorize";
+pub const DEFAULT_TOKEN_URL: &str = "https://www.pathofexile.com/oauth/token";
+pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:8080";
+pub const DEFAULT_SCOPES: &[&str] = &["account:stashes", "account:leagues"];
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(300);
+/// Refresh this long before the access token actually expires, so a sync never races the clock.
+pub const REFRESH_SKEW_MS: i64 = 60_000;
+/// Public clients get a 10-hour access token. Used only when the response omits `expires_in`.
+pub const FALLBACK_ACCESS_TOKEN_MS: i64 = 10 * 60 * 60 * 1_000;
+const MAX_TOKEN_BODY_BYTES: usize = 1024 * 1024;
+const MAX_CALLBACK_BYTES: usize = 16 * 1024;
+const USER_AGENT_SUFFIX: &str = "stash-tui";
+
+#[derive(Debug, Clone)]
+pub struct OAuthConfig {
+    pub authorization_url: String,
+    pub token_url: String,
+    pub client_id: String,
+    pub redirect_uri: String,
+    pub scopes: Vec<String>,
+    /// Contact string required by GGG's User-Agent policy.
+    pub contact: String,
+}
+
+impl OAuthConfig {
+    pub fn new(contact: impl Into<String>) -> Self {
+        Self {
+            authorization_url: DEFAULT_AUTHORIZATION_URL.to_owned(),
+            token_url: DEFAULT_TOKEN_URL.to_owned(),
+            client_id: DEFAULT_CLIENT_ID.to_owned(),
+            redirect_uri: DEFAULT_REDIRECT_URI.to_owned(),
+            scopes: DEFAULT_SCOPES
+                .iter()
+                .map(|scope| (*scope).to_owned())
+                .collect(),
+            contact: contact.into(),
+        }
+    }
+
+    pub fn scope_string(&self) -> String {
+        self.scopes.join(" ")
+    }
+
+    pub fn user_agent(&self) -> String {
+        format!(
+            "OAuth {}/{} (contact: {}) {}",
+            self.client_id,
+            env!("CARGO_PKG_VERSION"),
+            self.contact,
+            USER_AGENT_SUFFIX
+        )
+    }
+
+    /// Validate the values that GGG will reject or that could corrupt the User-Agent header.
+    pub fn validate(&self) -> Result<(), OAuthError> {
+        if self.client_id.trim().is_empty() {
+            return Err(OAuthError::Config(
+                "the OAuth client id is empty".to_owned(),
+            ));
+        }
+        if !self.client_id.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+        }) {
+            return Err(OAuthError::Config(
+                "the OAuth client id contains unsupported characters".to_owned(),
+            ));
+        }
+        let contact = self.contact.trim();
+        if contact.is_empty() {
+            return Err(OAuthError::Config(
+                "a contact is required; pass --oauth-contact <email>".to_owned(),
+            ));
+        }
+        if contact.len() > 200 || contact.chars().any(char::is_control) {
+            return Err(OAuthError::Config(
+                "the OAuth contact must be one printable line, at most 200 characters".to_owned(),
+            ));
+        }
+        if self.scopes.is_empty() {
+            return Err(OAuthError::Config(
+                "no OAuth scopes were requested".to_owned(),
+            ));
+        }
+        if !self.redirect_uri.starts_with("http://localhost:")
+            && !self.redirect_uri.starts_with("http://127.0.0.1:")
+        {
+            return Err(OAuthError::Config(
+                "the redirect URI must be a local http:// URI".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Default for OAuthConfig {
+    fn default() -> Self {
+        Self::new("")
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum OAuthError {
+    #[error("OAuth configuration: {0}")]
+    Config(String),
+    #[error("no Path of Exile OAuth token is saved; run `stash-tui auth oauth login`")]
+    Missing,
+    #[error("the Path of Exile OAuth token has expired; run `stash-tui auth oauth login`")]
+    Expired,
+    #[error("the Path of Exile OAuth token was rejected: {0}")]
+    Rejected(String),
+    #[error("the authorization request was rejected: {0}")]
+    Authorization(String),
+    #[error("the authorization callback state did not match; start the login again")]
+    StateMismatch,
+    #[error("the authorization callback did not include a code")]
+    MissingCode,
+    #[error("the authorization callback did not arrive within {0:?}")]
+    Timeout(Duration),
+    #[error("could not listen for the authorization callback: {0}")]
+    Listen(String),
+    #[error("could not read or write the OAuth token file: {0}")]
+    Io(String),
+    #[error("the OAuth token file {path} is accessible by other users; chmod 600 it")]
+    InsecurePermissions { path: PathBuf },
+    #[error("could not obtain secure random bytes: {0}")]
+    Random(String),
+    #[error("the OAuth token response was malformed: {0}")]
+    Malformed(String),
+}
+
+impl From<CredentialError> for OAuthError {
+    fn from(error: CredentialError) -> Self {
+        match error {
+            CredentialError::InsecurePermissions { path } => Self::InsecurePermissions { path },
+            other => Self::Io(other.to_string()),
+        }
+    }
+}
+
+/// Tokens saved on disk. The `Debug` implementation never prints either token.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredTokens {
+    pub access_token: String,
+    #[serde(default)]
+    pub refresh_token: Option<String>,
+    /// Absolute Unix milliseconds. The token is refreshed before this time.
+    pub expires_at: Timestamp,
+    #[serde(default)]
+    pub scope: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    pub client_id: String,
+    pub contact: String,
+    #[serde(default)]
+    pub token_type: Option<String>,
+}
+
+impl fmt::Debug for StoredTokens {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("StoredTokens")
+            .field("access_token", &"[redacted]")
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| "[redacted]"),
+            )
+            .field("expires_at", &self.expires_at)
+            .field("scope", &self.scope)
+            .field("username", &self.username)
+            .field("client_id", &self.client_id)
+            .field("contact", &self.contact)
+            .field("token_type", &self.token_type)
+            .finish()
+    }
+}
+
+impl StoredTokens {
+    pub fn has_scope(&self, scope: &str) -> bool {
+        self.scope
+            .split_whitespace()
+            .any(|granted| granted == scope)
+    }
+
+    pub fn needs_refresh(&self, now: Timestamp) -> bool {
+        self.expires_at <= now.saturating_add(REFRESH_SKEW_MS)
+    }
+
+    pub fn user_agent(&self) -> String {
+        format!(
+            "OAuth {}/{} (contact: {}) {}",
+            self.client_id,
+            env!("CARGO_PKG_VERSION"),
+            self.contact,
+            USER_AGENT_SUFFIX
+        )
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LoginResult {
+    pub tokens: StoredTokens,
+    pub saved_path: PathBuf,
+}
+
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    #[serde(default)]
+    refresh_token: Option<String>,
+    #[serde(default)]
+    expires_in: Option<u64>,
+    #[serde(default)]
+    scope: Option<String>,
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default)]
+    token_type: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TokenErrorResponse {
+    error: String,
+    #[serde(default)]
+    error_description: Option<String>,
+}
+
+/// The platform config file for the official OAuth token.
+pub fn default_token_path() -> Option<PathBuf> {
+    directories::ProjectDirs::from("", "", "stash-tui")
+        .map(|dirs| dirs.config_dir().join("ggg-oauth.json"))
+}
+
+pub fn new_code_verifier() -> Result<String, OAuthError> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|error| OAuthError::Random(error.to_string()))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+pub fn code_challenge(verifier: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+pub fn new_state() -> Result<String, OAuthError> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|error| OAuthError::Random(error.to_string()))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+pub fn authorization_url(
+    config: &OAuthConfig,
+    code_challenge: &str,
+    state: &str,
+) -> Result<String, OAuthError> {
+    config.validate()?;
+    if code_challenge.is_empty() || state.is_empty() {
+        return Err(OAuthError::Config(
+            "the PKCE challenge and state must not be empty".to_owned(),
+        ));
+    }
+    Ok(format!(
+        "{}?client_id={}&response_type=code&scope={}&state={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256",
+        config.authorization_url,
+        percent_encode(&config.client_id),
+        percent_encode(&config.scope_string()),
+        percent_encode(state),
+        percent_encode(&config.redirect_uri),
+        percent_encode(code_challenge),
+    ))
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CallbackRequest {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+    pub error_description: Option<String>,
+}
+
+/// Parse the request target from the browser's callback (`/?code=…&state=…`).
+pub fn parse_callback_target(target: &str) -> Option<CallbackRequest> {
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    if !matches!(path, "" | "/" | "/callback") {
+        return None;
+    }
+    let mut request = CallbackRequest::default();
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let value = percent_decode(value);
+        match key {
+            "code" => request.code = Some(value),
+            "state" => request.state = Some(value),
+            "error" => request.error = Some(value),
+            "error_description" => request.error_description = Some(value),
+            _ => {}
+        }
+    }
+    Some(request)
+}
+
+/// Start listening on the local redirect URI. Called before the browser is opened so the callback
+/// cannot race the listener.
+pub fn bind_callback_listener(redirect_uri: &str) -> Result<Vec<TcpListener>, OAuthError> {
+    let (host, port) = parse_bind_address(redirect_uri)?;
+    let mut listeners = Vec::new();
+    let mut errors = Vec::new();
+    let addresses: Vec<String> = if host == "localhost" {
+        vec!["127.0.0.1".to_owned(), "[::1]".to_owned()]
+    } else {
+        vec![host.clone()]
+    };
+    for address in addresses {
+        match TcpListener::bind((address.as_str(), port)) {
+            Ok(listener) => {
+                listener
+                    .set_nonblocking(true)
+                    .map_err(|error| OAuthError::Listen(error.to_string()))?;
+                listeners.push(listener);
+            }
+            Err(error) => errors.push(format!("{address}:{port}: {error}")),
+        }
+    }
+    if listeners.is_empty() {
+        return Err(OAuthError::Listen(errors.join("; ")));
+    }
+    Ok(listeners)
+}
+
+/// Bind and wait for one authorization callback. Used by tests and by [`login`] indirectly.
+pub fn wait_for_callback(
+    redirect_uri: &str,
+    expected_state: &str,
+    timeout: Duration,
+) -> Result<String, OAuthError> {
+    let listeners = bind_callback_listener(redirect_uri)?;
+    wait_for_callback_on(&listeners, expected_state, timeout)
+}
+
+pub fn wait_for_callback_on(
+    listeners: &[TcpListener],
+    expected_state: &str,
+    timeout: Duration,
+) -> Result<String, OAuthError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if Instant::now() >= deadline {
+            return Err(OAuthError::Timeout(timeout));
+        }
+        let mut waited = true;
+        for listener in listeners {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    waited = false;
+                    let Some(target) = read_request_target(&mut stream) else {
+                        respond(&mut stream, 400, "Bad request");
+                        continue;
+                    };
+                    let Some(callback) = parse_callback_target(&target) else {
+                        respond(&mut stream, 404, "Not found");
+                        continue;
+                    };
+                    if callback.code.is_none() && callback.error.is_none() {
+                        // Browsers like to request /favicon.ico before or after the callback.
+                        respond(&mut stream, 404, "Not found");
+                        continue;
+                    }
+                    respond(
+                        &mut stream,
+                        200,
+                        "Path of Exile authorization received. You can close this tab.",
+                    );
+                    if let Some(error) = callback.error {
+                        let description = callback
+                            .error_description
+                            .map(|text| format!(" ({text})"))
+                            .unwrap_or_default();
+                        return Err(OAuthError::Authorization(format!("{error}{description}")));
+                    }
+                    if callback.state.as_deref() != Some(expected_state) {
+                        return Err(OAuthError::StateMismatch);
+                    }
+                    return callback
+                        .code
+                        .filter(|code| !code.is_empty())
+                        .ok_or(OAuthError::MissingCode);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(error) => return Err(OAuthError::Listen(error.to_string())),
+            }
+        }
+        if waited {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+fn read_request_target(stream: &mut TcpStream) -> Option<String> {
+    stream.set_nonblocking(false).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 1024];
+    loop {
+        let read = stream.read(&mut chunk).ok()?;
+        if read == 0 {
+            break;
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+        if buffer.windows(4).any(|window| window == b"\r\n\r\n")
+            || buffer.len() >= MAX_CALLBACK_BYTES
+        {
+            break;
+        }
+    }
+    let text = String::from_utf8_lossy(&buffer);
+    let first = text.lines().next()?;
+    first.split_whitespace().nth(1).map(str::to_owned)
+}
+
+fn respond(stream: &mut TcpStream, status: u16, message: &str) {
+    let reason = match status {
+        200 => "OK",
+        400 => "Bad Request",
+        _ => "Not Found",
+    };
+    let body = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>stash-tui</title></head>\
+         <body style=\"font-family:sans-serif;margin:3rem\"><p>{message}</p></body></html>"
+    );
+    let response = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes());
+    let _ = stream.flush();
+}
+
+/// Open a URL in the user's default browser. A failure is not fatal: the caller prints the URL.
+pub fn open_in_browser(url: &str) -> Result<(), String> {
+    use std::process::Command;
+    let mut command = if cfg!(target_os = "macos") {
+        let mut command = Command::new("open");
+        command.arg(url);
+        command
+    } else if cfg!(target_os = "windows") {
+        let mut command = Command::new("cmd");
+        command.args(["/C", "start", "", url]);
+        command
+    } else {
+        let mut command = Command::new("xdg-open");
+        command.arg(url);
+        command
+    };
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// Run the full authorization-code flow and save the tokens.
+pub fn login(
+    config: &OAuthConfig,
+    token_path: &Path,
+    timeout: Duration,
+    phase: impl FnMut(&str),
+) -> Result<LoginResult, OAuthError> {
+    login_with(config, token_path, timeout, open_in_browser, phase)
+}
+
+fn login_with(
+    config: &OAuthConfig,
+    token_path: &Path,
+    timeout: Duration,
+    open: impl Fn(&str) -> Result<(), String>,
+    mut phase: impl FnMut(&str),
+) -> Result<LoginResult, OAuthError> {
+    config.validate()?;
+    let verifier = new_code_verifier()?;
+    let challenge = code_challenge(&verifier);
+    let state = new_state()?;
+    let listeners = bind_callback_listener(&config.redirect_uri)?;
+    let url = authorization_url(config, &challenge, &state)?;
+
+    phase(&format!("Authorization URL: {url}"));
+    phase("Opening the Path of Exile authorization page…");
+    if let Err(error) = open(&url) {
+        phase(&format!(
+            "Could not open a browser ({error}); open the URL above manually"
+        ));
+    }
+    phase("Waiting for the browser callback on the local redirect URI…");
+    let code = wait_for_callback_on(&listeners, &state, timeout)?;
+    phase("Exchanging the authorization code…");
+    let tokens = exchange_code(config, &code, &verifier, crate::clock::SystemClock.now())?;
+    save_tokens(token_path, &tokens)?;
+    Ok(LoginResult {
+        tokens,
+        saved_path: token_path.to_path_buf(),
+    })
+}
+
+pub fn exchange_code(
+    config: &OAuthConfig,
+    code: &str,
+    verifier: &str,
+    now: Timestamp,
+) -> Result<StoredTokens, OAuthError> {
+    let form = format!(
+        "client_id={}&grant_type=authorization_code&code={}&redirect_uri={}&scope={}&code_verifier={}",
+        percent_encode(&config.client_id),
+        percent_encode(code),
+        percent_encode(&config.redirect_uri),
+        percent_encode(&config.scope_string()),
+        percent_encode(verifier),
+    );
+    request_tokens(config, &form, now, None)
+}
+
+pub fn refresh_tokens(
+    config: &OAuthConfig,
+    tokens: &StoredTokens,
+    now: Timestamp,
+) -> Result<StoredTokens, OAuthError> {
+    let Some(refresh_token) = tokens.refresh_token.as_deref() else {
+        return Err(OAuthError::Expired);
+    };
+    let form = format!(
+        "client_id={}&grant_type=refresh_token&refresh_token={}",
+        percent_encode(&config.client_id),
+        percent_encode(refresh_token),
+    );
+    request_tokens(config, &form, now, Some(tokens))
+}
+
+fn request_tokens(
+    config: &OAuthConfig,
+    form: &str,
+    now: Timestamp,
+    previous: Option<&StoredTokens>,
+) -> Result<StoredTokens, OAuthError> {
+    let user_agent = previous
+        .map(StoredTokens::user_agent)
+        .unwrap_or_else(|| config.user_agent());
+    let contact = previous
+        .map(|tokens| tokens.contact.clone())
+        .filter(|contact| !contact.trim().is_empty())
+        .unwrap_or_else(|| config.contact.clone());
+    let client_id = previous
+        .map(|tokens| tokens.client_id.clone())
+        .unwrap_or_else(|| config.client_id.clone());
+    let client = reqwest::blocking::Client::builder()
+        .connect_timeout(crate::errors::CONNECT_TIMEOUT)
+        .timeout(crate::errors::TOTAL_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent(user_agent)
+        .build()
+        .map_err(|error| OAuthError::Io(error.to_string()))?;
+    let response = client
+        .post(&config.token_url)
+        .header(
+            reqwest::header::CONTENT_TYPE,
+            "application/x-www-form-urlencoded",
+        )
+        .body(form.to_owned())
+        .send()
+        .map_err(|error| OAuthError::Io(error.to_string()))?;
+    let status = response.status().as_u16();
+    let body = response
+        .bytes()
+        .map_err(|error| OAuthError::Io(error.to_string()))?;
+    if body.len() > MAX_TOKEN_BODY_BYTES {
+        return Err(OAuthError::Malformed(
+            "the token response is too large".to_owned(),
+        ));
+    }
+    if !(200..300).contains(&status) {
+        if let Ok(error) = serde_json::from_slice::<TokenErrorResponse>(&body) {
+            let code = error.error;
+            let description = error.error_description.unwrap_or_default();
+            if code == "invalid_grant" {
+                return Err(OAuthError::Expired);
+            }
+            let text = if description.is_empty() {
+                code
+            } else {
+                format!("{code}: {description}")
+            };
+            return Err(OAuthError::Rejected(text));
+        }
+        return Err(OAuthError::Rejected(format!("HTTP {status}")));
+    }
+    let parsed: TokenResponse = serde_json::from_slice(&body)
+        .map_err(|error| OAuthError::Malformed(format!("token response: {error}")))?;
+    if parsed.access_token.is_empty() {
+        return Err(OAuthError::Malformed(
+            "the token response has no access_token".to_owned(),
+        ));
+    }
+    let expires_in_ms = parsed
+        .expires_in
+        .map(|seconds| i64::try_from(seconds).unwrap_or(0).saturating_mul(1_000))
+        .filter(|millis| *millis > 0)
+        .unwrap_or(FALLBACK_ACCESS_TOKEN_MS);
+    Ok(StoredTokens {
+        access_token: parsed.access_token,
+        refresh_token: parsed
+            .refresh_token
+            .or_else(|| previous.and_then(|tokens| tokens.refresh_token.clone())),
+        expires_at: now.saturating_add(expires_in_ms),
+        scope: parsed
+            .scope
+            .or_else(|| previous.map(|tokens| tokens.scope.clone()))
+            .unwrap_or_else(|| config.scope_string()),
+        username: parsed
+            .username
+            .or_else(|| previous.and_then(|tokens| tokens.username.clone())),
+        client_id,
+        contact,
+        token_type: parsed.token_type,
+    })
+}
+
+pub fn load_tokens(path: &Path) -> Result<Option<StoredTokens>, OAuthError> {
+    let Some(text) = credentials::read_private_file(path)? else {
+        return Ok(None);
+    };
+    let tokens: StoredTokens = serde_json::from_str(&text)
+        .map_err(|error| OAuthError::Malformed(format!("token file: {error}")))?;
+    if tokens.access_token.is_empty() {
+        return Err(OAuthError::Malformed(
+            "the token file has no access token".to_owned(),
+        ));
+    }
+    if tokens.contact.trim().is_empty() {
+        return Err(OAuthError::Malformed(
+            "the token file has no User-Agent contact; run `stash-tui auth oauth login` again"
+                .to_owned(),
+        ));
+    }
+    Ok(Some(tokens))
+}
+
+pub fn save_tokens(path: &Path, tokens: &StoredTokens) -> Result<(), OAuthError> {
+    let json = serde_json::to_string(tokens)
+        .map_err(|error| OAuthError::Malformed(format!("token file: {error}")))?;
+    credentials::save_private_file(path, &json)?;
+    Ok(())
+}
+
+/// Load a token and refresh it if it is close to expiry.
+pub fn ensure_access_token(
+    config: &OAuthConfig,
+    path: &Path,
+    now: Timestamp,
+) -> Result<StoredTokens, OAuthError> {
+    let Some(tokens) = load_tokens(path)? else {
+        return Err(OAuthError::Missing);
+    };
+    if tokens.client_id != config.client_id {
+        return Err(OAuthError::Config(format!(
+            "the saved token belongs to client {:?}, not {:?}; run `stash-tui auth oauth login`",
+            tokens.client_id, config.client_id
+        )));
+    }
+    if !tokens.needs_refresh(now) {
+        return Ok(tokens);
+    }
+    if tokens.refresh_token.is_none() {
+        return Err(OAuthError::Expired);
+    }
+    let refreshed = refresh_tokens(config, &tokens, now)?;
+    save_tokens(path, &refreshed)?;
+    Ok(refreshed)
+}
+
+/// RFC 3986 percent encoding (unreserved characters pass through).
+pub fn percent_encode(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                encoded.push(byte as char)
+            }
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    encoded
+}
+
+pub fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                decoded.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                let high = hex_value(bytes[index + 1]);
+                let low = hex_value(bytes[index + 2]);
+                match (high, low) {
+                    (Some(high), Some(low)) => {
+                        decoded.push(high * 16 + low);
+                        index += 3;
+                    }
+                    _ => {
+                        decoded.push(bytes[index]);
+                        index += 1;
+                    }
+                }
+            }
+            byte => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn parse_bind_address(redirect_uri: &str) -> Result<(String, u16), OAuthError> {
+    let rest = redirect_uri
+        .strip_prefix("http://")
+        .ok_or_else(|| OAuthError::Config("the redirect URI must start with http://".to_owned()))?;
+    let authority = rest.split('/').next().unwrap_or(rest);
+    let (host, port) = authority
+        .rsplit_once(':')
+        .ok_or_else(|| OAuthError::Config("the redirect URI must include a port".to_owned()))?;
+    let port = port
+        .parse::<u16>()
+        .map_err(|_| OAuthError::Config("the redirect URI port is not a number".to_owned()))?;
+    if host.is_empty() {
+        return Err(OAuthError::Config(
+            "the redirect URI host is empty".to_owned(),
+        ));
+    }
+    Ok((host.to_owned(), port))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpStream;
+    use std::sync::{Mutex, mpsc};
+    use tempfile::TempDir;
+
+    fn config() -> OAuthConfig {
+        let mut config = OAuthConfig::new("someone@example.invalid");
+        config.client_id = "test-client".to_owned();
+        config
+    }
+
+    #[test]
+    fn the_rfc7636_example_vector_matches() {
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        assert_eq!(
+            code_challenge(verifier),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+
+    #[test]
+    fn verifiers_and_states_have_the_expected_shape_and_do_not_repeat() {
+        let first = new_code_verifier().unwrap();
+        let second = new_code_verifier().unwrap();
+        assert_eq!(first.len(), 43);
+        assert!(
+            first
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        );
+        assert_ne!(first, second);
+        let state = new_state().unwrap();
+        assert_eq!(state.len(), 32);
+        assert!(state.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn the_authorization_url_contains_every_required_parameter() {
+        let config = config();
+        let url = authorization_url(&config, "challenge-value", "state-value").unwrap();
+        assert!(url.starts_with(DEFAULT_AUTHORIZATION_URL));
+        assert!(url.contains("client_id=test-client"));
+        assert!(url.contains("response_type=code"));
+        assert!(url.contains("scope=account%3Astashes%20account%3Aleagues"));
+        assert!(url.contains("state=state-value"));
+        assert!(url.contains("redirect_uri=http%3A%2F%2Flocalhost%3A8080"));
+        assert!(url.contains("code_challenge=challenge-value"));
+        assert!(url.contains("code_challenge_method=S256"));
+    }
+
+    #[test]
+    fn the_contact_is_required_for_the_user_agent() {
+        let mut config = config();
+        config.contact.clear();
+        assert!(matches!(config.validate(), Err(OAuthError::Config(_))));
+        assert!(matches!(
+            authorization_url(&config, "challenge", "state"),
+            Err(OAuthError::Config(_))
+        ));
+        config.contact = "a\nb".to_owned();
+        assert!(matches!(config.validate(), Err(OAuthError::Config(_))));
+    }
+
+    #[test]
+    fn callback_targets_are_decoded_and_scoped_to_the_local_redirect() {
+        let callback = parse_callback_target(
+            "/?code=abc%2Bdef&state=0123&error=&error_description=bad%20thing",
+        )
+        .unwrap();
+        assert_eq!(callback.code.as_deref(), Some("abc+def"));
+        assert_eq!(callback.state.as_deref(), Some("0123"));
+        assert_eq!(callback.error.as_deref(), Some(""));
+        assert_eq!(callback.error_description.as_deref(), Some("bad thing"));
+        assert!(parse_callback_target("/favicon.ico").is_none());
+        assert!(parse_callback_target("/callback?code=x&state=y").is_some());
+    }
+
+    #[test]
+    fn percent_encoding_round_trips() {
+        for value in ["a b", "account:stashes", "/?code=a+b&x=%", "ü"] {
+            assert_eq!(percent_decode(&percent_encode(value)), value);
+        }
+    }
+
+    #[test]
+    fn the_callback_listener_accepts_one_valid_code_and_rejects_a_bad_state() {
+        let listener = bind_callback_listener("http://localhost:0").unwrap();
+        let port = listener[0].local_addr().unwrap().port();
+        let (sender, receiver) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            sender
+                .send(wait_for_callback_on(
+                    &listener,
+                    "expected",
+                    Duration::from_secs(5),
+                ))
+                .unwrap();
+        });
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(b"GET /?code=good&state=expected HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200 OK"));
+        assert_eq!(receiver.recv().unwrap().unwrap(), "good");
+        thread.join().unwrap();
+
+        let listener = bind_callback_listener("http://localhost:0").unwrap();
+        let port = listener[0].local_addr().unwrap().port();
+        let thread = std::thread::spawn(move || {
+            wait_for_callback_on(&listener, "expected", Duration::from_secs(5))
+        });
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(b"GET /?code=good&state=wrong HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let _ = stream.read_to_string(&mut response);
+        assert!(matches!(
+            thread.join().unwrap(),
+            Err(OAuthError::StateMismatch)
+        ));
+    }
+
+    #[test]
+    fn an_authorization_error_is_surfaced_from_the_callback() {
+        let listener = bind_callback_listener("http://localhost:0").unwrap();
+        let port = listener[0].local_addr().unwrap().port();
+        let thread = std::thread::spawn(move || {
+            wait_for_callback_on(&listener, "expected", Duration::from_secs(5))
+        });
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                b"GET /?error=invalid_scope&error_description=account%3Astashes%20is%20not%20allowed&state=expected HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            )
+            .unwrap();
+        let _ = stream.read_to_string(&mut String::new());
+        match thread.join().unwrap() {
+            Err(OAuthError::Authorization(text)) => {
+                assert!(text.contains("invalid_scope"));
+                assert!(text.contains("account:stashes"));
+            }
+            other => panic!("expected an authorization error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_callback_timeout_is_typed() {
+        let listener = bind_callback_listener("http://localhost:0").unwrap();
+        let result = wait_for_callback_on(&listener, "expected", Duration::from_millis(100));
+        assert!(matches!(result, Err(OAuthError::Timeout(_))));
+    }
+
+    fn tokens() -> StoredTokens {
+        StoredTokens {
+            access_token: "access-secret".to_owned(),
+            refresh_token: Some("refresh-secret".to_owned()),
+            expires_at: 1_800_000_000_000,
+            scope: "account:stashes account:leagues".to_owned(),
+            username: Some("Tester".to_owned()),
+            client_id: "test-client".to_owned(),
+            contact: "someone@example.invalid".to_owned(),
+            token_type: Some("bearer".to_owned()),
+        }
+    }
+
+    #[test]
+    fn tokens_are_redacted_from_debug() {
+        let rendered = format!("{:?}", tokens());
+        assert!(!rendered.contains("access-secret"));
+        assert!(!rendered.contains("refresh-secret"));
+        assert!(rendered.contains("[redacted]"));
+        assert!(rendered.contains("account:stashes"));
+    }
+
+    #[test]
+    fn tokens_are_saved_privately_and_loaded_back() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("nested/ggg-oauth.json");
+        save_tokens(&path, &tokens()).unwrap();
+        assert_eq!(load_tokens(&path).unwrap().unwrap(), tokens());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert!(load_tokens(&path).unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_world_readable_token_file_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("ggg-oauth.json");
+        save_tokens(&path, &tokens()).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(matches!(
+            load_tokens(&path),
+            Err(OAuthError::InsecurePermissions { .. })
+        ));
+    }
+
+    #[test]
+    fn a_token_that_needs_refresh_is_detected_before_it_expires() {
+        let mut tokens = tokens();
+        tokens.expires_at = 100_000;
+        assert!(tokens.needs_refresh(40_000));
+        assert!(!tokens.needs_refresh(39_939));
+        assert!(tokens.has_scope("account:stashes"));
+        assert!(!tokens.has_scope("account:profile"));
+    }
+
+    #[test]
+    fn a_missing_token_file_is_reported_as_missing_without_network_io() {
+        let dir = TempDir::new().unwrap();
+        let result = ensure_access_token(&config(), &dir.path().join("absent.json"), 1);
+        assert!(matches!(result, Err(OAuthError::Missing)));
+    }
+
+    #[test]
+    fn a_token_from_another_client_is_refused() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("ggg-oauth.json");
+        save_tokens(&path, &tokens()).unwrap();
+        let mut config = config();
+        config.client_id = "different-client".to_owned();
+        assert!(matches!(
+            ensure_access_token(&config, &path, 1),
+            Err(OAuthError::Config(_))
+        ));
+    }
+
+    struct Server {
+        runtime: tokio::runtime::Runtime,
+        server: wiremock::MockServer,
+        uri: String,
+    }
+
+    impl Server {
+        fn start() -> Self {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let server = runtime.block_on(wiremock::MockServer::start());
+            let uri = server.uri();
+            Self {
+                runtime,
+                server,
+                uri,
+            }
+        }
+    }
+
+    #[test]
+    fn the_code_exchange_uses_pkce_and_public_client_fields() {
+        use wiremock::matchers::{body_string_contains, method, path};
+        use wiremock::{Mock, ResponseTemplate};
+        let server = Server::start();
+        server.runtime.block_on(async {
+            Mock::given(method("POST"))
+                .and(path("/oauth/token"))
+                .and(body_string_contains("client_id=test-client"))
+                .and(body_string_contains("grant_type=authorization_code"))
+                .and(body_string_contains("code=the-code"))
+                .and(body_string_contains("redirect_uri=http%3A%2F%2Flocalhost%3A8080"))
+                .and(body_string_contains(
+                    "scope=account%3Astashes%20account%3Aleagues",
+                ))
+                .and(body_string_contains("code_verifier=the-verifier"))
+                .respond_with(ResponseTemplate::new(200).set_body_string(
+                    r#"{"access_token":"access","refresh_token":"refresh","expires_in":36000,"token_type":"bearer","scope":"account:stashes account:leagues","username":"Tester"}"#,
+                ))
+                .mount(&server.server)
+                .await;
+        });
+        let mut config = config();
+        config.token_url = format!("{}/oauth/token", server.uri);
+        let now = 1_800_000_000_000;
+        let tokens = exchange_code(&config, "the-code", "the-verifier", now).unwrap();
+        assert_eq!(tokens.access_token, "access");
+        assert_eq!(tokens.refresh_token.as_deref(), Some("refresh"));
+        assert_eq!(tokens.expires_at, now + 36_000_000);
+        assert_eq!(tokens.username.as_deref(), Some("Tester"));
+        assert!(tokens.has_scope("account:stashes"));
+        assert_eq!(tokens.client_id, "test-client");
+        assert_eq!(tokens.contact, "someone@example.invalid");
+
+        let requests = server
+            .runtime
+            .block_on(server.server.received_requests())
+            .unwrap();
+        assert_eq!(requests.len(), 1);
+        let body = String::from_utf8(requests[0].body.clone()).unwrap();
+        assert!(!body.contains("client_secret"));
+    }
+
+    #[test]
+    fn a_refresh_rotates_the_token_and_keeps_the_stored_contact() {
+        use wiremock::matchers::{body_string_contains, method, path};
+        use wiremock::{Mock, ResponseTemplate};
+        let server = Server::start();
+        server.runtime.block_on(async {
+            Mock::given(method("POST"))
+                .and(path("/oauth/token"))
+                .and(body_string_contains("grant_type=refresh_token"))
+                .and(body_string_contains("refresh_token=refresh-secret"))
+                .and(body_string_contains("client_id=test-client"))
+                .respond_with(ResponseTemplate::new(200).set_body_string(
+                    r#"{"access_token":"new-access","refresh_token":"new-refresh","expires_in":36000,"scope":"account:stashes account:leagues","username":"Tester"}"#,
+                ))
+                .mount(&server.server)
+                .await;
+        });
+        let mut config = OAuthConfig::new("");
+        config.client_id = "test-client".to_owned();
+        config.token_url = format!("{}/oauth/token", server.uri);
+        let now = 1_800_000_000_000;
+        let refreshed = refresh_tokens(&config, &tokens(), now).unwrap();
+        assert_eq!(refreshed.access_token, "new-access");
+        assert_eq!(refreshed.refresh_token.as_deref(), Some("new-refresh"));
+        assert_eq!(
+            refreshed.contact, "someone@example.invalid",
+            "the stored contact is preserved for the provider's User-Agent"
+        );
+        assert_eq!(refreshed.expires_at, now + 36_000_000);
+    }
+
+    #[test]
+    fn the_full_login_flow_saves_tokens_after_the_callback() {
+        use wiremock::matchers::{body_string_contains, method, path};
+        use wiremock::{Mock, ResponseTemplate};
+        let server = Server::start();
+        server.runtime.block_on(async {
+            Mock::given(method("POST"))
+                .and(path("/oauth/token"))
+                .and(body_string_contains("grant_type=authorization_code"))
+                .and(body_string_contains("code=fake-code"))
+                .respond_with(ResponseTemplate::new(200).set_body_string(
+                    r#"{"access_token":"login-access","refresh_token":"login-refresh","expires_in":36000,"scope":"account:stashes account:leagues","username":"Tester"}"#,
+                ))
+                .mount(&server.server)
+                .await;
+        });
+        let free_port = {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let mut config = config();
+        config.redirect_uri = format!("http://localhost:{free_port}");
+        config.token_url = format!("{}/oauth/token", server.uri);
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let phases = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let phases_for_callback = std::sync::Arc::clone(&phases);
+        let result = login_with(
+            &config,
+            &token_path,
+            Duration::from_secs(5),
+            move |url| {
+                let url = url.to_owned();
+                std::thread::spawn(move || {
+                    let state = url
+                        .split("state=")
+                        .nth(1)
+                        .and_then(|rest| rest.split('&').next())
+                        .unwrap()
+                        .to_owned();
+                    std::thread::sleep(Duration::from_millis(100));
+                    let mut stream = TcpStream::connect(("127.0.0.1", free_port)).unwrap();
+                    let request = format!(
+                        "GET /?code=fake-code&state={state} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                    );
+                    stream.write_all(request.as_bytes()).unwrap();
+                    let mut response = String::new();
+                    let _ = stream.read_to_string(&mut response);
+                });
+                Ok(())
+            },
+            move |phase| {
+                phases_for_callback
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(phase.to_owned());
+            },
+        )
+        .unwrap();
+        assert_eq!(result.tokens.access_token, "login-access");
+        assert_eq!(result.tokens.username.as_deref(), Some("Tester"));
+        assert_eq!(result.saved_path, token_path);
+        assert_eq!(
+            load_tokens(&token_path).unwrap().unwrap().access_token,
+            "login-access"
+        );
+        let phases = phases
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        assert!(
+            phases
+                .iter()
+                .any(|phase| phase.contains("scope=account%3Astashes%20account%3Aleagues")),
+            "the authorization URL must request both scopes: {phases:?}"
+        );
+    }
+
+    #[test]
+    fn an_invalid_grant_is_expired_and_never_includes_the_token() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, ResponseTemplate};
+        let server = Server::start();
+        server.runtime.block_on(async {
+            Mock::given(method("POST"))
+                .and(path("/oauth/token"))
+                .respond_with(ResponseTemplate::new(400).set_body_string(
+                    r#"{"error":"invalid_grant","error_description":"refresh-token-secret is gone"}"#,
+                ))
+                .mount(&server.server)
+                .await;
+        });
+        let mut config = OAuthConfig::new("someone@example.invalid");
+        config.client_id = "test-client".to_owned();
+        config.token_url = format!("{}/oauth/token", server.uri);
+        let error = refresh_tokens(&config, &tokens(), 1_800_000_000_000).unwrap_err();
+        assert!(matches!(error, OAuthError::Expired));
+        assert!(!error.to_string().contains("refresh-token-secret"));
+    }
+}

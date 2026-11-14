@@ -62,6 +62,15 @@ pub struct Cli {
     #[arg(long, value_name = "PATH")]
     pub zen_profile: Option<PathBuf>,
 
+    /// Contact string for the GGG API User-Agent (required by `auth oauth login`).
+    /// Can also be supplied with the GGG_API_CONTACT environment variable.
+    #[arg(long, value_name = "CONTACT")]
+    pub oauth_contact: Option<String>,
+
+    /// GGG OAuth client id (default: the registered public client).
+    #[arg(long, value_name = "ID", default_value = crate::oauth::DEFAULT_CLIENT_ID)]
+    pub oauth_client_id: String,
+
     /// Browser-login timeout in seconds (30..=1800).
     #[arg(long, default_value_t = 300, value_parser = parse_login_timeout)]
     pub login_timeout: u64,
@@ -96,6 +105,21 @@ pub enum AuthCommand {
     /// Open the login page in Zen Browser and save the validated session.
     Login,
     /// Remove the saved Wealthy Exile session file(s).
+    Logout,
+    /// Official GGG OAuth helpers (PoE1 stash API).
+    Oauth {
+        #[command(subcommand)]
+        action: OauthCommand,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
+pub enum OauthCommand {
+    /// Open the GGG consent page, listen on localhost:8080, and save the tokens.
+    Login,
+    /// Validate the saved token with one league read and one stash-list read.
+    Check,
+    /// Remove the saved GGG OAuth token file.
     Logout,
 }
 
@@ -134,6 +158,8 @@ pub enum SourceArg {
     Poe1,
     #[value(name = "live")]
     Live,
+    #[value(name = "ggg")]
+    Ggg,
 }
 
 impl From<SourceArg> for Source {
@@ -142,6 +168,7 @@ impl From<SourceArg> for Source {
             SourceArg::Mock => Source::Mock,
             SourceArg::Poe1 => Source::Poe1,
             SourceArg::Live => Source::Live,
+            SourceArg::Ggg => Source::Ggg,
         }
     }
 }
@@ -244,6 +271,8 @@ mod tests {
         assert_eq!(cli.mock_items, 28);
         assert!(!cli.dump);
         assert!(!cli.no_site_sync);
+        assert_eq!(cli.oauth_client_id, crate::oauth::DEFAULT_CLIENT_ID);
+        assert_eq!(cli.oauth_contact, None);
         assert_eq!(Game::from(cli.game), Game::Poe1);
         assert!(
             Cli::try_parse_from(["stash-tui", "--no-site-sync"])
@@ -306,6 +335,20 @@ mod tests {
             })
         );
 
+        for (text, expected) in [
+            ("login", OauthCommand::Login),
+            ("check", OauthCommand::Check),
+            ("logout", OauthCommand::Logout),
+        ] {
+            let cli = Cli::try_parse_from(["stash-tui", "auth", "oauth", text]).unwrap();
+            assert_eq!(
+                cli.command,
+                Some(Command::Auth {
+                    action: AuthCommand::Oauth { action: expected }
+                })
+            );
+        }
+
         assert!(
             Cli::try_parse_from(["stash-tui", "--login-timeout", "1", "auth", "login"]).is_err()
         );
@@ -360,6 +403,25 @@ mod tests {
         assert_eq!(cli.game, GameArg::Poe1);
         assert_eq!(cli.league.as_deref(), Some("Allflame"));
         assert_eq!(cli.seed, 7);
+    }
+
+    #[test]
+    fn the_ggg_source_and_oauth_flags_parse() {
+        let cli = Cli::try_parse_from([
+            "stash-tui",
+            "--source",
+            "ggg",
+            "--oauth-contact",
+            "me@example.invalid",
+            "--oauth-client-id",
+            "my-client",
+            "--dump",
+        ])
+        .unwrap();
+        assert_eq!(cli.source, SourceArg::Ggg);
+        assert_eq!(Source::from(cli.source), Source::Ggg);
+        assert_eq!(cli.oauth_contact.as_deref(), Some("me@example.invalid"));
+        assert_eq!(cli.oauth_client_id, "my-client");
     }
 
     #[test]

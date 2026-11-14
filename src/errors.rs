@@ -17,6 +17,10 @@ pub enum SyncError {
     Server(u16),
     /// The poe.ninja market API failed (the stash read itself may have succeeded).
     Market(u16),
+    /// The official Path of Exile API returned HTTP 5xx.
+    ApiServer(u16),
+    /// The OAuth token is valid but does not grant the requested resource (HTTP 403).
+    Forbidden(String),
     Malformed(String),
     Empty,
     PartialTabs {
@@ -40,6 +44,8 @@ impl SyncError {
             SyncError::Timeout,
             SyncError::Server(503),
             SyncError::Market(502),
+            SyncError::ApiServer(503),
+            SyncError::Forbidden("the token was not granted account:stashes (HTTP 403)".to_owned()),
             SyncError::Malformed("unexpected field".to_owned()),
             SyncError::Empty,
             SyncError::PartialTabs {
@@ -59,6 +65,8 @@ impl SyncError {
             Self::Timeout => "Timeout",
             Self::Server(_) => "Server",
             Self::Market(_) => "Market",
+            Self::ApiServer(_) => "ApiServer",
+            Self::Forbidden(_) => "Forbidden",
             Self::Malformed(_) => "Malformed",
             Self::Empty => "Empty",
             Self::PartialTabs { .. } => "PartialTabs",
@@ -78,6 +86,15 @@ impl SyncError {
             Self::Timeout => "Sync timed out — try again".to_owned(),
             Self::Server(status) => format!("Wealthy Exile server error (HTTP {status})"),
             Self::Market(status) => format!("poe.ninja market error (HTTP {status})"),
+            Self::ApiServer(status) => {
+                format!("Path of Exile API server error (HTTP {status})")
+            }
+            Self::Forbidden(reason) => {
+                format!(
+                    "Path of Exile refused the request: {}",
+                    sanitize_detail(reason)
+                )
+            }
             Self::Malformed(reason) => {
                 format!("Could not read stash data: {}", sanitize_detail(reason))
             }
@@ -107,6 +124,10 @@ impl SyncError {
             Self::Server(_) => "Wait and retry; the server or upstream is failing.",
             Self::Market(_) => {
                 "Wait and retry; the poe.ninja market API is failing. The stash read is unchanged."
+            }
+            Self::ApiServer(_) => "Wait and retry; the official Path of Exile API is failing.",
+            Self::Forbidden(_) => {
+                "Re-run `stash-tui auth oauth login` and make sure `account:stashes` was granted."
             }
             Self::Malformed(_) => {
                 "Update the app or report the parser failure; no snapshot was written."

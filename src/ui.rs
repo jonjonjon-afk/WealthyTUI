@@ -1686,7 +1686,7 @@ fn render_settings(
     let detail = match &state.settings_error {
         Some(error) => Line::from(Span::styled(error.clone(), Style::default().fg(Color::Red))),
         None => Line::from(Span::styled(
-            "Applies on the next Sync (live source).",
+            "Applies on the next Wealthy Exile sync.",
             Style::default().fg(Color::Gray),
         )),
     };

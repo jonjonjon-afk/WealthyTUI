@@ -7,6 +7,8 @@ or month. It also shows a loot breakdown and a sortable table of every item.
 It works like the [Wealthy Exile](https://wealthyexile.com/stash) stash page, but it runs in your
 terminal and keeps your history on your own machine.
 
+> This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
 <img src="wealthytui.png" alt="stash-tui showing total wealth, a wealth chart, loot breakdown and item table" width="950">
 
 ## What you get
@@ -169,9 +171,9 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 
 | Flag | What it does |
 |---|---|
-| `--source mock\|poe1\|live` | Where stash data comes from (default `live`) |
+| `--source mock\|poe1\|live\|ggg` | Where stash data comes from (default `live`) |
 | `--game poe1\|poe2` | Which game (default `poe1`) |
-| `--league <LEAGUE>` | Use a specific league instead of the site's current one |
+| `--league <LEAGUE>` | Use a specific league instead of the source's current one |
 | `--db <PATH>` | Use a specific database file |
 | `--no-site-sync` | Sync only re-reads the site; it won't ask Wealthy Exile to refresh |
 | `--no-icons` | Turn off item icons |
@@ -189,7 +191,9 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 | `--mock-sync-delay <SECONDS>` | Make mock syncs take longer (0–120) |
 | `--inject-fault auth\|ratelimit\|timeout\|malformed\|partial\|empty` | Make the mock source fail on purpose, for testing error screens |
 | `--zen-profile <PATH>` | Use a specific Zen profile instead of the active one |
-| `--login-timeout <SECONDS>` | How long to wait for the browser login (default 300, 30–1800) |
+| `--login-timeout <SECONDS>` | How long to wait for a browser login (default 300, 30–1800) |
+| `--oauth-contact <CONTACT>` | Contact string for the official GGG API User-Agent |
+| `--oauth-client-id <ID>` | GGG OAuth client id (default `archpoe2currencytracker`) |
 
 **Sources**
 
@@ -198,14 +202,43 @@ the saved session, `r` tries the sync again, `Esc` closes. Inside Filters: `Esc`
 | `mock` | generated test data | generated | none |
 | `poe1` | a saved snapshot from this repo | poe.ninja | poe.ninja only |
 | `live` | Wealthy Exile | poe.ninja | Wealthy Exile and poe.ninja |
+| `ggg` | official GGG API (PoE1 only) | poe.ninja | Path of Exile and poe.ninja |
 
 Each source gets its own database under your platform's data directory unless you pass `--db`.
 
+**Official GGG OAuth source (experimental)**
+
+`--source ggg` reads PoE1 stashes directly from Grinding Gear Games' OAuth API instead of through
+Wealthy Exile. It needs a one-time browser login:
+
+```bash
+stash-tui auth oauth login --oauth-contact you@example.com
+stash-tui auth oauth check
+stash-tui --league Covens auth oauth check   # force the current league
+stash-tui --source ggg --league Covens --dump
+```
+
+The contact is required by GGG's User-Agent policy and is stored with the token, so later runs do
+not need the flag (or set `GGG_API_CONTACT`). The token file is
+`<config>/stash-tui/ggg-oauth.json` with mode `0600`; access tokens last 10 hours and refresh tokens
+7 days. `auth oauth check` makes one `/account/leagues` read and one `/stash/<league>` read and
+prints `OK`, `EXPIRED`, `NO_CREDENTIAL` or `FORBIDDEN`, plus the server's reported rate-limit
+policy. Pass `--league Standard` (or `--league Covens`) to force a specific league. `auth oauth
+logout` deletes the local token file; revoke the grant itself on GGG's
+[applications page](https://www.pathofexile.com/my-account/applications) if you want it invalidated
+server-side.
+
+Limitations: GGG exposes **PoE1 stashes only**, and its item JSON has no poe.ninja category or unit
+price. Prices still come from poe.ninja; unmatched items contribute nothing. The app follows the
+server's `X-Rate-Limit-*` and `Retry-After` headers and never retries an auth failure.
+
 **Other commands**
 
-- `stash-tui auth check` — check the session with one request; no database is created.
+- `stash-tui auth check` — check the Wealthy Exile session with one request; no database is created.
 - `stash-tui auth login` — open a Zen tab, wait for the login, verify and save it.
-- `stash-tui auth logout` — delete the saved session file (environment variables are left alone).
+- `stash-tui auth logout` — delete the saved Wealthy Exile session file (environment variables are
+  left alone).
+- `stash-tui auth oauth login|check|logout` — the official GGG OAuth token used by `--source ggg`.
 - `stash-tui db compact [--apply]` — shrink the database. It keeps full item detail for 7 days,
   hourly detail for 30 days and daily totals after that. Without `--apply` it only reports what it
   would do.
@@ -221,6 +254,7 @@ Each source gets its own database under your platform's data directory unless yo
 | `STASH_TUI_ZEN_PROFILE` | Zen profile directory |
 | `STASH_TUI_ZEN_ROOT` | Zen installation root (default `~/.zen`) |
 | `STASH_TUI_ZEN_BROWSER` | Zen executable (default `zen-browser`) |
+| `GGG_API_CONTACT` | Contact for the official API User-Agent (used if `--oauth-contact` is omitted) |
 | `XDG_CONFIG_HOME` | Where the session file lives |
 | `XDG_DATA_HOME` | Where databases, logs and caches live |
 | `RUST_LOG` | Log level (default `info`); logs go to a file, never to the screen |
@@ -248,13 +282,14 @@ Each source gets its own database under your platform's data directory unless yo
 
 | What you see | What to do |
 |---|---|
-| `EXPIRED` | Your session ran out. Run `auth login` again (or press `L`). |
-| `NO_CREDENTIAL` | No saved session found. Run `auth login`. |
+| `EXPIRED` | Your Wealthy Exile session ran out. Run `auth login` again (or press `L`). |
+| `NO_CREDENTIAL` | No saved session found. Run `auth login` (Wealthy Exile) or `auth oauth login` (GGG). |
+| `FORBIDDEN ...` from `auth oauth check` | The token was not granted `account:stashes`. Re-run `auth oauth login`; if GGG's consent page still omits it, the client scope has not been enabled yet. |
 | `UNEXPECTED status=429` | You're being rate limited. Wait a bit and try again. |
 | `poe.ninja market error` | Prices failed to load, but your stash was read. Retry; a single failing category is skipped. |
 | Wrong league shown | Pass `--league <name>`. |
 | Totals show `n/a` | Ranges need at least two snapshots, at least 15 minutes apart, before per-hour numbers make sense. |
-| PoE2 says it's unavailable | Wealthy Exile doesn't expose PoE2 stashes yet. Use `--source mock` to explore offline. |
+| PoE2 says it's unavailable | Wealthy Exile doesn't expose PoE2 stashes yet, and the official GGG stash API is PoE1 only. Use `--source mock` to explore offline. |
 | No item icons | Use Kitty or a compatible terminal and make sure `--no-icons` isn't set. Icons covered by a popup show a glyph until it closes. |
 | "Terminal too small" | Make the window bigger — 110×100 is the comfortable size. |
 | Tests ask for a temporary HOME | Run `make check` instead of `cargo test`. |

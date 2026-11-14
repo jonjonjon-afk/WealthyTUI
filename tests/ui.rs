@@ -12,7 +12,9 @@ use stash_tui::app::{Action, AppState, ChartMode, History, SortColumn, StateMeta
 use stash_tui::hit::HitRegistry;
 use stash_tui::icons::IconRuntime;
 use stash_tui::model::{Game, PriceData, SnapshotPoint, Source, Timestamp};
-use stash_tui::providers::{LoadRequest, MockProvider, Poe1FixtureProvider, StashProvider};
+use stash_tui::providers::{
+    GggConfig, LoadRequest, MockProvider, Poe1FixtureProvider, StashProvider,
+};
 use stash_tui::text::display_width;
 use stash_tui::{FakeClock, ui};
 
@@ -51,6 +53,7 @@ fn state_for(source: Source) -> AppState {
             )
         }
         Source::Live => unreachable!("live has no offline UI fixture"),
+        Source::Ggg => unreachable!("the official source has no offline UI fixture"),
     };
 
     let current: f64 = data.items.iter().map(|item| item.total_chaos()).sum();
@@ -1143,6 +1146,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
         allow_sync_post: false,
         price_threshold: None,
         preloaded_stash: None,
+        ggg: GggConfig::default(),
         cancel: None,
     };
     let mut handle = sync::start(config, NOW);

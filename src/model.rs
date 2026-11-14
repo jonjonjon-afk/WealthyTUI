@@ -59,6 +59,8 @@ pub enum Source {
     Poe1,
     /// Live Wealthy Exile stash plus poe.ninja prices.
     Live,
+    /// Live Path of Exile 1 stashes from GGG's official OAuth API plus poe.ninja prices.
+    Ggg,
 }
 
 impl Source {
@@ -67,6 +69,7 @@ impl Source {
             Self::Mock => "mock",
             Self::Poe1 => "poe1",
             Self::Live => "live",
+            Self::Ggg => "ggg",
         }
     }
 }
@@ -200,6 +203,7 @@ mod tests {
         assert_eq!(Game::Poe2.as_str(), "poe2");
         assert_eq!(Source::Mock.as_str(), "mock");
         assert_eq!(Source::Live.as_str(), "live");
+        assert_eq!(Source::Ggg.as_str(), "ggg");
         assert_eq!(Game::Poe2.default_league(), "Forbidden Rites");
     }
 }

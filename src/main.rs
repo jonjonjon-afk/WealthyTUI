@@ -11,15 +11,16 @@ use clap::Parser;
 
 use stash_tui::aggregate::{self, Range, RangeSummary};
 use stash_tui::app::{Action, AppState, History, StateMeta};
-use stash_tui::cli::{AuthCommand, Cli, Command, DbCommand};
+use stash_tui::cli::{AuthCommand, Cli, Command, DbCommand, OauthCommand};
 use stash_tui::compact;
 use stash_tui::dump::{self, DumpContext};
 use stash_tui::errors::SyncError;
 use stash_tui::hit::HitRegistry;
 use stash_tui::icons::IconRuntime;
 use stash_tui::model::{Game, PriceData, Snapshot, Source, StashData};
+use stash_tui::providers::ggg::{GggConfig, GggProvider};
 use stash_tui::providers::wealthy::{WealthyConfig, WealthyExileProvider};
-use stash_tui::providers::{LoadRequest, MockProvider, for_source};
+use stash_tui::providers::{LoadRequest, MockProvider, ProviderError, for_source};
 use stash_tui::store::Store;
 use stash_tui::sync::{self, SyncConfig, SyncOutcome};
 use stash_tui::zen::{self, LoginOutcome, ZenLoginConfig};
@@ -97,6 +98,118 @@ fn run_auth_check() -> Result<ExitCode> {
     })
 }
 
+fn oauth_contact(flag: Option<String>) -> Option<String> {
+    flag.or_else(|| std::env::var("GGG_API_CONTACT").ok())
+        .filter(|contact| !contact.trim().is_empty())
+}
+
+fn oauth_token_path() -> Result<PathBuf> {
+    stash_tui::oauth::default_token_path()
+        .context("could not determine the config directory for the GGG OAuth token")
+}
+
+fn run_auth_oauth_login(
+    contact: Option<String>,
+    client_id: &str,
+    timeout_secs: u64,
+) -> Result<ExitCode> {
+    let contact = contact.context(
+        "a contact is required for the GGG API User-Agent; pass --oauth-contact <email> \
+         or set GGG_API_CONTACT",
+    )?;
+    let mut config = stash_tui::oauth::OAuthConfig::new(contact);
+    config.client_id = client_id.to_owned();
+    let token_path = oauth_token_path()?;
+    let result = stash_tui::oauth::login(
+        &config,
+        &token_path,
+        Duration::from_secs(timeout_secs),
+        |phase| println!("{phase}"),
+    )?;
+    if let Some(username) = &result.tokens.username {
+        println!("Logged in as {username}");
+    }
+    println!("Granted scopes: {}", result.tokens.scope);
+    println!("Session saved to {}", result.saved_path.display());
+    if !result.tokens.has_scope("account:stashes") {
+        println!("warning: account:stashes was not granted; stash reads will fail with HTTP 403");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_auth_oauth_check(
+    contact: Option<String>,
+    client_id: &str,
+    league: Option<&str>,
+) -> Result<ExitCode> {
+    let mut config = stash_tui::oauth::OAuthConfig::new(contact.unwrap_or_default());
+    config.client_id = client_id.to_owned();
+    let ggg = GggConfig::new(config)?;
+    let token_path = ggg.token_path.clone();
+    match stash_tui::oauth::load_tokens(&token_path) {
+        Ok(None) => {
+            println!("NO_CREDENTIAL");
+            return Ok(ExitCode::FAILURE);
+        }
+        Ok(Some(_)) => {}
+        Err(error) => {
+            println!("UNEXPECTED {error}");
+            return Ok(ExitCode::FAILURE);
+        }
+    }
+    let provider = GggProvider::new(ggg)?;
+    match provider.check(SystemClock.now(), league) {
+        Ok(check) => {
+            println!(
+                "OK user={} league={} tabs={} scopes={}",
+                check.username.as_deref().unwrap_or("-"),
+                check.league,
+                check.tabs,
+                check.scope
+            );
+            for rule in &check.rate_limits {
+                println!(
+                    "rate-limit: {} {}/{}/{} state {}/{}/{}",
+                    rule.name,
+                    rule.max_hits,
+                    rule.period_secs,
+                    rule.restricted_secs,
+                    rule.current_hits,
+                    rule.state_period_secs,
+                    rule.active_restriction_secs
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(ProviderError::SessionExpired { .. }) => {
+            println!("EXPIRED");
+            Ok(ExitCode::FAILURE)
+        }
+        Err(ProviderError::Forbidden { detail, .. }) => {
+            println!("FORBIDDEN {detail}");
+            Ok(ExitCode::FAILURE)
+        }
+        Err(other) => {
+            println!("UNEXPECTED {other}");
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
+fn run_auth_oauth_logout() -> Result<ExitCode> {
+    let path = oauth_token_path()?;
+    match std::fs::remove_file(&path) {
+        Ok(()) => println!("removed {}", path.display()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            println!("NO_SAVED_TOKEN");
+        }
+        Err(error) => {
+            return Err(error).with_context(|| format!("could not remove {}", path.display()));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run_db_compact(database: Option<&std::path::Path>, apply: bool) -> Result<ExitCode> {
     let path = match database {
         Some(path) => path.to_path_buf(),
@@ -159,6 +272,20 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::Auth {
             action: AuthCommand::Logout,
         }) => return run_auth_logout(),
+        Some(Command::Auth {
+            action: AuthCommand::Oauth { action },
+        }) => {
+            let contact = oauth_contact(cli.oauth_contact.clone());
+            return match action {
+                OauthCommand::Login => {
+                    run_auth_oauth_login(contact, &cli.oauth_client_id, cli.login_timeout)
+                }
+                OauthCommand::Check => {
+                    run_auth_oauth_check(contact, &cli.oauth_client_id, cli.league.as_deref())
+                }
+                OauthCommand::Logout => run_auth_oauth_logout(),
+            };
+        }
         Some(Command::Db {
             action: DbCommand::Compact { apply },
         }) => return run_db_compact(cli.db.as_deref(), apply),
@@ -167,6 +294,19 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
     let game = Game::from(cli.game);
     let source = Source::from(cli.source);
+    let mut oauth_config = stash_tui::oauth::OAuthConfig::new(
+        oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
+    );
+    oauth_config.client_id = cli.oauth_client_id.clone();
+    let ggg = if source == Source::Ggg {
+        GggConfig::new(oauth_config)?
+    } else {
+        // Non-GGG sources must keep working even when no config directory is resolvable.
+        GggConfig {
+            oauth: oauth_config,
+            ..GggConfig::default()
+        }
+    };
     let request = LoadRequest {
         game,
         league: cli.league.clone(),
@@ -181,6 +321,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
     }
     if cli.mock_items != stash_tui::providers::mock::DEFAULT_MOCK_ITEMS && source != Source::Mock {
         bail!("--mock-items only works with --source mock");
+    }
+    if source == Source::Ggg && game != Game::Poe1 {
+        bail!("--source ggg is Path of Exile 1 only; use --source live for PoE2");
     }
     if cli
         .db
@@ -227,6 +370,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         price_threshold: None,
         preloaded_stash: None,
         cancel: None,
+        ggg: ggg.clone(),
     };
     if cli.dump {
         // The non-interactive dump path stays read-only; only a manual TUI Sync triggers the
@@ -240,13 +384,22 @@ fn run(cli: Cli) -> Result<ExitCode> {
             false,
             None,
             None,
+            ggg.clone(),
         )?;
         let clock: Box<dyn Clock> = if cli.demo_history.is_some() {
             Box::new(FakeClock::new(now))
         } else {
             Box::new(SystemClock)
         };
-        let stash = providers.stash.load_stash(&request, clock.as_ref())?;
+        let stash = providers
+            .stash
+            .load_stash(&request, clock.as_ref())
+            .map_err(|error| match error {
+                ProviderError::SessionExpired { .. } if source == Source::Ggg => {
+                    anyhow::anyhow!("official GGG login required; run `stash-tui auth oauth login`")
+                }
+                other => anyhow::Error::from(other),
+            })?;
         let league = sync::effective_league(
             request.league.as_deref(),
             stash.league.as_deref(),
@@ -462,7 +615,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
     if let Some(error) = initial_error {
         state.status_error = Some(error.status_text());
         if error == SyncError::AuthExpired {
-            state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+            if source == Source::Ggg {
+                state.status_error = Some(
+                    "Path of Exile login required — run `stash-tui auth oauth login`".to_owned(),
+                );
+            } else {
+                state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
+            }
         }
     }
     if sync_config.fault.is_some() {

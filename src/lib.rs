@@ -22,6 +22,7 @@ pub mod logging;
 pub mod login;
 pub mod model;
 pub mod money;
+pub mod oauth;
 pub mod paths;
 pub mod providers;
 pub mod store;

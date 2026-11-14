@@ -205,7 +205,35 @@ pub fn save_cookie_header(path: &Path, header: &str) -> Result<(), CredentialErr
             reason: "expected name=value; name2=value2",
         });
     }
+    save_private_file(path, header)
+}
 
+/// Read a `0600` file, returning `Ok(None)` only when it does not exist.
+///
+/// Used for the OAuth token file as well as the cookie header. `InsecurePermissions` is never
+/// downgraded to a warning: a token that other users can read must be replaced, not used.
+pub fn read_private_file(path: &Path) -> Result<Option<String>, CredentialError> {
+    match std::fs::metadata(path) {
+        Ok(_) => {}
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(CredentialError::Io {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    }
+    check_permissions(path)?;
+    std::fs::read_to_string(path)
+        .map(Some)
+        .map_err(|source| CredentialError::Io {
+            path: path.to_path_buf(),
+            source,
+        })
+}
+
+/// Atomically write a private (`0600`) file. The previous file survives any failure.
+pub fn save_private_file(path: &Path, contents: &str) -> Result<(), CredentialError> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty());
@@ -230,7 +258,7 @@ pub fn save_cookie_header(path: &Path, header: &str) -> Result<(), CredentialErr
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "wealthy-exile.cookie".to_owned());
     let directory = parent.unwrap_or_else(|| Path::new("."));
-    let temp = match write_private_temp(directory, &file_name, header) {
+    let temp = match write_private_temp(directory, &file_name, contents) {
         Ok(temp) => temp,
         Err(source) => {
             return Err(CredentialError::Write {
@@ -250,7 +278,11 @@ pub fn save_cookie_header(path: &Path, header: &str) -> Result<(), CredentialErr
     Ok(())
 }
 
-fn write_private_temp(directory: &Path, file_name: &str, header: &str) -> std::io::Result<PathBuf> {
+fn write_private_temp(
+    directory: &Path,
+    file_name: &str,
+    contents: &str,
+) -> std::io::Result<PathBuf> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     for _ in 0..32 {
@@ -272,7 +304,7 @@ fn write_private_temp(directory: &Path, file_name: &str, header: &str) -> std::i
             Err(source) => return Err(source),
         };
         let result = (|| -> std::io::Result<()> {
-            file.write_all(header.as_bytes())?;
+            file.write_all(contents.as_bytes())?;
             file.write_all(b"\n")?;
             file.sync_all()?;
             #[cfg(unix)]

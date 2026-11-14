@@ -88,6 +88,9 @@ pub fn validate_candidate(provider: &WealthyExileProvider, clock: &dyn Clock) ->
             SessionValidation::Failed(format!("Wealthy Exile server error (HTTP {status})"))
         }
         Err(ProviderError::Timeout { .. }) => SessionValidation::Failed("timed out".to_owned()),
+        Err(ProviderError::Forbidden { detail, .. }) => SessionValidation::Failed(format!(
+            "the session is not allowed to read stashes: {detail}"
+        )),
         Err(ProviderError::Malformed { .. }) => {
             SessionValidation::Failed("unreadable stash page".to_owned())
         }
@@ -126,6 +129,7 @@ pub fn check(provider: &WealthyExileProvider, clock: &dyn Clock) -> AuthCheck {
             AuthCheck::Unexpected(format!("status={status}"))
         }
         Err(ProviderError::Timeout { .. }) => AuthCheck::Unexpected("timeout".to_owned()),
+        Err(ProviderError::Forbidden { .. }) => AuthCheck::Unexpected("forbidden".to_owned()),
         Err(ProviderError::Malformed { .. }) => AuthCheck::Unexpected("malformed".to_owned()),
         Err(ProviderError::Empty { .. }) => AuthCheck::Unexpected("empty".to_owned()),
         Err(ProviderError::Unavailable { .. }) | Err(ProviderError::NotImplemented { .. }) => {

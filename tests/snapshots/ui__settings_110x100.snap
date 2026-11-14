@@ -51,7 +51,7 @@ expression: screen
 │[x]   Morior Invictus │Price threshold per stack (chaos)                             │ 1      201c      201c│
 │[x]   Rogue's Marker  │[2]                                                           │44   0.0059c      163c│
 │[x]   Scroll of Wisdom│Blank uses Wealthy Exile's value.                             │88      0.2c      140c│
-│[x]   Uncut Support Ge│Applies on the next Sync (live source).                       │ 4       35c      139c│
+│[x]   Uncut Support Ge│Applies on the next Wealthy Exile sync.                       │ 4       35c      139c│
 │[x]   Chromatic Orb   │                                                              │19      4.2c       81c│
 │[x]   The Three Dragon│[Save]       [Clear]       [Close]                            │ 2      7.8c       16c│
 │[x]   Widowhail       │                                                              │ 4      0.6c      2.4c│

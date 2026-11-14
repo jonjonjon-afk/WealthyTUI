@@ -167,6 +167,77 @@ fn auth_logout_removes_the_saved_file_and_reports_environment_credentials() {
 }
 
 #[test]
+fn oauth_check_without_a_token_prints_no_credential_and_writes_no_db() {
+    let dir = TempDir::new().expect("tempdir");
+    let db = dir.path().join("must-not-exist.sqlite3");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .arg("--db")
+        .arg(&db)
+        .args(["auth", "oauth", "check"])
+        .env_remove("GGG_API_CONTACT")
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
+    assert!(!output.status.success(), "NO_CREDENTIAL is a failure exit");
+    assert_eq!(stdout(&output), "NO_CREDENTIAL\n");
+    assert!(output.stderr.is_empty(), "no secrets or errors expected");
+    assert!(!db.exists(), "auth oauth check must not create a database");
+}
+
+#[test]
+fn oauth_logout_without_a_token_is_idempotent() {
+    let dir = TempDir::new().expect("tempdir");
+    for _ in 0..2 {
+        let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+            .args(["auth", "oauth", "logout"])
+            .env("XDG_CONFIG_HOME", dir.path())
+            .env("HOME", dir.path())
+            .output()
+            .expect("run binary");
+        assert!(output.status.success());
+        assert_eq!(stdout(&output), "NO_SAVED_TOKEN\n");
+    }
+}
+
+#[test]
+fn oauth_login_requires_a_contact_before_it_opens_a_browser() {
+    let dir = TempDir::new().expect("tempdir");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .args(["auth", "oauth", "login"])
+        .env_remove("GGG_API_CONTACT")
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("contact is required"), "{stderr}");
+    assert!(
+        !dir.path().join("stash-tui/ggg-oauth.json").exists(),
+        "a failed login must not write a token"
+    );
+}
+
+#[test]
+fn the_ggg_source_is_poe1_only() {
+    let dir = TempDir::new().expect("tempdir");
+    let db = dir.path().join("must-not-exist.sqlite3");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .arg("--db")
+        .arg(&db)
+        .args(["--source", "ggg", "--game", "poe2", "--dump"])
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Path of Exile 1 only"), "{stderr}");
+    assert!(!db.exists());
+}
+
+#[test]
 fn the_live_source_fails_loudly_and_without_writing_data() {
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("test.sqlite3");
