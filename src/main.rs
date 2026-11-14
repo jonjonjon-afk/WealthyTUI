@@ -19,12 +19,10 @@ use stash_tui::hit::HitRegistry;
 use stash_tui::icons::IconRuntime;
 use stash_tui::model::{Game, PriceData, Snapshot, Source, StashData};
 use stash_tui::providers::ggg::{GggConfig, GggProvider};
-use stash_tui::providers::wealthy::{WealthyConfig, WealthyExileProvider};
 use stash_tui::providers::{LoadRequest, MockProvider, ProviderError, for_source};
 use stash_tui::store::Store;
 use stash_tui::sync::{self, SyncConfig, SyncOutcome};
-use stash_tui::zen::{self, LoginOutcome, ZenLoginConfig};
-use stash_tui::{Clock, FakeClock, SystemClock, credentials, demo, logging, paths, terminal, tui};
+use stash_tui::{Clock, FakeClock, SystemClock, demo, logging, paths, terminal, tui};
 
 fn main() -> ExitCode {
     // Keep the worker guard alive for the whole process.
@@ -39,52 +37,6 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// Open a tab in the running Zen Browser and wait for the Wealthy Exile session.
-fn run_auth_login(zen_profile: Option<PathBuf>, timeout_secs: u64) -> Result<ExitCode> {
-    let cookie_path = credentials::default_cookie_path()
-        .context("could not determine the config directory for the Wealthy Exile session")?;
-    let config = ZenLoginConfig::new(cookie_path)
-        .with_profile(zen_profile)
-        .with_timeout(Duration::from_secs(timeout_secs));
-    let outcome = zen::run_blocking(config, |phase| println!("{}", phase.status_text()));
-    match outcome {
-        LoginOutcome::Success { saved_path, .. } => {
-            println!("Session saved to {}", saved_path.display());
-            let env_vars = credentials::env_credential_names();
-            if !env_vars.is_empty() {
-                println!(
-                    "warning: environment credentials are still set and take precedence: {}",
-                    env_vars.join(", ")
-                );
-            }
-            Ok(ExitCode::SUCCESS)
-        }
-        other => {
-            println!("{}", other.status_text());
-            Ok(ExitCode::FAILURE)
-        }
-    }
-}
-
-/// Remove the saved credential file(s). Environment credentials cannot be unset by this process.
-fn run_auth_logout() -> Result<ExitCode> {
-    let cleared = credentials::clear_default()?;
-    if cleared.removed.is_empty() {
-        println!("NO_SAVED_SESSION");
-    } else {
-        for path in &cleared.removed {
-            println!("removed {}", path.display());
-        }
-    }
-    if !cleared.env_vars.is_empty() {
-        println!(
-            "environment credentials are still set: {}",
-            cleared.env_vars.join(", ")
-        );
-    }
-    Ok(ExitCode::SUCCESS)
 }
 
 /// The tab ids a sync should read, from the saved tracker.
@@ -174,17 +126,6 @@ fn truncate_name(name: &str, width: usize) -> String {
         text.push('…');
         text
     }
-}
-
-fn run_auth_check() -> Result<ExitCode> {
-    let provider = WealthyExileProvider::new(WealthyConfig::new(Game::Poe1, false))?;
-    let result = stash_tui::auth::check(&provider, &SystemClock);
-    println!("{}", result.line());
-    Ok(if result.is_ok() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    })
 }
 
 fn oauth_contact(flag: Option<String>) -> Option<String> {
@@ -355,14 +296,10 @@ fn run_db_compact(database: Option<&std::path::Path>, apply: bool) -> Result<Exi
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command.clone() {
         Some(Command::Auth {
-            action: AuthCommand::Check,
-        }) => return run_auth_check(),
-        Some(Command::Auth {
-            action: AuthCommand::Login,
-        }) => return run_auth_login(cli.zen_profile.clone(), cli.login_timeout),
-        Some(Command::Auth {
-            action: AuthCommand::Logout,
-        }) => return run_auth_logout(),
+            action: AuthCommand::Check | AuthCommand::Login | AuthCommand::Logout,
+        }) => {
+            bail!("the Wealthy Exile auth commands are archived; use `stash-tui auth oauth login`")
+        }
         Some(Command::Auth {
             action: AuthCommand::Oauth { action },
         }) => {
@@ -759,13 +696,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
     if let Some(error) = initial_error {
         state.status_error = Some(error.status_text());
         if error == SyncError::AuthExpired {
-            if source == Source::Ggg {
-                state.status_error = Some(
-                    "Path of Exile login required — run `stash-tui auth oauth login`".to_owned(),
-                );
-            } else {
-                state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
-            }
+            // Only the official source is live now.
+            state.status_error =
+                Some("Path of Exile login required — run `stash-tui auth oauth login`".to_owned());
         }
     }
     if sync_config.fault.is_some() {
@@ -780,12 +713,6 @@ fn run(cli: Cli) -> Result<ExitCode> {
     } else {
         IconRuntime::detect(paths::data_dir().map(|dir| dir.join("cache").join("icons")))
     };
-    let login_config = ZenLoginConfig::new(
-        credentials::default_cookie_path()
-            .context("could not determine the config directory for the Wealthy Exile session")?,
-    )
-    .with_profile(cli.zen_profile.clone())
-    .with_timeout(Duration::from_secs(cli.login_timeout));
     let mut session = terminal::Session::init().context("could not initialise the terminal")?;
     let result = tui::run(
         &mut session.terminal,
@@ -794,7 +721,6 @@ fn run(cli: Cli) -> Result<ExitCode> {
         &mut icons,
         &mut store,
         sync_config,
-        login_config,
     );
     // Restore the terminal before reporting any error to stderr.
     drop(session);

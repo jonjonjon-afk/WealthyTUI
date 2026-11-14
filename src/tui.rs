@@ -8,12 +8,10 @@ use ratatui::crossterm::event::{self, Event};
 use crate::app::{Action, AppState, History, StateMeta};
 use crate::hit::HitRegistry;
 use crate::icons::IconRuntime;
-use crate::login;
 use crate::model::{Game, PriceData, StashData, Timestamp};
 use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
-use crate::zen::{self, LoginEvent, LoginHandle, ZenLoginConfig};
-use crate::{Clock, credentials, input, ui};
+use crate::{Clock, input, ui};
 
 /// Load a snapshot selected in the UI directly from SQLite (no background plumbing).
 pub fn load_pending_snapshot(state: &mut AppState, store: &Store) {
@@ -170,11 +168,9 @@ pub fn run(
     icons: &mut IconRuntime,
     store: &mut Store,
     config: SyncConfig,
-    login_config: ZenLoginConfig,
 ) -> io::Result<()> {
     let mut config = config;
     let mut handle: Option<SyncHandle> = None;
-    let mut login_handle: Option<LoginHandle> = None;
     loop {
         icons.poll();
         load_pending_snapshot(state, &*store);
@@ -387,92 +383,6 @@ pub fn run(
             }
         }
 
-        if state.login_requested && login_handle.is_none() {
-            state.login_requested = false;
-            login_handle = Some(zen::start(login_config.clone()));
-        }
-        if state.cancel_login_requested {
-            if let Some(handle) = login_handle.as_ref() {
-                handle.cancel();
-            }
-            state.cancel_login_requested = false;
-        }
-        if let Some(handle) = login_handle.as_ref() {
-            let mut done = None;
-            while let Some(event) = handle.try_recv() {
-                match event {
-                    LoginEvent::Phase(phase) => state.apply_login_phase(phase),
-                    LoginEvent::Done(outcome) => {
-                        done = Some(outcome);
-                        break;
-                    }
-                }
-            }
-            if let Some(outcome) = done {
-                if let Some(mut finished) = login_handle.take() {
-                    finished.cancel_and_join();
-                }
-                let now = crate::SystemClock.now();
-                state.apply_login_outcome(outcome, now);
-            }
-        }
-
-        if state.clear_credentials_requested {
-            state.clear_credentials_requested = false;
-            let now = crate::SystemClock.now();
-            match credentials::clear_default() {
-                Ok(cleared) => {
-                    let mut message = if cleared.removed.is_empty() {
-                        "No saved Wealthy Exile session was found".to_owned()
-                    } else {
-                        format!(
-                            "Cleared the saved Wealthy Exile session ({} file(s))",
-                            cleared.removed.len()
-                        )
-                    };
-                    if !cleared.env_vars.is_empty() {
-                        message.push_str(&format!(
-                            "; environment credentials are still set: {}",
-                            cleared.env_vars.join(", ")
-                        ));
-                    }
-                    state.session_prompt = None;
-                    state.login = None;
-                    state.set_message(message, now);
-                }
-                Err(error) => {
-                    state.status_error =
-                        Some(format!("Could not clear the saved session: {error}"));
-                }
-            }
-        }
-
-        if let Some(mode) = state.save_cookie_requested.take() {
-            let now = crate::SystemClock.now();
-            if login::cookie_helper_path().is_none() {
-                state.status_error =
-                    Some("scripts/we_cookie.py was not found; run the helper manually".to_owned());
-            } else {
-                crate::terminal::suspend(terminal)?;
-                let result = login::run_cookie_helper(mode);
-                crate::terminal::resume(terminal)?;
-                match result {
-                    Ok(status) if status.success() => {
-                        state.session_prompt = None;
-                        state.set_message("Cookie updated — retrying", now);
-                        crate::app::update(state, Action::Sync);
-                    }
-                    Ok(_) => {
-                        state.status_error =
-                            Some("Cookie helper failed; check its output".to_owned());
-                    }
-                    Err(error) => {
-                        state.status_error = Some(format!("Could not run cookie helper: {error}"));
-                    }
-                }
-            }
-        }
-
         state.now = crate::SystemClock.now();
         state.expire_status(state.now);
         if let Some(text) = state.pending_clipboard.take()
@@ -480,7 +390,7 @@ pub fn run(
         {
             state.status_error = Some(format!("Could not copy to clipboard: {error}"));
         }
-        if state.syncing || state.login_running() {
+        if state.syncing {
             state.spinner = state.spinner.wrapping_add(1);
         }
 
@@ -498,9 +408,6 @@ pub fn run(
                 Event::Key(key) => {
                     if input::handle_key(state, key) {
                         if let Some(mut running) = handle.take() {
-                            running.cancel_and_join();
-                        }
-                        if let Some(mut running) = login_handle.take() {
                             running.cancel_and_join();
                         }
                         return Ok(());

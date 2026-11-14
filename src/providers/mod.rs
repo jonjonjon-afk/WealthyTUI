@@ -9,7 +9,6 @@ pub mod ggg;
 pub mod mock;
 pub mod poeninja;
 pub mod ratelimit;
-pub mod wealthy;
 
 pub use fixture::Poe1FixtureProvider;
 pub use ggg::{GggConfig, GggProvider};
@@ -136,8 +135,9 @@ pub fn for_source(
     mock_divine_rate: Option<f64>,
     mock_items: usize,
     game: Game,
-    allow_sync_post: bool,
-    price_threshold: Option<f64>,
+    // Only the archived Wealthy Exile source used these; kept so callers stay unchanged.
+    _allow_sync_post: bool,
+    _price_threshold: Option<f64>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ggg: GggConfig,
 ) -> Result<ProviderSet, ProviderError> {
@@ -149,22 +149,17 @@ pub fn for_source(
                 prices: Box::new(provider),
             })
         }
+        // `Source::Live` (Wealthy Exile) is archived; it cannot be selected any more.
+        crate::model::Source::Live => Err(ProviderError::Unavailable {
+            provider: "wealthy-exile",
+            detail: "the Wealthy Exile source is archived; use --source ggg".to_owned(),
+        }),
         crate::model::Source::Poe1 => {
             let fixture = Poe1FixtureProvider::new();
             let prices = poeninja::PoeNinjaProvider::new(Game::Poe1, None);
             Ok(ProviderSet {
                 stash: Box::new(fixture),
                 prices: Box::new(prices),
-            })
-        }
-        crate::model::Source::Live => {
-            let config = wealthy::WealthyConfig::new(game, allow_sync_post)
-                .with_price_threshold(price_threshold)
-                .with_cancel(cancel);
-            let provider = wealthy::WealthyExileProvider::new(config)?;
-            Ok(ProviderSet {
-                stash: Box::new(provider),
-                prices: Box::new(poeninja::PoeNinjaProvider::new(game, None)),
             })
         }
         crate::model::Source::Ggg => {
@@ -184,8 +179,8 @@ mod tests {
     use crate::model::Source;
 
     #[test]
-    fn every_source_can_be_constructed() {
-        for source in [Source::Mock, Source::Poe1, Source::Live, Source::Ggg] {
+    fn the_live_sources_can_be_constructed() {
+        for source in [Source::Mock, Source::Poe1, Source::Ggg] {
             assert!(
                 for_source(
                     source,
@@ -202,6 +197,23 @@ mod tests {
                 "{source:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_archived_wealthy_exile_source_says_so() {
+        let error = for_source(
+            Source::Live,
+            1,
+            None,
+            28,
+            Game::Poe1,
+            false,
+            None,
+            None,
+            GggConfig::default(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("archived"), "{error}");
     }
 
     #[test]

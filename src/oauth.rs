@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::clock::Clock;
-use crate::credentials::{self, CredentialError};
 use crate::model::Timestamp;
+use crate::private_file::{self, CredentialError};
 
 pub const DEFAULT_CLIENT_ID: &str = "archpoe2currencytracker";
 pub const DEFAULT_AUTHORIZATION_URL: &str = "https://www.pathofexile.com/oauth/authorize";
@@ -481,18 +481,77 @@ fn respond(stream: &mut TcpStream, status: u16, message: &str) {
     let _ = stream.flush();
 }
 
-/// Open the authorization page in the running Zen Browser, exactly like the Wealthy Exile login.
+/// Open the authorization page in the user's running browser.
 ///
-/// `zen::open_tab` uses `zen-browser --new-tab` (so the user's existing Steam/GGG session is
-/// reused) and falls back to `xdg-open` when Zen is not installed. A failure is not fatal: the
-/// caller prints the URL so it can be opened manually.
+/// Prefers a new tab in the running Zen Browser (the same launcher as the archived Wealthy Exile
+/// login, so an existing Steam/GGG session is reused) and falls back to `xdg-open`. A failure is
+/// not fatal: the caller prints the URL so it can be opened manually.
 pub fn open_in_browser(url: &str) -> Result<(), String> {
-    match crate::zen::open_tab(url) {
-        Ok(()) => Ok(()),
-        Err(crate::zen::ZenError::BrowserUnavailable) => {
-            Err("no supported browser was found (Zen or xdg-open)".to_owned())
+    let Some(command) = browser_command() else {
+        return Err("no supported browser was found (Zen or xdg-open)".to_owned());
+    };
+    let mut process = std::process::Command::new(&command.program);
+    if command.new_tab {
+        process.arg("--new-tab");
+    }
+    process
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// The browser launcher, or `None` when neither Zen nor `xdg-open` is available.
+struct BrowserCommand {
+    program: PathBuf,
+    /// Zen forwards to the running instance; `xdg-open` just takes the URL.
+    new_tab: bool,
+}
+
+fn browser_command() -> Option<BrowserCommand> {
+    // `zen` is deliberately absent: on this distribution it is the Zen Language Compiler.
+    for name in ["zen-browser", "zen-browser-bin"] {
+        if let Some(program) = find_in_path(name) {
+            return Some(BrowserCommand {
+                program,
+                new_tab: true,
+            });
         }
-        Err(error) => Err(error.to_string()),
+    }
+    let packaged = PathBuf::from("/opt/zen-browser-bin/zen-bin");
+    if is_executable(&packaged) {
+        return Some(BrowserCommand {
+            program: packaged,
+            new_tab: true,
+        });
+    }
+    find_in_path("xdg-open").map(|program| BrowserCommand {
+        program,
+        new_tab: false,
+    })
+}
+
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    std::env::split_paths(&path_var)
+        .map(|directory| directory.join(name))
+        .find(|candidate| is_executable(candidate))
+}
+
+fn is_executable(path: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path)
+            .map(|metadata| metadata.permissions().mode() & 0o111 != 0 && metadata.is_file())
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
     }
 }
 
@@ -660,7 +719,7 @@ fn request_tokens(
 }
 
 pub fn load_tokens(path: &Path) -> Result<Option<StoredTokens>, OAuthError> {
-    let Some(text) = credentials::read_private_file(path)? else {
+    let Some(text) = private_file::read_private_file(path)? else {
         return Ok(None);
     };
     let tokens: StoredTokens = serde_json::from_str(&text)
@@ -682,7 +741,7 @@ pub fn load_tokens(path: &Path) -> Result<Option<StoredTokens>, OAuthError> {
 pub fn save_tokens(path: &Path, tokens: &StoredTokens) -> Result<(), OAuthError> {
     let json = serde_json::to_string(tokens)
         .map_err(|error| OAuthError::Malformed(format!("token file: {error}")))?;
-    credentials::save_private_file(path, &json)?;
+    private_file::save_private_file(path, &json)?;
     Ok(())
 }
 

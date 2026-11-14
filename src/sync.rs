@@ -409,7 +409,11 @@ pub fn run_sync(
 
     if config.source == Source::Live {
         // Re-read every sync; a fixed cookie is picked up on the next attempt.
-        if crate::credentials::load_default().is_err() {
+        let missing = match crate::oauth::default_token_path() {
+            Some(path) => matches!(crate::oauth::load_tokens(&path), Ok(None)),
+            None => true,
+        };
+        if missing {
             return SyncOutcome::Failed(SyncError::AuthExpired);
         }
     }

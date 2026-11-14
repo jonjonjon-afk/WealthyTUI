@@ -90,83 +90,6 @@ fn demo_history_produces_ranges_and_snapshots() {
 }
 
 #[test]
-fn auth_check_without_credentials_prints_no_credential_and_writes_no_db() {
-    let dir = TempDir::new().expect("tempdir");
-    let db = dir.path().join("must-not-exist.sqlite3");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
-        .arg("--db")
-        .arg(&db)
-        .args(["auth", "check"])
-        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
-        .env_remove("WEALTHY_EXILE_COOKIE")
-        .env_remove("WEALTHY_EXILE_TOKEN")
-        .env("XDG_CONFIG_HOME", dir.path())
-        .env("HOME", dir.path())
-        .output()
-        .expect("run binary");
-    assert!(!output.status.success(), "NO_CREDENTIAL is a failure exit");
-    assert_eq!(stdout(&output), "NO_CREDENTIAL\n");
-    assert!(
-        output.stderr.is_empty(),
-        "auth check must not print secrets or errors: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(!db.exists(), "auth check must not create a database");
-}
-
-#[test]
-fn auth_logout_removes_the_saved_file_and_reports_environment_credentials() {
-    let dir = TempDir::new().expect("tempdir");
-    let config = dir.path().join("stash-tui");
-    std::fs::create_dir_all(&config).expect("config dir");
-    let cookie = config.join("wealthy-exile.cookie");
-    std::fs::write(&cookie, "session-Allflame-1=fake\n").expect("cookie file");
-
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
-        .args(["auth", "logout"])
-        .env("XDG_CONFIG_HOME", dir.path())
-        .env("HOME", dir.path())
-        .env("WEALTHY_EXILE_COOKIE", "super-secret")
-        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
-        .env_remove("WEALTHY_EXILE_TOKEN")
-        .output()
-        .expect("run binary");
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let text = stdout(&output);
-    assert!(text.contains("removed"), "{text}");
-    assert!(
-        text.contains("environment credentials are still set"),
-        "{text}"
-    );
-    assert!(
-        !text.contains("super-secret"),
-        "the value must not leak: {text}"
-    );
-    assert!(!cookie.exists());
-
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
-        .args(["auth", "logout"])
-        .env("XDG_CONFIG_HOME", dir.path())
-        .env("HOME", dir.path())
-        .env("WEALTHY_EXILE_COOKIE", "super-secret")
-        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
-        .env_remove("WEALTHY_EXILE_TOKEN")
-        .output()
-        .expect("run binary");
-    assert!(output.status.success());
-    let text = stdout(&output);
-    assert!(text.contains("NO_SAVED_SESSION"), "{text}");
-    assert!(
-        text.contains("environment credentials are still set"),
-        "{text}"
-    );
-}
-
-#[test]
 fn oauth_check_without_a_token_prints_no_credential_and_writes_no_db() {
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("must-not-exist.sqlite3");
@@ -238,31 +161,6 @@ fn the_ggg_source_is_poe1_only() {
 }
 
 #[test]
-fn the_live_source_fails_loudly_and_without_writing_data() {
-    let dir = TempDir::new().expect("tempdir");
-    let db = dir.path().join("test.sqlite3");
-    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
-        .arg("--db")
-        .arg(&db)
-        .args(["--source", "live", "--game", "poe2", "--dump"])
-        .env_remove("WEALTHY_EXILE_COOKIE_HEADER")
-        .env_remove("WEALTHY_EXILE_COOKIE")
-        .env_remove("WEALTHY_EXILE_TOKEN")
-        .env("XDG_CONFIG_HOME", dir.path())
-        .env("HOME", dir.path())
-        .output()
-        .expect("run binary");
-    assert!(
-        !output.status.success(),
-        "--source live must fail without credentials"
-    );
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("PoE2"), "stderr: {stderr}");
-    assert!(stdout(&output).is_empty(), "must not print mock data");
-    assert!(!db.exists(), "a failed provider must not create a database");
-}
-
-#[test]
 fn the_default_source_is_the_official_api_and_needs_a_login() {
     // No --source: the default is now the official API, so a fresh config has no token.
     let dir = TempDir::new().expect("tempdir");
@@ -315,4 +213,38 @@ fn demo_history_is_rejected_for_real_sources() {
         stderr.contains("--demo-history only works with --source mock"),
         "{stderr}"
     );
+}
+
+#[test]
+fn the_archived_wealthy_exile_source_and_auth_commands_say_so() {
+    let dir = TempDir::new().expect("tempdir");
+    let db = dir.path().join("must-not-exist.sqlite3");
+    let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+        .arg("--db")
+        .arg(&db)
+        .args(["--source", "live", "--league", "Standard", "--dump"])
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("HOME", dir.path())
+        .output()
+        .expect("run binary");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("archived"), "{stderr}");
+    assert!(!db.exists());
+
+    for subcommand in [["auth", "check"], ["auth", "login"], ["auth", "logout"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_stash-tui"))
+            .args(subcommand)
+            .env("XDG_CONFIG_HOME", dir.path())
+            .env("HOME", dir.path())
+            .output()
+            .expect("run binary");
+        assert!(!output.status.success(), "{subcommand:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("archived"), "{subcommand:?}: {stderr}");
+        assert!(
+            stderr.contains("auth oauth login"),
+            "{subcommand:?}: {stderr}"
+        );
+    }
 }

@@ -18,23 +18,6 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return true;
     }
 
-    if state.session_prompt.is_some() {
-        let action = match key.code {
-            KeyCode::Esc => Some(Action::CloseSessionPrompt),
-            KeyCode::Char('b') => Some(Action::BrowserLogin),
-            KeyCode::Char('c') => Some(Action::SaveCookie(crate::login::CookieSaveMode::Firefox)),
-            KeyCode::Char('v') => Some(Action::SaveCookie(crate::login::CookieSaveMode::Paste)),
-            KeyCode::Char('x') => Some(Action::ClearCredentials),
-            KeyCode::Char('r') => Some(Action::RetrySession),
-            KeyCode::Char('q') => return true,
-            _ => None,
-        };
-        if let Some(action) = action {
-            crate::app::update(state, action);
-        }
-        return false;
-    }
-
     if state.tracker_open {
         let action = match key.code {
             KeyCode::Esc | KeyCode::Char('q') => Some(Action::ToggleTabTracker),
@@ -285,41 +268,19 @@ mod tests {
     }
 
     #[test]
-    fn the_login_prompt_keys_work() {
+    fn shift_l_points_at_the_oauth_login() {
         let mut state = state();
-        state.source = "live".to_owned();
-        state.open_session_prompt("test");
-        assert!(!handle_key(&mut state, key(KeyCode::Char('b'))));
-        assert!(state.login_requested);
-        assert!(state.login_running());
-
-        // Escape cancels a running login rather than closing the modal immediately.
-        handle_key(&mut state, key(KeyCode::Esc));
-        assert!(state.cancel_login_requested);
-        state.cancel_login_requested = false;
-        state.login = Some(crate::app::LoginUi::Cancelled);
-
-        handle_key(&mut state, key(KeyCode::Char('c')));
-        assert_eq!(
-            state.save_cookie_requested,
-            Some(crate::login::CookieSaveMode::Firefox)
-        );
-        handle_key(&mut state, key(KeyCode::Char('v')));
-        assert_eq!(
-            state.save_cookie_requested,
-            Some(crate::login::CookieSaveMode::Paste)
-        );
-        handle_key(&mut state, key(KeyCode::Char('x')));
-        assert!(state.clear_credentials_requested);
-
-        handle_key(&mut state, key(KeyCode::Esc));
-        assert!(state.session_prompt.is_none());
-
+        state.source = "ggg".to_owned();
+        state.now = 1_800_000_000_000;
         handle_key(&mut state, key(KeyCode::Char('L')));
-        assert!(state.session_prompt.is_some());
-        handle_key(&mut state, key(KeyCode::Char('r')));
-        assert!(state.session_prompt.is_none());
-        assert!(state.pending_sync);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("auth oauth login")),
+            "{:?}",
+            state.status_message
+        );
     }
 
     #[test]

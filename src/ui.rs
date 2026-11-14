@@ -11,9 +11,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
-use crate::app::{
-    Action, AppState, BreakdownMode, ChartHover, ChartMode, LoginUi, SortColumn, ViewMode,
-};
+use crate::app::{Action, AppState, BreakdownMode, ChartHover, ChartMode, SortColumn, ViewMode};
 use crate::hit::HitRegistry;
 use crate::icons::{ICON_WIDTH, IconRuntime, IconSize, category_colour, category_glyph};
 use crate::model::Game;
@@ -129,9 +127,6 @@ pub fn render(
     if state.tracker_open {
         render_tracker(state, hits, frame, area);
     }
-    if state.session_prompt.is_some() {
-        render_session_prompt(state, hits, frame, area);
-    }
     render_breakdown_tooltip(state, hits, frame, area);
 }
 
@@ -173,12 +168,6 @@ fn tracker_popup_rect(area: Rect) -> Rect {
     )
 }
 
-fn session_popup_rect(area: Rect) -> Option<Rect> {
-    let width = area.width.saturating_sub(6).clamp(48, 80);
-    let height = 16u16.min(area.height.saturating_sub(2));
-    (area.width >= 48 && area.height >= height).then(|| centered_popup(area, width, height))
-}
-
 /// Popups whose text must stay above item images.
 fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     let mut rects = Vec::new();
@@ -190,11 +179,6 @@ fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     }
     if state.tracker_open {
         rects.push(tracker_popup_rect(area));
-    }
-    if state.session_prompt.is_some()
-        && let Some(popup) = session_popup_rect(area)
-    {
-        rects.push(popup);
     }
     rects
 }
@@ -210,7 +194,6 @@ fn render_breakdown_tooltip(
     if state.filters_open
         || state.settings_open
         || state.tracker_open
-        || state.session_prompt.is_some()
         || state.status_error.is_some()
     {
         return;
@@ -252,117 +235,6 @@ fn tooltip_rect(anchor: Rect, width: u16, area: Rect) -> Rect {
         anchor.y.saturating_sub(1)
     };
     Rect::new(x, y, width, 1)
-}
-
-fn render_session_prompt(
-    state: &AppState,
-    hits: &mut HitRegistry<Action>,
-    frame: &mut Frame<'_>,
-    area: Rect,
-) {
-    let Some(prompt) = &state.session_prompt else {
-        return;
-    };
-    let Some(popup) = session_popup_rect(area) else {
-        return;
-    };
-    hits.push(popup, Action::CloseSessionPrompt);
-    let inner = crate::theme::Popup::new("Wealthy Exile login")
-        .with_hint("Esc close")
-        .draw(frame, popup);
-    if inner.width < 10 || inner.height < 6 {
-        return;
-    }
-    let line = |text: &str| truncate_display(text, inner.width as usize);
-    let login = state.login.as_ref();
-    let running = login.is_some_and(LoginUi::is_running);
-    let failed = matches!(login, Some(LoginUi::Failed(_)));
-    let status = match login {
-        Some(login) => login.status_text(),
-        None => "Log in with Zen Browser, or paste a cookie.".to_owned(),
-    };
-    let spinner = ['|', '/', '-', '\\'][usize::from(state.spinner) % 4];
-    let status_line = if running {
-        format!("[{spinner}] {status}")
-    } else {
-        status
-    };
-    let status_style = if failed {
-        Style::default().fg(Color::Red)
-    } else if running {
-        Style::default().fg(Color::Yellow)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
-    let lines = vec![
-        Line::from(Span::styled(
-            line(&prompt.reason),
-            Style::default().fg(Color::Yellow),
-        )),
-        Line::from(Span::styled(line(&status_line), status_style)),
-        Line::from(line("A tab will open at wealthyexile.com/stash in Zen.")),
-        Line::from(line("Complete the Cloudflare check and PoE login there.")),
-        Line::from(line("WealthyTUI reads only the Wealthy Exile session")),
-        Line::from(line("cookie from Zen's active profile.")),
-        Line::from(""),
-    ];
-    frame.render_widget(
-        Paragraph::new(lines),
-        Rect::new(inner.x, inner.y, inner.width, inner.height.min(7)),
-    );
-
-    let mut y = inner.y + 7;
-    if y >= inner.y + inner.height {
-        return;
-    }
-    if running {
-        let label = "[Esc] Cancel login";
-        let width = display_width(label) as u16;
-        if width <= inner.width {
-            let rect = Rect::new(inner.x, y, width, 1);
-            frame.render_widget(Paragraph::new(label), rect);
-            hits.push(rect, Action::CancelLogin);
-        }
-        return;
-    }
-
-    let rows: [&[(&str, Action)]; 3] = [
-        &[
-            ("[b] Log in with Zen", Action::BrowserLogin),
-            (
-                "[v] Paste cookie",
-                Action::SaveCookie(crate::login::CookieSaveMode::Paste),
-            ),
-        ],
-        &[
-            (
-                "[c] Firefox cookie",
-                Action::SaveCookie(crate::login::CookieSaveMode::Firefox),
-            ),
-            ("[x] Forget session", Action::ClearCredentials),
-        ],
-        &[
-            ("[r] Retry sync", Action::RetrySession),
-            ("[Esc] Close", Action::CloseSessionPrompt),
-        ],
-    ];
-    for row in rows {
-        let mut x = inner.x;
-        for (label, action) in row {
-            let width = display_width(label) as u16;
-            if x + width > inner.x + inner.width {
-                break;
-            }
-            let rect = Rect::new(x, y, width, 1);
-            frame.render_widget(Paragraph::new(*label), rect);
-            hits.push(rect, action.clone());
-            x += width + 2;
-        }
-        y += 1;
-        if y >= inner.y + inner.height {
-            break;
-        }
-    }
 }
 
 fn render_too_small(area: Rect, frame: &mut Frame<'_>) {
@@ -644,11 +516,7 @@ fn render_chart(
         max_y,
         state.chart_mode,
         &x_labels,
-        if state.filters_open
-            || state.settings_open
-            || state.session_prompt.is_some()
-            || state.status_error.is_some()
-        {
+        if state.filters_open || state.settings_open || state.status_error.is_some() {
             None
         } else {
             state.hovered_chart.as_ref()
@@ -1331,7 +1199,7 @@ fn render_toolbar(
 
     let sync_label: String = if state.is_historical() {
         "[Sync disabled]".to_owned()
-    } else if state.login_running() {
+    } else if false {
         let frames = ['|', '/', '-', '\\'];
         let frame = frames[usize::from(state.spinner) % frames.len()];
         format!("[{frame} Logging in…]")
@@ -1348,7 +1216,7 @@ fn render_toolbar(
     let sync_y = area.y + area.height - 1;
     let sync_rect = Rect::new(sync_x, sync_y, sync_width, 1);
     frame.render_widget(Paragraph::new(sync_label), sync_rect);
-    if state.sync_enabled() && !state.login_running() {
+    if state.sync_enabled() {
         hits.push(sync_rect, Action::Sync);
     }
     if state.is_historical() {

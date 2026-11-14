@@ -28,13 +28,9 @@ fn the_test_process_resolves_config_and_home_under_a_temp_dir() {
     let _home = require_temp("HOME");
 
     let config_dir = xdg.join("stash-tui");
-    for path in [
-        stash_tui::credentials::default_config_path(),
-        stash_tui::credentials::default_cookie_path(),
-        stash_tui::oauth::default_token_path(),
-    ]
-    .into_iter()
-    .flatten()
+    for path in [stash_tui::oauth::default_token_path()]
+        .into_iter()
+        .flatten()
     {
         assert!(
             path.starts_with(&config_dir),

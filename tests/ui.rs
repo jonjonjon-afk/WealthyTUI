@@ -934,24 +934,6 @@ fn popups_hide_only_the_images_they_cover() {
         "the status line must not hide icons"
     );
 
-    // 110×100 login prompt: 80×16 centred.
-    let login = ratatui::layout::Rect::new(15, 42, 80, 16);
-    state.status_error = None;
-    state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
-    let _ = render_with_icons(&state, 110, 100, &mut icons);
-    assert!(
-        !icons.drawn_rects().is_empty(),
-        "icons outside the login prompt must stay as images"
-    );
-    assert!(
-        icons
-            .drawn_rects()
-            .iter()
-            .all(|rect| rect.intersection(login).area() == 0),
-        "no image may be drawn under the login prompt"
-    );
-    state.session_prompt = None;
-
     state.status_error = None;
     let _ = render_with_icons(&state, 110, 100, &mut icons);
     let _ = icons.drawn_rects().first().copied().expect("image drawn");
@@ -974,43 +956,6 @@ fn popups_hide_only_the_images_they_cover() {
 }
 
 #[test]
-fn the_login_prompt_renders_and_is_clickable() {
-    let mut state = state_for(Source::Mock);
-    state.source = "live".to_owned();
-    state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
-    let (screen, hits) = render(&state, 110, 100);
-    for expected in [
-        "Wealthy Exile login",
-        "wealthyexile.com/stash",
-        "[b] Log in with Zen",
-        "[v] Paste cookie",
-        "[c] Firefox cookie",
-        "[x] Forget session",
-        "[r] Retry sync",
-        "[Esc] Close",
-    ] {
-        assert!(screen.contains(expected), "missing {expected:?}:\n{screen}");
-    }
-    for action in [
-        Action::BrowserLogin,
-        Action::SaveCookie(stash_tui::login::CookieSaveMode::Firefox),
-        Action::SaveCookie(stash_tui::login::CookieSaveMode::Paste),
-        Action::ClearCredentials,
-        Action::RetrySession,
-        Action::CloseSessionPrompt,
-    ] {
-        assert!(
-            hits.iter().any(|(_, hit)| *hit == action),
-            "missing hit rect for {action:?}"
-        );
-    }
-    insta::assert_snapshot!("session_prompt_110x100", screen);
-
-    let (small, _) = render(&state, 53, 116);
-    assert!(small.contains("Wealthy Exile login"), "{small}");
-}
-
-#[test]
 fn the_game_toggle_is_rendered_and_clickable() {
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     let mut state = state_for(Source::Mock);
@@ -1029,58 +974,6 @@ fn the_game_toggle_is_rendered_and_clickable() {
     };
     stash_tui::input::handle_mouse(&mut state, mouse, &hits);
     assert_eq!(state.pending_game, Some(Game::Poe1));
-}
-
-#[test]
-fn the_login_prompt_shows_progress_and_cancel() {
-    let mut state = state_for(Source::Mock);
-    state.source = "live".to_owned();
-    state.now = NOW;
-    state.open_session_prompt("Wealthy Exile did not accept the saved cookie.");
-    stash_tui::app::update(&mut state, Action::BrowserLogin);
-    state.apply_login_phase(stash_tui::zen::LoginPhase::WaitingForLogin {
-        profile: "qbuay0mq.Default (release)".to_owned(),
-    });
-    let (screen, hits) = render(&state, 110, 100);
-    for expected in [
-        "Waiting for login in Zen",
-        "qbuay0mq.Default (release)",
-        "[Esc] Cancel login",
-    ] {
-        assert!(screen.contains(expected), "missing {expected:?}:\n{screen}");
-    }
-    assert!(!screen.contains("[b] Log in with Zen"));
-    assert!(
-        hits.iter()
-            .any(|(_, action)| *action == Action::CancelLogin),
-        "missing cancel hit rect"
-    );
-    insta::assert_snapshot!("login_waiting_110x100", screen);
-}
-
-#[test]
-fn the_login_prompt_shows_a_failure_and_a_retry_button() {
-    let mut state = state_for(Source::Mock);
-    state.source = "live".to_owned();
-    state.now = NOW;
-    state.open_session_prompt("The saved cookie was rejected.");
-    state.apply_login_outcome(
-        stash_tui::zen::LoginOutcome::Failed("Wealthy Exile rejected the session".to_owned()),
-        NOW,
-    );
-    let (screen, hits) = render(&state, 110, 100);
-    for expected in [
-        "Login failed: Wealthy Exile rejected the session",
-        "[b] Log in with Zen",
-        "[x] Forget session",
-    ] {
-        assert!(screen.contains(expected), "missing {expected:?}:\n{screen}");
-    }
-    assert!(
-        hits.iter()
-            .any(|(_, action)| *action == Action::BrowserLogin),
-        "missing retry hit rect"
-    );
 }
 
 #[test]
@@ -1296,14 +1189,17 @@ fn fault_state_snapshots() {
     ];
     for (name, error) in cases {
         let mut state = state_for(Source::Mock);
+        state.source = "ggg".to_owned();
         if error == SyncError::AuthExpired {
+            // The live source rewrites the auth failure to point at `auth oauth login`.
             state.apply_sync_failure(error.clone(), state.now);
         } else {
             state.status_error = Some(error.status_text());
         }
         let (screen, _) = render(&state, 110, 100);
         assert!(screen.contains("Divine Orb"), "last good data must remain");
-        assert!(screen.contains(&error.status_text()), "{screen}");
+        let expected = state.status_error.clone().expect("a typed error is shown");
+        assert!(screen.contains(&expected), "{screen}");
         insta::assert_snapshot!(format!("fault_{name}_110x100"), screen);
     }
 
