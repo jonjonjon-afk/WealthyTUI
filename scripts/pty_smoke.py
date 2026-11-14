@@ -30,7 +30,7 @@ ENTER_ALT = b"\x1b[?1049h"
 LEAVE_ALT = b"\x1b[?1049l"
 MOUSE_ON = b"\x1b[?1000h"
 MOUSE_OFF = b"\x1b[?1000l"
-MARKER = b"stash-tui"
+MARKER = b"WealthyTUI"
 
 
 def run(argv: list[str], extra_env: dict[str, str], keys: bytes, timeout: float = 10.0):

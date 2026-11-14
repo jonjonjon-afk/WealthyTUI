@@ -91,4 +91,4 @@ expression: screen
 │                                                                                                                                │
 │                                                                                                                                │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /tmp/stash-tui-evidence/mock.sqlite3
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /tmp/stash-tui-evidence/mock.sqlite3

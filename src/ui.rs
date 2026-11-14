@@ -1538,7 +1538,7 @@ fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
             .unwrap_or_else(|| "n/a".to_owned());
         (
             format!(
-                "stash-tui · source={} · game={} · league={} · prices {}/{} · divine Δ{} · db {}",
+                "WealthyTUI · source={} · game={} · league={} · prices {}/{} · divine Δ{} · db {}",
                 state.source,
                 state.game,
                 state.league,

@@ -58,7 +58,7 @@ capture_tmux() {
     tmux capture-pane -p -t "$name" >"$destination"
     grep -q "Wealth" "$destination"
     grep -q "Breakdown" "$destination"
-    grep -q "stash-tui" "$destination"
+    grep -q "WealthyTUI" "$destination"
     local lines
     lines=$(wc -l <"$destination")
     echo "e2e: tmux ${width}x${height} capture ok ($lines lines in $destination)"
