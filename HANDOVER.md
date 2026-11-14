@@ -70,26 +70,20 @@ Keys:
 
 | Key | Action |
 |---|---|
-| `k` | open/close the tab tracker |
-| `↑`/`↓` | move in the tracker |
-| `Space` | tick/untick the highlighted tab |
-| `Enter` | save the selection and sync it |
-| click `[League: … ▾]` | open the league picker |
-| `h` | show/hide `(Remove-only)` tabs |
-| `r` | re-read the tab list from GGG |
-| `Esc` | close the tracker (or the league picker first) |
+| `/` | focus the search field |
 | `s` | sync (manual only; no auto-sync) |
-| `f` | filters |
-| `/` | search |
-| `t` | **threshold popup** (minimum stack value, chaos) |
-| `q` | quit |
+| `Ctrl+C` | quit |
 
-The tracker footer is clickable. The UI advertises no keyboard shortcut labels; the search button
-next to Filters is the only search entry point. The league picker is a separate list popup over the
-tracker: click a league to choose it, scroll the wheel for long league lists.
+WealthyTUI is mouse-first. Everything else is clicked: `[Track …]`, tracker rows, `[Save]`,
+`[Clear all]`, `[Show remove-only]`, `[Close]`, `[League: … ▾]`, `[Filters]`, `[Threshold]`,
+`[⟳ Sync]`, chart/breakdown toggles and snapshot rows. Text fields accept typing/backspace; the
+search field uses Esc/Enter to leave. Hover breakdown icons, chart columns and tab chips for
+tooltips.
 
 Tab chips only filter the table. They never change tracking and never start a sync; tracking is
 changed in the tracker popup, and a sync starts only from `[⟳ Sync]` or from saving tracked tabs.
+A manual sync always uses the league and tracked tabs currently shown in the app, not a stale
+`config` value.
 The `[Track <count>/10]` button now lives in the toolbar next to `[Threshold]`.
 
 ---

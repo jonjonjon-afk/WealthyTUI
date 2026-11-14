@@ -1739,7 +1739,7 @@ fn render_filters(
     hits.push(area, Action::ToggleFilters);
     let rect = filters_popup_rect(area);
     let inner = crate::theme::Popup::new("Filters")
-        .with_hint("digits edit · click rows to cycle · Esc close")
+        .with_hint("digits edit · click rows to cycle")
         .draw(frame, rect);
 
     let min = if state.filters.min_input.is_empty() {
@@ -1785,7 +1785,7 @@ fn render_settings(
     // Clicking outside the popup closes it without saving.
     hits.push(area, Action::ToggleSettings);
     let rect = settings_popup_rect(area);
-    let mut popup = crate::theme::Popup::new("Threshold").with_hint("Enter save · Esc close");
+    let mut popup = crate::theme::Popup::new("Threshold").with_hint("Click Save to apply");
     if state.settings_error.is_some() {
         popup = popup.warn();
     }
@@ -1850,9 +1850,9 @@ fn render_tracker(
         format!("Tracked tabs · {}", state.tracker.summary())
     };
     let hint = if rect.width < 60 {
-        "↑↓ · Space · Enter · Esc"
+        "Click a tab · Save to sync"
     } else {
-        "Arrow keys move · Space toggles · Enter saves · Esc closes"
+        "Click a tab to tick it · Save starts a sync"
     };
     let inner = crate::theme::Popup::new(title)
         .with_hint(hint)
@@ -2033,7 +2033,7 @@ fn render_league_picker(
     // Clicks on the frame itself (not a league row) are absorbed, not treated as "outside".
     hits.push(rect, Action::TrackerLeagueScrollTarget);
     let inner = crate::theme::Popup::new("Leagues")
-        .with_hint("↑↓ · Enter · Esc")
+        .with_hint("Click a league to choose")
         .draw(frame, rect);
     if inner.width == 0 || inner.height == 0 {
         return;

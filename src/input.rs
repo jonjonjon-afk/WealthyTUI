@@ -4,11 +4,14 @@ use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 
-use crate::app::{Action, AppState, BreakdownMode, ChartMode, ViewMode};
+use crate::app::{Action, AppState};
 use crate::hit::HitRegistry;
-use crate::model::Game;
 
 /// Handle a key. Returns `true` when the app should quit.
+///
+/// The TUI is mouse-first: `/` (search) and `s` (sync) are the only global shortcuts. Text fields
+/// still accept typing/backspace, and the search field uses Esc/Enter to leave. Popups and the
+/// tracker are controlled by clicking their buttons.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
     if key.kind != KeyEventKind::Press {
         return false;
@@ -18,88 +21,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return true;
     }
 
-    if state.league_picker_open {
-        let action = match key.code {
-            KeyCode::Esc | KeyCode::Char('q') => Some(Action::TrackerCloseLeaguePicker),
-            KeyCode::Down | KeyCode::Char('j') => Some(Action::TrackerLeagueMove(1)),
-            KeyCode::Up | KeyCode::Char('k') => Some(Action::TrackerLeagueMove(-1)),
-            KeyCode::PageDown => Some(Action::TrackerLeagueMove(10)),
-            KeyCode::PageUp => Some(Action::TrackerLeagueMove(-10)),
-            KeyCode::Home => Some(Action::TrackerLeagueMove(-100_000)),
-            KeyCode::End => Some(Action::TrackerLeagueMove(100_000)),
-            KeyCode::Enter | KeyCode::Char(' ') => Some(Action::TrackerLeagueChooseCursor),
-            _ => None,
-        };
-        if let Some(action) = action {
-            crate::app::update(state, action);
-        }
-        return false;
-    }
-
-    if state.tracker_open {
-        let action = match key.code {
-            KeyCode::Esc | KeyCode::Char('q') => Some(Action::ToggleTabTracker),
-            KeyCode::Down | KeyCode::Char('j') => Some(Action::TrackerMove(1)),
-            KeyCode::Up | KeyCode::Char('k') => Some(Action::TrackerMove(-1)),
-            KeyCode::PageDown => Some(Action::TrackerMove(10)),
-            KeyCode::PageUp => Some(Action::TrackerMove(-10)),
-            KeyCode::Home => Some(Action::TrackerMove(-100_000)),
-            KeyCode::End => Some(Action::TrackerMove(100_000)),
-            KeyCode::Char(' ') => Some(Action::TrackerToggleCursor),
-            KeyCode::Char('x') => Some(Action::TrackerClear),
-            KeyCode::Char('r') => Some(Action::TrackerRefresh),
-            KeyCode::Char('h') => Some(Action::TrackerToggleRemoveOnly),
-            KeyCode::Enter => Some(Action::TrackerSave),
-            _ => None,
-        };
-        if let Some(action) = action {
-            crate::app::update(state, action);
-        }
-        return false;
-    }
-
-    if state.settings_open {
-        let action = match key.code {
-            KeyCode::Esc => Some(Action::ToggleSettings),
-            KeyCode::Enter => Some(Action::SaveSettings),
-            KeyCode::Backspace => Some(Action::SettingsBackspace),
-            KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
-                Some(Action::SettingsInput(character))
-            }
-            KeyCode::Char('x') => Some(Action::ClearThreshold),
-            KeyCode::Char('q') => return true,
-            _ => None,
-        };
-        if let Some(action) = action {
-            crate::app::update(state, action);
-        }
-        return false;
-    }
-
-    if state.filters_open {
-        let action = match key.code {
-            KeyCode::Esc => Some(Action::ToggleFilters),
-            KeyCode::Backspace => Some(Action::FilterMinBackspace),
-            KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
-                Some(Action::FilterMinInput(character))
-            }
-            KeyCode::Char('c') => Some(Action::CycleFilterCategory(1)),
-            KeyCode::Char('t') => Some(Action::CycleFilterTab(1)),
-            KeyCode::Char('x') => Some(Action::ClearFilters),
-            KeyCode::Char('q') => return true,
-            _ => None,
-        };
-        if let Some(action) = action {
-            crate::app::update(state, action);
-        }
-        return false;
-    }
-
-    if state.is_historical() && matches!(key.code, KeyCode::Esc | KeyCode::Char('l')) {
-        crate::app::update(state, Action::ExitSnapshot);
-        return false;
-    }
-
+    // Search is the one editable global control, so it keeps normal text-field keys.
     if state.search_focused {
         let action = match key.code {
             KeyCode::Esc | KeyCode::Enter => Some(Action::BlurSearch),
@@ -113,49 +35,43 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
+    // Threshold and filter fields accept digits and backspace. Everything else in those popups is
+    // mouse-driven.
+    if state.settings_open {
+        let action = match key.code {
+            KeyCode::Backspace => Some(Action::SettingsBackspace),
+            KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
+                Some(Action::SettingsInput(character))
+            }
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+    if state.filters_open {
+        let action = match key.code {
+            KeyCode::Backspace => Some(Action::FilterMinBackspace),
+            KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
+                Some(Action::FilterMinInput(character))
+            }
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
+    // The tracker and league picker are fully mouse-driven.
+    if state.tracker_open || state.league_picker_open {
+        return false;
+    }
+
     let action = match key.code {
-        KeyCode::Esc | KeyCode::Char('q') => return true,
         KeyCode::Char('/') => Some(Action::FocusSearch),
-        KeyCode::Char('f') => Some(Action::ToggleFilters),
-        KeyCode::Char('t') => Some(Action::ToggleSettings),
-        // Shift+t is indistinguishable from t in a plain terminal (both arrive as `t`).
-        KeyCode::Char('k') => Some(Action::ToggleTabTracker),
-        KeyCode::Char('m') => Some(Action::SetChartMode(match state.chart_mode {
-            ChartMode::Total => ChartMode::Hourly,
-            ChartMode::Hourly => ChartMode::Total,
-        })),
-        KeyCode::Char('b') => Some(Action::SetBreakdownMode(match state.breakdown_mode {
-            BreakdownMode::Divines => BreakdownMode::Percentage,
-            BreakdownMode::Percentage => BreakdownMode::Divines,
-        })),
-        KeyCode::Char('v') => Some(Action::SetView(match state.view {
-            ViewMode::Tabs => ViewMode::Snapshots,
-            ViewMode::Snapshots => ViewMode::Tabs,
-        })),
-        KeyCode::Char('1') => Some(Action::SetRange(crate::aggregate::Range::Lifetime)),
-        KeyCode::Char('2') => Some(Action::SetRange(crate::aggregate::Range::OneDay)),
-        KeyCode::Char('3') => Some(Action::SetRange(crate::aggregate::Range::SevenDays)),
-        KeyCode::Char('4') => Some(Action::SetRange(crate::aggregate::Range::ThirtyDays)),
-        KeyCode::Tab => Some(Action::CycleTab(1)),
-        KeyCode::BackTab => Some(Action::CycleTab(-1)),
-        KeyCode::Char('o') => Some(Action::CycleSort),
-        KeyCode::Char('r') => Some(Action::ReverseSort),
-        KeyCode::Char('c') => Some(Action::SelectRow(state.row_cursor)),
         KeyCode::Char('s') => Some(Action::Sync),
-        KeyCode::Char('g') => Some(Action::SetGame(match state.game {
-            Game::Poe1 => Game::Poe2,
-            Game::Poe2 => Game::Poe1,
-        })),
-        KeyCode::Char('L') if state.is_live() => Some(Action::OpenSessionPrompt),
-        KeyCode::Char('y') => Some(Action::AcceptSuspicious),
-        KeyCode::Char('a') => Some(Action::ToggleAll),
-        KeyCode::Down => Some(Action::MoveCursor(1)),
-        KeyCode::Up => Some(Action::MoveCursor(-1)),
-        KeyCode::Char(' ') => Some(Action::ToggleCursor),
-        KeyCode::PageDown => Some(Action::ScrollBy(10)),
-        KeyCode::PageUp => Some(Action::ScrollBy(-10)),
-        KeyCode::Home => Some(Action::ScrollTop),
-        KeyCode::End => Some(Action::ScrollBottom),
         _ => None,
     };
     if let Some(action) = action {
@@ -249,7 +165,7 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::{SortColumn, StateMeta};
+    use crate::app::StateMeta;
     use crate::model::{Game, PriceData, StashData, StashItem};
     use crate::{Clock, FakeClock};
     use std::path::PathBuf;
@@ -327,62 +243,82 @@ mod tests {
     }
 
     #[test]
-    fn shift_l_points_at_the_oauth_login() {
+    fn only_search_and_sync_are_global_shortcuts() {
         let mut state = state();
-        state.source = "ggg".to_owned();
-        state.now = 1_800_000_000_000;
-        handle_key(&mut state, key(KeyCode::Char('L')));
-        assert!(
-            state
-                .status_message
-                .as_deref()
-                .is_some_and(|message| message.contains("auth oauth login")),
-            "{:?}",
-            state.status_message
+        let before = (
+            state.range,
+            state.chart_mode,
+            state.breakdown_mode,
+            state.view,
+            state.sort,
+            state.selected_tab.clone(),
+            state.excluded.clone(),
+            state.scroll,
+            state.row_cursor,
+            state.game,
+            state.pending_game,
+            state.tracker_open,
+            state.filters_open,
+            state.settings_open,
         );
-    }
 
-    #[test]
-    fn keyboard_reaches_every_control() {
-        let mut state = state();
-        assert!(!handle_key(&mut state, key(KeyCode::Char('3'))));
-        assert_eq!(state.range, crate::aggregate::Range::SevenDays);
-        handle_key(&mut state, key(KeyCode::Char('2')));
-        assert_eq!(state.range, crate::aggregate::Range::OneDay);
-        handle_key(&mut state, key(KeyCode::Char('m')));
-        assert_eq!(state.chart_mode, ChartMode::Hourly);
-        handle_key(&mut state, key(KeyCode::Char('b')));
-        assert_eq!(state.breakdown_mode, BreakdownMode::Percentage);
-        handle_key(&mut state, key(KeyCode::Char('v')));
-        assert_eq!(state.view, ViewMode::Snapshots);
-        handle_key(&mut state, key(KeyCode::Tab));
-        assert_eq!(state.selected_tab.as_deref(), Some("Currency Stash"));
-        handle_key(&mut state, key(KeyCode::Tab));
-        assert_eq!(state.selected_tab.as_deref(), Some("Gem Stash"));
-        handle_key(&mut state, key(KeyCode::Tab));
-        assert_eq!(state.selected_tab, None);
-        handle_key(&mut state, key(KeyCode::Char('o')));
-        assert_eq!(state.sort.column, SortColumn::Name);
-        assert!(!state.sort.descending);
-        handle_key(&mut state, key(KeyCode::Char('r')));
-        assert!(state.sort.descending);
+        for code in [
+            KeyCode::Char('q'),
+            KeyCode::Esc,
+            KeyCode::Char('f'),
+            KeyCode::Char('t'),
+            KeyCode::Char('k'),
+            KeyCode::Char('m'),
+            KeyCode::Char('b'),
+            KeyCode::Char('v'),
+            KeyCode::Char('1'),
+            KeyCode::Char('2'),
+            KeyCode::Char('3'),
+            KeyCode::Char('4'),
+            KeyCode::Tab,
+            KeyCode::BackTab,
+            KeyCode::Char('o'),
+            KeyCode::Char('r'),
+            KeyCode::Char('c'),
+            KeyCode::Char('g'),
+            KeyCode::Char('L'),
+            KeyCode::Char('y'),
+            KeyCode::Char('a'),
+            KeyCode::Down,
+            KeyCode::Up,
+            KeyCode::Char(' '),
+            KeyCode::PageDown,
+            KeyCode::PageUp,
+            KeyCode::Home,
+            KeyCode::End,
+        ] {
+            assert!(
+                !handle_key(&mut state, key(code)),
+                "{code:?} must not quit the app"
+            );
+        }
+        assert_eq!(state.range, before.0);
+        assert_eq!(state.chart_mode, before.1);
+        assert_eq!(state.breakdown_mode, before.2);
+        assert_eq!(state.view, before.3);
+        assert_eq!(state.sort, before.4);
+        assert_eq!(state.selected_tab, before.5);
+        assert_eq!(state.excluded, before.6);
+        assert_eq!(state.scroll, before.7);
+        assert_eq!(state.row_cursor, before.8);
+        assert_eq!(state.game, before.9);
+        assert_eq!(state.pending_game, before.10);
+        assert_eq!(state.tracker_open, before.11);
+        assert_eq!(state.filters_open, before.12);
+        assert_eq!(state.settings_open, before.13);
+
+        handle_key(&mut state, key(KeyCode::Char('/')));
+        assert!(state.search_focused);
+        handle_key(&mut state, key(KeyCode::Esc));
+        assert!(!state.search_focused, "Esc still leaves the search field");
+
         handle_key(&mut state, key(KeyCode::Char('s')));
-        assert!(state.status_message.is_some());
-        state.syncing = false;
-        state.pending_sync = false;
-        handle_key(&mut state, key(KeyCode::Char('g')));
-        assert_eq!(state.pending_game, Some(Game::Poe1));
-        state.pending_game = None;
-        handle_key(&mut state, key(KeyCode::Char('a')));
-        assert!(state.excluded.len() == 2);
-        handle_key(&mut state, key(KeyCode::Home));
-        assert_eq!(state.scroll, 0);
-        handle_key(&mut state, key(KeyCode::PageDown));
-        assert!(state.scroll > 0);
-        handle_key(&mut state, key(KeyCode::Home));
-        handle_key(&mut state, key(KeyCode::Down));
-        handle_key(&mut state, key(KeyCode::Char(' ')));
-        assert!(!state.excluded.is_empty());
+        assert!(state.pending_sync && state.syncing, "s starts a sync");
     }
 
     #[test]
@@ -399,8 +335,8 @@ mod tests {
         handle_key(&mut state, key(KeyCode::Esc));
         assert!(!state.search_focused);
         assert!(
-            handle_key(&mut state, key(KeyCode::Esc)),
-            "second Esc quits"
+            !handle_key(&mut state, key(KeyCode::Esc)),
+            "Esc no longer quits once search is blurred"
         );
     }
 
@@ -510,45 +446,5 @@ mod tests {
 
         handle_mouse(&mut state, click, &hits);
         assert_eq!(state.filters.category, None);
-    }
-
-    #[test]
-    fn c_copies_the_cursor_row_name() {
-        let mut state = state();
-        state.row_cursor = 1;
-        let name = state.visible_items()[1].name.clone();
-        handle_key(&mut state, key(KeyCode::Char('c')));
-        assert_eq!(state.pending_clipboard.as_deref(), Some(name.as_str()));
-        let expected = format!("Copied {name}");
-        assert_eq!(state.status_message.as_deref(), Some(expected.as_str()));
-    }
-
-    #[test]
-    fn t_opens_settings_and_enter_saves_the_threshold() {
-        let mut state = state();
-        handle_key(&mut state, key(KeyCode::Char('t')));
-        assert!(state.settings_open);
-        handle_key(&mut state, key(KeyCode::Char('5')));
-        handle_key(&mut state, key(KeyCode::Enter));
-        assert!(!state.settings_open);
-        assert_eq!(state.price_threshold, Some(5.0));
-        assert!(state.pending_settings);
-    }
-
-    #[test]
-    fn filter_keys_edit_min_category_and_tab() {
-        let mut state = state();
-        handle_key(&mut state, key(KeyCode::Char('f')));
-        assert!(state.filters_open);
-        for character in "5".chars() {
-            handle_key(&mut state, key(KeyCode::Char(character)));
-        }
-        assert_eq!(state.filters.min_total_chaos, 5.0);
-        handle_key(&mut state, key(KeyCode::Char('c')));
-        assert!(state.filters.category.is_some());
-        handle_key(&mut state, key(KeyCode::Char('x')));
-        assert!(!state.filters.is_active());
-        handle_key(&mut state, key(KeyCode::Esc));
-        assert!(!state.filters_open);
     }
 }

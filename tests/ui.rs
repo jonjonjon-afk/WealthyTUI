@@ -609,19 +609,6 @@ fn item_rows_use_the_tab_colour_for_the_tab_column() {
 }
 
 #[test]
-fn snapshot_rows_can_be_selected_with_keys() {
-    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-    let mut state = state_for(Source::Mock);
-    state.view = ViewMode::Snapshots;
-    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
-    let first = state.selected_snapshot;
-    assert!(first.is_some(), "Down should select a snapshot row");
-    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
-    assert!(state.selected_snapshot.is_some());
-    assert_ne!(state.selected_snapshot, first);
-}
-
-#[test]
 fn snapshot_view_renders_read_only_with_a_back_button() {
     use stash_tui::model::{Snapshot, StashItem, StashTab};
     let mut state = state_for(Source::Mock);
@@ -1061,19 +1048,21 @@ fn input_is_processed_while_a_slow_sync_runs() {
     assert!(!stash_tui::input::handle_key(
         &mut state,
         ratatui::crossterm::event::KeyEvent::new(
-            ratatui::crossterm::event::KeyCode::Char('2'),
+            ratatui::crossterm::event::KeyCode::Char('/'),
             ratatui::crossterm::event::KeyModifiers::NONE,
         ),
     ));
-    stash_tui::input::handle_key(
-        &mut state,
-        ratatui::crossterm::event::KeyEvent::new(
-            ratatui::crossterm::event::KeyCode::PageDown,
-            ratatui::crossterm::event::KeyModifiers::NONE,
-        ),
-    );
-    assert_eq!(state.range, Range::OneDay);
-    assert!(state.scroll > 0);
+    for character in "divine".chars() {
+        stash_tui::input::handle_key(
+            &mut state,
+            ratatui::crossterm::event::KeyEvent::new(
+                ratatui::crossterm::event::KeyCode::Char(character),
+                ratatui::crossterm::event::KeyModifiers::NONE,
+            ),
+        );
+    }
+    assert!(state.search_focused);
+    assert_eq!(state.search, "divine");
     let before_resize = state.scroll;
     state.clamp_viewport(4);
     assert!(state.scroll <= before_resize);
@@ -1368,7 +1357,7 @@ fn the_tracker_cap_is_ten_tabs() {
 }
 
 #[test]
-fn the_keyboard_opens_and_edits_the_tracker() {
+fn the_tracker_has_no_keyboard_shortcuts() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
     state.tracker = stash_tui::tabs::TabTracker::from_tabs(
@@ -1378,22 +1367,26 @@ fn the_keyboard_opens_and_edits_the_tracker() {
         ],
         &[],
     );
+    state.tracker_open = true;
     fn key(state: &mut AppState, code: KeyCode) {
         stash_tui::input::handle_key(state, KeyEvent::new(code, KeyModifiers::NONE));
     }
-    // `k` opens the tracker: a plain terminal cannot tell Shift+t from t.
-    key(&mut state, KeyCode::Char('k'));
-    assert!(state.tracker_open);
-    key(&mut state, KeyCode::Down);
-    assert_eq!(state.tracker.cursor, 1);
-    key(&mut state, KeyCode::Char(' '));
-    assert_eq!(state.tracker.tracked_count(), 1);
-    key(&mut state, KeyCode::Char('x'));
-    assert_eq!(state.tracker.tracked_count(), 0);
-    key(&mut state, KeyCode::Char(' '));
-    key(&mut state, KeyCode::Enter);
-    assert!(!state.tracker_open);
-    assert!(state.pending_tracker_save);
+    for code in [
+        KeyCode::Char('k'),
+        KeyCode::Down,
+        KeyCode::Char(' '),
+        KeyCode::Char('x'),
+        KeyCode::Char('r'),
+        KeyCode::Char('h'),
+        KeyCode::Enter,
+        KeyCode::Esc,
+        KeyCode::Char('q'),
+    ] {
+        key(&mut state, code);
+    }
+    assert!(state.tracker_open, "the tracker stays open");
+    assert_eq!(state.tracker.tracked_count(), 0, "Space/x did nothing");
+    assert!(!state.pending_tracker_save, "Enter did not save");
 }
 
 #[test]
@@ -1647,7 +1640,6 @@ fn the_wheel_over_the_tracker_scrolls_the_tracker_not_the_table() {
 
 #[test]
 fn the_league_picker_lists_leagues_and_selects_one() {
-    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
     state.leagues = vec![
         stash_tui::providers::ggg::LeagueOption {
@@ -1700,20 +1692,21 @@ fn the_league_picker_lists_leagues_and_selects_one() {
     assert!(!state.league_picker_open);
     assert_eq!(state.pending_league.as_deref(), Some("Hardcore"));
 
-    // Simulate the switch the I/O loop performs, then use the keyboard to choose Standard.
+    // Simulate the switch the I/O loop performs, then click Standard in the picker.
     state.league = "Hardcore".to_owned();
     stash_tui::app::update(&mut state, Action::ToggleLeaguePicker);
-    stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
-    stash_tui::input::handle_key(
+    let (_, hits) = render(&state, 110, 100);
+    click_action(
         &mut state,
-        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        &hits,
+        &Action::TrackerSelectLeague("Standard".to_owned()),
     );
     assert!(!state.league_picker_open);
     assert_eq!(state.pending_league.as_deref(), Some("Standard"));
 }
 
 #[test]
-fn escape_closes_only_the_league_picker() {
+fn keyboard_does_not_close_the_league_picker() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
     state.leagues = vec![stash_tui::providers::ggg::LeagueOption {
@@ -1725,8 +1718,12 @@ fn escape_closes_only_the_league_picker() {
     state.tracker_open = true;
     state.league_picker_open = true;
     stash_tui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-    assert!(!state.league_picker_open);
-    assert!(state.tracker_open, "the tracker stays open");
+    stash_tui::input::handle_key(
+        &mut state,
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+    );
+    assert!(state.league_picker_open, "the picker is mouse-driven");
+    assert!(state.tracker_open);
 }
 
 #[test]

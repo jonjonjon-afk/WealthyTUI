@@ -76,6 +76,21 @@ fn unsupported_game_note(source: &str, game: Game) -> Option<&'static str> {
     }
 }
 
+/// Make the next sync use the league and tracked tabs currently shown in the UI.
+///
+/// `config` can lag behind the UI after a league switch or a tracker refresh; deriving both from
+/// `AppState` here prevents a manual sync from reading a different league (for example the
+/// account's current league) than the one displayed.
+fn sync_config_for_state(config: &SyncConfig, state: &AppState) -> SyncConfig {
+    let mut next = config.clone();
+    next.league = state.league.clone();
+    next.request.league = Some(state.league.clone());
+    if next.request.tabs.is_some() {
+        next.request.tabs = Some(state.tracker.tracked_ids());
+    }
+    next
+}
+
 /// Build a fresh state for the other game from the same database. If no snapshot exists, the state
 /// starts empty and the caller triggers a sync with the new game.
 fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp) -> AppState {
@@ -413,7 +428,7 @@ pub fn run(
 
         if state.pending_sync && handle.is_none() {
             state.pending_sync = false;
-            let mut next = config.clone();
+            let mut next = sync_config_for_state(&config, state);
             next.confirm_total = state.suspicious.as_ref().map(|pending| pending.total_chaos);
             next.preloaded_stash = state.preloaded_stash.take();
             handle = Some(sync::start(next, crate::SystemClock.now()));
@@ -628,6 +643,45 @@ mod tests {
                 now: NOW,
             },
         )
+    }
+
+    #[test]
+    fn a_sync_uses_the_league_and_tabs_currently_displayed() {
+        let dir = TempDir::new().unwrap();
+        let mut state = previous(dir.path().join("displayed.sqlite3"));
+        state.league = "Standard".to_owned();
+        state.tracker = crate::tabs::TabTracker::from_tabs(
+            &[
+                ("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned()),
+                ("b".to_owned(), "Maps".to_owned(), "MapStash".to_owned()),
+            ],
+            &["b".to_owned()],
+        );
+        let config = SyncConfig {
+            source: crate::model::Source::Ggg,
+            request: crate::providers::LoadRequest {
+                game: Game::Poe1,
+                league: Some("Covens".to_owned()),
+                seed: 0,
+                tabs: Some(vec!["old-tab".to_owned()]),
+            },
+            database: state.database.clone(),
+            league: "Covens".to_owned(),
+            fault: None,
+            delay: std::time::Duration::ZERO,
+            mock_rate: None,
+            mock_items: 28,
+            confirm_total: None,
+            allow_sync_post: false,
+            price_threshold: None,
+            preloaded_stash: None,
+            cancel: None,
+            ggg: crate::providers::GggConfig::default(),
+        };
+        let next = sync_config_for_state(&config, &state);
+        assert_eq!(next.league, "Standard");
+        assert_eq!(next.request.league.as_deref(), Some("Standard"));
+        assert_eq!(next.request.tabs, Some(vec!["b".to_owned()]));
     }
 
     #[test]

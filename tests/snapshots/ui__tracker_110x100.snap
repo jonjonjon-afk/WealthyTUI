@@ -60,7 +60,7 @@ expression: screen
 │                  │ Reading: $$$, Gems                                                   │                  │
 │                  │ [Save]  [Clear all]                                                  │                  │
 │                  │ [Show remove-only]  [Close]                                          │                  │
-│                  ╰ Arrow keys move · Space toggles · Enter saves · Esc closes ──────────╯                  │
+│                  ╰ Click a tab to tick it · Save starts a sync ─────────────────────────╯                  │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

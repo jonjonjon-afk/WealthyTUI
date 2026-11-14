@@ -30,7 +30,7 @@ stash.
 - **Loot breakdown** — category tiles with item icons, hover labels and a divines/percentage toggle.
 - **Sortable item table** — search, filter, exclude rows, copy item names, and see tab colours.
 - **Local history** — snapshots live in SQLite under your data directory, not in the cloud.
-- **Mouse and keyboard** — clickable controls, hover tooltips, wheel scrolling and keyboard shortcuts.
+- **Mouse-first** — clickable controls, hover tooltips and wheel scrolling. Only `/` (search) and `s` (sync) are global keyboard shortcuts.
 - **Optional item icons** — native images on Kitty-compatible terminals, coloured glyphs everywhere else.
 
 ## Screenshots
@@ -121,9 +121,9 @@ You can also revoke the grant itself on your
 A large Standard stash can contain hundreds of tabs. Reading every tab would be slow and would hit
 GGG's request limits, so WealthyTUI syncs **only the tabs you track**.
 
-1. Open the tab tracker with `k`, or click the `[Track …]` button in the toolbar.
-2. Tick up to 10 tabs. Use `↑`/`↓` to move, `Space` to toggle, and `Enter` to save.
-3. Saving starts a sync of exactly those tabs.
+1. Click the `[Track …]` button in the toolbar.
+2. Click up to 10 tabs to tick them.
+3. Click `[Save]` to save the selection and start a sync of exactly those tabs.
 
 If nothing is tracked, a sync reads no tabs. Open the tracker, choose some tabs, and save. The tracker
 also has a league picker for switching between leagues.
@@ -142,48 +142,29 @@ requests.
 
 ### Threshold
 
-The `[Threshold]` button (or `t`) sets a minimum stack value in chaos. After prices load, items whose
-whole stack is worth less than the threshold are dropped from the next snapshot. Leave it blank to
-include everything. The value is stored in the local database and applies to the next manual sync.
+The `[Threshold]` button sets a minimum stack value in chaos. After prices load, items whose whole
+stack is worth less than the threshold are dropped from the next snapshot. Leave it blank to include
+everything. The value is stored in the local database and applies to the next manual sync.
 
-### Controls
+### Shortcuts and mouse
+
+WealthyTUI is mouse-first. Only two global keyboard shortcuts remain:
 
 | Key | Action |
 |---|---|
+| `/` | Focus the search field |
 | `s` | Sync now |
-| `k` | Open/close the tab tracker |
-| `/` | Focus search |
-| `f` | Open filters |
-| `t` | Open the threshold popup |
-| `m` | Switch the chart between Total and Hourly |
-| `b` | Switch the breakdown between divines and percentage |
-| `v` | Switch between Tabs and Snapshots |
-| `1` / `2` / `3` / `4` | Lifetime / 1 day / 7 days / 30 days |
-| `Tab` / `Shift+Tab` | Cycle tab chips |
-| `↑` / `↓`, `PageUp` / `PageDown` | Move in the table |
-| `Space` | Include/exclude the cursor row |
-| `a` | Include/exclude every row |
-| `o` / `r` | Cycle sort column / reverse sort |
-| `c` | Copy the cursor item's name |
-| `g` | Switch between PoE1 and PoE2 |
-| `q` / `Esc` | Quit |
 
-Inside the tracker:
-
-| Key | Action |
-|---|---|
-| `↑` / `↓`, `PageUp` / `PageDown`, `Home` / `End` | Move |
-| `Space` | Tick/untick |
-| `Enter` | Save and sync |
-| `Esc` | Close |
-
-The league picker is a separate list over the tracker: click a league to choose it, scroll long lists
-with the wheel, or use `↑`/`↓` and `Enter`.
-
-### Mouse
+Text fields accept normal typing and `Backspace`; the search field uses `Esc`/`Enter` to leave.
+`Ctrl+C` quits the app. Everything else is clicked:
 
 - Click tab chips to filter the table; hover a chip to see that tab's total.
 - Click column headers to sort, checkboxes to include/exclude rows, and rows to copy the item name.
+- Click `[Filters]`, `[Threshold]`, `[Track …]`, `[⟳ Sync]` and the chart/breakdown toggles.
+- In the tab tracker, click a row to tick it, `[Save]` to sync, `[Clear all]` to clear, and
+  `[Show remove-only]`/`[Close]` as needed.
+- Click `[League: … ▾]` in the tracker to open the league picker, then click a league.
+- Click outside a popup to close it where the popup allows it.
 - Wheel over the item table, tracker list, league picker or chart.
 - Hover breakdown icons and chart columns for a readout.
 
@@ -268,7 +249,7 @@ stash-tui [OPTIONS] [COMMAND]
 
 | What you see | What to do |
 |---|---|
-| Nothing is read / `No tracked tabs` | Open the tracker (`k` or `[Track …]`) and tick up to 10 tabs, then save. |
+| Nothing is read / `No tracked tabs` | Click `[Track …]` and tick up to 10 tabs, then click `[Save]`. |
 | `auth oauth check` says `EXPIRED` | Run `stash-tui auth oauth login` again. |
 | `FORBIDDEN` or `403` | The token was not granted `account:stashes`. Re-run `auth oauth login`; if GGG still omits it, the OAuth client needs the scope enabled. |
 | `429` / rate limited | Wait; the app honors `Retry-After` and GGG's rate-limit windows. Tracking fewer tabs keeps syncs small. |
