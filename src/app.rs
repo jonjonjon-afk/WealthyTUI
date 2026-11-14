@@ -131,11 +131,12 @@ impl Filters {
     }
 }
 
-/// All-history points, both stash-wide and per tab.
+/// All-history points, both stash-wide and per tab, plus quantity-based hourly gains.
 #[derive(Debug, Clone, Default)]
 pub struct History {
     pub all: Vec<SnapshotPoint>,
     pub by_tab: BTreeMap<String, Vec<SnapshotPoint>>,
+    pub gains: crate::store::HourlyGains,
 }
 
 /// SQLite key for the user's minimum stack value (chaos) override.

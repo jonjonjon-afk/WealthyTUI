@@ -49,6 +49,7 @@ fn state_with(items: usize) -> AppState {
         History {
             all: points,
             by_tab: Default::default(),
+            gains: Default::default(),
         },
         StateMeta {
             source: "mock".to_owned(),

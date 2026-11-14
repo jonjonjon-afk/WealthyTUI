@@ -468,14 +468,14 @@ fn render_chart(
                     continue;
                 }
                 let hours = (current.taken_at - previous.taken_at) as f64 / 3_600_000.0;
-                if let (Some(previous_divines), Some(current_divines)) =
-                    (previous.total_divines(), current.total_divines())
-                {
-                    values.push((
-                        current.taken_at as f64,
-                        (current_divines - previous_divines) / hours,
-                    ));
-                }
+                // Prefer the quantity-based gain: unchanged holdings do not move when the market
+                // does. Old/compacted intervals fall back to the stored total difference.
+                let gain_chaos = state
+                    .history
+                    .gains
+                    .get(state.active_tab(), current.taken_at)
+                    .unwrap_or(current.total_chaos - previous.total_chaos);
+                values.push((current.taken_at as f64, gain_chaos / hours));
             }
         }
     }
@@ -523,6 +523,7 @@ fn render_chart(
         max_y,
         state.chart_mode,
         &x_labels,
+        state.view_rate(),
         if state.filters_open || state.settings_open || state.status_error.is_some() {
             None
         } else {
@@ -753,17 +754,16 @@ fn render_braille_area(
     max_y: f64,
     mode: ChartMode,
     x_labels: &[String; 2],
+    chaos_per_divine: f64,
     hovered: Option<&ChartHover>,
 ) {
     if area.width < 6 || area.height < 2 {
         return;
     }
-    let format_axis = |value: f64| {
-        let value = money::format_divines(value);
-        match mode {
-            ChartMode::Hourly => format!("{value}/h"),
-            ChartMode::Total => value,
-        }
+    let format_axis = |value: f64| match mode {
+        // Hourly progress is valued in chaos until it reaches one divine, then divines.
+        ChartMode::Hourly => format!("{}/h", money::format_value(value, chaos_per_divine)),
+        ChartMode::Total => money::format_divines(value),
     };
     let top_label = format_axis(max_y);
     let bottom_label = format_axis(min_y);
@@ -845,7 +845,7 @@ fn render_braille_area(
             ChartMode::Hourly => format!(
                 "{}  {}/h",
                 timefmt::format_utc(taken_at as i64),
-                money::format_divines(value)
+                money::format_value(value, chaos_per_divine)
             ),
         };
         hits.push(

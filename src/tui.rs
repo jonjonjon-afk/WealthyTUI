@@ -129,6 +129,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
     let history = History {
         all: store.points(game, &league).unwrap_or_default(),
         by_tab: store.tab_points(game, &league).unwrap_or_default(),
+        gains: store.hourly_gains(game, &league).unwrap_or_default(),
     };
     let mut state = AppState::new(
         data,
@@ -186,6 +187,7 @@ pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Ti
             let history = crate::app::History {
                 all: store.points(game, &league).unwrap_or_default(),
                 by_tab: store.tab_points(game, &league).unwrap_or_default(),
+                gains: store.hourly_gains(game, &league).unwrap_or_default(),
             };
             state.apply_sync_success(pending.data, pending.prices, history, now, None, false);
             state.set_message("Suspicious result accepted manually", now);
@@ -438,6 +440,9 @@ pub fn run(
                             .unwrap_or_default(),
                         by_tab: store
                             .tab_points(config.request.game, &league)
+                            .unwrap_or_default(),
+                        gains: store
+                            .hourly_gains(config.request.game, &league)
                             .unwrap_or_default(),
                     };
                     state.price_stats = price_stats;

@@ -2,7 +2,7 @@
 //! stored with their own divine rate and with every item's quantity and unit price so the later
 //! "at constant prices" figure is possible without re-fetching anything.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -20,6 +20,89 @@ pub enum StoreError {
     },
     #[error("at most {max} stash tabs can be tracked (requested {requested})")]
     TooManyTrackedTabs { requested: usize, max: usize },
+}
+
+/// Quantity-based hourly gains, keyed by the end snapshot's timestamp.
+///
+/// Each value is the chaos value of the item quantities gained since the previous snapshot, priced
+/// with **that snapshot's** stored item prices. Unchanged holdings therefore contribute `0` even
+/// when the market price moves between the two snapshots, and the column never changes when prices
+/// are updated later.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HourlyGains {
+    pub all: BTreeMap<Timestamp, f64>,
+    pub by_tab: BTreeMap<String, BTreeMap<Timestamp, f64>>,
+}
+
+/// `(quantity, unit price in chaos)` for one item keyed by `(name, tab)`.
+type SnapshotItemMap = BTreeMap<(String, String), (f64, f64)>;
+/// One snapshot while computing gains: `(taken_at, total_chaos, items)`.
+type GainSnapshot = (Timestamp, f64, SnapshotItemMap);
+
+/// Add one interval's quantity-based gain, freezing the prices at the interval's end snapshot.
+fn add_gain(gains: &mut HourlyGains, previous: &GainSnapshot, current: &GainSnapshot) {
+    if current.0 - previous.0 < crate::aggregate::MIN_RATE_SPAN_MS {
+        return;
+    }
+    // Compacted snapshots may have no item rows. Fall back to the stored totals for that old
+    // interval whenever either side's item detail is missing.
+    let previous_has_detail = !previous.2.is_empty() || previous.1.abs() <= f64::EPSILON;
+    let current_has_detail = !current.2.is_empty() || current.1.abs() <= f64::EPSILON;
+    if !previous_has_detail || !current_has_detail {
+        gains.all.insert(current.0, current.1 - previous.1);
+        return;
+    }
+    let mut total = 0.0;
+    let mut by_tab: BTreeMap<String, f64> = BTreeMap::new();
+    let mut keys: BTreeSet<&(String, String)> = BTreeSet::new();
+    keys.extend(previous.2.keys());
+    keys.extend(current.2.keys());
+    for key in keys {
+        let (previous_qty, previous_price) = previous.2.get(key).copied().unwrap_or((0.0, 0.0));
+        let (current_qty, current_price) =
+            current.2.get(key).copied().unwrap_or((0.0, previous_price));
+        let delta = current_qty - previous_qty;
+        if delta.abs() <= f64::EPSILON {
+            continue;
+        }
+        // A gained item uses the end snapshot's price. A lost item is valued at the price it had
+        // in the previous snapshot, so a price move does not create a fake gain or loss.
+        let price = if current_qty > 0.0 && current_price > 0.0 {
+            current_price
+        } else {
+            previous_price
+        };
+        let value = delta * price;
+        total += value;
+        *by_tab.entry(key.1.clone()).or_default() += value;
+    }
+    gains.all.insert(current.0, total);
+    for (tab, value) in by_tab {
+        gains
+            .by_tab
+            .entry(tab)
+            .or_default()
+            .insert(current.0, value);
+    }
+}
+
+impl HourlyGains {
+    /// The gain for one interval. `None` means the interval was not computed (too short or absent).
+    pub fn get(&self, tab: Option<&str>, taken_at: Timestamp) -> Option<f64> {
+        if !self.all.contains_key(&taken_at) {
+            return None;
+        }
+        match tab {
+            Some(tab) => Some(
+                self.by_tab
+                    .get(tab)
+                    .and_then(|points| points.get(&taken_at))
+                    .copied()
+                    .unwrap_or(0.0),
+            ),
+            None => Some(self.all[&taken_at]),
+        }
+    }
 }
 
 /// A snapshot header without item detail, used by compaction.
@@ -341,6 +424,68 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Quantity-based hourly gains, valued with each snapshot's own stored item prices.
+    ///
+    /// This is the "at constant prices" figure from `docs/SPEC.md`: unchanged holdings contribute
+    /// nothing to the gain, so a divine-rate or poe.ninja move between two snapshots does not show
+    /// up as farming progress. Items that disappeared are subtracted at the previous snapshot's
+    /// price; items gained are valued at the end snapshot's price. The result for an interval never
+    /// changes when the market moves later.
+    pub fn hourly_gains(&self, game: Game, league: &str) -> Result<HourlyGains, StoreError> {
+        let mut statement = self.conn.prepare(
+            r#"
+            SELECT s.id, s.taken_at, s.total_chaos,
+                   i.name, i.tab, i.quantity, i.unit_price_chaos
+            FROM snapshots s
+            LEFT JOIN snapshot_items i ON i.snapshot_id = s.id
+            WHERE s.game = ?1 AND s.league = ?2
+            ORDER BY s.taken_at ASC, s.id ASC, i.name ASC, i.tab ASC
+            "#,
+        )?;
+        type SnapshotItems = SnapshotItemMap;
+        type SnapshotGroup = GainSnapshot;
+        let mut gains = HourlyGains::default();
+        let mut previous: Option<SnapshotGroup> = None;
+        let mut current: Option<SnapshotGroup> = None;
+        let mut rows = statement.query(params![game.as_str(), league])?;
+        while let Some(row) = rows.next()? {
+            let _: i64 = row.get(0)?;
+            let taken_at: Timestamp = row.get(1)?;
+            let total_chaos: f64 = row.get(2)?;
+            let name: Option<String> = row.get(3)?;
+            let tab: Option<String> = row.get(4)?;
+            let quantity: Option<i64> = row.get(5)?;
+            let price: Option<f64> = row.get(6)?;
+
+            let start_new = current
+                .as_ref()
+                .is_none_or(|(current_at, _, _)| *current_at != taken_at);
+            if start_new {
+                if let Some(finished) = current.take()
+                    && let Some(previous) = previous.replace(finished.clone())
+                {
+                    add_gain(&mut gains, &previous, &finished);
+                }
+                current = Some((taken_at, total_chaos, SnapshotItems::new()));
+            }
+            if let (Some(name), Some(tab), Some(quantity), Some(price)) =
+                (name, tab, quantity, price)
+                && let Some((_, _, items)) = current.as_mut()
+            {
+                items.insert(
+                    (name, tab),
+                    (u64::try_from(quantity).unwrap_or(0) as f64, price),
+                );
+            }
+        }
+        if let Some(finished) = current
+            && let Some(previous) = previous
+        {
+            add_gain(&mut gains, &previous, &finished);
+        }
+        Ok(gains)
     }
 
     /// Per-tab wealth history from the precomputed `snapshot_tabs.total_chaos` column.
@@ -1083,6 +1228,53 @@ mod tests {
         assert_eq!(points[0].total_chaos, 50.0);
         let loaded = store.load_snapshot(points[0].id).unwrap().unwrap();
         assert_eq!(loaded.tabs[0].total_chaos, 50.0);
+    }
+
+    #[test]
+    fn hourly_gains_follow_quantities_and_ignore_market_moves() {
+        let (_dir, mut store) = store();
+        const START: Timestamp = 1_700_000_000_000;
+        store
+            .save_snapshot(&snapshot(
+                START,
+                100.0,
+                vec![item("Chaos Orb", 30, 1.0), item("Divine Orb", 5, 100.0)],
+            ))
+            .unwrap();
+        // Same items one hour later, but the divine price doubled. Nothing was gained.
+        store
+            .save_snapshot(&snapshot(
+                START + 3_600_000,
+                200.0,
+                vec![item("Chaos Orb", 30, 1.0), item("Divine Orb", 5, 200.0)],
+            ))
+            .unwrap();
+        // Now the example from the user request: +30 chaos, +10 exalted, +5 divine in an hour.
+        store
+            .save_snapshot(&snapshot(
+                START + 7_200_000,
+                200.0,
+                vec![
+                    item("Chaos Orb", 60, 1.0),
+                    item("Divine Orb", 10, 200.0),
+                    item("Exalted Orb", 10, 5.0),
+                ],
+            ))
+            .unwrap();
+
+        let gains = store.hourly_gains(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(
+            gains.get(None, START + 3_600_000),
+            Some(0.0),
+            "a price move with unchanged quantities is not progress"
+        );
+        assert_eq!(
+            gains.get(None, START + 7_200_000),
+            Some(30.0 + 5.0 * 200.0 + 10.0 * 5.0),
+            "gained stacks are valued at the end snapshot's prices"
+        );
+        let by_tab = gains.get(Some("$$$"), START + 7_200_000).expect("tab gain");
+        assert_eq!(by_tab, 30.0 + 5.0 * 200.0 + 10.0 * 5.0);
     }
 
     #[test]

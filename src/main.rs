@@ -721,12 +721,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
     let tracker = stash_tui::tabs::TabTracker::from_available(&available, &stored_tracks);
     let points: Vec<_> = store.points(game, &league)?;
     let tab_points = store.tab_points(game, &league)?;
+    let gains = store.hourly_gains(game, &league)?;
     let mut state = AppState::new(
         data,
         prices,
         History {
             all: points,
             by_tab: tab_points,
+            gains,
         },
         StateMeta {
             source: source.as_str().to_owned(),

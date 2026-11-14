@@ -74,6 +74,7 @@ fn state_for(source: Source) -> AppState {
     let history = History {
         all: points,
         by_tab: Default::default(),
+        gains: Default::default(),
     };
 
     AppState::new(
@@ -273,6 +274,11 @@ fn hourly_chart_mode_renders_without_panicking() {
     state.chart_mode = ChartMode::Hourly;
     let (screen, _) = render(&state, 110, 100);
     assert!(screen.contains("[Hourly]"), "{screen}");
+    assert!(
+        screen.contains("c/h"),
+        "hourly progress is shown in chaos until one divine: {screen}"
+    );
+    assert!(screen.contains("0c/h"), "the axis includes zero: {screen}");
 }
 
 #[test]
