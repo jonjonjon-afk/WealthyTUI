@@ -90,6 +90,7 @@ tracker: click a league to choose it, scroll the wheel for long league lists.
 
 Tab chips only filter the table. They never change tracking and never start a sync; tracking is
 changed in the tracker popup, and a sync starts only from `[⟳ Sync]` or from saving tracked tabs.
+The `[Track <count>/10]` button now lives in the toolbar next to `[Threshold]`.
 
 ---
 

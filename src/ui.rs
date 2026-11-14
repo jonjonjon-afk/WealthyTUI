@@ -1072,30 +1072,6 @@ fn render_tabs(
         }
     }
 
-    // Tracking entry point on the left of the last chip row.
-    if let Some(first_row) = rows.last() {
-        let used: u16 = first_row
-            .iter()
-            .map(|(_, width)| width + 1)
-            .fold(0u16, |sum, width| sum.saturating_add(width));
-        let label = format!("[Track {}]", state.tracker.summary());
-        let width = display_width(&label) as u16;
-        if used + width <= area.width {
-            let x = area.x + used;
-            let style = Style::default()
-                .fg(crate::theme::ACCENT)
-                .add_modifier(Modifier::BOLD);
-            frame.render_widget(
-                Paragraph::new(Span::styled(label, style)),
-                Rect::new(x, area.y + rows.len() as u16 - 1, width, 1),
-            );
-            hits.push(
-                Rect::new(x, area.y + rows.len() as u16 - 1, width, 1),
-                Action::ToggleTabTracker,
-            );
-        }
-    }
-
     // View toggle on the last chip row.
     let toggle_y = area.y + rows.len() as u16;
     if toggle_y < area.y + area.height {
@@ -1196,6 +1172,31 @@ fn render_toolbar(
         threshold_rect,
     );
     hits.push(threshold_rect, Action::ToggleSettings);
+    x += threshold_rect.width + 1;
+
+    // Tracking entry point lives in the toolbar, next to Threshold.
+    let track = format!(
+        "[Track {}/{}]",
+        state.tracker.tracked_count(),
+        crate::store::MAX_TRACKED_TABS
+    );
+    let track_width = display_width(&track) as u16;
+    let track_y = if x + track_width <= area.x + area.width {
+        area.y
+    } else if area.height > 1 {
+        area.y + 1
+    } else {
+        area.y
+    };
+    let track_x = if track_y == area.y { x } else { area.x };
+    if track_x + track_width <= area.x + area.width {
+        let track_rect = Rect::new(track_x, track_y, track_width, 1);
+        frame.render_widget(
+            Paragraph::new(track).style(crate::theme::button_style(false)),
+            track_rect,
+        );
+        hits.push(track_rect, Action::ToggleTabTracker);
+    }
 
     let sync_label: String = if state.is_historical() {
         "[Sync disabled]".to_owned()

@@ -21,9 +21,9 @@ expression: screen
 │      Jan 08                               Jan 15││                                                         │
 └─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
- Delirium Stash     Essence Stash    [Track Nothing tracked]                                                  
+ Delirium Stash     Essence Stash                                                                             
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
-[ / Search… ] [Filters] [Threshold]                                                                   [⟳ Sync]
+[ / Search… ] [Filters] [Threshold] [Track 0/10]                                                      [⟳ Sync]
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]      Name                                                         Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
