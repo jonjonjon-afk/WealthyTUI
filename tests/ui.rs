@@ -838,7 +838,7 @@ fn hovering_the_chart_shows_the_time_and_value() {
 }
 
 #[test]
-fn the_settings_popup_saves_the_price_threshold() {
+fn the_threshold_popup_saves_the_price_threshold() {
     let mut state = state_for(Source::Mock);
     state.price_threshold = Some(2.0);
     let (_, hits) = render(&state, 110, 100);
@@ -847,10 +847,7 @@ fn the_settings_popup_saves_the_price_threshold() {
     assert_eq!(state.settings_input, "2");
 
     let (screen, hits) = render(&state, 110, 100);
-    assert!(
-        screen.contains("Price threshold per stack (chaos)"),
-        "{screen}"
-    );
+    assert!(screen.contains("Minimum stack value (chaos)"), "{screen}");
     assert!(screen.contains("[2]"), "{screen}");
     insta::assert_snapshot!("settings_110x100", screen);
     click_action(&mut state, &hits, &Action::SaveSettings);
@@ -990,8 +987,8 @@ fn live_state_shows_both_clocks_and_the_re_read_hint() {
     assert!(screen.contains("synced 1 h ago"), "{screen}");
     assert!(screen.contains("read 1 min ago"), "{screen}");
     assert!(
-        screen.contains("[k tabs]"),
-        "the live view shows the key help: {screen}"
+        screen.contains("[/ search]"),
+        "the live view shows the one shortcut hint: {screen}"
     );
 }
 
@@ -1425,6 +1422,68 @@ fn tracker_popup_110x100() {
 }
 
 #[test]
+fn tracker_rows_use_the_tab_colour() {
+    let mut state = state_for(Source::Mock);
+    let available = vec![stash_tui::tabs::AvailableTab {
+        id: "a".to_owned(),
+        name: "$$$".to_owned(),
+        kind: "CurrencyStash".to_owned(),
+        colour: Some("#ff0000".to_owned()),
+    }];
+    state.tracker = stash_tui::tabs::TabTracker::from_available(&available, &[]);
+    state.tracker_open = true;
+
+    let backend = TestBackend::new(110, 100);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut hits = HitRegistry::new();
+    let mut icons = IconRuntime::disabled();
+    terminal
+        .draw(|frame| ui::render(&state, &mut hits, &mut icons, frame))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut found = false;
+    for y in 0..100 {
+        for x in 0..110 {
+            let cell = buffer.cell((x, y)).unwrap();
+            if cell.symbol() == "$" {
+                assert_eq!(
+                    cell.style().fg,
+                    Some(ratatui::style::Color::Rgb(255, 0, 0)),
+                    "the tracker name should use the provider colour"
+                );
+                found = true;
+                break;
+            }
+        }
+        if found {
+            break;
+        }
+    }
+    assert!(found, "the tracker list rendered the tab name");
+}
+
+#[test]
+fn the_tracker_primary_actions_share_one_row() {
+    let mut state = state_for(Source::Mock);
+    state.tracker = stash_tui::tabs::TabTracker::from_tabs(
+        &[("a".to_owned(), "$$$".to_owned(), "CurrencyStash".to_owned())],
+        &[],
+    );
+    state.tracker_open = true;
+    let (_, hits) = render(&state, 110, 100);
+    let rows = |action: &Action| {
+        hits.iter()
+            .filter(|(_, hit)| *hit == *action)
+            .map(|(rect, _)| rect.y)
+            .collect::<Vec<_>>()
+    };
+    let save = rows(&Action::TrackerSave);
+    assert_eq!(save.len(), 1, "Save has one hit rect");
+    assert!(rows(&Action::TrackerClear).contains(&save[0]));
+    assert!(rows(&Action::TrackerNextLeague).contains(&save[0]));
+}
+
+#[test]
 fn the_tracker_shows_the_league_row_and_the_league_buttons() {
     let mut state = state_for(Source::Mock);
     state.leagues = vec![
@@ -1462,8 +1521,8 @@ fn the_tracker_explains_a_missing_tab_list_and_offers_a_read_button() {
     state.tracker = stash_tui::tabs::TabTracker::default();
     state.tracker_open = true;
     let (screen, hits) = render(&state, 110, 100);
-    assert!(screen.contains("Read tabs"), "{screen}");
-    assert!(screen.contains("press r"), "{screen}");
+    assert!(screen.contains("[Read tabs]"), "{screen}");
+    assert!(!screen.contains("press r"), "{screen}");
     assert!(
         hits.iter()
             .any(|(_, action)| *action == Action::TrackerRefresh),
@@ -1540,8 +1599,10 @@ fn the_league_shortcut_cycles_and_the_popup_has_clickable_actions() {
     state.tracker_open = true;
     let (screen, hits) = render(&state, 110, 100);
     assert!(screen.contains("League: ◀[Standard] ▶"), "{screen}");
-    assert!(screen.contains("[l next league]"), "{screen}");
-    assert!(screen.contains("[h show remove-only]"), "{screen}");
+    assert!(screen.contains("[Next league]"), "{screen}");
+    assert!(screen.contains("[Show remove-only]"), "{screen}");
+    assert!(!screen.contains("[l next league]"), "{screen}");
+    assert!(!screen.contains("[h show remove-only]"), "{screen}");
     for action in [
         Action::TrackerNextLeague,
         Action::TrackerToggleRemoveOnly,

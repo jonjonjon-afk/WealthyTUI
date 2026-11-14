@@ -92,11 +92,11 @@ impl Default for GggConfig {
     }
 }
 
-/// Every readable tab of one league: `(id, name, type)` in stash order.
+/// Every readable tab of one league, in stash order, with the provider colour and type hint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabList {
     pub league: String,
-    pub tabs: Vec<(String, String, String)>,
+    pub tabs: Vec<crate::tabs::AvailableTab>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -263,7 +263,12 @@ impl GggProvider {
             league,
             tabs: flatten(&summaries)
                 .into_iter()
-                .map(|leaf| (leaf.id, leaf.name, leaf.stash_type))
+                .map(|leaf| crate::tabs::AvailableTab {
+                    id: leaf.id,
+                    name: leaf.name,
+                    kind: leaf.stash_type,
+                    colour: leaf.colour,
+                })
                 .collect(),
         })
     }

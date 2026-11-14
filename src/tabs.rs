@@ -9,6 +9,42 @@ use std::collections::BTreeSet;
 use crate::model::{Game, StashTab};
 use crate::store::MAX_TRACKED_TABS;
 
+/// One tab offered by the provider, before the user has decided to track it.
+///
+/// This is the same information the tab chips use, including the provider colour, so the tracker can
+/// render a tab exactly like the rest of the UI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvailableTab {
+    pub id: String,
+    pub name: String,
+    /// Provider tab type (`CurrencyStash`, `Folder`, …).
+    pub kind: String,
+    /// Provider colour (`#rrggbb`), when one is known.
+    pub colour: Option<String>,
+}
+
+impl AvailableTab {
+    /// Build an entry from the tab list tuple used by the providers and tests.
+    pub fn new(id: impl Into<String>, name: impl Into<String>, kind: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            kind: kind.into(),
+            colour: None,
+        }
+    }
+
+    /// Build an entry from a stored/synced tab, keeping its colour and type hint.
+    pub fn from_stash_tab(tab: &StashTab) -> Self {
+        Self {
+            id: tab.id.clone(),
+            name: tab.name.clone(),
+            kind: tab.kind.clone().unwrap_or_default(),
+            colour: tab.colour.clone(),
+        }
+    }
+}
+
 /// What the tracker needs to know about one tab of the league.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackedTab {
@@ -17,6 +53,8 @@ pub struct TrackedTab {
     pub name: String,
     /// Provider tab type (`CurrencyStash`, `Folder`, …), shown as a hint.
     pub kind: String,
+    /// Provider colour (`#rrggbb`), so the tracker row matches the tab chips and item table.
+    pub colour: Option<String>,
     /// Position in the stash tab list.
     pub index: usize,
     pub tracked: bool,
@@ -60,16 +98,26 @@ impl TabTracker {
     /// Remove-only tabs start hidden: they make up most of a long-standing Standard stash and are
     /// rarely what a user tracks. Pressing `h` (or clicking the toggle) shows them again.
     pub fn from_tabs(available: &[(String, String, String)], tracked_ids: &[String]) -> Self {
+        let available: Vec<AvailableTab> = available
+            .iter()
+            .map(|(id, name, kind)| AvailableTab::new(id, name, kind))
+            .collect();
+        Self::from_available(&available, tracked_ids)
+    }
+
+    /// Same as [`Self::from_tabs`] for provider entries that also carry a colour.
+    pub fn from_available(available: &[AvailableTab], tracked_ids: &[String]) -> Self {
         let tracked: BTreeSet<&str> = tracked_ids.iter().map(String::as_str).collect();
         let mut tracker = Self {
             tabs: available
                 .iter()
                 .enumerate()
-                .map(|(index, (id, name, kind))| TrackedTab {
-                    tracked: tracked.contains(id.as_str()),
-                    id: id.clone(),
-                    name: name.clone(),
-                    kind: kind.clone(),
+                .map(|(index, tab)| TrackedTab {
+                    tracked: tracked.contains(tab.id.as_str()),
+                    id: tab.id.clone(),
+                    name: tab.name.clone(),
+                    kind: tab.kind.clone(),
+                    colour: tab.colour.clone(),
                     index,
                 })
                 .collect(),
@@ -188,7 +236,7 @@ impl TabTracker {
             .map(|tab| StashTab {
                 id: tab.id.clone(),
                 name: tab.name.clone(),
-                colour: None,
+                colour: tab.colour.clone(),
                 position: tab.index as u32,
                 item_count: 0,
                 total_chaos: 0.0,
@@ -322,6 +370,24 @@ mod tests {
         assert_eq!(tracker.toggle_id("missing"), None);
         assert_eq!(tracker.clear(), Some(TrackError::Cleared));
         assert_eq!(tracker.tracked_count(), 0);
+    }
+
+    #[test]
+    fn available_tabs_keep_the_provider_colour() {
+        let available = vec![
+            AvailableTab {
+                colour: Some("#ff0000".to_owned()),
+                ..AvailableTab::new("a", "$$$", "CurrencyStash")
+            },
+            AvailableTab::new("b", "Maps", "MapStash"),
+        ];
+        let tracker = TabTracker::from_available(&available, &[]);
+        assert_eq!(tracker.tabs[0].colour.as_deref(), Some("#ff0000"));
+        assert_eq!(tracker.tabs[1].colour, None);
+        let mut tracker = tracker;
+        tracker.toggle(0);
+        let saved = tracker.to_stash_tabs();
+        assert_eq!(saved[0].colour.as_deref(), Some("#ff0000"));
     }
 
     #[test]

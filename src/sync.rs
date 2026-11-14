@@ -51,7 +51,7 @@ pub struct SyncConfig {
     /// Total of a held suspicious result. A matching next sync confirms and writes it.
     pub confirm_total: Option<f64>,
     pub allow_sync_post: bool,
-    /// Minimum stack value in chaos for a site sync; `None` keeps Wealthy Exile's value.
+    /// Minimum stack value in chaos. Items below it are dropped after pricing on every source.
     pub price_threshold: Option<f64>,
     /// Stash data already read by the Zen login validation. When present, the worker skips the
     /// `/stash` request and uses this data, so login + first sync stay within one read.
@@ -304,6 +304,31 @@ pub fn apply_prices(data: &mut StashData, prices: &PriceData) -> PriceStats {
     stats
 }
 
+/// Drop items whose whole stack is worth less than `threshold` chaos.
+///
+/// The official API has no site-side threshold: every item is returned. Applying the user's
+/// threshold here gives the same effect as the old `priceThresholdPerStack` without relying on
+/// Wealthy Exile, and it also works for the mock and fixture sources. Returns how many rows were
+/// removed. Tab item counts are updated so the stored snapshot stays internally consistent.
+pub fn apply_threshold(data: &mut StashData, threshold: f64) -> usize {
+    if !threshold.is_finite() || threshold <= 0.0 {
+        return 0;
+    }
+    let before = data.items.len();
+    data.items.retain(|item| item.total_chaos() >= threshold);
+    let removed = before - data.items.len();
+    if removed > 0 {
+        for tab in &mut data.tabs {
+            tab.item_count = data
+                .items
+                .iter()
+                .filter(|item| item.tab == tab.name)
+                .count() as u64;
+        }
+    }
+    removed
+}
+
 /// Write a snapshot in one transaction. Shared by the worker and manual acceptance.
 ///
 /// `taken_at` is the observation time: Wealthy Exile's `lastSynced` for the live source, the read
@@ -463,6 +488,12 @@ pub fn run_sync(
     let provider_name = providers.stash.name();
     let mut data = data;
     let price_stats = apply_prices(&mut data, &prices);
+    if let Some(threshold) = config.price_threshold {
+        apply_threshold(&mut data, threshold);
+        if data.items.is_empty() {
+            return SyncOutcome::Failed(SyncError::Empty);
+        }
+    }
     let provider_warning = if preloaded {
         None
     } else {
@@ -764,6 +795,56 @@ mod tests {
                 assert!(data.items.iter().all(|item| item.name != "Chaos Orb"));
             }
             other => panic!("expected a success from the preloaded data, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_threshold_drops_low_value_stacks_after_pricing() {
+        let mut data = StashData {
+            items: vec![
+                item("Cheap", "Currency", 1, 1.0),
+                item("Valuable", "Currency", 4, 20.0),
+            ],
+            tabs: vec![StashTab {
+                id: "currency".to_owned(),
+                name: "Currency".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 2,
+                total_chaos: 81.0,
+                stale: false,
+                kind: None,
+            }],
+            synced_at: NOW,
+            read_at: NOW,
+            league: Some("Forbidden Rites".to_owned()),
+        };
+        assert_eq!(apply_threshold(&mut data, 50.0), 1);
+        assert_eq!(data.items.len(), 1);
+        assert_eq!(data.items[0].name, "Valuable");
+        assert_eq!(data.tabs[0].item_count, 1);
+        assert_eq!(apply_threshold(&mut data, 0.0), 0, "zero is a no-op");
+    }
+
+    #[test]
+    fn a_sync_applies_the_threshold_to_the_official_shaped_data() {
+        let dir = TempDir::new().unwrap();
+        let mut cfg = config(dir.path().join("threshold.sqlite3"), None);
+        cfg.price_threshold = Some(100.0);
+        let clock = FakeClock::new(NOW);
+        match run_sync(&cfg, NOW, &clock, None) {
+            SyncOutcome::Success { data, .. } => {
+                assert!(!data.items.is_empty(), "some mock stacks clear 100c");
+                assert!(
+                    data.items.iter().all(|item| item.total_chaos() >= 100.0),
+                    "every remaining stack is at or above the threshold"
+                );
+                assert!(
+                    data.items.len() < 28,
+                    "the threshold removed the cheap mock rows"
+                );
+            }
+            other => panic!("expected a thresholded sync, got {other:?}"),
         }
     }
 

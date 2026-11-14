@@ -23,7 +23,7 @@ expression: screen
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash     Delirium Stash          
  Essence Stash    [Track Nothing tracked]                                                                                         
 [Tabs]  Snapshots                                                                                                    PoE1  [PoE2] 
-[ / Search… ] [Filters] [Settings]                                                                                        [⟳ Sync]
+[ / Search… ] [Filters] [Threshold]                                                                                       [⟳ Sync]
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                                                Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
@@ -91,4 +91,4 @@ expression: screen
 │                                                                                                                                │
 │                                                                                                                                │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /tmp/stash-tui-evidence/mock.sqlite3…
+stash-tui · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /tmp/stash-tui-evidence/mock.sqlite3

@@ -402,13 +402,8 @@ fn render_wealth(
     }
 
     if state.is_live() && y < inner.y + inner.height {
-        // A short key help line, with each shortcut clickable.
-        let items: [(&str, Action); 4] = [
-            ("[k tabs]", Action::ToggleTabTracker),
-            ("[s sync]", Action::Sync),
-            ("[f filters]", Action::ToggleFilters),
-            ("[/ search]", Action::FocusSearch),
-        ];
+        // The only keyboard shortcut the UI advertises; everything else is a visible button.
+        let items: [(&str, Action); 1] = [("[/ search]", Action::FocusSearch)];
         let mut x = inner.x;
         for (label, action) in items {
             let width = display_width(label) as u16;
@@ -418,12 +413,6 @@ fn render_wealth(
             let rect = crate::theme::button(frame, inner, x, y, label);
             hits.push(rect, action);
             x += width + 1;
-        }
-        if x + 7 <= inner.x + inner.width {
-            frame.render_widget(
-                Paragraph::new(" q quit").style(Style::default().fg(Color::DarkGray)),
-                Rect::new(x, y, inner.width.saturating_sub(x - inner.x), 1),
-            );
         }
         y += 1;
     }
@@ -1071,9 +1060,9 @@ fn render_tabs(
             if let Some(colour) = chip.colour {
                 style = style.bg(colour).fg(contrast_colour(colour));
             }
-            if chip.selected {
-                style = style.add_modifier(Modifier::BOLD);
-            }
+            // Every chip is clickable, so every chip is bold; the selection marker and the
+            // tracked underline still carry the state without colour.
+            style = style.add_modifier(Modifier::BOLD);
             if chip.tracked {
                 style = style.add_modifier(Modifier::UNDERLINED);
             }
@@ -1102,13 +1091,9 @@ fn render_tabs(
         let width = display_width(&label) as u16;
         if used + width <= area.width {
             let x = area.x + used;
-            let style = if state.tracker_open {
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(Color::Cyan)
-            };
+            let style = Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD);
             frame.render_widget(
                 Paragraph::new(Span::styled(label, style)),
                 Rect::new(x, area.y + rows.len() as u16 - 1, width, 1),
@@ -1170,7 +1155,7 @@ fn render_toolbar(
     let search_width = if wide {
         26.min(area.width / 3)
     } else {
-        // Leave room for [Filters] and [Settings] on the same row.
+        // Leave room for [Filters] and [Threshold] on the same row.
         area.width.saturating_sub(23)
     };
     let mut x = area.x;
@@ -1186,7 +1171,11 @@ fn render_toolbar(
     let search = truncate_display(&search, search_width as usize);
     let search_rect = Rect::new(x, area.y, display_width(&search) as u16, 1);
     frame.render_widget(
-        Paragraph::new(search).style(Style::default().fg(Color::Gray)),
+        Paragraph::new(search).style(
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ),
         search_rect,
     );
     hits.push(search_rect, Action::FocusSearch);
@@ -1198,18 +1187,24 @@ fn render_toolbar(
         "[Filters]"
     };
     let filters_rect = Rect::new(x, area.y, display_width(filters) as u16, 1);
-    frame.render_widget(Paragraph::new(filters), filters_rect);
+    frame.render_widget(
+        Paragraph::new(filters).style(crate::theme::button_style(false)),
+        filters_rect,
+    );
     hits.push(filters_rect, Action::ToggleFilters);
     x += filters_rect.width + 1;
 
-    let settings = if state.settings_open {
-        "[Settings*]"
+    let threshold = if state.settings_open {
+        "[Threshold*]"
     } else {
-        "[Settings]"
+        "[Threshold]"
     };
-    let settings_rect = Rect::new(x, area.y, display_width(settings) as u16, 1);
-    frame.render_widget(Paragraph::new(settings), settings_rect);
-    hits.push(settings_rect, Action::ToggleSettings);
+    let threshold_rect = Rect::new(x, area.y, display_width(threshold) as u16, 1);
+    frame.render_widget(
+        Paragraph::new(threshold).style(crate::theme::button_style(false)),
+        threshold_rect,
+    );
+    hits.push(threshold_rect, Action::ToggleSettings);
 
     let sync_label: String = if state.is_historical() {
         "[Sync disabled]".to_owned()
@@ -1229,7 +1224,16 @@ fn render_toolbar(
     let sync_x = area.x + area.width.saturating_sub(sync_width);
     let sync_y = area.y + area.height - 1;
     let sync_rect = Rect::new(sync_x, sync_y, sync_width, 1);
-    frame.render_widget(Paragraph::new(sync_label), sync_rect);
+    let sync_style = if state.is_historical() {
+        Style::default().fg(crate::theme::MUTED)
+    } else if state.syncing {
+        Style::default()
+            .fg(crate::theme::WARN)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        crate::theme::button_style(false)
+    };
+    frame.render_widget(Paragraph::new(sync_label).style(sync_style), sync_rect);
     if state.sync_enabled() {
         hits.push(sync_rect, Action::Sync);
     }
@@ -1238,7 +1242,10 @@ fn render_toolbar(
         let back_width = display_width(back) as u16;
         let back_x = sync_x.saturating_sub(back_width + 2);
         let back_rect = Rect::new(back_x, sync_y, back_width, 1);
-        frame.render_widget(Paragraph::new(back), back_rect);
+        frame.render_widget(
+            Paragraph::new(back).style(crate::theme::button_style(false)),
+            back_rect,
+        );
         hits.push(back_rect, Action::ExitSnapshot);
     }
     if state.suspicious.is_some() && !state.is_historical() {
@@ -1247,7 +1254,11 @@ fn render_toolbar(
         let x = sync_x.saturating_sub(width + 2);
         let rect = Rect::new(x, sync_y, width, 1);
         frame.render_widget(
-            Paragraph::new(accept).style(Style::default().fg(Color::Yellow)),
+            Paragraph::new(accept).style(
+                Style::default()
+                    .fg(crate::theme::WARN)
+                    .add_modifier(Modifier::BOLD),
+            ),
             rect,
         );
         hits.push(rect, Action::AcceptSuspicious);
@@ -1522,20 +1533,11 @@ fn render_snapshots(
 
 fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
     let (text, style) = if let Some(error) = &state.status_error {
-        (
-            format!("ERROR: {error} · q quit"),
-            Style::default().fg(Color::Red),
-        )
+        (format!("ERROR: {error}"), Style::default().fg(Color::Red))
     } else if let Some(message) = &state.status_message {
-        (
-            format!("{message} · q quit"),
-            Style::default().fg(Color::Yellow),
-        )
+        (message.clone(), Style::default().fg(Color::Yellow))
     } else if let Some(warning) = &state.provider_warning {
-        (
-            format!("{warning} · q quit"),
-            Style::default().fg(Color::Yellow),
-        )
+        (warning.clone(), Style::default().fg(Color::Yellow))
     } else {
         let delta = state
             .price_stats
@@ -1544,7 +1546,7 @@ fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
             .unwrap_or_else(|| "n/a".to_owned());
         (
             format!(
-                "stash-tui · source={} · game={} · league={} · prices {}/{} · divine Δ{} · db {} · q quit",
+                "stash-tui · source={} · game={} · league={} · prices {}/{} · divine Δ{} · db {}",
                 state.source,
                 state.game,
                 state.league,
@@ -1570,7 +1572,7 @@ fn render_filters(
     hits.push(area, Action::ToggleFilters);
     let rect = filters_popup_rect(area);
     let inner = crate::theme::Popup::new("Filters")
-        .with_hint("digits min · c category · t tab · x clear · Esc close")
+        .with_hint("digits edit · click rows to cycle · Esc close")
         .draw(frame, rect);
 
     let min = if state.filters.min_input.is_empty() {
@@ -1616,15 +1618,14 @@ fn render_settings(
     // Clicking outside the popup closes it without saving.
     hits.push(area, Action::ToggleSettings);
     let rect = settings_popup_rect(area);
-    let mut popup =
-        crate::theme::Popup::new("Settings").with_hint("Enter save · x clear · Esc close");
+    let mut popup = crate::theme::Popup::new("Threshold").with_hint("Enter save · Esc close");
     if state.settings_error.is_some() {
         popup = popup.warn();
     }
     let inner = popup.draw(frame, rect);
 
     let input = if state.settings_input.is_empty() {
-        "(site default)".to_owned()
+        "(no threshold)".to_owned()
     } else {
         state.settings_input.clone()
     };
@@ -1634,18 +1635,18 @@ fn render_settings(
             Style::default().fg(crate::theme::DANGER),
         )),
         None => Line::from(Span::styled(
-            "Applies on the next sync.",
+            "Items below this value are skipped on the next sync.",
             Style::default().fg(crate::theme::MUTED),
         )),
     };
     let lines = vec![
         Line::from(Span::styled(
-            "Price threshold per stack (chaos)",
+            "Minimum stack value (chaos)",
             Style::default().add_modifier(Modifier::BOLD),
         )),
         Line::from(format!("[{input}]")),
         Line::from(Span::styled(
-            "Blank uses the default value.",
+            "Blank includes every item.",
             Style::default().fg(crate::theme::MUTED),
         )),
         detail,
@@ -1684,7 +1685,7 @@ fn render_tracker(
     let hint = if rect.width < 60 {
         "↑↓ · Space · Enter · Esc"
     } else {
-        "↑↓ move · Space toggle · Enter save · Esc close"
+        "Arrow keys move · Space toggles · Enter saves · Esc closes"
     };
     let inner = crate::theme::Popup::new(title)
         .with_hint(hint)
@@ -1732,7 +1733,9 @@ fn render_tracker(
         if x + width <= inner.x + inner.width {
             spans.push(Span::styled(
                 label,
-                Style::default().fg(crate::theme::ACCENT),
+                Style::default()
+                    .fg(crate::theme::ACCENT)
+                    .add_modifier(Modifier::BOLD),
             ));
             hits.push(Rect::new(x, league_row.y, width, 1), action);
             x += width;
@@ -1776,22 +1779,22 @@ fn render_tracker(
             "Reading the tab list from Path of Exile…".to_owned()
         } else if state.tracker.hidden_count() > 0 {
             format!(
-                "All {} tab(s) are remove-only — press h or click [Show remove-only].",
+                "All {} tab(s) are remove-only — click [Show remove-only].",
                 state.tracker.hidden_count()
             )
         } else {
-            "No tabs read yet — press r or click [Read tabs].".to_owned()
+            "No tabs read yet — click [Read tabs].".to_owned()
         };
         frame.render_widget(Paragraph::new(text), list_area);
         let mut x = inner.x;
         let y = inner.y + inner.height - 2;
         if !state.tracker_loading {
-            let read = crate::theme::button(frame, inner, x, y, "[r read tabs]");
+            let read = crate::theme::button(frame, inner, x, y, "[Read tabs]");
             hits.push(read, Action::TrackerRefresh);
             x += read.width + 2;
         }
         if state.tracker.hidden_count() > 0 {
-            let show = crate::theme::button(frame, inner, x, y, "[h show remove-only]");
+            let show = crate::theme::button(frame, inner, x, y, "[Show remove-only]");
             hits.push(show, Action::TrackerToggleRemoveOnly);
         }
         return;
@@ -1829,28 +1832,40 @@ fn render_tracker(
             format!("({})", tab.kind)
         };
         let name_width = width.saturating_sub(4 + display_width(&kind).max(kind_column) + 2);
-        let text = if kind.is_empty() {
-            format!(
-                "{marker} {}",
-                truncate_display(&tab.name, width.saturating_sub(4))
-            )
-        } else {
-            format!(
-                "{marker} {} {}",
-                pad_display(&truncate_display(&tab.name, name_width), name_width),
-                kind
-            )
-        };
-        let text = text.trim_end().to_owned();
-        let mut style = Style::default();
+        let mut row_style = Style::default();
         if tab.tracked {
-            style = style.add_modifier(Modifier::BOLD);
+            row_style = row_style.add_modifier(Modifier::BOLD);
         }
         if row == tracker.cursor {
-            style = style.add_modifier(Modifier::REVERSED);
+            row_style = row_style.add_modifier(Modifier::REVERSED);
         }
+        // Match the chip and item-table colour for this tab. The marker and the type hint stay in
+        // the row style; only the name carries the provider colour.
+        let name_style = match tab.colour.as_deref().and_then(parse_colour) {
+            Some(colour) => row_style.fg(colour),
+            None => row_style,
+        };
+        let line = if kind.is_empty() {
+            Line::from(vec![
+                Span::styled(format!("{marker} "), row_style),
+                Span::styled(
+                    truncate_display(&tab.name, width.saturating_sub(4)),
+                    name_style,
+                ),
+            ])
+        } else {
+            Line::from(vec![
+                Span::styled(format!("{marker} "), row_style),
+                Span::styled(
+                    pad_display(&truncate_display(&tab.name, name_width), name_width),
+                    name_style,
+                ),
+                Span::raw(" "),
+                Span::styled(kind, row_style),
+            ])
+        };
         let row_rect = Rect::new(list_area.x, y, list_area.width, 1);
-        frame.render_widget(Paragraph::new(Span::styled(text, style)), row_rect);
+        frame.render_widget(Paragraph::new(line), row_rect);
         hits.push(row_rect, Action::TrackerToggleRow(row));
     }
 
@@ -1874,20 +1889,21 @@ fn render_tracker(
         Rect::new(inner.x, footer_y, inner.width, 1),
     );
 
-    // Clickable actions; the keyboard equivalents are in the frame footer.
+    // Clickable actions, all on one row for the primary actions. The keyboard equivalents stay
+    // available but are intentionally not advertised as shortcut labels.
     let row_one: [(&str, Action); 3] = [
         ("[Save]", Action::TrackerSave),
-        ("[x clear all]", Action::TrackerClear),
-        ("[l next league]", Action::TrackerNextLeague),
+        ("[Clear all]", Action::TrackerClear),
+        ("[Next league]", Action::TrackerNextLeague),
     ];
     let row_two_label = if tracker.hide_remove_only {
-        "[h show remove-only]"
+        "[Show remove-only]"
     } else {
-        "[h hide remove-only]"
+        "[Hide remove-only]"
     };
     let row_two: [(&str, Action); 2] = [
         (row_two_label, Action::TrackerToggleRemoveOnly),
-        ("[Esc close]", Action::ToggleTabTracker),
+        ("[Close]", Action::ToggleTabTracker),
     ];
     for (row, actions) in [(footer_y + 1, &row_one[..]), (footer_y + 2, &row_two[..])] {
         if row >= inner.y + inner.height {
@@ -1939,7 +1955,9 @@ fn render_toggle_row(
         let style = if *selected {
             Style::default().add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(Color::Gray)
+            Style::default()
+                .fg(Color::Gray)
+                .add_modifier(Modifier::BOLD)
         };
         frame.render_widget(
             Paragraph::new(Span::styled(text, style)),

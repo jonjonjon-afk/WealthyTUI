@@ -23,7 +23,7 @@ expression: screen
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
  Delirium Stash     Essence Stash    [Track Nothing tracked]                                                  
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
-[ / Search… ] [Filters*] [Settings]                                                                   [⟳ Sync]
+[ / Search… ] [Filters*] [Threshold]                                                                  [⟳ Sync]
 ┌ Items 6 ───────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                            Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
@@ -55,7 +55,7 @@ expression: screen
 │                           │ [Clear]                                    [Close] │                           │
 │                           │                                                    │                           │
 │                           │                                                    │                           │
-│                           ╰ digits min · c category · t tab · x clear · Esc clo╯                           │
+│                           ╰ digits edit · click rows to cycle · Esc close ─────╯                           │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

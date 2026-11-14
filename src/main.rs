@@ -121,7 +121,7 @@ fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<Ex
         .into_iter()
         .map(|tab| tab.id)
         .collect();
-    let tracker = stash_tui::tabs::TabTracker::from_tabs(&visible.tabs, &tracked);
+    let tracker = stash_tui::tabs::TabTracker::from_available(&visible.tabs, &tracked);
     // Assemble the whole listing first: printing line by line would panic on a closed pipe
     // (`stash-tui tabs | head`).
     let mut out = String::new();
@@ -499,10 +499,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     list.league,
                     list.tabs.len()
                 ));
-                for (id, name, kind) in &list.tabs {
-                    out.push_str(&format!("  {id:<12} {name:<40} {kind}\n"));
+                for tab in &list.tabs {
+                    out.push_str(&format!("  {:<12} {:<40} {}\n", tab.id, tab.name, tab.kind));
                 }
-                out.push_str("track up to 10 tabs in the app (k) or with `stash-tui tabs`\n");
+                out.push_str("track up to 10 tabs in the app or with `stash-tui tabs`\n");
                 print!("{out}");
                 return Ok(ExitCode::SUCCESS);
             }
@@ -708,23 +708,17 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
     // Seed the tracker from the stored selection and the tabs in the current data, so the popup
     // works before the first sync with an explicit league.
-    let available: Vec<(String, String, String)> = data
+    let available: Vec<stash_tui::tabs::AvailableTab> = data
         .tabs
         .iter()
-        .map(|tab| {
-            (
-                tab.id.clone(),
-                tab.name.clone(),
-                tab.kind.clone().unwrap_or_default(),
-            )
-        })
+        .map(stash_tui::tabs::AvailableTab::from_stash_tab)
         .collect();
     let stored_tracks: Vec<String> = store
         .tracked_tabs(game, &league)?
         .into_iter()
         .map(|tab| tab.id)
         .collect();
-    let tracker = stash_tui::tabs::TabTracker::from_tabs(&available, &stored_tracks);
+    let tracker = stash_tui::tabs::TabTracker::from_available(&available, &stored_tracks);
     let points: Vec<_> = store.points(game, &league)?;
     let tab_points = store.tab_points(game, &league)?;
     let mut state = AppState::new(

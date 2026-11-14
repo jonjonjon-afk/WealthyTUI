@@ -81,11 +81,11 @@ Keys:
 | `s` | sync (manual only; no auto-sync) |
 | `f` | filters |
 | `/` | search |
-| `t` | **still opens the dead Settings popup** (see open items) |
+| `t` | **threshold popup** (minimum stack value, chaos) |
 | `q` | quit |
 
-The tracker footer and the live key help are clickable (`[l next league]`, `[h show remove-only]`,
-`[k tabs]`, `[s sync]`, …).
+The tracker footer and the live key help are clickable. The UI advertises only `[/ search]`; other
+single-key bindings still work but are not shown as shortcut labels.
 
 ---
 
@@ -171,24 +171,22 @@ sync), `c3e3667` (tab kinds), `d1e3441` (archive), `bf171db` (default source).
 
 ## 6. Open items / next steps (in suggested order)
 
-1. **Remove the dead Settings popup.** `t` still opens "price threshold per stack (chaos)", which
-   only Wealthy Exile used; the official source ignores it. Removing it frees `t` and deletes the
-   last visible remnant of the old model. Touches `app.rs` (actions/state/tests), `input.rs`,
-   `ui.rs` (`render_settings`, `[Settings]`, `settings_popup_rect`), `tui.rs` (`pending_settings`),
-   `main.rs` (`price_threshold` read), `sync.rs`/`providers::for_source` (the unused field/arg), and
-   the settings snapshot. Do it as one isolated commit.
-2. **Persist the remove-only preference** (currently resets each session). Add it to `settings`
+1. **Persist the remove-only preference** (currently resets each session). Add it to `settings`
    (`store.setting`/`set_setting`) or to the tracker load path.
-3. **Verify a real 10-tab sync end-to-end.** 1-tab and 8/10 tick/list behavior were verified live;
+2. **Verify a real 10-tab sync end-to-end.** 1-tab and 8/10 tick/list behavior were verified live;
    a full 10-tab save → sync should take a few seconds and may hit the 10/15 s window once. Confirm
    the limiter paces rather than 429s.
-4. **Clean the remaining Wealthy Exile text in CLI help.** `--no-site-sync`,
+3. **Clean the remaining Wealthy Exile text in CLI help.** `--no-site-sync`,
    `auth check|login|logout` descriptions still say Wealthy Exile. The commands themselves already
    reject with "archived"; only the help text is stale.
-5. **PoE2.** There is no live PoE2 stash API. Keep `--source mock` for offline PoE2. Do not invent a
+4. **PoE2.** There is no live PoE2 stash API. Keep `--source mock` for offline PoE2. Do not invent a
    route.
-6. **Delete `archived/`** only after the official path has been in daily use and the user is sure.
+5. **Delete `archived/`** only after the official path has been in daily use and the user is sure.
    `archived/README.md` lists what restoring needs.
+
+The old dead Settings popup is gone: `t`/`[Threshold]` now sets a minimum stack value that is applied
+to official-API items after pricing (`sync::apply_threshold`), and the tracker shows each tab's
+provider colour.
 
 Known cosmetic caveat: at 53 columns the tracker summary line truncates (`Nothing tracked = syncs
 read no tabs. Tick u…`); the full hint is in the popup title/footer. Not a blocker.

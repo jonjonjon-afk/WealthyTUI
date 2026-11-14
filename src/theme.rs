@@ -128,13 +128,11 @@ pub fn panel_title(_text: &str) -> Style {
     Style::default().fg(TITLE).add_modifier(Modifier::BOLD)
 }
 
-/// A clickable button label, highlighted when the popup considers it the primary action.
+/// A clickable button label. Every button is bold; `primary` keeps the stronger accent for the
+/// default action. Brackets around the label carry the affordance on 16-colour terminals too.
 pub fn button_style(primary: bool) -> Style {
-    if primary {
-        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(ACCENT)
-    }
+    let colour = if primary { Color::LightCyan } else { ACCENT };
+    Style::default().fg(colour).add_modifier(Modifier::BOLD)
 }
 
 /// Draw a button label on `area` and return the rect it occupies.

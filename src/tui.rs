@@ -41,7 +41,7 @@ fn apply_tab_list(
     state.leagues = leagues;
     state.league = list.league.clone();
     let cursor = state.tracker.cursor;
-    state.tracker = crate::tabs::TabTracker::from_tabs(&list.tabs, tracked);
+    state.tracker = crate::tabs::TabTracker::from_available(&list.tabs, tracked);
     state.tracker.cursor_to(cursor);
     state.tracker.clamp_scroll(crate::app::TRACKER_VISIBLE_ROWS);
     // The provider may report a different current league; keep it for the league picker.
@@ -146,23 +146,17 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
     );
     state.site_sync = previous.site_sync;
     state.price_threshold = previous.price_threshold;
-    let available: Vec<(String, String, String)> = state
+    let available: Vec<crate::tabs::AvailableTab> = state
         .data
         .tabs
         .iter()
-        .map(|tab| {
-            (
-                tab.id.clone(),
-                tab.name.clone(),
-                tab.kind.clone().unwrap_or_default(),
-            )
-        })
+        .map(crate::tabs::AvailableTab::from_stash_tab)
         .collect();
     let stored: Vec<String> = store
         .tracked_tabs(game, &state.league)
         .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
         .unwrap_or_default();
-    state.tracker = crate::tabs::TabTracker::from_tabs(&available, &stored);
+    state.tracker = crate::tabs::TabTracker::from_available(&available, &stored);
     state
 }
 
@@ -352,30 +346,28 @@ pub fn run(
         if state.tracker_loading || state.tracker_fetched {
             // leave the tracker list alone
         } else {
-            let available: Vec<(String, String, String)> = state
+            let available: Vec<crate::tabs::AvailableTab> = state
                 .data
                 .tabs
                 .iter()
-                .map(|tab| {
-                    (
-                        tab.id.clone(),
-                        tab.name.clone(),
-                        tab.kind.clone().unwrap_or_default(),
-                    )
-                })
+                .map(crate::tabs::AvailableTab::from_stash_tab)
                 .collect();
             let differs = available.len() != state.tracker.tabs.len()
                 || available
                     .iter()
                     .zip(state.tracker.tabs.iter())
-                    .any(|((id, name, _), tracked)| tracked.id != *id || tracked.name != *name);
+                    .any(|(tab, tracked)| {
+                        tracked.id != tab.id
+                            || tracked.name != tab.name
+                            || tracked.colour != tab.colour
+                    });
             if differs {
                 let stored: Vec<String> = store
                     .tracked_tabs(state.game, &state.league)
                     .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
                     .unwrap_or_default();
                 let previous_cursor = state.tracker.cursor;
-                state.tracker = crate::tabs::TabTracker::from_tabs(&available, &stored);
+                state.tracker = crate::tabs::TabTracker::from_available(&available, &stored);
                 state.tracker.cursor_to(previous_cursor);
             }
         }

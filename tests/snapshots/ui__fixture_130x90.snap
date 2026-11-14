@@ -23,7 +23,7 @@ expression: screen
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Divination Stash     Gem Stash     Unique Stash        
  Delirium Stash     Essence Stash    [Track Nothing tracked]                                                                      
 [Tabs]  Snapshots                                                                                                   [PoE1]  PoE2  
-[ / Search… ] [Filters] [Settings]                                                                                        [⟳ Sync]
+[ / Search… ] [Filters] [Threshold]                                                                                       [⟳ Sync]
 ┌ Items 15 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                                                Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
@@ -91,4 +91,4 @@ expression: screen
 │                                                                                                                                │
 │                                                                                                                                │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-stash-tui · source=poe1 · game=poe1 · league=Standard · prices 0/0 · divine Δn/a · db /tmp/stash-tui-evidence/poe1.sqlite3 · q qu…
+stash-tui · source=poe1 · game=poe1 · league=Standard · prices 0/0 · divine Δn/a · db /tmp/stash-tui-evidence/poe1.sqlite3

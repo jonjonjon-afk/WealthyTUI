@@ -32,7 +32,7 @@ expression: screen
  Fragment Stash     Map Stash     Gem Stash          
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
-[ / Search… ] [Filters] [Settings]                   
+[ / Search… ] [Filters] [Threshold]                  
                                              [⟳ Sync]
 ┌ Items 28 ─────────────────────────────────────────┐
 │[x]   Name            Tab    Qty    Price   Total▼ │
@@ -66,8 +66,8 @@ expression: screen
 │[│                                               │c│
 │[│                                               │c│
 │ │ Reading: $$$  ·  1 remove-only hidden         │ │
-│ │ [Save]  [x clear all]  [l next league]        │ │
-│ │ [h show remove-only]  [Esc close]             │ │
+│ │ [Save]  [Clear all]  [Next league]            │ │
+│ │ [Show remove-only]  [Close]                   │ │
 │ ╰ ↑↓ · Space · Enter · Esc ─────────────────────╯ │
 │                                                   │
 │                                                   │

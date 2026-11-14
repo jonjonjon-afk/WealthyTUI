@@ -23,7 +23,7 @@ expression: screen
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
  Delirium Stash     Essence Stash    [Track 2/10 tracked]                                                     
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
-[ / Search… ] [Filters] [Settings]                                                                    [⟳ Sync]
+[ / Search… ] [Filters] [Threshold]                                                                   [⟳ Sync]
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                            Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
@@ -58,9 +58,9 @@ expression: screen
 │                  │                                                                      │                  │
 │                  │                                                                      │                  │
 │                  │ Reading: $$$, Gems                                                   │                  │
-│                  │ [Save]  [x clear all]  [l next league]                               │                  │
-│                  │ [h show remove-only]  [Esc close]                                    │                  │
-│                  ╰ ↑↓ move · Space toggle · Enter save · Esc close ─────────────────────╯                  │
+│                  │ [Save]  [Clear all]  [Next league]                                   │                  │
+│                  │ [Show remove-only]  [Close]                                          │                  │
+│                  ╰ Arrow keys move · Space toggles · Enter saves · Esc closes ──────────╯                  │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

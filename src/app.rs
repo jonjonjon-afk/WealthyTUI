@@ -138,7 +138,7 @@ pub struct History {
     pub by_tab: BTreeMap<String, Vec<SnapshotPoint>>,
 }
 
-/// SQLite key for the user's `priceThresholdPerStack` override.
+/// SQLite key for the user's minimum stack value (chaos) override.
 pub const PRICE_THRESHOLD_SETTING: &str = "price-threshold";
 
 /// A chart column under the mouse: the column index and the time/value readout to show.
@@ -298,7 +298,7 @@ pub struct AppState {
     pub tracker_refresh_requested: bool,
     /// A league chosen in the tracker; the I/O loop switches the session and reloads the list.
     pub pending_league: Option<String>,
-    /// Minimum stack value in chaos sent to Wealthy Exile's sync. `None` uses the site's value.
+    /// Minimum stack value in chaos. Items below it are dropped after pricing on the next sync.
     pub price_threshold: Option<f64>,
     /// Set after Save/Clear so the I/O loop persists the value and updates the sync config.
     pub pending_settings: bool,
@@ -1068,7 +1068,7 @@ pub fn update(state: &mut AppState, action: Action) {
             state.tracker.toggle_remove_only();
             let message = if state.tracker.hide_remove_only {
                 format!(
-                    "Hiding {} remove-only tab(s) — h shows them",
+                    "Hiding {} remove-only tab(s) — use the popup button to show them",
                     state.tracker.hidden_count()
                 )
             } else {
@@ -1136,7 +1136,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 Some(value) => {
                     format!("Price threshold set to {value} chaos — applies on next Sync")
                 }
-                None => "Price threshold cleared — using Wealthy Exile's value".to_owned(),
+                None => "Price threshold cleared — every item is included again".to_owned(),
             };
             state.set_message(message, state.now);
         }
@@ -1146,7 +1146,7 @@ pub fn update(state: &mut AppState, action: Action) {
             state.settings_error = None;
             state.pending_settings = true;
             state.set_message(
-                "Price threshold cleared — using Wealthy Exile's value",
+                "Price threshold cleared — every item is included again",
                 state.now,
             );
         }

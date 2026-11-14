@@ -135,7 +135,7 @@ archived. See [`archived/README.md`](archived/README.md).
 Each source gets its own database under your platform's data directory unless you pass `--db`.
 
 **The official source is the default.** With no flags, `stash-tui` uses `--source ggg` and reads only
-the tabs you track (press `T`). A fresh install has nothing tracked, so it shows instructions
+the tabs you track (click `[Track …]`). A fresh install has nothing tracked, so it shows instructions
 instead of reading anything; choose up to 10 tabs once and every later sync is a handful of
 requests. `--game poe2` is not available on this source (GGG exposes PoE1 stashes only); use
 `--source mock` to explore PoE2 offline.
@@ -218,9 +218,10 @@ about 10 minutes. The app waits for the server's windows rather than exceeding t
 - Past snapshots keep the prices they were recorded with, so your history doesn't quietly change.
 - Prices from poe.ninja are cached for 5 minutes, and the app identifies itself with a proper
   User-Agent.
-- **Settings → price threshold** (`t` or `[Settings]`) controls `priceThresholdPerStack`: items
-  worth less than that per stack are left out when Wealthy Exile next syncs. Leave it blank to use
-  the site's own value. The saved threshold lives in the local database and changes take effect on
+- **Threshold** (`[Threshold]` or `t`) sets a minimum stack value in chaos. After prices load, any
+  item whose whole stack is worth less than the threshold is dropped from the next snapshot. This
+  works on the official API (and the offline sources); it no longer depends on Wealthy Exile. Leave
+  it blank to include every item. The value lives in the local database and changes take effect on
   the next manual sync.
 
 ## Troubleshooting

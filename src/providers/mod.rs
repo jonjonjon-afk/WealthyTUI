@@ -141,7 +141,8 @@ pub fn for_source(
     mock_divine_rate: Option<f64>,
     mock_items: usize,
     game: Game,
-    // Only the archived Wealthy Exile source used these; kept so callers stay unchanged.
+    // Only the archived Wealthy Exile source used these; kept so callers stay unchanged. The
+    // threshold now filters items in `sync::apply_threshold`, not inside a stash provider.
     _allow_sync_post: bool,
     _price_threshold: Option<f64>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
