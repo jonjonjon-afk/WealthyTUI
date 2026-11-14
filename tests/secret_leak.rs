@@ -75,7 +75,7 @@ fn render_status(status: String) -> String {
         StateMeta {
             source: "live".to_owned(),
             game: Game::Poe1,
-            league: "Allflame".to_owned(),
+            league: "Standard".to_owned(),
             database: PathBuf::from("/tmp/secret-leak.sqlite3"),
             snapshot_id: 0,
             synced_at: now,

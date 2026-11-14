@@ -215,7 +215,7 @@ mod tests {
             chaos_per_divine: 394.0,
             source: "mock",
             game: Game::Poe1,
-            league: "Allflame",
+            league: "Standard",
             database,
             snapshot_id: 7,
             snapshot_taken_at: data.synced_at,
@@ -265,7 +265,7 @@ mod tests {
         let rendered = render(&context(&data, &database, &summaries));
         assert!(rendered.contains("source=mock"));
         assert!(rendered.contains("game=poe1"));
-        assert!(rendered.contains("league=Allflame"));
+        assert!(rendered.contains("league=Standard"));
         assert!(
             rendered.contains("synthetic"),
             "synthetic data must be labelled"

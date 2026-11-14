@@ -1327,7 +1327,7 @@ mod tests {
             StateMeta {
                 source: "mock".to_owned(),
                 game: Game::Poe1,
-                league: "Allflame".to_owned(),
+                league: "Standard".to_owned(),
                 database: PathBuf::from("/tmp/x.sqlite3"),
                 snapshot_id: 1,
                 synced_at: 0,
@@ -1585,7 +1585,7 @@ mod tests {
             tabs: vec![],
             synced_at: state.now,
             read_at: state.now,
-            league: Some("Allflame".to_owned()),
+            league: Some("Standard".to_owned()),
         };
         state.apply_login_outcome(
             LoginOutcome::Success {
@@ -1887,7 +1887,7 @@ mod tests {
             id: Some(99),
             taken_at: 1_700_000_000_000,
             game: Game::Poe1,
-            league: "Allflame".to_owned(),
+            league: "Standard".to_owned(),
             divine_rate_chaos: 100.0,
             items: vec![item("Historical Orb", "Historical Stash", 2, 50.0)],
             tabs: vec![StashTab {

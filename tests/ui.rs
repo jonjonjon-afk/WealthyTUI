@@ -48,7 +48,7 @@ fn state_for(source: Source) -> AppState {
             (
                 provider.load_stash(&request, &clock).unwrap(),
                 Game::Poe1,
-                "Allflame".to_owned(),
+                "Standard".to_owned(),
                 provider.name().to_owned(),
             )
         }

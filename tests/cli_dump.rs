@@ -56,7 +56,7 @@ fn dump_honours_game_league_and_the_divine_rate_override() {
         "--game",
         "poe1",
         "--league",
-        "Allflame",
+        "Standard",
         "--mock-divine-rate",
         "394",
         "--dump",
@@ -64,7 +64,7 @@ fn dump_honours_game_league_and_the_divine_rate_override() {
     assert!(output.status.success());
     let text = stdout(&output);
     assert!(text.contains("game=poe1"), "{text}");
-    assert!(text.contains("league=Allflame"), "{text}");
+    assert!(text.contains("league=Standard"), "{text}");
     assert!(text.contains("divine_rate=394c"), "{text}");
     assert!(
         text.contains("394c"),

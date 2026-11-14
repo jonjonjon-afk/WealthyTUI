@@ -32,12 +32,13 @@ impl Game {
 
     /// League used when the caller does not pass `--league`.
     ///
-    /// These are the first entries of poe.ninja's economy league list on 2026-11-04 (see
-    /// `docs/api-notes.md`). They are only defaults; the real provider resolves the current
-    /// league from the API.
+    /// Only a UI/database fallback: every live provider resolves the league from its API
+    /// (`/account/leagues` for the official source, the stash page for Wealthy Exile). PoE1 uses
+    /// the permanent `Standard` league so an ended challenge league (for example `Allflame`) is
+    /// never picked by default.
     pub fn default_league(self) -> &'static str {
         match self {
-            Self::Poe1 => "Allflame",
+            Self::Poe1 => "Standard",
             Self::Poe2 => "Forbidden Rites",
         }
     }

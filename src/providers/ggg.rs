@@ -306,16 +306,18 @@ impl GggProvider {
             None => format!("{base}/{}", oauth::percent_encode(&leaf.id)),
         };
         let response: StashDetail = self.get_json(tokens, &url)?;
-        let mut items = response.stash.items;
-        if items.is_empty() && !response.stash.children.is_empty() {
+        let Some(stash) = response.stash else {
+            return Ok(Vec::new());
+        };
+        let mut items = stash.items;
+        if items.is_empty() && !stash.children.is_empty() {
             // A sub-tab read wraps the requested child inside its parent. Use the matching child
             // (or the only child) rather than silently returning the parent's empty item list.
-            let child = response
-                .stash
+            let child = stash
                 .children
                 .iter()
                 .find(|child| child.id == leaf.id)
-                .or_else(|| response.stash.children.first());
+                .or_else(|| stash.children.first());
             if let Some(child) = child {
                 items = child.items.clone().unwrap_or_default();
             }
@@ -612,7 +614,10 @@ struct Metadata {
 
 #[derive(Debug, Deserialize)]
 struct StashDetail {
-    stash: StashDetailBody,
+    /// `null` when the tab or sub-tab cannot be resolved (for example an empty remove-only tab).
+    /// It is not an error: the tab simply contributes no items.
+    #[serde(default)]
+    stash: Option<StashDetailBody>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -894,7 +899,7 @@ mod tests {
                     response = response.insert_header("retry-after", retry_after);
                 }
                 Mock::given(method("GET"))
-                    .and(path("/stash/Allflame"))
+                    .and(path("/stash/Standard"))
                     .respond_with(response)
                     .mount(server)
                     .await;
@@ -920,12 +925,12 @@ mod tests {
         server.mount_json(
             "GET",
             "/account/leagues",
-            r#"{"leagues":[{"id":"Private","name":"Private"},{"id":"Allflame","name":"Allflame","category":{"current":true}}]}"#,
+            r#"{"leagues":[{"id":"Private","name":"Private"},{"id":"Standard","name":"Standard","category":{"current":true}}]}"#,
         );
-        server.mount_json("GET", "/stash/Allflame", sample_body());
+        server.mount_json("GET", "/stash/Standard", sample_body());
         server.mount_json(
             "GET",
-            "/stash/Allflame/aaa111",
+            "/stash/Standard/aaa111",
             r#"{"stash":{"id":"aaa111","items":[
                 {"name":"","typeLine":"Chaos Orb","frameType":5,"stackSize":40,"icon":"https://web.poecdn.com/chaos.png"},
                 {"name":"Divine Orb","typeLine":"Divine Orb","frameType":5,"stackSize":2},
@@ -934,14 +939,14 @@ mod tests {
         );
         server.mount_json(
             "GET",
-            "/stash/Allflame/bbb222",
+            "/stash/Standard/bbb222",
             r#"{"stash":{"id":"bbb222","items":[
                 {"name":"Thunderstorm","typeLine":"Thunderstorm","frameType":4,"icon":"https://web.poecdn.com/gem.png"}
             ]}}"#,
         );
         server.mount_json(
             "GET",
-            "/stash/Allflame/folder1/child1",
+            "/stash/Standard/folder1/child1",
             r#"{"stash":{"id":"folder1","type":"Folder","children":[
                 {"id":"child1","name":"Maps","type":"MapStash","items":[
                     {"name":"Strand Map","typeLine":"Strand Map","frameType":0},
@@ -956,7 +961,7 @@ mod tests {
             .load_stash(&request(), &FakeClock::new(NOW))
             .expect("the stash is readable");
 
-        assert_eq!(data.league.as_deref(), Some("Allflame"));
+        assert_eq!(data.league.as_deref(), Some("Standard"));
         assert_eq!(data.tabs.len(), 3);
         assert_eq!(data.tabs[0].name, "Currency");
         assert_eq!(data.tabs[0].colour.as_deref(), Some("#ff0000"));
@@ -1037,7 +1042,7 @@ mod tests {
         server.mount_json(
             "GET",
             "/account/leagues",
-            r#"{"leagues":[{"id":"Allflame","name":"Allflame","category":{"current":true}}]}"#,
+            r#"{"leagues":[{"id":"Standard","name":"Standard","category":{"current":true}}]}"#,
         );
         server.mount_stash_status(status, body, retry_after);
         let provider = GggProvider::new(config(&server.uri, path)).unwrap();
@@ -1078,6 +1083,34 @@ mod tests {
     }
 
     #[test]
+    fn a_null_stash_contributes_no_items_instead_of_failing() {
+        // Seen live: `{"stash":null}` for a tab that cannot be resolved.
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/stash/Standard",
+            r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"},
+                           {"id":"bbb222","name":"Old","type":"NormalStash"}]}"#,
+        );
+        server.mount_json(
+            "GET",
+            "/stash/Standard/aaa111",
+            r#"{"stash":{"items":[{"typeLine":"Chaos Orb","frameType":5,"stackSize":3}]}}"#,
+        );
+        server.mount_json("GET", "/stash/Standard/bbb222", r#"{"stash":null}"#);
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let mut request = request();
+        request.league = Some("Standard".to_owned());
+        let data = provider.load_stash(&request, &FakeClock::new(NOW)).unwrap();
+        assert_eq!(data.items.len(), 1);
+        assert_eq!(data.tabs.len(), 2);
+        assert_eq!(data.tabs[1].item_count, 0);
+    }
+
+    #[test]
     fn a_missing_token_is_auth_expired_without_a_request() {
         let dir = TempDir::new().unwrap();
         let provider =
@@ -1111,17 +1144,17 @@ mod tests {
         });
         server.mount_json(
             "GET",
-            "/stash/Allflame",
+            "/stash/Standard",
             r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
         );
         server.mount_json(
             "GET",
-            "/stash/Allflame/aaa111",
+            "/stash/Standard/aaa111",
             r#"{"stash":{"items":[{"typeLine":"Chaos Orb","frameType":5,"stackSize":1}]}}"#,
         );
         let provider = GggProvider::new(config(&server.uri, token_path.clone())).unwrap();
         let mut request = request();
-        request.league = Some("Allflame".to_owned());
+        request.league = Some("Standard".to_owned());
         let data = provider.load_stash(&request, &FakeClock::new(NOW)).unwrap();
         assert_eq!(data.items.len(), 1);
         let refreshed = oauth::load_tokens(&token_path).unwrap().unwrap();
@@ -1227,12 +1260,12 @@ mod tests {
                 ))
                 .and(header("accept", "application/json"))
                 .respond_with(ResponseTemplate::new(200).set_body_string(
-                    r#"{"leagues":[{"id":"Allflame","name":"Allflame","category":{"current":true}}]}"#,
+                    r#"{"leagues":[{"id":"Standard","name":"Standard","category":{"current":true}}]}"#,
                 ))
                 .mount(&server.server)
                 .await;
             Mock::given(method("GET"))
-                .and(path("/stash/Allflame"))
+                .and(path("/stash/Standard"))
                 .and(header("authorization", "Bearer access-token-for-tests"))
                 .respond_with(ResponseTemplate::new(200).set_body_string(
                     r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
@@ -1240,7 +1273,7 @@ mod tests {
                 .mount(&server.server)
                 .await;
             Mock::given(method("GET"))
-                .and(path("/stash/Allflame/aaa111"))
+                .and(path("/stash/Standard/aaa111"))
                 .and(header("authorization", "Bearer access-token-for-tests"))
                 .respond_with(ResponseTemplate::new(200).set_body_string(
                     r#"{"stash":{"items":[{"typeLine":"Chaos Orb","frameType":5,"stackSize":1}]}}"#,
@@ -1264,11 +1297,11 @@ mod tests {
         server.mount_json(
             "GET",
             "/account/leagues",
-            r#"{"leagues":[{"id":"Allflame","name":"Allflame","category":{"current":true}}]}"#,
+            r#"{"leagues":[{"id":"Standard","name":"Standard","category":{"current":true}}]}"#,
         );
         server.runtime.block_on(async {
             Mock::given(method("GET"))
-                .and(path("/stash/Allflame"))
+                .and(path("/stash/Standard"))
                 .respond_with(
                     ResponseTemplate::new(429)
                         .insert_header("x-rate-limit-rules", "client")
@@ -1297,11 +1330,11 @@ mod tests {
         server.mount_json(
             "GET",
             "/account/leagues",
-            r#"{"leagues":[{"id":"Allflame","name":"Allflame","category":{"current":true}}]}"#,
+            r#"{"leagues":[{"id":"Standard","name":"Standard","category":{"current":true}}]}"#,
         );
         server.mount_json(
             "GET",
-            "/stash/Allflame",
+            "/stash/Standard",
             r#"{"stashes":[
                 {"id":"aaa111","name":"Currency","type":"CurrencyStash"},
                 {"id":"bbb222","name":"Gems","type":"NormalStash"}
@@ -1309,7 +1342,7 @@ mod tests {
         );
         server.runtime.block_on(async {
             Mock::given(method("GET"))
-                .and(path("/stash/Allflame/aaa111"))
+                .and(path("/stash/Standard/aaa111"))
                 .respond_with(
                     ResponseTemplate::new(200)
                         .insert_header("x-rate-limit-rules", "client")
@@ -1324,7 +1357,7 @@ mod tests {
         });
         server.mount_json(
             "GET",
-            "/stash/Allflame/bbb222",
+            "/stash/Standard/bbb222",
             r#"{"stash":{"items":[{"typeLine":"Gem","frameType":4}]}}"#,
         );
         let provider = GggProvider::new(config(&server.uri, token_path)).unwrap();

@@ -439,7 +439,7 @@ mod tests {
             "--game",
             "poe1",
             "--league",
-            "Allflame",
+            "Standard",
             "--seed",
             "7",
             "--dump",
@@ -448,7 +448,7 @@ mod tests {
         assert!(cli.dump);
         assert_eq!(cli.source, SourceArg::Mock);
         assert_eq!(cli.game, GameArg::Poe1);
-        assert_eq!(cli.league.as_deref(), Some("Allflame"));
+        assert_eq!(cli.league.as_deref(), Some("Standard"));
         assert_eq!(cli.seed, 7);
     }
 

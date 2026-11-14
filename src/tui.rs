@@ -484,7 +484,7 @@ mod tests {
                 tabs: Vec::new(),
                 synced_at: NOW,
                 read_at: NOW,
-                league: Some("Allflame".to_owned()),
+                league: Some("Standard".to_owned()),
             },
             PriceData {
                 chaos_per_divine: 1.0,
@@ -494,7 +494,7 @@ mod tests {
             StateMeta {
                 source: "live".to_owned(),
                 game: Game::Poe1,
-                league: "Allflame".to_owned(),
+                league: "Standard".to_owned(),
                 database,
                 snapshot_id: 0,
                 synced_at: NOW,
@@ -518,7 +518,7 @@ mod tests {
         let path = dir.path().join("switch.sqlite3");
         let mut store = Store::open(&path).unwrap();
         for (game, league, name, taken_at) in [
-            (Game::Poe1, "Allflame", "PoE1 Orb", NOW),
+            (Game::Poe1, "Standard", "PoE1 Orb", NOW),
             (Game::Poe2, "Forbidden Rites", "PoE2 Orb", NOW + 1_000),
         ] {
             store

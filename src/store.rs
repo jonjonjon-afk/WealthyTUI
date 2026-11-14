@@ -614,7 +614,7 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        assert_eq!(store.points(Game::Poe1, "Allflame").unwrap().len(), 0);
+        assert_eq!(store.points(Game::Poe1, "Standard").unwrap().len(), 0);
     }
 
     #[test]

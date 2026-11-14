@@ -800,7 +800,7 @@ mod tests {
             .with_base("https://poe.ninja".to_owned(), dir.path().to_path_buf());
         let request = LoadRequest {
             game: Game::Poe1,
-            league: Some("Allflame".to_owned()),
+            league: Some("Standard".to_owned()),
             seed: 1,
         };
         let started = std::time::Instant::now();
@@ -991,7 +991,7 @@ mod tests {
                 Mock::given(method("GET"))
                     .and(path("/poe1/api/economy/leagues"))
                     .respond_with(
-                        ResponseTemplate::new(200).set_body_string("[{\"id\":\"Allflame\"}]"),
+                        ResponseTemplate::new(200).set_body_string("[{\"id\":\"Standard\"}]"),
                     )
                     .expect(0)
                     .mount(&server)

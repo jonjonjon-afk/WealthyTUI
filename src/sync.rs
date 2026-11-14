@@ -1026,14 +1026,14 @@ mod tests {
     #[test]
     fn the_stash_league_wins_unless_the_cli_overrides_it() {
         assert_eq!(
-            effective_league(None, Some("TestLeague"), "Allflame"),
+            effective_league(None, Some("TestLeague"), "Standard"),
             "TestLeague"
         );
         assert_eq!(
-            effective_league(Some("Override"), Some("TestLeague"), "Allflame"),
+            effective_league(Some("Override"), Some("TestLeague"), "Standard"),
             "Override"
         );
-        assert_eq!(effective_league(None, None, "Allflame"), "Allflame");
+        assert_eq!(effective_league(None, None, "Standard"), "Standard");
     }
 
     #[test]
