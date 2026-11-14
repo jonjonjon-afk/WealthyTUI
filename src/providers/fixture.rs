@@ -177,6 +177,7 @@ impl Poe1FixtureProvider {
                     item_count: tab_items.len() as u64,
                     total_chaos: tab_items.iter().map(|item| item.total_chaos()).sum(),
                     stale: false,
+                    kind: None,
                 }
             })
             .collect();

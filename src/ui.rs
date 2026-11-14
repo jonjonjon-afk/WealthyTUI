@@ -1686,6 +1686,20 @@ fn render_tracker(
     let mut tracker = state.tracker.clone();
     tracker.clamp_scroll(list_height);
     let width = inner.width as usize;
+    // One column for the type hint, wide enough for the longest type in the list.
+    let kind_column = tracker
+        .tabs
+        .iter()
+        .map(|tab| {
+            if tab.kind.trim().is_empty() {
+                0
+            } else {
+                display_width(&format!("({})", tab.kind))
+            }
+        })
+        .max()
+        .unwrap_or(0)
+        .min(width.saturating_sub(12));
     for (row, tab) in tracker
         .tabs
         .iter()
@@ -1701,13 +1715,19 @@ fn render_tracker(
         } else {
             format!("({})", tab.kind)
         };
-        let kind_width = display_width(&kind).min(width.saturating_sub(8));
-        let name_width = width.saturating_sub(4 + kind_width + 2);
-        let text = format!(
-            "{marker} {} {}",
-            pad_display(&truncate_display(&tab.name, name_width), name_width),
-            kind
-        );
+        let name_width = width.saturating_sub(4 + display_width(&kind).max(kind_column) + 2);
+        let text = if kind.trim().is_empty() {
+            format!(
+                "{marker} {}",
+                truncate_display(&tab.name, width.saturating_sub(4))
+            )
+        } else {
+            format!(
+                "{marker} {} {}",
+                pad_display(&truncate_display(&tab.name, name_width), name_width),
+                kind
+            )
+        };
         let text = text.trim_end().to_owned();
         let mut style = Style::default();
         if tab.tracked {

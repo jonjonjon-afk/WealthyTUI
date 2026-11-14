@@ -425,6 +425,7 @@ impl MockProvider {
                     item_count: tab_items.len() as u64,
                     total_chaos: tab_items.iter().map(|item| item.total_chaos()).sum(),
                     stale: false,
+                    kind: Some(kind_for(name)),
                 }
             })
             .collect()
@@ -508,6 +509,25 @@ impl SplitMix64 {
     fn unit(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
+}
+
+/// A synthetic tab type for the mock, so the tab tracker shows the same kind hints as live data.
+fn kind_for(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    for (needle, kind) in [
+        ("currency", "CurrencyStash"),
+        ("fragment", "FragmentStash"),
+        ("map", "MapStash"),
+        ("gem", "GemStash"),
+        ("essence", "EssenceStash"),
+        ("unique", "PremiumStash"),
+        ("delirium", "DeliriumStash"),
+    ] {
+        if lower.contains(needle) {
+            return kind.to_owned();
+        }
+    }
+    "NormalStash".to_owned()
 }
 
 #[cfg(test)]

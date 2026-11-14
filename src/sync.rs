@@ -695,6 +695,7 @@ mod tests {
                     item_count: 1,
                     total_chaos: item.total_chaos(),
                     stale: false,
+                    kind: None,
                 });
             }
         }
@@ -748,6 +749,7 @@ mod tests {
                 item_count: 2,
                 total_chaos: 10.0,
                 stale: false,
+                kind: None,
             }],
             synced_at: NOW,
             read_at: NOW,
@@ -846,6 +848,7 @@ mod tests {
                     item_count: 1,
                     total_chaos: 10.0,
                     stale: false,
+                    kind: None,
                 },
                 StashTab {
                     id: "currency".into(),
@@ -855,6 +858,7 @@ mod tests {
                     item_count: 1,
                     total_chaos: 30.0,
                     stale: false,
+                    kind: None,
                 },
             ],
             synced_at: NOW,

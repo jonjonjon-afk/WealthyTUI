@@ -100,6 +100,10 @@ pub struct StashTab {
     /// True when this tab was carried forward from the previous snapshot after a partial sync.
     #[serde(default)]
     pub stale: bool,
+    /// Provider tab type (`CurrencyStash`, `MapStash`, …), shown as a hint in the tab tracker.
+    /// `None` when the source does not report one (mock, fixtures, Wealthy Exile).
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 /// One row of the stash.

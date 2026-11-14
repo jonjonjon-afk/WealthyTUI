@@ -233,6 +233,7 @@ fn long_names_and_wide_characters_are_truncated_by_display_width() {
         item_count: 1,
         total_chaos: 126.0,
         stale: false,
+        kind: None,
     });
 
     // A wide character must never occupy the last column (it would be split).
@@ -422,6 +423,7 @@ fn non_default_state_snapshots() {
             item_count: 1,
             total_chaos: 394.0,
             stale: false,
+            kind: None,
         }],
         partial: false,
     });
@@ -639,6 +641,7 @@ fn snapshot_view_renders_read_only_with_a_back_button() {
             item_count: 1,
             total_chaos: 394.0,
             stale: false,
+            kind: None,
         }],
         partial: false,
     });
@@ -679,6 +682,7 @@ fn selecting_a_snapshot_loads_it_directly_from_sqlite() {
             item_count: 1,
             total_chaos: 30.0,
             stale: false,
+            kind: None,
         }],
         partial: false,
     };

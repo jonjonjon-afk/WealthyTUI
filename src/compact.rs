@@ -181,6 +181,7 @@ mod tests {
                 item_count: 10,
                 total_chaos: 60.0,
                 stale: false,
+                kind: None,
             }],
             partial: false,
         }

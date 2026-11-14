@@ -666,7 +666,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
     let available: Vec<(String, String, String)> = data
         .tabs
         .iter()
-        .map(|tab| (tab.id.clone(), tab.name.clone(), String::new()))
+        .map(|tab| {
+            (
+                tab.id.clone(),
+                tab.name.clone(),
+                tab.kind.clone().unwrap_or_default(),
+            )
+        })
         .collect();
     let stored_tracks: Vec<String> = store
         .tracked_tabs(game, &league)?

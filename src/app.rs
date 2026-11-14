@@ -1489,6 +1489,7 @@ mod tests {
             item_count: 2,
             total_chaos: 404.0,
             stale: false,
+            kind: None,
         }];
         state.search = "orb".to_owned();
         state.sort = SortState {
@@ -1644,6 +1645,7 @@ mod tests {
                 item_count: 1,
                 total_chaos: 100.0,
                 stale: false,
+                kind: None,
             }],
             partial: false,
         };

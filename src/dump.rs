@@ -198,6 +198,7 @@ mod tests {
                 item_count: 2,
                 total_chaos: 394.0,
                 stale: false,
+                kind: None,
             }],
             synced_at: 0,
             read_at: 1_700_000_000_000,

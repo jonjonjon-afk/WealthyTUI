@@ -138,6 +138,7 @@ impl TabTracker {
                 item_count: 0,
                 total_chaos: 0.0,
                 stale: false,
+                kind: Some(tab.kind.clone()).filter(|kind| !kind.is_empty()),
             })
             .collect()
     }

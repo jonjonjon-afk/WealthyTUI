@@ -37,6 +37,7 @@ fn snapshot(taken_at: Timestamp) -> Snapshot {
             item_count: 2,
             total_chaos: 401.0,
             stale: false,
+            kind: None,
         }],
         partial: false,
     }

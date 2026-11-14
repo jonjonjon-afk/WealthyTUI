@@ -33,6 +33,7 @@ fn render_status(status: String) -> String {
             item_count: 1,
             total_chaos: 400.0,
             stale: false,
+            kind: None,
         }],
         synced_at: now,
         read_at: now,

@@ -113,7 +113,13 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
         .data
         .tabs
         .iter()
-        .map(|tab| (tab.id.clone(), tab.name.clone(), String::new()))
+        .map(|tab| {
+            (
+                tab.id.clone(),
+                tab.name.clone(),
+                tab.kind.clone().unwrap_or_default(),
+            )
+        })
         .collect();
     let stored: Vec<String> = store
         .tracked_tabs(game, &state.league)
@@ -215,7 +221,13 @@ pub fn run(
             .data
             .tabs
             .iter()
-            .map(|tab| (tab.id.clone(), tab.name.clone(), String::new()))
+            .map(|tab| {
+                (
+                    tab.id.clone(),
+                    tab.name.clone(),
+                    tab.kind.clone().unwrap_or_default(),
+                )
+            })
             .collect();
         let differs = available.len() != state.tracker.tabs.len()
             || available
@@ -453,6 +465,7 @@ mod tests {
             item_count: 1,
             total_chaos: 10.0,
             stale: false,
+            kind: None,
         }
     }
 

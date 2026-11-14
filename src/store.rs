@@ -113,6 +113,14 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_tracked_tabs_lookup ON tracked_tabs(game, league, position);
     "#,
+    // v6 — remember the provider tab type, so the tracker can show it before the next sync.
+    r#"
+    ALTER TABLE tracked_tabs ADD COLUMN kind TEXT;
+    "#,
+    // v7 — the same hint on stored snapshots (the tracker is built from the loaded snapshot).
+    r#"
+    ALTER TABLE snapshot_tabs ADD COLUMN kind TEXT;
+    "#,
 ];
 
 /// The most tabs a user can track. Ten tab reads is at most a few seconds of traffic and keeps a
@@ -214,7 +222,7 @@ impl Store {
     /// The tracked tabs for a game and league, in stash order.
     pub fn tracked_tabs(&self, game: Game, league: &str) -> Result<Vec<StashTab>, StoreError> {
         let mut statement = self.conn.prepare(
-            "SELECT tab_id, name, position FROM tracked_tabs
+            "SELECT tab_id, name, position, kind FROM tracked_tabs
              WHERE game = ?1 AND league = ?2 ORDER BY position ASC, name ASC",
         )?;
         let rows = statement.query_map(params![game.as_str(), league], |row| {
@@ -226,6 +234,7 @@ impl Store {
                 item_count: 0,
                 total_chaos: 0.0,
                 stale: false,
+                kind: row.get(3)?,
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -259,9 +268,16 @@ impl Store {
         )?;
         for tab in unique {
             transaction.execute(
-                "INSERT INTO tracked_tabs(game, league, tab_id, name, position)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![game.as_str(), league, tab.id, tab.name, tab.position as i64],
+                "INSERT INTO tracked_tabs(game, league, tab_id, name, position, kind)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    game.as_str(),
+                    league,
+                    tab.id,
+                    tab.name,
+                    tab.position as i64,
+                    tab.kind.as_deref(),
+                ],
             )?;
         }
         transaction.commit()?;
@@ -433,7 +449,7 @@ impl Store {
             .collect::<Result<Vec<_>, _>>()?;
 
         let mut tab_statement = self.conn.prepare(
-            "SELECT tab_id, name, colour, position, item_count, total_chaos, stale \
+            "SELECT tab_id, name, colour, position, item_count, total_chaos, stale, kind \
              FROM snapshot_tabs WHERE snapshot_id = ?1 ORDER BY position ASC",
         )?;
         let tabs = tab_statement
@@ -446,6 +462,7 @@ impl Store {
                     item_count: u64::try_from(row.get::<_, i64>(4)?).unwrap_or(0),
                     total_chaos: row.get(5)?,
                     stale: row.get::<_, i64>(6)? != 0,
+                    kind: row.get(7)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -578,8 +595,8 @@ fn insert_snapshot(
     drop(item_statement);
 
     let mut tab_statement = transaction.prepare(
-        "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count, total_chaos, stale) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO snapshot_tabs(snapshot_id, tab_id, name, colour, position, item_count, total_chaos, stale, kind) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?;
     for tab in &snapshot.tabs {
         // Compute from items rather than trusting the caller's field.
@@ -597,7 +614,8 @@ fn insert_snapshot(
             i64::from(tab.position),
             tab.item_count.min(i64::MAX as u64) as i64,
             tab_total,
-            tab.stale as i64
+            tab.stale as i64,
+            tab.kind.as_deref()
         ])?;
     }
     drop(tab_statement);
@@ -650,6 +668,7 @@ mod tests {
                 item_count: 1,
                 total_chaos: tab_total,
                 stale: false,
+                kind: None,
             }],
             partial: false,
         }
@@ -691,6 +710,7 @@ mod tests {
             item_count: 0,
             total_chaos: 0.0,
             stale: false,
+            kind: None,
         }
     }
 
@@ -761,6 +781,28 @@ mod tests {
             )
             .unwrap();
         assert_eq!(store.tracked_tabs(Game::Poe1, "Standard").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_tab_type_round_trips_with_the_selection() {
+        let (_dir, mut store) = store();
+        let mut currency = tab("a", "Currency", 0);
+        currency.kind = Some("CurrencyStash".to_owned());
+        store
+            .set_tracked_tabs(Game::Poe1, "Standard", &[currency])
+            .unwrap();
+        let tracked = store.tracked_tabs(Game::Poe1, "Standard").unwrap();
+        assert_eq!(tracked[0].kind.as_deref(), Some("CurrencyStash"));
+
+        let mut plain = tab("b", "Maps", 1);
+        plain.kind = None;
+        store
+            .set_tracked_tabs(Game::Poe1, "Standard", &[plain])
+            .unwrap();
+        assert_eq!(
+            store.tracked_tabs(Game::Poe1, "Standard").unwrap()[0].kind,
+            None
+        );
     }
 
     #[test]
@@ -979,6 +1021,7 @@ mod tests {
                 item_count: 2,
                 total_chaos: 0.0,
                 stale: false,
+                kind: None,
             },
             StashTab {
                 id: "dump".to_owned(),
@@ -988,6 +1031,7 @@ mod tests {
                 item_count: 0,
                 total_chaos: 0.0,
                 stale: false,
+                kind: None,
             },
         ];
         let mut dump_item = item("Scroll of Wisdom", 3, 0.2);
@@ -1058,6 +1102,7 @@ mod tests {
                 item_count: 1,
                 total_chaos: 0.0,
                 stale: false,
+                kind: None,
             },
             StashTab {
                 id: "misc".to_owned(),
@@ -1067,6 +1112,7 @@ mod tests {
                 item_count: 1,
                 total_chaos: 0.0,
                 stale: false,
+                kind: None,
             },
         ];
         first.items[0].tab = "Misc Stash".to_owned();

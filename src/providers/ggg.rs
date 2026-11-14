@@ -525,6 +525,7 @@ impl StashProvider for GggProvider {
                 item_count: tab_items.len() as u64,
                 total_chaos: 0.0,
                 stale: false,
+                kind: Some(leaf.stash_type.clone()),
             });
             items.append(&mut tab_items);
             if !TAB_READ_DELAY.is_zero() {
