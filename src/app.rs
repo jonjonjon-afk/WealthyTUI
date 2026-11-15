@@ -8,7 +8,7 @@ use crate::errors::SyncError;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
 };
-use crate::sync::{PriceStats, STATUS_MESSAGE_TTL, SyncThrottle};
+use crate::sync::{STATUS_MESSAGE_TTL, SyncThrottle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartMode {
@@ -263,7 +263,6 @@ pub struct PendingSuspicion {
     pub total_chaos: f64,
     pub previous_total_chaos: f64,
     pub taken_at: Timestamp,
-    pub price_stats: PriceStats,
     pub provider_warning: Option<String>,
 }
 
@@ -343,7 +342,6 @@ pub struct AppState {
     pub suspicious: Option<PendingSuspicion>,
     pub accept_suspicious: bool,
     pub preloaded_stash: Option<StashData>,
-    pub price_stats: PriceStats,
     pub provider_warning: Option<String>,
     pub source: String,
     pub game: Game,
@@ -430,7 +428,6 @@ impl AppState {
             suspicious: None,
             accept_suspicious: false,
             preloaded_stash: None,
-            price_stats: PriceStats::default(),
             provider_warning: None,
             source: meta.source,
             game: meta.game,
@@ -737,7 +734,7 @@ impl AppState {
         self.status_error = None;
         self.set_message(
             format!(
-                "Suspicious result held ({} vs previous {}) — press y to accept",
+                "Suspicious result held ({} vs previous {}) — click [Accept suspicious]",
                 crate::money::format_value(total_chaos, 1.0),
                 crate::money::format_value(previous_total_chaos, 1.0)
             ),
@@ -1718,7 +1715,6 @@ mod tests {
                 total_chaos: 10.0,
                 previous_total_chaos: 1_000.0,
                 taken_at: state.now,
-                price_stats: PriceStats::default(),
                 provider_warning: None,
             },
             state.now,
@@ -1730,7 +1726,7 @@ mod tests {
                 .status_message
                 .as_deref()
                 .unwrap_or_default()
-                .contains("press y")
+                .contains("Accept suspicious")
         );
         update(&mut state, Action::AcceptSuspicious);
         assert!(state.accept_suspicious);

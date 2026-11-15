@@ -62,13 +62,6 @@ pub struct SyncConfig {
     pub ggg: crate::providers::GggConfig,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct PriceStats {
-    pub poe_ninja: usize,
-    pub fallback: usize,
-    pub divine_delta_pct: Option<f64>,
-}
-
 #[derive(Debug)]
 pub enum SyncOutcome {
     Success {
@@ -80,7 +73,6 @@ pub enum SyncOutcome {
         partial: Option<SyncError>,
         /// True when a held suspicious result was confirmed by this second sync.
         suspicious_confirmed: bool,
-        price_stats: PriceStats,
         provider_warning: Option<String>,
     },
     /// Wealthy Exile's `lastSynced` is not newer than the stored snapshot. No row is written.
@@ -90,7 +82,6 @@ pub enum SyncOutcome {
         data: StashData,
         prices: PriceData,
         taken_at: Timestamp,
-        price_stats: PriceStats,
         provider_warning: Option<String>,
     },
     /// Held in memory only. Never written until confirmed or manually accepted.
@@ -101,7 +92,6 @@ pub enum SyncOutcome {
         total_chaos: f64,
         previous_total_chaos: f64,
         taken_at: Timestamp,
-        price_stats: PriceStats,
         provider_warning: Option<String>,
     },
     Failed(SyncError),
@@ -276,9 +266,7 @@ fn total_chaos(data: &StashData) -> f64 {
     data.items.iter().map(|item| item.total_chaos()).sum()
 }
 
-pub fn apply_prices(data: &mut StashData, prices: &PriceData) -> PriceStats {
-    let mut stats = PriceStats::default();
-    let divine_rate = prices.chaos_per_divine;
+pub fn apply_prices(data: &mut StashData, prices: &PriceData) {
     for item in &mut data.items {
         let direct = crate::providers::poeninja::normalise(&item.name);
         let base = item.name.split(" - ").next().unwrap_or(&item.name);
@@ -287,21 +275,12 @@ pub fn apply_prices(data: &mut StashData, prices: &PriceData) -> PriceStats {
                 .prices
                 .get(&crate::providers::poeninja::normalise(base))
         });
-        match found {
-            Some(price) if *price > 0.0 => {
-                item.unit_price_chaos = *price;
-                stats.poe_ninja += 1;
-            }
-            _ => stats.fallback += 1,
+        if let Some(price) = found
+            && *price > 0.0
+        {
+            item.unit_price_chaos = *price;
         }
     }
-    if let Some(divine) = data.items.iter().find(|item| item.name == "Divine Orb")
-        && divine_rate > 0.0
-    {
-        stats.divine_delta_pct =
-            Some((divine.unit_price_chaos - divine_rate) / divine_rate * 100.0);
-    }
-    stats
 }
 
 /// Drop items whose whole stack is worth less than `threshold` chaos.
@@ -487,7 +466,7 @@ pub fn run_sync(
     }
     let provider_name = providers.stash.name();
     let mut data = data;
-    let price_stats = apply_prices(&mut data, &prices);
+    apply_prices(&mut data, &prices);
     if let Some(threshold) = config.price_threshold {
         apply_threshold(&mut data, threshold);
         if data.items.is_empty() {
@@ -533,7 +512,6 @@ pub fn run_sync(
                 total_chaos: new_total,
                 previous_total_chaos: previous_total,
                 taken_at,
-                price_stats: price_stats.clone(),
                 provider_warning: provider_warning.clone(),
             };
         }
@@ -588,7 +566,6 @@ pub fn run_sync(
             prices,
             partial,
             suspicious_confirmed,
-            price_stats,
             provider_warning,
         },
         Ok(SnapshotWrite::AlreadyCurrent(snapshot_id)) => SyncOutcome::NoNewData {
@@ -597,7 +574,6 @@ pub fn run_sync(
             data,
             prices,
             taken_at,
-            price_stats,
             provider_warning,
         },
         Err(_) => SyncOutcome::Failed(SyncError::Unavailable),
@@ -1144,7 +1120,7 @@ mod tests {
     }
 
     #[test]
-    fn poe_ninja_prices_override_matching_items_and_report_stats() {
+    fn poe_ninja_prices_override_matching_items() {
         let mut data = StashData {
             items: vec![
                 item("Divine Orb", "Currency Stash", 1, 1.0),
@@ -1162,15 +1138,16 @@ mod tests {
         };
         prices.prices.insert("divine-orb".to_owned(), 399.0);
         prices.prices.insert("thunderstorm".to_owned(), 5.0);
-        let stats = apply_prices(&mut data, &prices);
-        assert_eq!(stats.poe_ninja, 2);
-        assert_eq!(stats.fallback, 1);
+        apply_prices(&mut data, &prices);
         assert_eq!(data.items[0].unit_price_chaos, 399.0);
         assert_eq!(
             data.items[1].unit_price_chaos, 5.0,
             "gem level/quality suffix falls back to base"
         );
-        assert_eq!(stats.divine_delta_pct, Some(0.0));
+        assert_eq!(
+            data.items[2].unit_price_chaos, 2.0,
+            "unknown item keeps its price"
+        );
     }
 
     #[test]

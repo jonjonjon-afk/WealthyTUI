@@ -91,4 +91,4 @@ expression: screen
 │                                                                                                                                │
 │                                                                                                                                │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · prices 0/0 · divine Δn/a · db /tmp/wealthytui-evidence/mock.sqlit…
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sqlite3

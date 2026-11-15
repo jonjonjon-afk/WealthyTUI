@@ -1706,20 +1706,12 @@ fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
     } else if let Some(warning) = &state.provider_warning {
         (warning.clone(), Style::default().fg(Color::Yellow))
     } else {
-        let delta = state
-            .price_stats
-            .divine_delta_pct
-            .map(|value| format!("{value:+.2}%"))
-            .unwrap_or_else(|| "n/a".to_owned());
         (
             format!(
-                "WealthyTUI · source={} · game={} · league={} · prices {}/{} · divine Δ{} · db {}",
+                "WealthyTUI · source={} · game={} · league={} · db {}",
                 state.source,
                 state.game,
                 state.league,
-                state.price_stats.poe_ninja,
-                state.price_stats.fallback,
-                delta,
                 state.database.display()
             ),
             Style::default().fg(Color::Gray),

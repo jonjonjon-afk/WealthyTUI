@@ -101,4 +101,4 @@ expression: screen
 │                                                                                                            │
 │                                                                                                            │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-WealthyTUI · source=mock · game=poe2 · league=Standard · prices 0/0 · divine Δn/a · db /tmp/wealthytui-eviden…
+WealthyTUI · source=mock · game=poe2 · league=Standard · db /tmp/wealthytui-evidence/mock.sqlite3

@@ -446,7 +446,6 @@ pub fn run(
                     prices,
                     partial,
                     suspicious_confirmed,
-                    price_stats,
                     provider_warning,
                 } => {
                     let history = crate::app::History {
@@ -460,7 +459,6 @@ pub fn run(
                             .hourly_gains(config.request.game, &league)
                             .unwrap_or_default(),
                     };
-                    state.price_stats = price_stats;
                     state.provider_warning = provider_warning;
                     state.snapshot_id = snapshot_id;
                     state.league = league;
@@ -486,10 +484,8 @@ pub fn run(
                     data,
                     prices,
                     taken_at,
-                    price_stats,
                     provider_warning,
                 } => {
-                    state.price_stats = price_stats;
                     state.provider_warning = provider_warning;
                     state.league = league;
                     state.apply_sync_no_new_data(data, prices, snapshot_id, taken_at, now);
@@ -508,7 +504,6 @@ pub fn run(
                     total_chaos,
                     previous_total_chaos,
                     taken_at,
-                    price_stats,
                     provider_warning,
                 } => state.apply_sync_suspicious(
                     crate::app::PendingSuspicion {
@@ -518,7 +513,6 @@ pub fn run(
                         total_chaos,
                         previous_total_chaos,
                         taken_at,
-                        price_stats,
                         provider_warning,
                     },
                     now,

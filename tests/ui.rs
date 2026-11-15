@@ -1091,14 +1091,13 @@ fn suspicious_result_has_a_manual_accept_button() {
             total_chaos: 10.0,
             previous_total_chaos: 1_000.0,
             taken_at: NOW,
-            price_stats: wealthytui::sync::PriceStats::default(),
             provider_warning: None,
         },
         NOW,
     );
     let (screen, hits) = render(&state, 110, 100);
     assert!(screen.contains("Accept suspicious"), "{screen}");
-    assert!(screen.contains("press y"), "{screen}");
+    assert!(screen.contains("Accept suspicious"), "{screen}");
     click_action(&mut state, &hits, &Action::AcceptSuspicious);
     assert!(state.accept_suspicious);
 }
@@ -1117,7 +1116,6 @@ fn accepting_a_suspicious_result_writes_it_manually() {
             total_chaos: 10.0,
             previous_total_chaos: 1_000.0,
             taken_at: NOW,
-            price_stats: wealthytui::sync::PriceStats::default(),
             provider_warning: None,
         },
         NOW,
