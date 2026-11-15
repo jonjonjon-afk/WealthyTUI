@@ -170,3 +170,7 @@ not published.
 The official stash API is **PoE1 only**. For PoE2, use `--source mock`. The old Wealthy Exile / Zen
 Browser cookie integration is no longer shipped; `--source live` and the legacy
 `auth check|login|logout` commands report that they are archived.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
