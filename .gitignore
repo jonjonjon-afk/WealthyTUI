@@ -4,12 +4,15 @@
 # Vendored reference project (nested git checkout, read-only)
 /reference/
 
-# Runtime state: database, logs, caches
+# Runtime state: databases, logs, caches
 /data/
 *.sqlite
-*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 *.db
+*.db-*
 *.log
+*.log.*
 
 # Credentials and private captures
 .env
@@ -25,15 +28,12 @@ ggg-oauth.json
 # Local design reference (contains the user's tab names; do not publish)
 /wealthyexile layout.png
 
-# OS/editor noise
-.DS_Store
-captures/
-
 # Raw captures (never commit; synthetic derivatives only)
 /captures/
 
-# Internal docs (kept locally, not published)
+# Internal docs and session notes (kept locally, not published)
 /docs/
+/HANDOVER.md
 
 # AI assistant / agent files
 AGENTS.md
@@ -44,3 +44,21 @@ CLAUDE.md
 .aider*
 .github/copilot-instructions.md
 .mcp.json
+
+# Test and tooling artifacts
+*.snap.new
+*.profraw
+*.profdata
+*.tmp
+*.py[cod]
+__pycache__/
+.venv/
+.coverage
+coverage.xml
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

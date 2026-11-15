@@ -54,7 +54,7 @@ pub struct Cli {
     #[arg(long, default_value_t = 0.0, value_parser = parse_sync_delay)]
     pub mock_sync_delay: f64,
 
-    /// Do not trigger Wealthy Exile's own stash sync; only re-read the last sync.
+    /// Archived Wealthy Exile option; only valid with the archived --source live.
     #[arg(long)]
     pub no_site_sync: bool,
 
@@ -120,11 +120,11 @@ pub enum Command {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
 pub enum AuthCommand {
-    /// One GET /stash with the Wealthy Exile cookie; prints OK/EXPIRED/NO_CREDENTIAL/UNEXPECTED.
+    /// Archived Wealthy Exile cookie check; use `auth oauth check` for the official API.
     Check,
-    /// Open the login page in Zen Browser and save the validated session.
+    /// Archived Wealthy Exile browser login; use `auth oauth login`.
     Login,
-    /// Remove the saved Wealthy Exile session file(s).
+    /// Remove the archived Wealthy Exile session file(s).
     Logout,
     /// Official GGG OAuth helpers (PoE1 stash API).
     Oauth {

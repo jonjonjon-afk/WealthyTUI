@@ -14,9 +14,9 @@ use for a while.
 |---|---|---|
 | `providers/wealthy.rs` | ~1,580 lines | Wealthy Exile stash reader: session-cookie auth, HTML + RSC flight-payload parsing, tab colours, and the `syncUser` site-sync action discovery/POST. |
 | `zen.rs` | ~1,770 lines | Zen Browser login: active-profile discovery, a read-only `cookies.sqlite` copy, a watcher for `session-*` cookies, and the login worker phases. |
-| `login.rs` | ~120 lines | The `scripts/we_cookie.py` helper launcher (`--write` / `--paste`). |
+| `login.rs` | ~120 lines | The `archived/we_cookie.py` helper launcher (`--write` / `--paste`). |
 | `credentials.rs` | ~790 lines | The full cookie credential module (env vars, the `0600` cookie file, the legacy file). The live code only needed `Secret`, `CredentialError` and the two private-file helpers, which now live in `src/private_file.rs`. |
-| `auth.rs` | ~450 lines | `stash-tui auth check` and the session validation used by the Zen login. |
+| `auth.rs` | ~450 lines | `wealthytui auth check` and the session validation used by the Zen login. |
 
 ## Using this folder
 
@@ -26,6 +26,7 @@ files are unchanged, so restoring the whole feature is a mechanical copy back in
 ```bash
 mv archived/providers/wealthy.rs src/providers/wealthy.rs
 mv archived/zen.rs archived/login.rs archived/credentials.rs archived/auth.rs src/
+mv archived/we_cookie.py scripts/we_cookie.py
 ```
 
 then add the matching `pub mod ...;` lines to `src/lib.rs` (and `pub mod wealthy;` to
