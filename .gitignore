@@ -31,9 +31,10 @@ ggg-oauth.json
 # Raw captures (never commit; synthetic derivatives only)
 /captures/
 
-# Internal docs and session notes (kept locally, not published)
+# Internal docs, session notes and archived code (kept locally, not published)
 /docs/
 /HANDOVER.md
+/archived/
 
 # AI assistant / agent files
 AGENTS.md

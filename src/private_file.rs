@@ -1,7 +1,7 @@
 //! Private (`0600`) file helpers shared by the OAuth token store.
 //!
 //! These are the parts of the old cookie-credential module that the live code still needs. The
-//! Wealthy Exile cookie flow itself is archived under `archived/`.
+//! Wealthy Exile cookie flow itself is no longer shipped.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

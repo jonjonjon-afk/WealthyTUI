@@ -165,8 +165,8 @@ care which source is active.
 Run `wealthytui --help` for advanced flags. Planning and evidence notes stay local under `docs/` and are
 not published.
 
-## PoE2 and the archived integration
+## PoE2 and the legacy integration
 
 The official stash API is **PoE1 only**. For PoE2, use `--source mock`. The old Wealthy Exile / Zen
-Browser cookie integration is kept under `archived/` for reference but is not built; `--source live`
-and the legacy `auth check|login|logout` commands report that they are archived.
+Browser cookie integration is no longer shipped; `--source live` and the legacy
+`auth check|login|logout` commands report that they are archived.
