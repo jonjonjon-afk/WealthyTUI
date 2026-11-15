@@ -110,14 +110,15 @@ are skipped in the next snapshot. Leave it blank to include everything.
 
 ### Controls
 
-The UI is mouse-first. Only two global keyboard shortcuts remain:
+The UI is mouse-first. Only three global keyboard shortcuts remain:
 
 | Key | Action |
 |---|---|
 | `/` | Focus search |
 | `s` | Sync |
+| `q` | Quit |
 
-Text fields accept normal typing and backspace; `Ctrl+C` quits. Everything else is clicked:
+Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything else is clicked:
 
 - Click chips to filter; hover a chip to see its total.
 - Click headers to sort, checkboxes to include/exclude rows, and rows to copy an item name.

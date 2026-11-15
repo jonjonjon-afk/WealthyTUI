@@ -125,7 +125,7 @@ def main() -> int:
     scratch = tempfile.mkdtemp(prefix="wealthytui-pty-")
     argv = [binary, "--source", "mock", "--db", os.path.join(scratch, "pty.sqlite3"), "--no-icons"]
 
-    normal = report("normal quit (Ctrl+C)", argv, {}, b"\x03", expect_code=0, expect_panic=False)
+    normal = report("normal quit (q)", argv, {}, b"q", expect_code=0, expect_panic=False)
     panic = report(
         "panic restore",
         argv,

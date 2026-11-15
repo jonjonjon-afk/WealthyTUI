@@ -139,7 +139,7 @@ def main() -> int:
     assert any("[⟳ Sync]" in line for line in back), "sync should be enabled again"
     save_pair("snapshot-back", drilled, back)
 
-    send("\x03")
+    send("q")
     return 0
 
 

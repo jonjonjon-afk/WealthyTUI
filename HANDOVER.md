@@ -74,6 +74,7 @@ Keys:
 |---|---|
 | `/` | focus the search field |
 | `s` | sync (manual only; no auto-sync) |
+| `q` | quit |
 | `Ctrl+C` | quit |
 
 WealthyTUI is mouse-first. Everything else is clicked: `[Track …]`, tracker rows, `[Save]`,

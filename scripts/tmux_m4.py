@@ -146,7 +146,7 @@ def main() -> int:
     save("scroll", after_scroll)
     print(f"M4 wheel scroll: ok ({first_before.split()[0]} -> {first_after.split()[0]})")
 
-    send("\x03")
+    send("q")
     return 0
 
 

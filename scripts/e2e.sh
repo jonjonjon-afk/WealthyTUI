@@ -62,7 +62,7 @@ capture_tmux() {
     local lines
     lines=$(wc -l <"$destination")
     echo "e2e: tmux ${width}x${height} capture ok ($lines lines in $destination)"
-    tmux send-keys -t "$name" C-c
+    tmux send-keys -t "$name" q
     sleep 0.2
     tmux kill-session -t "$name" 2>/dev/null || true
 }

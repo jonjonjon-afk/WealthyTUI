@@ -9,9 +9,9 @@ use crate::hit::HitRegistry;
 
 /// Handle a key. Returns `true` when the app should quit.
 ///
-/// The TUI is mouse-first: `/` (search) and `s` (sync) are the only global shortcuts. Text fields
-/// still accept typing/backspace, and the search field uses Esc/Enter to leave. Popups and the
-/// tracker are controlled by clicking their buttons.
+/// The TUI is mouse-first: `/` (search), `s` (sync) and `q` (quit) are the only global shortcuts.
+/// Text fields still accept typing/backspace, and the search field uses Esc/Enter to leave. Popups
+/// and the tracker are controlled by clicking their buttons.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
     if key.kind != KeyEventKind::Press {
         return false;
@@ -70,6 +70,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
     }
 
     let action = match key.code {
+        KeyCode::Char('q') => return true,
         KeyCode::Char('/') => Some(Action::FocusSearch),
         KeyCode::Char('s') => Some(Action::Sync),
         _ => None,
@@ -243,7 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn only_search_and_sync_are_global_shortcuts() {
+    fn only_search_sync_and_quit_are_global_shortcuts() {
         let mut state = state();
         let before = (
             state.range,
@@ -263,7 +264,6 @@ mod tests {
         );
 
         for code in [
-            KeyCode::Char('q'),
             KeyCode::Esc,
             KeyCode::Char('f'),
             KeyCode::Char('t'),
@@ -311,6 +311,10 @@ mod tests {
         assert_eq!(state.tracker_open, before.11);
         assert_eq!(state.filters_open, before.12);
         assert_eq!(state.settings_open, before.13);
+        assert!(
+            handle_key(&mut state, key(KeyCode::Char('q'))),
+            "q quits the app"
+        );
 
         handle_key(&mut state, key(KeyCode::Char('/')));
         assert!(state.search_focused);

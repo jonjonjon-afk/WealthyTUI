@@ -66,7 +66,7 @@ def main() -> int:
         assert any(expected in line for line in lines), f"{kind}: missing {expected!r}"
         assert any("Divine Orb" in line for line in lines), f"{kind}: last good data missing"
         print(f"M5 fault {kind}: ok -> {path}")
-        subprocess.run(["tmux", "send-keys", "-t", session, "C-c"], check=False)
+        subprocess.run(["tmux", "send-keys", "-t", session, "q"], check=False)
         time.sleep(0.2)
         subprocess.run(["tmux", "kill-session", "-t", session], stderr=subprocess.DEVNULL, check=False)
     return 0
