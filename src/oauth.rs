@@ -9,10 +9,12 @@
 //! - the callback state is generated per login and checked before the code is exchanged;
 //! - the PKCE verifier is 32 random bytes, never reused.
 
+use std::ffi::OsStr;
 use std::fmt;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -481,64 +483,160 @@ fn respond(stream: &mut TcpStream, status: u16, message: &str) {
     let _ = stream.flush();
 }
 
-/// Open the authorization page in the user's running browser.
+/// Open the authorization page in the user's default browser.
 ///
-/// Prefers a new tab in the running Zen Browser (the same launcher as the archived Wealthy Exile
-/// login, so an existing Steam/GGG session is reused) and falls back to `xdg-open`. A failure is
-/// not fatal: the caller prints the URL so it can be opened manually.
+/// Resolution order: `STASH_TUI_BROWSER`, `BROWSER`, then the platform's default opener
+/// (`xdg-open` and friends on Linux, `open` on macOS, `rundll32` on Windows, and `wslview` first
+/// under WSL). A failure is not fatal: the caller prints the URL so it can be opened manually.
 pub fn open_in_browser(url: &str) -> Result<(), String> {
-    let Some(command) = browser_command() else {
-        return Err("no supported browser was found (Zen or xdg-open)".to_owned());
-    };
-    let mut process = std::process::Command::new(&command.program);
-    if command.new_tab {
-        process.arg("--new-tab");
-    }
-    process
-        .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    let path_var = std::env::var_os("PATH");
+    let override_program = std::env::var_os(BROWSER_ENV)
+        .filter(|value| !value.is_empty())
+        .or_else(|| std::env::var_os("BROWSER").filter(|value| !value.is_empty()));
+    let wsl =
+        std::env::var_os("WSL_DISTRO_NAME").is_some() || std::env::var_os("WSL_INTEROP").is_some();
+    let command = browser_command_with(
+        path_var.as_deref(),
+        override_program.as_deref(),
+        Platform::current(),
+        wsl,
+    )?;
+    spawn_browser(&command, url)
 }
 
-/// The browser launcher, or `None` when neither Zen nor `xdg-open` is available.
+/// Explicit browser override. Setting it bypasses the platform's default-browser lookup.
+const BROWSER_ENV: &str = "STASH_TUI_BROWSER";
+
+/// A resolved browser launcher. `prefix_args` are inserted before the URL.
+#[derive(Debug)]
 struct BrowserCommand {
     program: PathBuf,
-    /// Zen forwards to the running instance; `xdg-open` just takes the URL.
-    new_tab: bool,
+    prefix_args: &'static [&'static str],
 }
 
-fn browser_command() -> Option<BrowserCommand> {
-    // `zen` is deliberately absent: on this distribution it is the Zen Language Compiler.
-    for name in ["zen-browser", "zen-browser-bin"] {
-        if let Some(program) = find_in_path(name) {
-            return Some(BrowserCommand {
-                program,
-                new_tab: true,
-            });
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Platform {
+    Linux,
+    MacOs,
+    Windows,
+}
+
+impl Platform {
+    fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else {
+            Self::Linux
         }
     }
-    let packaged = PathBuf::from("/opt/zen-browser-bin/zen-bin");
-    if is_executable(&packaged) {
-        return Some(BrowserCommand {
-            program: packaged,
-            new_tab: true,
+}
+
+fn browser_command_with(
+    path_var: Option<&OsStr>,
+    override_program: Option<&OsStr>,
+    platform: Platform,
+    wsl: bool,
+) -> Result<BrowserCommand, String> {
+    if let Some(program) = override_program {
+        let program = resolve_program(path_var, program).ok_or_else(|| {
+            format!(
+                "the browser configured in {BROWSER_ENV} or BROWSER was not found: {}",
+                program.to_string_lossy()
+            )
+        })?;
+        return Ok(BrowserCommand {
+            program,
+            prefix_args: &[],
         });
     }
-    find_in_path("xdg-open").map(|program| BrowserCommand {
-        program,
-        new_tab: false,
+    platform_command(path_var, platform, wsl).ok_or_else(|| {
+        "no browser launcher was found; set BROWSER to your browser's command".to_owned()
     })
 }
 
-fn find_in_path(name: &str) -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
-    std::env::split_paths(&path_var)
-        .map(|directory| directory.join(name))
-        .find(|candidate| is_executable(candidate))
+/// The operating system's default opener, or the closest equivalent.
+fn platform_command(
+    path_var: Option<&OsStr>,
+    platform: Platform,
+    wsl: bool,
+) -> Option<BrowserCommand> {
+    match platform {
+        Platform::MacOs => find_in_path(path_var, "open").map(|program| BrowserCommand {
+            program,
+            prefix_args: &[],
+        }),
+        Platform::Windows => find_in_path(path_var, "rundll32").map(|program| BrowserCommand {
+            program,
+            prefix_args: &["url.dll,FileProtocolHandler"],
+        }),
+        Platform::Linux => {
+            if wsl && let Some(program) = find_in_path(path_var, "wslview") {
+                return Some(BrowserCommand {
+                    program,
+                    prefix_args: &[],
+                });
+            }
+            for (name, prefix_args) in [
+                ("xdg-open", &[] as &[&str]),
+                ("gio", &["open"]),
+                ("kde-open5", &[]),
+                ("sensible-browser", &[]),
+                ("x-www-browser", &[]),
+            ] {
+                if let Some(program) = find_in_path(path_var, name) {
+                    return Some(BrowserCommand {
+                        program,
+                        prefix_args,
+                    });
+                }
+            }
+            None
+        }
+    }
+}
+
+/// Resolve an explicit override: a path is used directly, a bare name is looked up on `PATH`.
+fn resolve_program(path_var: Option<&OsStr>, program: &OsStr) -> Option<PathBuf> {
+    let path = Path::new(program);
+    if path.is_absolute() || path.components().count() > 1 {
+        return is_executable(path).then(|| path.to_path_buf());
+    }
+    program
+        .to_str()
+        .and_then(|name| find_in_path(path_var, name))
+}
+
+fn spawn_browser(command: &BrowserCommand, url: &str) -> Result<(), String> {
+    let mut child = Command::new(&command.program)
+        .args(command.prefix_args)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    // Reap in the background so a launcher that exits immediately (`xdg-open`, `open`) leaves no
+    // zombie; a nonzero exit is logged instead of blocking the login flow.
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if !status.success() => {
+            tracing::warn!(%status, "the browser launcher exited with an error");
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "could not wait for the browser launcher"),
+    });
+    Ok(())
+}
+
+fn find_in_path(path_var: Option<&OsStr>, name: &str) -> Option<PathBuf> {
+    for directory in std::env::split_paths(path_var?) {
+        let candidate = directory.join(name);
+        if is_executable(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 fn is_executable(path: &std::path::Path) -> bool {
@@ -1298,5 +1396,180 @@ mod tests {
         let error = refresh_tokens(&config, &tokens(), 1_800_000_000_000).unwrap_err();
         assert!(matches!(error, OAuthError::Expired));
         assert!(!error.to_string().contains("refresh-token-secret"));
+    }
+
+    fn fake_executable(dir: &Path, name: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, b"#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            std::fs::set_permissions(&path, permissions).unwrap();
+        }
+        path
+    }
+
+    fn resolve_default(dir: &Path, platform: Platform, wsl: bool) -> BrowserCommand {
+        browser_command_with(Some(dir.as_os_str()), None, platform, wsl).unwrap()
+    }
+
+    #[test]
+    fn the_default_browser_opener_wins_over_zen() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "xdg-open");
+        fake_executable(dir.path(), "zen-browser");
+        let command = resolve_default(dir.path(), Platform::Linux, false);
+        assert_eq!(command.program, dir.path().join("xdg-open"));
+        assert!(command.prefix_args.is_empty());
+    }
+
+    #[test]
+    fn linux_falls_back_to_gio_when_xdg_open_is_missing() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "gio");
+        let command = resolve_default(dir.path(), Platform::Linux, false);
+        assert_eq!(command.program, dir.path().join("gio"));
+        assert_eq!(command.prefix_args, ["open"].as_slice());
+    }
+
+    #[test]
+    fn wsl_prefers_wslview_over_xdg_open() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "wslview");
+        fake_executable(dir.path(), "xdg-open");
+        let command = resolve_default(dir.path(), Platform::Linux, true);
+        assert_eq!(command.program, dir.path().join("wslview"));
+        assert!(command.prefix_args.is_empty());
+    }
+
+    #[test]
+    fn macos_uses_open() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "xdg-open");
+        fake_executable(dir.path(), "open");
+        let command = resolve_default(dir.path(), Platform::MacOs, false);
+        assert_eq!(command.program, dir.path().join("open"));
+        assert!(command.prefix_args.is_empty());
+    }
+
+    #[test]
+    fn windows_uses_rundll32() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "xdg-open");
+        fake_executable(dir.path(), "rundll32");
+        let command = resolve_default(dir.path(), Platform::Windows, false);
+        assert_eq!(command.program, dir.path().join("rundll32"));
+        assert_eq!(
+            command.prefix_args,
+            ["url.dll,FileProtocolHandler"].as_slice()
+        );
+    }
+
+    #[test]
+    fn an_explicit_browser_override_wins() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "xdg-open");
+        let browser = fake_executable(dir.path(), "my-browser");
+        let command = browser_command_with(
+            Some(dir.path().as_os_str()),
+            Some(browser.as_os_str()),
+            Platform::Linux,
+            false,
+        )
+        .unwrap();
+        assert_eq!(command.program, browser);
+        assert!(command.prefix_args.is_empty());
+    }
+
+    #[test]
+    fn a_bare_browser_override_is_looked_up_on_path() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "my-browser");
+        let command = browser_command_with(
+            Some(dir.path().as_os_str()),
+            Some(OsStr::new("my-browser")),
+            Platform::Linux,
+            false,
+        )
+        .unwrap();
+        assert_eq!(command.program, dir.path().join("my-browser"));
+    }
+
+    #[test]
+    fn a_missing_override_is_an_error_not_a_silent_fallback() {
+        let dir = TempDir::new().unwrap();
+        fake_executable(dir.path(), "xdg-open");
+        let error = browser_command_with(
+            Some(dir.path().as_os_str()),
+            Some(OsStr::new("missing-browser")),
+            Platform::Linux,
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("BROWSER"), "{error}");
+        assert!(error.contains("missing-browser"), "{error}");
+    }
+
+    #[test]
+    fn no_launcher_is_reported_clearly() {
+        let dir = TempDir::new().unwrap();
+        let error =
+            browser_command_with(Some(dir.path().as_os_str()), None, Platform::Linux, false)
+                .unwrap_err();
+        assert!(error.contains("no browser launcher"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_non_executable_file_is_ignored() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("xdg-open"), b"not a program").unwrap();
+        assert!(
+            browser_command_with(Some(dir.path().as_os_str()), None, Platform::Linux, false)
+                .is_err()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_url_is_passed_as_one_literal_argument() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = TempDir::new().unwrap();
+        let recorded = dir.path().join("argv.txt");
+        let browser = dir.path().join("fake-browser");
+        std::fs::write(
+            &browser,
+            format!("#!/bin/sh\nprintf '%s' \"$1\" > '{}'\n", recorded.display()),
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&browser).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&browser, permissions).unwrap();
+
+        let url =
+            "https://www.pathofexile.com/oauth/authorize?client_id=a&scope=x%20y&state=1 2#frag";
+        spawn_browser(
+            &BrowserCommand {
+                program: browser,
+                prefix_args: &[],
+            },
+            url,
+        )
+        .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&recorded)
+                && !text.is_empty()
+            {
+                assert_eq!(text, url, "the URL must not be re-split by a shell");
+                break;
+            }
+            assert!(Instant::now() < deadline, "the fake browser did not run");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
