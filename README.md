@@ -19,7 +19,7 @@ SQLite, so your progress stays on your machine.
 - **Manual sync only** — no background timer. Press `s` or click `[⟳ Sync]`.
 - **Tracked tabs** — sync up to 10 tabs per league, keeping requests small and rate-limit friendly.
 - **Wealth in Divine Orbs** — total, per hour, and Lifetime / 1D / 7D / 30D ranges.
-- **Loot breakdown** — category tiles with icons, hover labels and a divines/percentage toggle.
+- **Loot breakdown** — category tiles with images (or coloured glyphs), hover labels and a divines/percentage toggle.
 - **Sortable item table** — search, filter, exclude rows, copy item names and see tab colours.
 - **Local history** — every sync is stored in SQLite with the item quantities and prices at that time.
 - **Hourly progress** — quantity-based gains, so market moves do not look like farming.
@@ -28,7 +28,25 @@ SQLite, so your progress stays on your machine.
 
 - Rust (stable) and Cargo.
 - A Path of Exile 1 account.
+- A terminal with graphics-protocol support for item icons — Kitty, WezTerm, Ghostty, iTerm2, or a
+  terminal that advertises Sixel support. Without one the app still works and shows coloured glyphs
+  instead; see [Terminal images and icons](#terminal-images-and-icons).
 - PoE2 has no live stash API. Use the offline mock source to explore the UI.
+
+## Terminal images and icons
+
+Item icons and the larger loot-breakdown images are drawn through the terminal's native graphics
+protocol, not as Unicode characters. At startup WealthyTUI asks the terminal what it supports:
+
+- **Kitty graphics protocol** — Kitty, WezTerm, Ghostty;
+- **iTerm2 inline images** — iTerm2;
+- **Sixel** — terminals whose environment advertises Sixel support.
+
+If the terminal does not advertise one of these protocols, images are turned off for the session and
+the app logs why. Inside `tmux` images are also disabled. In that text-only mode the item table drops
+the icon column and the loot breakdown uses its coloured category glyphs; everything else works
+normally. `--no-icons` forces the same mode. An individual icon that fails to download or decode
+also falls back to a glyph, so a slow or offline network never blocks the UI.
 
 ## Quick start
 
@@ -145,7 +163,7 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
 | `429` / rate limited | Wait; the app honours `Retry-After` and GGG's windows. Fewer tracked tabs keep syncs small. |
 | `n/a` for a range | You need at least two snapshots, at least 15 minutes apart. |
 | PoE2 is unavailable | There is no live PoE2 stash API. Use `--source mock`. |
-| No item icons | Use a Kitty-compatible terminal and make sure `--no-icons` is not set. |
+| No item icons | Icons need terminal image support (Kitty, WezTerm, Ghostty, iTerm2, or a Sixel terminal). Run outside `tmux` and make sure `--no-icons` is not set. Without image support, the table omits the icon column and the breakdown shows coloured glyphs. |
 | "Terminal too small" | Make the window bigger. 110×100 is the comfortable size; the minimum is 50×30. |
 
 ## Development
