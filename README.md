@@ -127,6 +127,16 @@ sync is only a few requests.
 Click `[Threshold]` to set a minimum stack value in chaos. After prices load, items below that value
 are skipped in the next snapshot. Leave it blank to include everything.
 
+### Price history
+
+Right-click any item row for its poe.ninja market history. The popup shows the exchange rate and
+volume, a daily price chart, and volume bars. Hover the chart for a value readout that follows the
+cursor; close it by clicking outside, clicking `[Close]`, or pressing `Esc`.
+
+<p align="center">
+  <img src="price-history.png" width="900" alt="WealthyTUI price-history popup showing the Divine Orb to Chaos Orb exchange rate, daily chart and volume bars">
+</p>
+
 ### Controls
 
 The UI is mouse-first. Only three global keyboard shortcuts remain:
