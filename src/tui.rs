@@ -164,6 +164,10 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
         ),
     };
     prices.history = store.price_history_refs(game, &league).unwrap_or_default();
+    if prices.history.is_empty() && previous.source == "ggg" && !data.items.is_empty() {
+        let provider = crate::providers::poeninja::PoeNinjaProvider::new(game, None);
+        prices.history = provider.cached_history_refs(&data.items);
+    }
     let history = History {
         all: store.points(game, &league).unwrap_or_default(),
         by_tab: store.tab_points(game, &league).unwrap_or_default(),

@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::errors::{CONNECT_TIMEOUT, TOTAL_TIMEOUT};
 use crate::history::{HistoryParseError, HistoryRequest, PriceHistory};
-use crate::model::{Game, PriceData, PriceHistoryMarket, PriceHistoryRef};
+use crate::model::{Game, PriceData, PriceHistoryMarket, PriceHistoryRef, StashItem};
 use crate::paths;
 
 use super::{LoadRequest, PriceHistoryProvider, PriceProvider, ProviderError};
@@ -314,6 +314,184 @@ impl PoeNinjaProvider {
         self.base_url = base_url;
         self.cache_dir = cache_dir;
         self
+    }
+
+    /// Recover history metadata from the last overview responses on disk.
+    ///
+    /// This is a compatibility bridge for databases created before history metadata existed: the
+    /// app can already have a snapshot and a populated overview cache, but no `price_history_refs`
+    /// rows. It reads only local cache files, makes no network requests, and is a no-op when the
+    /// cache is missing. A later sync replaces the recovered values with fresh ones.
+    pub fn cached_history_refs(&self, items: &[StashItem]) -> BTreeMap<String, PriceHistoryRef> {
+        let mut out = BTreeMap::new();
+        if items.is_empty() {
+            return out;
+        }
+        let mut wanted = std::collections::BTreeSet::new();
+        for item in items {
+            wanted.insert(normalise(&item.name));
+            let base = item.name.split(" - ").next().unwrap_or(&item.name);
+            wanted.insert(normalise(base));
+        }
+        let Ok(entries) = std::fs::read_dir(&self.cache_dir) else {
+            return out;
+        };
+        let prefix = self.game.as_str();
+        let mut files: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| {
+                        name.starts_with(prefix)
+                            && name.ends_with(".json")
+                            && !name.ends_with(".meta.json")
+                    })
+            })
+            .collect();
+        // Exchange metadata wins over stash-currency fallback and item lines if the same display
+        // name appears in more than one overview.
+        files.sort_by_key(|path| {
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
+            if name.contains("-exchange-") {
+                0
+            } else if name.contains("-stash-currency-") {
+                1
+            } else {
+                2
+            }
+        });
+        for path in files {
+            let Some((kind, type_name)) = cached_file_kind(&path, prefix) else {
+                continue;
+            };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            match kind {
+                CachedKind::Exchange => {
+                    for row in value
+                        .get("items")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                    {
+                        let Some(name) = row.get("name").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        let Some(details_id) = row.get("detailsId").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        insert_cached_ref(
+                            &mut out,
+                            &wanted,
+                            name,
+                            PriceHistoryMarket::Exchange {
+                                details_id: details_id.to_owned(),
+                                type_name: type_name.clone(),
+                            },
+                            row.get("image")
+                                .and_then(Value::as_str)
+                                .and_then(poecdn_url),
+                        );
+                    }
+                }
+                CachedKind::StashCurrency => {
+                    for row in value
+                        .get("lines")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                    {
+                        let Some(name) = row.get("currencyTypeName").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        let Some(details_id) = row.get("detailsId").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        insert_cached_ref(
+                            &mut out,
+                            &wanted,
+                            name,
+                            PriceHistoryMarket::Exchange {
+                                details_id: details_id.to_owned(),
+                                type_name: type_name.clone(),
+                            },
+                            None,
+                        );
+                    }
+                }
+                CachedKind::Item => {
+                    for line in value
+                        .get("lines")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                    {
+                        let Some(name) = line.get("name").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        let market =
+                            match self.game {
+                                Game::Poe1 => line.get("detailsId").and_then(Value::as_str).map(
+                                    |details_id| PriceHistoryMarket::Poe1Item {
+                                        details_id: details_id.to_owned(),
+                                        type_name: type_name.clone(),
+                                    },
+                                ),
+                                Game::Poe2 => line.get("id").and_then(Value::as_i64).map(|id| {
+                                    PriceHistoryMarket::Poe2Item {
+                                        id,
+                                        type_name: type_name.clone(),
+                                    }
+                                }),
+                            };
+                        let Some(market) = market else {
+                            continue;
+                        };
+                        insert_cached_ref(
+                            &mut out,
+                            &wanted,
+                            name,
+                            market,
+                            line.get("icon")
+                                .and_then(Value::as_str)
+                                .and_then(poecdn_url),
+                        );
+                    }
+                }
+            }
+            if wanted.iter().all(|name| out.contains_key(name)) {
+                break;
+            }
+        }
+        out
+    }
+
+    /// Recover one item's metadata from the overview cache. Used by `load_history` when the
+    /// database predates `price_history_refs`.
+    pub fn cached_history_ref(
+        &self,
+        request: &crate::history::HistoryRequest,
+    ) -> Option<PriceHistoryRef> {
+        let item = StashItem {
+            name: request.item_name.clone(),
+            tab: String::new(),
+            category: request.category.clone(),
+            quantity: 1,
+            unit_price_chaos: request.unit_price_chaos,
+            icon_url: None,
+        };
+        self.cached_history_refs(std::slice::from_ref(&item))
+            .into_values()
+            .next()
     }
 
     fn cache(&self) -> Result<HttpCache, ProviderError> {
@@ -634,9 +812,20 @@ impl PriceHistoryProvider for PoeNinjaProvider {
     }
 
     fn load_history(&self, request: &HistoryRequest) -> Result<PriceHistory, ProviderError> {
-        let reference = request.reference.as_ref().ok_or(ProviderError::NoHistory {
-            provider: "poe.ninja",
-        })?;
+        // New snapshots carry the ref from the sync. An older database may not; recover it from
+        // the last overview cache before giving up.
+        let recovered = if request.reference.is_none() {
+            self.cached_history_ref(request)
+        } else {
+            None
+        };
+        let reference =
+            recovered
+                .as_ref()
+                .or(request.reference.as_ref())
+                .ok_or(ProviderError::NoHistory {
+                    provider: "poe.ninja",
+                })?;
         let league_query = url_escape(&request.league);
         let game = request.game.as_str();
         let (path, kind) = match &reference.market {
@@ -717,6 +906,46 @@ impl PriceHistoryProvider for PoeNinjaProvider {
                 detail,
             },
         })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CachedKind {
+    Exchange,
+    StashCurrency,
+    Item,
+}
+
+/// `poe1-exchange-0-Currency.json` -> `(Exchange, "Currency")`.
+fn cached_file_kind(path: &std::path::Path, prefix: &str) -> Option<(CachedKind, String)> {
+    let name = path.file_name()?.to_str()?;
+    let stem = name
+        .strip_prefix(prefix)?
+        .strip_prefix('-')?
+        .strip_suffix(".json")?;
+    let type_name = stem.rsplit('-').next()?.to_owned();
+    let kind = if stem.starts_with("exchange-") {
+        CachedKind::Exchange
+    } else if stem.starts_with("stash-currency-") {
+        CachedKind::StashCurrency
+    } else if stem.starts_with("items-") {
+        CachedKind::Item
+    } else {
+        return None;
+    };
+    Some((kind, type_name))
+}
+
+fn insert_cached_ref(
+    out: &mut BTreeMap<String, PriceHistoryRef>,
+    wanted: &std::collections::BTreeSet<String>,
+    name: &str,
+    market: PriceHistoryMarket,
+    icon_url: Option<String>,
+) {
+    let key = normalise(name);
+    if wanted.contains(&key) && !out.contains_key(&key) {
+        out.insert(key, PriceHistoryRef { market, icon_url });
     }
 }
 
@@ -1062,6 +1291,115 @@ mod tests {
         });
         let urls = requests.lock().unwrap().clone();
         (result, urls, dir)
+    }
+
+    #[test]
+    fn history_metadata_is_recovered_from_the_overview_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("poe1-exchange-0-Currency.json"),
+            r#"{"items":[{"name":"Chaos Orb","detailsId":"chaos-orb","image":"/gen/image/chaos.png"},{"name":"Divine Orb","detailsId":"divine-orb"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("poe1-exchange-0-Currency.meta.json"),
+            r#"{"fetched_at_ms":0}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("poe1-items-0-UniqueWeapon.json"),
+            r#"{"lines":[{"name":"Doomsower","detailsId":"doomsower-6l","icon":"https://example.invalid/doomsower.png"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("poe1-stash-currency-0-Currency.json"),
+            r#"{"lines":[{"currencyTypeName":"Chaos Orb","detailsId":"wrong-stash-ref"}]}"#,
+        )
+        .unwrap();
+        let provider = PoeNinjaProvider::new(Game::Poe1, None)
+            .with_base("https://poe.ninja".to_owned(), dir.path().to_path_buf());
+        let items = vec![
+            StashItem {
+                name: "Chaos Orb".to_owned(),
+                tab: "$$$".to_owned(),
+                category: "Currency".to_owned(),
+                quantity: 1,
+                unit_price_chaos: 1.0,
+                icon_url: None,
+            },
+            StashItem {
+                name: "Doomsower".to_owned(),
+                tab: "$$$".to_owned(),
+                category: "Unique Items".to_owned(),
+                quantity: 1,
+                unit_price_chaos: 5.0,
+                icon_url: None,
+            },
+            StashItem {
+                name: "Not On Poe Ninja".to_owned(),
+                tab: "$$$".to_owned(),
+                category: "Items".to_owned(),
+                quantity: 1,
+                unit_price_chaos: 1.0,
+                icon_url: None,
+            },
+        ];
+        let refs = provider.cached_history_refs(&items);
+        assert_eq!(
+            refs.get("chaos-orb").unwrap().market,
+            PriceHistoryMarket::Exchange {
+                details_id: "chaos-orb".to_owned(),
+                type_name: "Currency".to_owned(),
+            },
+            "exchange metadata wins over the stash-currency fallback"
+        );
+        assert_eq!(
+            refs.get("doomsower").unwrap().market,
+            PriceHistoryMarket::Poe1Item {
+                details_id: "doomsower-6l".to_owned(),
+                type_name: "UniqueWeapon".to_owned(),
+            }
+        );
+        assert!(!refs.contains_key("not-on-poe-ninja"));
+    }
+
+    #[test]
+    fn poe2_cache_recovery_keeps_the_numeric_id() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("poe2-items-0-UniqueWeapons.json"),
+            r#"{"lines":[{"id":753,"name":"Winter's Bite"}]}"#,
+        )
+        .unwrap();
+        let provider = PoeNinjaProvider::new(Game::Poe2, None)
+            .with_base("https://poe.ninja".to_owned(), dir.path().to_path_buf());
+        let items = vec![StashItem {
+            name: "Winter's Bite".to_owned(),
+            tab: "$$$".to_owned(),
+            category: "Unique Items".to_owned(),
+            quantity: 1,
+            unit_price_chaos: 1.0,
+            icon_url: None,
+        }];
+        let refs = provider.cached_history_refs(&items);
+        assert_eq!(
+            refs.get("winter-s-bite").unwrap().market,
+            PriceHistoryMarket::Poe2Item {
+                id: 753,
+                type_name: "UniqueWeapons".to_owned(),
+            }
+        );
+        let request = crate::history::HistoryRequest {
+            game: Game::Poe2,
+            league: "Forbidden Rites".to_owned(),
+            item_name: "Winter's Bite".to_owned(),
+            category: "Unique Items".to_owned(),
+            unit_price_chaos: 1.0,
+            chaos_per_divine: 16.6,
+            now: 1_800_000_000_000,
+            reference: None,
+        };
+        assert!(provider.cached_history_ref(&request).is_some());
     }
 
     #[test]

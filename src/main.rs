@@ -817,6 +817,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
     // Restore the poe.ninja history locations saved with the last sync; the popup must still work
     // after a restart without re-reading every overview.
     prices.history = store.price_history_refs(game, &league).unwrap_or_default();
+    if prices.history.is_empty() && source == Source::Ggg && !data.items.is_empty() {
+        // Upgrade bridge: a snapshot written before history metadata existed can still use the
+        // overview responses already cached on disk. This is local-only and one-time; the next
+        // sync writes fresh refs.
+        let provider = wealthytui::providers::poeninja::PoeNinjaProvider::new(game, None);
+        prices.history = provider.cached_history_refs(&data.items);
+        if !prices.history.is_empty()
+            && let Err(error) = store.replace_price_history_refs(game, &league, &prices.history)
+        {
+            tracing::warn!(%error, "could not store recovered price-history metadata");
+        }
+    }
 
     // Seed the tracker from the stored selection and the tabs in the current data, so the popup
     // works before the first sync with an explicit league.
