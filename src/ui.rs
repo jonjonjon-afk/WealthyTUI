@@ -1818,9 +1818,7 @@ fn render_price_history(
         return;
     };
     let rect = history_popup_rect(area);
-    let inner = crate::theme::Popup::new("Price history")
-        .with_hint("Esc or click outside to close")
-        .draw(frame, rect);
+    let inner = crate::theme::Popup::new("Price history").draw(frame, rect);
     hits.push(rect, Action::HistoryNoop);
     if inner.width < 8 || inner.height < 4 {
         return;
