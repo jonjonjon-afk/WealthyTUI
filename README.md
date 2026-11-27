@@ -21,6 +21,7 @@ SQLite, so your progress stays on your machine.
 - **Wealth in Divine Orbs** — total, per hour, and Lifetime / 1D / 7D / 30D ranges.
 - **Loot breakdown** — category tiles with images (or coloured glyphs), hover labels and a divines/percentage toggle.
 - **Sortable item table** — search, filter, exclude rows, copy item names and see tab colours.
+- **Price-history popup** — right-click an item for its poe.ninja daily price chart and volume bars.
 - **Local history** — every sync is stored in SQLite with the item quantities and prices at that time.
 - **Hourly progress** — quantity-based gains, so market moves do not look like farming.
 
@@ -140,6 +141,9 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
 
 - Click chips to filter; hover a chip to see its total.
 - Click headers to sort, checkboxes to include/exclude rows, and rows to copy an item name.
+- **Right-click a row** for its price-history popup. It shows the poe.ninja exchange rate, volume,
+  daily line chart and volume bars. Close it by clicking outside, clicking `[Close]`, or pressing
+  `Esc`; no other key acts while it is open.
 - Click `[Filters]`, `[Threshold]`, `[Track …]`, `[⟳ Sync]` and the chart/breakdown toggles.
 - Click tracker rows, `[Save]`, `[Clear all]`, `[Show remove-only]` and `[Close]`.
 - Wheel over the item table, tracker list, league picker or chart.
@@ -147,8 +151,13 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
 
 ## Data, prices and privacy
 
-- Prices come from **poe.ninja**, cached for at least 5 minutes.
-- Snapshot history stays in a local SQLite database under your data directory.
+- Prices come from **poe.ninja**, cached for at least 5 minutes. The price-history popup calls
+  poe.ninja's detail routes lazily, at most once per right-click, and caches each item for five
+  minutes. Those detail routes are used by the website but are not part of poe.ninja's documented
+  public API, so a failure there only affects the popup, never a sync.
+- Snapshot history stays in a local SQLite database under your data directory. The tiny
+  `detailsId`/type references needed for the popup are stored with the league so it keeps working
+  after a restart.
 - Item icons come only from `web.poecdn.com`, lazily and off the UI thread. No session token or cookie
   is sent to the image host.
 - Logs go to a local file; they are never printed over the TUI.
@@ -162,6 +171,8 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
 | `FORBIDDEN` / `403` | The token lacks `account:stashes`. Re-run `auth oauth login`; if GGG still omits it, the OAuth client scope needs enabling. |
 | `429` / rate limited | Wait; the app honours `Retry-After` and GGG's windows. Fewer tracked tabs keep syncs small. |
 | `n/a` for a range | You need at least two snapshots, at least 15 minutes apart. |
+| `No poe.ninja price history for …` | poe.ninja has no detail line for that item/league. The table and snapshot are unaffected. |
+| Price history says rate-limited | Wait for the countdown, then click `[Retry]` in the popup. |
 | PoE2 is unavailable | There is no live PoE2 stash API. Use `--source mock`. |
 | No item icons | Icons need terminal image support (Kitty, WezTerm, Ghostty, iTerm2, or a Sixel terminal). Run outside `tmux` and make sure `--no-icons` is not set. Without image support, the table omits the icon column and the breakdown shows coloured glyphs. |
 | "Terminal too small" | Make the window bigger. 110×100 is the comfortable size; the minimum is 50×30. |
@@ -185,8 +196,10 @@ not published.
 
 ## PoE2 and the legacy integration
 
-The official stash API is **PoE1 only**. For PoE2, use `--source mock`. The old Wealthy Exile / Zen
-Browser cookie integration is no longer shipped; `--source live` and the legacy
+The official stash API is **PoE1 only**. For PoE2, use `--source mock`. The price-history popup is
+ready for PoE2 wherever poe.ninja exposes it (currency exchange details and item history), but the
+app cannot read a live PoE2 stash until GGG releases that API. The old Wealthy Exile / Zen Browser
+cookie integration is no longer shipped; `--source live` and the legacy
 `auth check|login|logout` commands report that they are archived.
 
 ## License

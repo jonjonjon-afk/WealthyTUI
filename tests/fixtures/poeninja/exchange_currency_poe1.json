@@ -1,1 +1,45 @@
-{"core": {"primary": "chaos", "secondary": "divine", "rates": {"divine": 0.002506}, "items": [{"id": "divine", "name": "Divine Orb"}, {"id": "chaos", "name": "Chaos Orb"}]}, "items": [{"id": "divine", "name": "Divine Orb", "image": "/x.png", "category": "Currency"}, {"id": "chaos", "name": "Chaos Orb", "image": "/x.png", "category": "Currency"}], "lines": [{"id": "divine", "primaryValue": 399.0}, {"id": "chaos", "primaryValue": 1.0}]}
+{
+ "core": {
+  "primary": "chaos",
+  "secondary": "divine",
+  "rates": {
+   "divine": 0.002506
+  },
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb"
+   }
+  ]
+ },
+ "items": [
+  {
+   "id": "divine",
+   "name": "Divine Orb",
+   "image": "/x.png",
+   "category": "Currency",
+   "detailsId": "divine-orb"
+  },
+  {
+   "id": "chaos",
+   "name": "Chaos Orb",
+   "image": "/x.png",
+   "category": "Currency",
+   "detailsId": "chaos-orb"
+  }
+ ],
+ "lines": [
+  {
+   "id": "divine",
+   "primaryValue": 399.0
+  },
+  {
+   "id": "chaos",
+   "primaryValue": 1.0
+  }
+ ]
+}

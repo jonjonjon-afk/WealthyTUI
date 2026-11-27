@@ -8,7 +8,9 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
 use wealthytui::aggregate::Range;
-use wealthytui::app::{Action, AppState, ChartMode, History, SortColumn, StateMeta, ViewMode};
+use wealthytui::app::{
+    Action, AppState, ChartMode, History, HistoryPhase, SortColumn, StateMeta, ViewMode,
+};
 use wealthytui::hit::HitRegistry;
 use wealthytui::icons::IconRuntime;
 use wealthytui::model::{Game, PriceData, SnapshotPoint, Source, Timestamp};
@@ -82,6 +84,7 @@ fn state_for(source: Source) -> AppState {
         PriceData {
             chaos_per_divine: RATE,
             prices: Default::default(),
+            history: Default::default(),
         },
         history,
         StateMeta {
@@ -1857,4 +1860,161 @@ fn tracking_ten_tabs_keeps_the_rest_of_the_list_visible() {
         "rows after the tenth stay visible: {screen}"
     );
     assert!(screen.contains("Tab 11"), "{screen}");
+}
+
+fn history_state(item_name: &str) -> AppState {
+    let mut state = state_for(Source::Poe1);
+    let index = state
+        .visible_items()
+        .iter()
+        .position(|item| item.name == item_name)
+        .unwrap_or_else(|| panic!("missing fixture item {item_name}"));
+    wealthytui::app::update(&mut state, Action::OpenPriceHistory(index));
+    let request = state.pending_history.take().expect("history request");
+    let history = wealthytui::history::synthetic_history(&request);
+    if let Some(popup) = state.price_history.as_mut() {
+        popup.phase = HistoryPhase::Loaded(history);
+    }
+    state
+}
+
+#[test]
+fn price_history_popup_currency_snapshots() {
+    let state = history_state("Chaos Orb");
+    for (width, height) in [(110u16, 100u16), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("Price history"),
+            "{width}x{height}: {screen}"
+        );
+        assert!(screen.contains("Chaos Orb"), "{width}x{height}: {screen}");
+        assert!(
+            screen.contains("1 Divine Orb"),
+            "{width}x{height}: {screen}"
+        );
+        assert!(
+            screen.contains("Volume / hour"),
+            "{width}x{height}: {screen}"
+        );
+        insta::assert_snapshot!(format!("history_currency_{width}x{height}"), screen);
+    }
+}
+
+#[test]
+fn price_history_popup_item_and_states_snapshots() {
+    let state = history_state("Thunderstorm - 20/0");
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains("Listings"), "{screen}");
+    assert!(screen.contains("Price"), "{screen}");
+    insta::assert_snapshot!("history_item_110x100", screen);
+
+    let mut loading = history_state("Chaos Orb");
+    loading.price_history.as_mut().unwrap().phase = HistoryPhase::Loading;
+    loading.pending_history = Some(loading.price_history.as_ref().unwrap().request.clone());
+    let (screen, _) = render(&loading, 110, 100);
+    assert!(screen.contains("Loading price history"), "{screen}");
+    insta::assert_snapshot!("history_loading_110x100", screen);
+
+    let mut failed = history_state("Chaos Orb");
+    failed.price_history.as_mut().unwrap().phase =
+        HistoryPhase::Failed("No poe.ninja price history for Chaos Orb".to_owned());
+    let (screen, hits) = render(&failed, 110, 100);
+    assert!(screen.contains("No poe.ninja price history"), "{screen}");
+    assert!(screen.contains("[Retry]"), "{screen}");
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::RetryPriceHistory),
+        "the error state offers a retry button"
+    );
+    insta::assert_snapshot!("history_error_110x100", screen);
+}
+
+fn click_last_action(state: &mut AppState, hits: &HitRegistry<Action>, action: &Action) {
+    let rect = hits
+        .iter()
+        .filter(|(_, candidate)| candidate == action)
+        .map(|(rect, _)| *rect)
+        .last()
+        .unwrap_or_else(|| panic!("no hit rect for {action:?}"));
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: rect.x + rect.width / 2,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(state, mouse, hits);
+}
+
+#[test]
+fn history_popup_closes_outside_and_through_its_close_button() {
+    let mut state = history_state("Chaos Orb");
+    let (_, hits) = render(&state, 110, 100);
+    let inside = action_rect(&hits, &Action::HistoryNoop);
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: inside.x + 1,
+        row: inside.y + 1,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
+    assert!(state.price_history.is_some(), "inside clicks are absorbed");
+
+    let outside = ratatui::crossterm::event::MouseEvent {
+        column: 0,
+        row: 0,
+        ..mouse
+    };
+    wealthytui::input::handle_mouse(&mut state, outside, &hits);
+    assert!(state.price_history.is_none(), "outside click closes");
+
+    let mut state = history_state("Chaos Orb");
+    let (_, hits) = render(&state, 110, 100);
+    click_last_action(&mut state, &hits, &Action::ClosePriceHistory);
+    assert!(state.price_history.is_none(), "[Close] closes");
+}
+
+#[test]
+fn price_history_retry_uses_the_same_request() {
+    let mut state = history_state("Chaos Orb");
+    state.price_history.as_mut().unwrap().phase = HistoryPhase::Failed("failed".to_owned());
+    let (_, hits) = render(&state, 110, 100);
+    let request = state.price_history.as_ref().unwrap().request.clone();
+    let generation = state.price_history.as_ref().unwrap().generation;
+    click_last_action(&mut state, &hits, &Action::RetryPriceHistory);
+    let popup = state.price_history.as_ref().unwrap();
+    assert!(popup.phase.is_loading());
+    assert_eq!(popup.request, request);
+    assert_ne!(popup.generation, generation);
+    assert!(state.pending_history.is_some());
+}
+
+#[test]
+fn price_history_popup_has_no_description_text() {
+    let state = history_state("Chaos Orb");
+    let (screen, _) = render(&state, 110, 100);
+    assert!(!screen.contains("Reforges a rare item"), "{screen}");
+    assert!(!screen.contains("Right click this item"), "{screen}");
+}
+
+#[test]
+fn right_click_on_a_real_table_row_opens_history() {
+    let mut state = state_for(Source::Poe1);
+    let (_, hits) = render(&state, 110, 100);
+    let rect = action_rect(&hits, &Action::SelectRow(0));
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Right,
+        ),
+        column: rect.x + 2,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
+    let popup = state.price_history.as_ref().expect("popup");
+    assert_eq!(popup.request.item_name, "Divine Orb");
+    assert!(state.pending_clipboard.is_none());
 }

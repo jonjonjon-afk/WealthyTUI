@@ -1,1 +1,10 @@
-{"lines": [{"name": "Doomsower", "chaosValue": 5.0, "icon": "https://example.invalid/x.png"}]}
+{
+ "lines": [
+  {
+   "name": "Doomsower",
+   "chaosValue": 5.0,
+   "icon": "https://example.invalid/sword.png",
+   "detailsId": "doomsower-6l"
+  }
+ ]
+}

@@ -321,7 +321,7 @@ pub fn write_snapshot(
     league: &str,
     partial: bool,
 ) -> Result<i64, crate::store::StoreError> {
-    store.save_snapshot(&Snapshot {
+    let id = store.save_snapshot(&Snapshot {
         id: None,
         taken_at,
         game,
@@ -330,7 +330,12 @@ pub fn write_snapshot(
         items: data.items.clone(),
         tabs: data.tabs.clone(),
         partial,
-    })
+    })?;
+    // Metadata only; a failure here must not invalidate a written snapshot.
+    if let Err(error) = store.replace_price_history_refs(game, league, &prices.history) {
+        tracing::warn!(%error, "could not store price-history metadata");
+    }
+    Ok(id)
 }
 
 /// What happened when an observation was offered to the store.
@@ -354,6 +359,9 @@ pub fn write_snapshot_if_new(
     if let Some(latest) = store.latest_point(game, league)?
         && taken_at <= latest.taken_at
     {
+        if let Err(error) = store.replace_price_history_refs(game, league, &prices.history) {
+            tracing::warn!(%error, "could not store price-history metadata");
+        }
         return Ok(SnapshotWrite::AlreadyCurrent(latest.id));
     }
     write_snapshot(store, data, prices, taken_at, game, league, partial).map(SnapshotWrite::Written)
@@ -593,6 +601,7 @@ impl From<crate::providers::ProviderError> for SyncError {
             }
             ProviderError::Malformed { detail, .. } => SyncError::Malformed(detail),
             ProviderError::Empty { .. } => SyncError::Empty,
+            ProviderError::NoHistory { .. } => SyncError::Unavailable,
             ProviderError::NoTrackedTabs { .. } => SyncError::NoTrackedTabs,
             ProviderError::SessionExpired { .. } => SyncError::AuthExpired,
             ProviderError::RateLimited {
@@ -668,7 +677,7 @@ mod tests {
     use super::*;
     use crate::aggregate::{Range, summarize};
     use crate::clock::FakeClock;
-    use crate::model::{Game, Snapshot, StashItem};
+    use crate::model::{Game, PriceHistoryMarket, PriceHistoryRef, Snapshot, StashItem};
     use crate::providers::StashProvider;
     use crate::providers::mock::MockProvider;
     use crate::store::Store;
@@ -1048,6 +1057,7 @@ mod tests {
         let prices = PriceData {
             chaos_per_divine: 400.0,
             prices: Default::default(),
+            history: Default::default(),
         };
         // Re-read the same lastSynced one hour later.
         clock.advance(3_600_000);
@@ -1135,6 +1145,7 @@ mod tests {
         let mut prices = PriceData {
             chaos_per_divine: 399.0,
             prices: Default::default(),
+            history: Default::default(),
         };
         prices.prices.insert("divine-orb".to_owned(), 399.0);
         prices.prices.insert("thunderstorm".to_owned(), 5.0);
@@ -1280,6 +1291,51 @@ mod tests {
             .unwrap();
         assert!(latest.partial);
         assert!(latest.tabs.iter().any(|tab| tab.stale));
+    }
+
+    #[test]
+    fn a_snapshot_write_persists_price_history_metadata() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("sync.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        let mut prices = PriceData {
+            chaos_per_divine: 400.0,
+            prices: Default::default(),
+            history: Default::default(),
+        };
+        prices.history.insert(
+            "divine-orb".to_owned(),
+            PriceHistoryRef {
+                market: PriceHistoryMarket::Exchange {
+                    details_id: "divine-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                icon_url: None,
+            },
+        );
+        let data = StashData {
+            items: vec![item("Divine Orb", "Currency Stash", 1, 400.0)],
+            tabs: Vec::new(),
+            synced_at: NOW,
+            read_at: NOW,
+            league: None,
+        };
+        write_snapshot(
+            &mut store,
+            &data,
+            &prices,
+            NOW,
+            Game::Poe2,
+            "Forbidden Rites",
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            store
+                .price_history_refs(Game::Poe2, "Forbidden Rites")
+                .unwrap(),
+            prices.history
+        );
     }
 
     #[test]

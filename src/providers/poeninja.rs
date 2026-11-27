@@ -13,11 +13,14 @@ use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use sha2::{Digest, Sha256};
+
 use crate::errors::{CONNECT_TIMEOUT, TOTAL_TIMEOUT};
-use crate::model::{Game, PriceData};
+use crate::history::{HistoryParseError, HistoryRequest, PriceHistory};
+use crate::model::{Game, PriceData, PriceHistoryMarket, PriceHistoryRef};
 use crate::paths;
 
-use super::{LoadRequest, PriceProvider, ProviderError};
+use super::{LoadRequest, PriceHistoryProvider, PriceProvider, ProviderError};
 
 pub const CACHE_TTL: Duration = Duration::from_secs(300);
 pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
@@ -353,6 +356,7 @@ impl PriceProvider for PoeNinjaProvider {
             Game::Poe2 => (POE2_EXCHANGE, POE2_ITEMS),
         };
         let mut prices = BTreeMap::new();
+        let mut history: BTreeMap<String, PriceHistoryRef> = BTreeMap::new();
         let mut rate = None;
         let mut item_primary: Option<String> = None;
         for (index, kind) in exchange.iter().enumerate() {
@@ -390,6 +394,25 @@ impl PriceProvider for PoeNinjaProvider {
                             Some((
                                 row.get("id")?.as_str()?.to_owned(),
                                 row.get("name")?.as_str()?.to_owned(),
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let item_details: BTreeMap<String, (String, Option<String>)> = value
+                .get("items")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(|row| {
+                            Some((
+                                row.get("id")?.as_str()?.to_owned(),
+                                (
+                                    row.get("detailsId")?.as_str()?.to_owned(),
+                                    row.get("image")
+                                        .and_then(Value::as_str)
+                                        .and_then(poecdn_url),
+                                ),
                             ))
                         })
                         .collect()
@@ -438,6 +461,15 @@ impl PriceProvider for PoeNinjaProvider {
                 let Some(name) = metadata.get(id) else {
                     continue;
                 };
+                if let Some((details_id, icon_url)) = item_details.get(id) {
+                    history.entry(normalise(name)).or_insert(PriceHistoryRef {
+                        market: PriceHistoryMarket::Exchange {
+                            details_id: details_id.clone(),
+                            type_name: (*kind).to_owned(),
+                        },
+                        icon_url: icon_url.clone(),
+                    });
+                }
                 let Some(primary_value) = line.get("primaryValue").and_then(Value::as_f64) else {
                     continue;
                 };
@@ -468,6 +500,20 @@ impl PriceProvider for PoeNinjaProvider {
                     }
                     Err(error) => return Err(error),
                 };
+                let icons: BTreeMap<String, Option<String>> = value
+                    .get("currencyDetails")
+                    .and_then(Value::as_array)
+                    .map(|rows| {
+                        rows.iter()
+                            .filter_map(|row| {
+                                Some((
+                                    row.get("name")?.as_str()?.to_owned(),
+                                    row.get("icon").and_then(Value::as_str).and_then(poecdn_url),
+                                ))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 for line in value
                     .get("lines")
                     .and_then(Value::as_array)
@@ -477,6 +523,15 @@ impl PriceProvider for PoeNinjaProvider {
                     let Some(name) = line.get("currencyTypeName").and_then(Value::as_str) else {
                         continue;
                     };
+                    if let Some(details_id) = line.get("detailsId").and_then(Value::as_str) {
+                        history.entry(normalise(name)).or_insert(PriceHistoryRef {
+                            market: PriceHistoryMarket::Exchange {
+                                details_id: details_id.to_owned(),
+                                type_name: (*kind).to_owned(),
+                            },
+                            icon_url: icons.get(name).cloned().flatten(),
+                        });
+                    }
                     let Some(value) = line.get("chaosEquivalent").and_then(Value::as_f64) else {
                         continue;
                     };
@@ -519,6 +574,30 @@ impl PriceProvider for PoeNinjaProvider {
                 let Some(name) = line.get("name").and_then(Value::as_str) else {
                     continue;
                 };
+                let icon_url = line
+                    .get("icon")
+                    .and_then(Value::as_str)
+                    .and_then(poecdn_url);
+                let market = match self.game {
+                    Game::Poe1 => line
+                        .get("detailsId")
+                        .and_then(Value::as_str)
+                        .map(|details_id| PriceHistoryMarket::Poe1Item {
+                            details_id: details_id.to_owned(),
+                            type_name: (*kind).to_owned(),
+                        }),
+                    Game::Poe2 => line.get("id").and_then(Value::as_i64).map(|id| {
+                        PriceHistoryMarket::Poe2Item {
+                            id,
+                            type_name: (*kind).to_owned(),
+                        }
+                    }),
+                };
+                if let Some(market) = market {
+                    history
+                        .entry(normalise(name))
+                        .or_insert(PriceHistoryRef { market, icon_url });
+                }
                 let price = item_chaos_price(&line, item_primary.as_deref(), rate);
                 let listings = line.get("listingCount").and_then(Value::as_u64);
                 if let Some(price) = price
@@ -544,8 +623,111 @@ impl PriceProvider for PoeNinjaProvider {
         Ok(PriceData {
             chaos_per_divine: rate,
             prices,
+            history,
         })
     }
+}
+
+impl PriceHistoryProvider for PoeNinjaProvider {
+    fn name(&self) -> &'static str {
+        "poe.ninja"
+    }
+
+    fn load_history(&self, request: &HistoryRequest) -> Result<PriceHistory, ProviderError> {
+        let reference = request.reference.as_ref().ok_or(ProviderError::NoHistory {
+            provider: "poe.ninja",
+        })?;
+        let league_query = url_escape(&request.league);
+        let game = request.game.as_str();
+        let (path, kind) = match &reference.market {
+            PriceHistoryMarket::Exchange {
+                details_id,
+                type_name,
+            } => (
+                format!(
+                    "/{game}/api/economy/exchange/current/details?league={league_query}&type={}&id={}",
+                    url_escape(type_name),
+                    url_escape(details_id)
+                ),
+                "exchange",
+            ),
+            PriceHistoryMarket::Poe1Item {
+                details_id,
+                type_name,
+            } if request.game == Game::Poe1 => (
+                format!(
+                    "/poe1/api/economy/stash/current/item/details?league={league_query}&type={}&id={}",
+                    url_escape(type_name),
+                    url_escape(details_id)
+                ),
+                "poe1-item",
+            ),
+            PriceHistoryMarket::Poe2Item { id, type_name } if request.game == Game::Poe2 => (
+                format!(
+                    "/poe2/api/economy/stash/current/item/history?league={league_query}&type={}&id={id}",
+                    url_escape(type_name)
+                ),
+                "poe2-item",
+            ),
+            _ => {
+                return Err(ProviderError::NoHistory {
+                    provider: "poe.ninja",
+                });
+            }
+        };
+        let cache = self.cache()?;
+        let key = history_cache_key(request, kind);
+        let value = match cache.fetch(&key, &path) {
+            Ok(value) => value,
+            Err(ProviderError::Server { status, .. }) if status == 400 || status == 404 => {
+                // A missing item or a string id where PoE 2 expects a number: both mean "no
+                // history for this row", not a market outage.
+                return Err(ProviderError::NoHistory {
+                    provider: "poe.ninja",
+                });
+            }
+            Err(error) => return Err(error),
+        };
+        let parsed = match &reference.market {
+            PriceHistoryMarket::Exchange { .. } => crate::history::parse_exchange_details(
+                &value,
+                &request.item_name,
+                request.chaos_per_divine,
+            ),
+            PriceHistoryMarket::Poe1Item { .. } => crate::history::parse_poe1_item_details(
+                &value,
+                &request.item_name,
+                request.now,
+                request.chaos_per_divine,
+            ),
+            PriceHistoryMarket::Poe2Item { .. } => crate::history::parse_poe2_item_history(
+                &value,
+                &request.item_name,
+                reference.icon_url.clone(),
+                request.now,
+                request.chaos_per_divine,
+            ),
+        };
+        parsed.map_err(|error| match error {
+            HistoryParseError::NoPoints => ProviderError::NoHistory {
+                provider: "poe.ninja",
+            },
+            HistoryParseError::Malformed(detail) => ProviderError::Malformed {
+                provider: "poe.ninja",
+                detail,
+            },
+        })
+    }
+}
+
+fn history_cache_key(request: &HistoryRequest, kind: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(kind.as_bytes());
+    hasher.update(b"|");
+    hasher.update(request.cache_key().as_bytes());
+    let digest = hasher.finalize();
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("history-{kind}-{hex}")
 }
 
 /// PoE 1 item lines carry `chaosValue` (and `divineValue`); PoE 2 lines carry `primaryValue` in the
@@ -617,18 +799,20 @@ pub fn plausible_price(price: f64, median: Option<f64>, listings: Option<u64>) -
 }
 
 pub fn normalise(name: &str) -> String {
-    let mut out = String::new();
-    let mut dash = false;
-    for character in name.chars().flat_map(char::to_lowercase) {
-        if character.is_alphanumeric() {
-            out.push(character);
-            dash = false;
-        } else if !dash && !out.is_empty() {
-            out.push('-');
-            dash = true;
-        }
+    crate::model::normalise_name(name)
+}
+
+/// poe.ninja returns item images as absolute URLs and exchange images as `/gen/image/...`.
+fn poecdn_url(value: &str) -> Option<String> {
+    if value.starts_with("https://") {
+        Some(value.to_owned())
+    } else if value.starts_with('/') {
+        Some(format!("https://web.poecdn.com{value}"))
+    } else if value.is_empty() {
+        None
+    } else {
+        Some(value.to_owned())
     }
-    out.trim_matches('-').to_owned()
 }
 
 fn url_escape(value: &str) -> String {
@@ -646,6 +830,7 @@ fn url_escape(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wiremock::{Request, ResponseTemplate};
 
     #[test]
     fn names_are_normalised_like_the_stash_provider() {
@@ -680,7 +865,7 @@ mod tests {
     fn documented_categories_and_poe1_stash_currency_are_used() {
         use std::sync::{Arc, Mutex};
         use wiremock::matchers::method;
-        use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+        use wiremock::{Mock, MockServer};
 
         fn run(game: Game) -> (PriceData, Vec<String>) {
             let dir = tempfile::tempdir().unwrap();
@@ -765,7 +950,25 @@ mod tests {
             "stash currency fills a name the exchange lacks"
         );
         assert_eq!(poe1.prices.get("doomsower"), Some(&5.0));
+        assert_eq!(
+            poe1.history.get("divine-orb").unwrap().market,
+            PriceHistoryMarket::Exchange {
+                details_id: "divine-orb".to_owned(),
+                type_name: "Currency".to_owned(),
+            }
+        );
+        assert_eq!(
+            poe1.history.get("doomsower").unwrap().market,
+            PriceHistoryMarket::Poe1Item {
+                details_id: "doomsower-6l".to_owned(),
+                type_name: "UniqueWeapon".to_owned(),
+            }
+        );
         assert!(poe1_urls.iter().any(|url| url.contains("type=Runegraft")));
+        assert!(
+            !poe1_urls.iter().any(|url| url.contains("/details")),
+            "building history metadata must not add requests"
+        );
         assert!(poe1_urls.iter().any(|url| url.contains("type=Wombgift")));
         assert_eq!(
             poe1_urls
@@ -780,6 +983,13 @@ mod tests {
         assert_eq!(poe2.chaos_per_divine, 9.61);
         assert_eq!(poe2.prices.get("divine-orb"), Some(&9.61));
         assert!((poe2.prices.get("thunderstorm-20-0").copied().unwrap() - 4.805).abs() < 1e-9);
+        assert_eq!(
+            poe2.history.get("thunderstorm-20-0").unwrap().market,
+            PriceHistoryMarket::Poe2Item {
+                id: 1,
+                type_name: "UniqueWeapons".to_owned(),
+            }
+        );
         assert!(poe2_urls.iter().any(|url| url.contains("type=Abyss")));
         assert!(
             poe2_urls
@@ -792,6 +1002,341 @@ mod tests {
                 .any(|url| url.contains("/stash/current/currency/overview")),
             "the docs expose stash currency for PoE1 only"
         );
+    }
+
+    fn history_request(
+        game: Game,
+        league: &str,
+        market: PriceHistoryMarket,
+        now: i64,
+    ) -> crate::history::HistoryRequest {
+        crate::history::HistoryRequest {
+            game,
+            league: league.to_owned(),
+            item_name: "Test Item".to_owned(),
+            category: "Currency".to_owned(),
+            unit_price_chaos: 1.0,
+            chaos_per_divine: if game == Game::Poe1 { 394.0 } else { 16.6 },
+            now,
+            reference: Some(PriceHistoryRef {
+                market,
+                icon_url: None,
+            }),
+        }
+    }
+
+    fn run_history(
+        request: crate::history::HistoryRequest,
+        responder: impl Fn(&Request) -> ResponseTemplate + Send + Sync + 'static,
+    ) -> (
+        Result<PriceHistory, ProviderError>,
+        Vec<String>,
+        tempfile::TempDir,
+    ) {
+        use std::sync::{Arc, Mutex};
+        use wiremock::matchers::method;
+        use wiremock::{Mock, MockServer};
+
+        let dir = tempfile::tempdir().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&requests);
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let server = runtime.block_on(async {
+            let server = MockServer::start().await;
+            Mock::given(method("GET"))
+                .respond_with(move |request: &Request| {
+                    seen.lock().unwrap().push(request.url.to_string());
+                    responder(request)
+                })
+                .mount(&server)
+                .await;
+            server
+        });
+        let uri = server.uri();
+        let provider =
+            PoeNinjaProvider::new(request.game, None).with_base(uri, dir.path().to_path_buf());
+        let result = runtime.block_on(async move {
+            tokio::task::spawn_blocking(move || provider.load_history(&request))
+                .await
+                .unwrap()
+        });
+        let urls = requests.lock().unwrap().clone();
+        (result, urls, dir)
+    }
+
+    #[test]
+    fn history_requests_use_the_exact_four_routes() {
+        let fixture = |request: &Request| {
+            let path = request.url.path();
+            if path.contains("/exchange/current/details") {
+                let body = if request.url.query().unwrap_or("").contains("Forbidden")
+                    || path.starts_with("/poe2")
+                {
+                    include_str!("../../tests/fixtures/history/poe2-exchange-chaos-orb.json")
+                } else {
+                    include_str!("../../tests/fixtures/history/poe1-exchange-chaos-orb.json")
+                };
+                ResponseTemplate::new(200).set_body_string(body)
+            } else if path.contains("/item/details") {
+                ResponseTemplate::new(200).set_body_string(include_str!(
+                    "../../tests/fixtures/history/poe1-item-thunderstorm.json"
+                ))
+            } else if path.contains("/item/history") {
+                ResponseTemplate::new(200).set_body_string(include_str!(
+                    "../../tests/fixtures/history/poe2-item-winters-bite.json"
+                ))
+            } else {
+                ResponseTemplate::new(404)
+            }
+        };
+
+        let now = 1_800_000_000_000;
+        let (exchange, urls, _dir) = run_history(
+            history_request(
+                Game::Poe1,
+                "Covens",
+                PriceHistoryMarket::Exchange {
+                    details_id: "chaos-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                now,
+            ),
+            fixture,
+        );
+        let exchange = exchange.expect("poe1 exchange history");
+        assert_eq!(exchange.points.len(), 15);
+        assert!(urls[0].contains("/poe1/api/economy/exchange/current/details"));
+        assert!(urls[0].contains("league=Covens"));
+        assert!(urls[0].contains("type=Currency"));
+        assert!(urls[0].contains("id=chaos-orb"));
+
+        let (item, urls, _dir) = run_history(
+            history_request(
+                Game::Poe1,
+                "Covens",
+                PriceHistoryMarket::Poe1Item {
+                    details_id: "thunderstorm-20-20".to_owned(),
+                    type_name: "SkillGem".to_owned(),
+                },
+                now,
+            ),
+            fixture,
+        );
+        assert_eq!(item.expect("poe1 item history").points.len(), 14);
+        assert!(urls[0].contains("/poe1/api/economy/stash/current/item/details"));
+        assert!(urls[0].contains("id=thunderstorm-20-20"));
+
+        let (poe2_exchange, urls, _dir) = run_history(
+            history_request(
+                Game::Poe2,
+                "Forbidden Rites",
+                PriceHistoryMarket::Exchange {
+                    details_id: "chaos-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                now,
+            ),
+            fixture,
+        );
+        assert!(poe2_exchange.expect("poe2 exchange history").points.len() > 2);
+        assert!(urls[0].contains("/poe2/api/economy/exchange/current/details"));
+        assert!(urls[0].contains("league=Forbidden%20Rites"));
+
+        let (poe2_item, urls, _dir) = run_history(
+            history_request(
+                Game::Poe2,
+                "Forbidden Rites",
+                PriceHistoryMarket::Poe2Item {
+                    id: 753,
+                    type_name: "UniqueWeapons".to_owned(),
+                },
+                now,
+            ),
+            fixture,
+        );
+        assert_eq!(poe2_item.expect("poe2 item history").points.len(), 55);
+        assert!(urls[0].contains("/poe2/api/economy/stash/current/item/history"));
+        assert!(urls[0].contains("id=753"));
+    }
+
+    #[test]
+    fn history_failures_are_typed_and_cache_is_reused() {
+        use wiremock::Request;
+        use wiremock::ResponseTemplate;
+
+        let request = || {
+            history_request(
+                Game::Poe1,
+                "Covens",
+                PriceHistoryMarket::Exchange {
+                    details_id: "chaos-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                1_800_000_000_000,
+            )
+        };
+
+        let (missing, _, _dir) =
+            run_history(request(), |_request: &Request| ResponseTemplate::new(404));
+        assert_eq!(
+            missing.unwrap_err(),
+            ProviderError::NoHistory {
+                provider: "poe.ninja"
+            }
+        );
+
+        let (bad_request, _, _dir) =
+            run_history(request(), |_request: &Request| ResponseTemplate::new(400));
+        assert_eq!(
+            bad_request.unwrap_err(),
+            ProviderError::NoHistory {
+                provider: "poe.ninja"
+            }
+        );
+
+        let (server_error, _, _dir) =
+            run_history(request(), |_request: &Request| ResponseTemplate::new(500));
+        assert_eq!(
+            server_error.unwrap_err(),
+            ProviderError::Server {
+                provider: "poe.ninja",
+                status: 500
+            }
+        );
+
+        let (malformed, _, _dir) = run_history(request(), |_request: &Request| {
+            ResponseTemplate::new(200).set_body_string("{}")
+        });
+        assert!(matches!(malformed, Err(ProviderError::Malformed { .. })));
+
+        let (limited, _, _dir) = run_history(request(), |_request: &Request| {
+            ResponseTemplate::new(429).insert_header("retry-after", "7")
+        });
+        assert_eq!(
+            limited.unwrap_err(),
+            ProviderError::RateLimited {
+                provider: "poe.ninja",
+                retry_after_secs: 7
+            }
+        );
+
+        let temp = tempfile::tempdir().unwrap();
+        let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = std::sync::Arc::clone(&requests);
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let server = runtime.block_on(async {
+            let server = wiremock::MockServer::start().await;
+            wiremock::Mock::given(wiremock::matchers::method("GET"))
+                .respond_with(move |_request: &Request| {
+                    seen.lock().unwrap().push(());
+                    ResponseTemplate::new(200).set_body_string(include_str!(
+                        "../../tests/fixtures/history/poe1-exchange-chaos-orb.json"
+                    ))
+                })
+                .mount(&server)
+                .await;
+            server
+        });
+        let provider = PoeNinjaProvider::new(Game::Poe1, None)
+            .with_base(server.uri(), temp.path().to_path_buf());
+        runtime
+            .block_on(async {
+                tokio::task::spawn_blocking(move || {
+                    provider.load_history(&request()).unwrap();
+                    provider.load_history(&request()).unwrap();
+                })
+                .await
+            })
+            .unwrap();
+        assert_eq!(requests.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    #[ignore = "real poe.ninja network; run with make live-smoke"]
+    fn real_poe1_price_history_matches_the_public_contract() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = PoeNinjaProvider::new(Game::Poe1, None)
+            .with_base("https://poe.ninja".to_owned(), dir.path().to_path_buf());
+        let request = crate::history::HistoryRequest {
+            game: Game::Poe1,
+            league: "Covens".to_owned(),
+            item_name: "Chaos Orb".to_owned(),
+            category: "Currency".to_owned(),
+            unit_price_chaos: 1.0,
+            chaos_per_divine: 394.0,
+            now: 1_800_000_000_000,
+            reference: Some(PriceHistoryRef {
+                market: PriceHistoryMarket::Exchange {
+                    details_id: "chaos-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                icon_url: None,
+            }),
+        };
+        let history = provider.load_history(&request).expect("real poe1 history");
+        println!(
+            "real poe1 history: points={} exchange={:?} volume={:?}",
+            history.points.len(),
+            history.format_exchange(),
+            history.format_volume()
+        );
+        assert!(history.points.len() >= 10);
+        assert!(history.last_value().unwrap_or(0.0) > 0.0);
+        assert!(history.exchange.is_some());
+
+        let item_request = crate::history::HistoryRequest {
+            game: Game::Poe1,
+            league: "Covens".to_owned(),
+            item_name: "Thunderstorm".to_owned(),
+            category: "Skill Gems".to_owned(),
+            unit_price_chaos: 8.0,
+            chaos_per_divine: 394.0,
+            now: 1_800_000_000_000,
+            reference: Some(PriceHistoryRef {
+                market: PriceHistoryMarket::Poe1Item {
+                    details_id: "thunderstorm-20-20".to_owned(),
+                    type_name: "SkillGem".to_owned(),
+                },
+                icon_url: None,
+            }),
+        };
+        let item = provider
+            .load_history(&item_request)
+            .expect("real poe1 item history");
+        println!("real poe1 item history: points={}", item.points.len());
+        assert!(item.points.len() >= 2);
+    }
+
+    #[test]
+    #[ignore = "real poe.ninja network; run with make live-smoke"]
+    fn real_poe2_price_history_matches_the_public_contract() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = PoeNinjaProvider::new(Game::Poe2, None)
+            .with_base("https://poe.ninja".to_owned(), dir.path().to_path_buf());
+        let request = crate::history::HistoryRequest {
+            game: Game::Poe2,
+            league: "Forbidden Rites".to_owned(),
+            item_name: "Chaos Orb".to_owned(),
+            category: "Currency".to_owned(),
+            unit_price_chaos: 1.0,
+            chaos_per_divine: 16.6,
+            now: 1_800_000_000_000,
+            reference: Some(PriceHistoryRef {
+                market: PriceHistoryMarket::Exchange {
+                    details_id: "chaos-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                icon_url: None,
+            }),
+        };
+        let history = provider.load_history(&request).expect("real poe2 history");
+        println!(
+            "real poe2 history: points={} exchange={:?}",
+            history.points.len(),
+            history.format_exchange()
+        );
+        assert!(history.points.len() >= 2);
+        assert!(history.last_value().unwrap_or(0.0) > 0.0);
     }
 
     #[test]
@@ -874,7 +1419,7 @@ mod tests {
     #[test]
     fn a_failed_market_category_does_not_fail_the_sync() {
         use wiremock::matchers::method;
-        use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+        use wiremock::{Mock, MockServer};
 
         let dir = tempfile::tempdir().unwrap();
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
@@ -929,7 +1474,7 @@ mod tests {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicUsize, Ordering};
         use wiremock::matchers::method;
-        use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+        use wiremock::{Mock, MockServer};
 
         let dir = tempfile::tempdir().unwrap();
         let attempts = Arc::new(AtomicUsize::new(0));

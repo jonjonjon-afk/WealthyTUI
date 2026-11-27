@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-use crate::model::{Game, Snapshot, SnapshotPoint, StashItem, StashTab, Timestamp};
+use crate::model::{
+    Game, PriceHistoryRef, Snapshot, SnapshotPoint, StashItem, StashTab, Timestamp,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -20,6 +22,8 @@ pub enum StoreError {
     },
     #[error("at most {max} stash tabs can be tracked (requested {requested})")]
     TooManyTrackedTabs { requested: usize, max: usize },
+    #[error("could not read stored price-history metadata: {0}")]
+    HistoryRef(String),
 }
 
 /// Quantity-based hourly gains, keyed by the end snapshot's timestamp.
@@ -204,6 +208,18 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE snapshot_tabs ADD COLUMN kind TEXT;
     "#,
+    // v8 — where poe.ninja keeps each priced item's history, so the popup still works after a
+    // restart without re-reading every overview.
+    r#"
+    CREATE TABLE price_history_refs (
+        game TEXT NOT NULL,
+        league TEXT NOT NULL,
+        name TEXT NOT NULL,
+        market TEXT NOT NULL,
+        icon_url TEXT,
+        PRIMARY KEY (game, league, name)
+    );
+    "#,
 ];
 
 /// The most tabs a user can track. Ten tab reads is at most a few seconds of traffic and keeps a
@@ -300,6 +316,58 @@ impl Store {
         Ok(self
             .conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))?)
+    }
+
+    /// The poe.ninja history locations for a game/league, keyed by normalised item name.
+    pub fn price_history_refs(
+        &self,
+        game: Game,
+        league: &str,
+    ) -> Result<BTreeMap<String, PriceHistoryRef>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT name, market, icon_url FROM price_history_refs
+             WHERE game = ?1 AND league = ?2",
+        )?;
+        let rows = statement.query_map(params![game.as_str(), league], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })?;
+        let mut out = BTreeMap::new();
+        for row in rows {
+            let (name, market, icon_url) = row?;
+            let market = serde_json::from_str(&market)
+                .map_err(|error| StoreError::HistoryRef(error.to_string()))?;
+            out.insert(name, PriceHistoryRef { market, icon_url });
+        }
+        Ok(out)
+    }
+
+    /// Replace one game/league's history metadata in a single transaction.
+    pub fn replace_price_history_refs(
+        &mut self,
+        game: Game,
+        league: &str,
+        refs: &BTreeMap<String, PriceHistoryRef>,
+    ) -> Result<(), StoreError> {
+        let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "DELETE FROM price_history_refs WHERE game = ?1 AND league = ?2",
+            params![game.as_str(), league],
+        )?;
+        for (name, reference) in refs {
+            let market = serde_json::to_string(&reference.market)
+                .map_err(|error| StoreError::HistoryRef(error.to_string()))?;
+            transaction.execute(
+                "INSERT INTO price_history_refs(game, league, name, market, icon_url)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![game.as_str(), league, name, market, reference.icon_url],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
     }
 
     /// The tracked tabs for a game and league, in stash order.
@@ -817,6 +885,52 @@ mod tests {
             }],
             partial: false,
         }
+    }
+
+    #[test]
+    fn price_history_refs_round_trip_per_game_and_league() {
+        let (_dir, mut store) = store();
+        let reference = PriceHistoryRef {
+            market: crate::model::PriceHistoryMarket::Poe2Item {
+                id: 753,
+                type_name: "UniqueWeapons".to_owned(),
+            },
+            icon_url: Some("https://example.invalid/icon.png".to_owned()),
+        };
+        let mut refs = BTreeMap::new();
+        refs.insert("winters-bite".to_owned(), reference);
+        store
+            .replace_price_history_refs(Game::Poe2, "Forbidden Rites", &refs)
+            .unwrap();
+        assert_eq!(
+            store
+                .price_history_refs(Game::Poe2, "Forbidden Rites")
+                .unwrap(),
+            refs
+        );
+        assert!(
+            store
+                .price_history_refs(Game::Poe1, "Forbidden Rites")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            store
+                .price_history_refs(Game::Poe2, "Standard")
+                .unwrap()
+                .is_empty()
+        );
+
+        store
+            .replace_price_history_refs(Game::Poe2, "Forbidden Rites", &BTreeMap::new())
+            .unwrap();
+        assert!(
+            store
+                .price_history_refs(Game::Poe2, "Forbidden Rites")
+                .unwrap()
+                .is_empty(),
+            "replacing with an empty map clears the old refs"
+        );
     }
 
     #[test]

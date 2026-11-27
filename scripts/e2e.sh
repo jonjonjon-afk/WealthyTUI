@@ -100,6 +100,17 @@ if command -v tmux >/dev/null 2>&1; then
     fi
     tmux kill-session -t stash-e2e-m41 2>/dev/null || true
 
+    # M25: right-click an item row and prove the price-history popup loads, closes and fits 53x116.
+    tmux kill-session -t stash-e2e-history 2>/dev/null || true
+    tmux new-session -d -s stash-e2e-history -x 110 -y 100 \
+        "exec $PWD/target/debug/wealthytui --no-icons --source mock --db $PWD/target/e2e/tmux-history.sqlite3 --demo-history 30d"
+    tmux set-option -t stash-e2e-history status off
+    if ! python3 scripts/tmux_history.py stash-e2e-history docs/evidence; then
+        tmux kill-session -t stash-e2e-history 2>/dev/null || true
+        exit 1
+    fi
+    tmux kill-session -t stash-e2e-history 2>/dev/null || true
+
     # M5: every injected fault shows a readable error while keeping the last good data.
     if ! python3 scripts/tmux_faults.py docs/evidence "$PWD/target/debug/wealthytui"; then
         exit 1

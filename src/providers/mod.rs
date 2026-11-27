@@ -71,6 +71,8 @@ pub enum ProviderError {
     },
     #[error("{provider} returned an empty stash")]
     Empty { provider: &'static str },
+    #[error("{provider} has no price history for this item")]
+    NoHistory { provider: &'static str },
     #[error("{provider}: no stash tabs are tracked yet")]
     NoTrackedTabs { provider: &'static str },
     #[error("Session expired — update {variable}")]
@@ -112,6 +114,46 @@ pub trait StashProvider: Send + Sync {
 /// Gives the chaos↔divine rate (and, later, fallback prices).
 pub trait PriceProvider: Send + Sync {
     fn load_prices(&self, request: &LoadRequest) -> Result<PriceData, ProviderError>;
+}
+
+/// Loads one item's market price history. This is deliberately separate from stash syncing: a
+/// history failure must never prevent a sync or write an empty snapshot.
+pub trait PriceHistoryProvider: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn load_history(
+        &self,
+        request: &crate::history::HistoryRequest,
+    ) -> Result<crate::history::PriceHistory, ProviderError>;
+}
+
+/// Deterministic offline history for `--source mock` and `--source poe1`.
+pub struct SyntheticHistoryProvider;
+
+impl PriceHistoryProvider for SyntheticHistoryProvider {
+    fn name(&self) -> &'static str {
+        "synthetic"
+    }
+
+    fn load_history(
+        &self,
+        request: &crate::history::HistoryRequest,
+    ) -> Result<crate::history::PriceHistory, ProviderError> {
+        Ok(crate::history::synthetic_history(request))
+    }
+}
+
+/// Build the history provider for a source. Live poe.ninja history is used only by the official
+/// source; the mock and fixture sources stay offline and deterministic.
+pub fn history_for_source(
+    source: crate::model::Source,
+    game: Game,
+) -> Box<dyn PriceHistoryProvider> {
+    match source {
+        crate::model::Source::Ggg => Box::new(poeninja::PoeNinjaProvider::new(game, None)),
+        crate::model::Source::Mock | crate::model::Source::Poe1 | crate::model::Source::Live => {
+            Box::new(SyntheticHistoryProvider)
+        }
+    }
 }
 
 /// The pair selected at runtime by `--source`.
@@ -204,6 +246,34 @@ mod tests {
                 "{source:?}"
             );
         }
+    }
+
+    #[test]
+    fn history_provider_matches_the_source() {
+        assert_eq!(
+            history_for_source(Source::Mock, Game::Poe2).name(),
+            "synthetic"
+        );
+        assert_eq!(
+            history_for_source(Source::Poe1, Game::Poe1).name(),
+            "synthetic"
+        );
+        assert_eq!(
+            history_for_source(Source::Ggg, Game::Poe1).name(),
+            "poe.ninja"
+        );
+        let request = crate::history::HistoryRequest {
+            game: Game::Poe1,
+            league: "Standard".to_owned(),
+            item_name: "Chaos Orb".to_owned(),
+            category: "Currency".to_owned(),
+            unit_price_chaos: 1.0,
+            chaos_per_divine: 394.0,
+            now: 1_800_000_000_000,
+            reference: None,
+        };
+        let history = SyntheticHistoryProvider.load_history(&request).unwrap();
+        assert_eq!(history.points.len(), crate::history::SYNTHETIC_DAYS);
     }
 
     #[test]

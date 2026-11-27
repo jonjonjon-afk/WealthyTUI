@@ -23,6 +23,26 @@ struct ProviderList {
 
 type TrackerResult = Result<ProviderList, crate::providers::ProviderError>;
 
+/// One background price-history request. The generation makes a late reply harmless.
+struct HistoryCompleted {
+    generation: u64,
+    result: Result<crate::history::PriceHistory, crate::providers::ProviderError>,
+}
+
+struct HistoryHandle {
+    receiver: std::sync::mpsc::Receiver<HistoryCompleted>,
+}
+
+impl HistoryHandle {
+    fn try_recv(&self) -> Option<HistoryCompleted> {
+        match self.receiver.try_recv() {
+            Ok(completed) => Some(completed),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+            | Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        }
+    }
+}
+
 fn tracker_channel() -> (
     std::sync::mpsc::Sender<TrackerResult>,
     std::sync::mpsc::Receiver<TrackerResult>,
@@ -100,7 +120,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
         .flatten()
         .unwrap_or_else(|| game.default_league().to_owned());
     let latest = store.latest_snapshot(game, &league).ok().flatten();
-    let (data, prices, snapshot_id, synced_at, read_at, league) = match latest {
+    let (data, mut prices, snapshot_id, synced_at, read_at, league) = match latest {
         Some(snapshot) => {
             let data = StashData {
                 items: snapshot.items,
@@ -112,6 +132,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
             let prices = PriceData {
                 chaos_per_divine: snapshot.divine_rate_chaos,
                 prices: Default::default(),
+                history: Default::default(),
             };
             let id = snapshot.id.unwrap_or(0);
             (
@@ -134,6 +155,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
             PriceData {
                 chaos_per_divine: 1.0,
                 prices: Default::default(),
+                history: Default::default(),
             },
             0,
             now,
@@ -141,6 +163,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
             league,
         ),
     };
+    prices.history = store.price_history_refs(game, &league).unwrap_or_default();
     let history = History {
         all: store.points(game, &league).unwrap_or_default(),
         by_tab: store.tab_points(game, &league).unwrap_or_default(),
@@ -226,6 +249,7 @@ pub fn run(
 ) -> io::Result<()> {
     let mut config = config;
     let mut handle: Option<SyncHandle> = None;
+    let mut history_handle: Option<HistoryHandle> = None;
     let (tracker_tx, tracker_rx) = tracker_channel();
     let mut pending_refresh_league: Option<String> = None;
     loop {
@@ -426,6 +450,30 @@ pub fn run(
             }
         }
 
+        // One price-history request at a time. A newer right-click waits in `pending_history`
+        // until the current worker replies; its generation decides whether the reply still applies.
+        if history_handle.is_none()
+            && let Some(request) = state.pending_history.take()
+        {
+            let generation = state
+                .price_history
+                .as_ref()
+                .map(|popup| popup.generation)
+                .unwrap_or(0);
+            let source = config.source;
+            let (sender, receiver) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let provider = crate::providers::history_for_source(source, request.game);
+                let result = provider.load_history(&request);
+                let _ = sender.send(HistoryCompleted { generation, result });
+            });
+            history_handle = Some(HistoryHandle { receiver });
+        }
+        if let Some(completed) = history_handle.as_ref().and_then(HistoryHandle::try_recv) {
+            history_handle = None;
+            state.apply_history_result(completed.generation, completed.result);
+        }
+
         if state.pending_sync && handle.is_none() {
             state.pending_sync = false;
             let mut next = sync_config_for_state(&config, state);
@@ -545,7 +593,7 @@ pub fn run(
         {
             state.status_error = Some(format!("Could not copy to clipboard: {error}"));
         }
-        if state.syncing {
+        if state.syncing || state.history_loading() {
             state.spinner = state.spinner.wrapping_add(1);
         }
 
@@ -624,6 +672,7 @@ mod tests {
             PriceData {
                 chaos_per_divine: 1.0,
                 prices: Default::default(),
+                history: Default::default(),
             },
             History::default(),
             StateMeta {
@@ -715,6 +764,47 @@ mod tests {
         assert!(switched.snapshot_id > 0);
         assert_eq!(switched.data.items[0].name, "PoE2 Orb");
         assert_eq!(switched.source, "live");
+    }
+
+    #[test]
+    fn switching_game_restores_price_history_refs() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("switch-history.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        store
+            .save_snapshot(&Snapshot {
+                id: None,
+                taken_at: NOW,
+                game: Game::Poe2,
+                league: "Forbidden Rites".to_owned(),
+                divine_rate_chaos: 400.0,
+                items: vec![item("PoE2 Orb", "Currency")],
+                tabs: vec![tab("Currency")],
+                partial: false,
+            })
+            .unwrap();
+        let mut refs = std::collections::BTreeMap::new();
+        refs.insert(
+            "poe2-orb".to_owned(),
+            crate::model::PriceHistoryRef {
+                market: crate::model::PriceHistoryMarket::Exchange {
+                    details_id: "poe2-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                icon_url: None,
+            },
+        );
+        store
+            .replace_price_history_refs(Game::Poe2, "Forbidden Rites", &refs)
+            .unwrap();
+        let switched = state_for_game(&store, &previous(path), Game::Poe2, NOW);
+        assert_eq!(
+            switched.prices.history_for("PoE2 Orb").unwrap().market,
+            crate::model::PriceHistoryMarket::Exchange {
+                details_id: "poe2-orb".to_owned(),
+                type_name: "Currency".to_owned(),
+            }
+        );
     }
 
     #[test]

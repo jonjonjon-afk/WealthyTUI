@@ -21,6 +21,15 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return true;
     }
 
+    // The price-history popup is modal. Only Esc closes it; every other key is swallowed so `q`
+    // does not quit and `s` does not sync while the user is reading.
+    if state.price_history.is_some() {
+        if key.code == KeyCode::Esc {
+            crate::app::update(state, Action::ClosePriceHistory);
+        }
+        return false;
+    }
+
     // Search is the one editable global control, so it keeps normal text-field keys.
     if state.search_focused {
         let action = match key.code {
@@ -118,6 +127,14 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
                     other => other,
                 };
                 crate::app::update(state, action);
+            }
+        }
+        MouseEventKind::Down(MouseButton::Right) => {
+            // A row is registered as SelectRow; the checkbox keeps its own control and is a no-op
+            // for right-click. Popups register their own topmost actions, so right-clicking over
+            // one never reaches a row behind it.
+            if let Some(Action::SelectRow(index)) = action {
+                crate::app::update(state, Action::OpenPriceHistory(index));
             }
         }
         MouseEventKind::ScrollDown
@@ -224,6 +241,7 @@ mod tests {
             PriceData {
                 chaos_per_divine: 394.0,
                 prices: Default::default(),
+                history: Default::default(),
             },
             crate::app::History::default(),
             StateMeta {
@@ -384,6 +402,86 @@ mod tests {
             let changed = state.range == crate::aggregate::Range::OneDay;
             assert_eq!(changed, expected, "cell ({column},{row})");
         }
+    }
+
+    #[test]
+    fn right_clicking_a_row_opens_price_history_and_left_click_still_copies() {
+        let mut state = state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(ratatui::layout::Rect::new(1, 1, 8, 1), Action::SelectRow(1));
+        let right = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            column: 2,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, right, &hits);
+        let popup = state.price_history.as_ref().expect("popup");
+        assert_eq!(popup.request.item_name, "Chaos Orb");
+        assert!(
+            state.pending_clipboard.is_none(),
+            "right-click does not copy"
+        );
+
+        state.price_history = None;
+        state.pending_history = None;
+        let left = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            ..right
+        };
+        handle_mouse(&mut state, left, &hits);
+        assert!(state.price_history.is_none());
+        assert_eq!(state.pending_clipboard.as_deref(), Some("Chaos Orb"));
+    }
+
+    #[test]
+    fn right_clicking_a_checkbox_or_empty_space_is_a_noop() {
+        let mut state = state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(1, 1, 3, 1),
+            Action::ToggleRow("Chaos Orb".to_owned(), "Currency Stash".to_owned()),
+        );
+        let right = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            column: 2,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, right, &hits);
+        assert!(state.price_history.is_none());
+        assert!(!state.is_excluded("Chaos Orb", "Currency Stash"));
+
+        let empty = MouseEvent {
+            column: 30,
+            ..right
+        };
+        handle_mouse(&mut state, empty, &hits);
+        assert!(state.price_history.is_none());
+    }
+
+    #[test]
+    fn escape_closes_the_history_popup_and_swallows_other_keys() {
+        let mut state = state();
+        handle_mouse(
+            &mut state,
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Right),
+                column: 1,
+                row: 1,
+                modifiers: KeyModifiers::NONE,
+            },
+            &{
+                let mut hits = crate::hit::HitRegistry::new();
+                hits.push(ratatui::layout::Rect::new(1, 1, 8, 1), Action::SelectRow(0));
+                hits
+            },
+        );
+        assert!(state.price_history.is_some());
+        assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
+        assert!(state.price_history.is_some(), "q is swallowed by the popup");
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(state.price_history.is_none());
     }
 
     #[test]

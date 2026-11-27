@@ -142,6 +142,32 @@ pub struct StashData {
     pub league: Option<String>,
 }
 
+/// Where poe.ninja keeps the price history for one priced line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "market", rename_all = "snake_case")]
+pub enum PriceHistoryMarket {
+    /// A currency/exchange line. `details_id` is the poe.ninja detail slug.
+    Exchange {
+        details_id: String,
+        type_name: String,
+    },
+    /// A Path of Exile 1 stash-item line, addressed by its detail slug.
+    Poe1Item {
+        details_id: String,
+        type_name: String,
+    },
+    /// A Path of Exile 2 stash-item line, addressed by its numeric id.
+    Poe2Item { id: i64, type_name: String },
+}
+
+/// The small amount of metadata the price sync must retain for a later history request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriceHistoryRef {
+    pub market: PriceHistoryMarket,
+    #[serde(default)]
+    pub icon_url: Option<String>,
+}
+
 /// Prices from a [`crate::providers::PriceProvider`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PriceData {
@@ -150,6 +176,44 @@ pub struct PriceData {
     /// Item name (normalised) -> chaos value, from poe.ninja.
     #[serde(default)]
     pub prices: std::collections::BTreeMap<String, f64>,
+    /// Item name (normalised) -> where its poe.ninja price history lives.
+    #[serde(default)]
+    pub history: std::collections::BTreeMap<String, PriceHistoryRef>,
+}
+
+impl PriceData {
+    /// Normalised lookup for a stash row. Matches the direct name first and then the base name
+    /// before a `" - "` suffix, exactly like `sync::apply_prices`.
+    pub fn price_for(&self, name: &str) -> Option<f64> {
+        self.prices.get(&normalise_name(name)).copied().or_else(|| {
+            let base = name.split(" - ").next().unwrap_or(name);
+            self.prices.get(&normalise_name(base)).copied()
+        })
+    }
+
+    /// The history reference for a stash row, with the same base-name fallback.
+    pub fn history_for(&self, name: &str) -> Option<&PriceHistoryRef> {
+        self.history.get(&normalise_name(name)).or_else(|| {
+            let base = name.split(" - ").next().unwrap_or(name);
+            self.history.get(&normalise_name(base))
+        })
+    }
+}
+
+/// Lowercase, accent-free-ish slug shared by prices and history metadata.
+pub fn normalise_name(name: &str) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for character in name.chars().flat_map(char::to_lowercase) {
+        if character.is_alphanumeric() {
+            out.push(character);
+            dash = false;
+        } else if !dash && !out.is_empty() {
+            out.push('-');
+            dash = true;
+        }
+    }
+    out.trim_matches('-').to_owned()
 }
 
 /// One snapshot reduced to what range calculations need.

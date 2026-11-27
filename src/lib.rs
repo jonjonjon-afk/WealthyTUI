@@ -13,6 +13,7 @@ pub mod compact;
 pub mod demo;
 pub mod dump;
 pub mod errors;
+pub mod history;
 pub mod hit;
 pub mod icons;
 pub mod input;

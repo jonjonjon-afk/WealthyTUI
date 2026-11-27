@@ -1,0 +1,116 @@
+{
+ "item": {
+  "id": "chaos",
+  "name": "Chaos Orb",
+  "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjF9XQ/46a2347805/CurrencyRerollRare.png",
+  "category": "Currency",
+  "detailsId": "chaos-orb"
+ },
+ "pairs": [
+  {
+   "id": "divine",
+   "rate": 0.00696,
+   "volumePrimaryValue": 11661244,
+   "history": [
+    {
+     "timestamp": "2026-11-27T00:00:00Z",
+     "rate": 0.00696,
+     "volumePrimaryValue": 11661244
+    },
+    {
+     "timestamp": "2026-11-26T00:00:00Z",
+     "rate": 0.005965,
+     "volumePrimaryValue": 13157596
+    },
+    {
+     "timestamp": "2026-11-25T00:00:00Z",
+     "rate": 0.005712,
+     "volumePrimaryValue": 13913996
+    },
+    {
+     "timestamp": "2026-11-24T00:00:00Z",
+     "rate": 0.005457,
+     "volumePrimaryValue": 14739464
+    },
+    {
+     "timestamp": "2026-11-23T00:00:00Z",
+     "rate": 0.005057,
+     "volumePrimaryValue": 14522902
+    },
+    {
+     "timestamp": "2026-11-22T00:00:00Z",
+     "rate": 0.004772,
+     "volumePrimaryValue": 16478861
+    },
+    {
+     "timestamp": "2026-11-21T00:00:00Z",
+     "rate": 0.004639,
+     "volumePrimaryValue": 14856102
+    },
+    {
+     "timestamp": "2026-11-20T00:00:00Z",
+     "rate": 0.004589,
+     "volumePrimaryValue": 12828589
+    },
+    {
+     "timestamp": "2026-11-19T00:00:00Z",
+     "rate": 0.004605,
+     "volumePrimaryValue": 10893535
+    },
+    {
+     "timestamp": "2026-11-18T00:00:00Z",
+     "rate": 0.00484,
+     "volumePrimaryValue": 9535194
+    },
+    {
+     "timestamp": "2026-11-17T00:00:00Z",
+     "rate": 0.006199,
+     "volumePrimaryValue": 7536348
+    },
+    {
+     "timestamp": "2026-11-16T00:00:00Z",
+     "rate": 0.006863,
+     "volumePrimaryValue": 6317638
+    },
+    {
+     "timestamp": "2026-11-15T00:00:00Z",
+     "rate": 0.008239,
+     "volumePrimaryValue": 3584277
+    },
+    {
+     "timestamp": "2026-11-14T00:00:00Z",
+     "rate": 0.0113,
+     "volumePrimaryValue": 797012
+    },
+    {
+     "timestamp": "2026-11-13T00:00:00Z",
+     "rate": 0.02359,
+     "volumePrimaryValue": 19588
+    }
+   ]
+  }
+ ],
+ "core": {
+  "items": [
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjF9XQ/46a2347805/CurrencyRerollRare.png",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   },
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MX1d/ec48896769/CurrencyModValues.png",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   }
+  ],
+  "rates": {
+   "divine": 0.00696
+  },
+  "primary": "chaos",
+  "secondary": "divine"
+ }
+}

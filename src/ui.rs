@@ -11,7 +11,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
-use crate::app::{Action, AppState, BreakdownMode, ChartHover, ChartMode, SortColumn, ViewMode};
+use crate::app::{
+    Action, AppState, BreakdownMode, ChartHover, ChartMode, HistoryPhase, SortColumn, ViewMode,
+};
+use crate::history::{HistoryKind, PriceHistory};
 use crate::hit::HitRegistry;
 use crate::icons::{ICON_WIDTH, IconRuntime, IconSize, category_colour, category_glyph};
 use crate::model::Game;
@@ -130,6 +133,9 @@ pub fn render(
     if state.league_picker_open {
         render_league_picker(state, hits, frame, area);
     }
+    if state.price_history.is_some() {
+        render_price_history(state, hits, icons, frame, area);
+    }
     render_breakdown_tooltip(state, hits, frame, area);
     render_chip_tooltip(state, hits, frame, area);
 }
@@ -172,6 +178,13 @@ fn tracker_popup_rect(area: Rect) -> Rect {
     )
 }
 
+/// The price-history popup: wide enough for a chart, never taller than the terminal.
+fn history_popup_rect(area: Rect) -> Rect {
+    let width = area.width.saturating_sub(6).clamp(40, 96);
+    let height = area.height.saturating_sub(8).clamp(18, 30).min(area.height);
+    centered_popup(area, width, height)
+}
+
 /// The league picker: a centered list over the tracker, sized to the league count.
 fn league_picker_popup_rect(area: Rect, leagues: usize) -> Rect {
     let width = area.width.saturating_sub(10).clamp(28, 48);
@@ -209,6 +222,7 @@ fn render_breakdown_tooltip(
     if state.filters_open
         || state.settings_open
         || state.tracker_open
+        || state.price_history.is_some()
         || state.status_error.is_some()
     {
         return;
@@ -251,6 +265,7 @@ fn render_chip_tooltip(
         || state.settings_open
         || state.tracker_open
         || state.league_picker_open
+        || state.price_history.is_some()
         || state.status_error.is_some()
     {
         return;
@@ -711,6 +726,78 @@ impl Widget for BrailleArea<'_> {
             let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
             cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
             cell.set_fg(trend_colour(trends[column], 1.0 - row as f64 / rows));
+        }
+    }
+}
+
+/// A line-only braille chart for price history. Unlike the wealth area chart it does not fill
+/// every column down to the baseline, so a nearly flat series still reads as a line.
+struct BrailleLine<'a> {
+    values: &'a [(f64, f64)],
+    min_y: f64,
+    max_y: f64,
+}
+
+impl Widget for BrailleLine<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        if area.width == 0 || area.height == 0 || self.values.len() < 2 {
+            return;
+        }
+        let width = area.width as usize;
+        let height = area.height as usize;
+        let sub_width = width * 2;
+        let sub_height = height * 4;
+        let span = (self.max_y - self.min_y).max(f64::EPSILON);
+        let y_of = |value: f64| -> i32 {
+            (((self.max_y - value) / span) * (sub_height - 1) as f64)
+                .round()
+                .clamp(0.0, (sub_height - 1) as f64) as i32
+        };
+        let value_at = |column: f64| -> f64 {
+            let progress = if sub_width > 1 {
+                column / (sub_width - 1) as f64
+            } else {
+                0.0
+            };
+            sample_value(self.values, progress)
+        };
+
+        let mut dots = vec![0u8; width * height];
+        let mut previous: Option<i32> = None;
+        for column in 0..sub_width {
+            let y = y_of(value_at(column as f64));
+            let (start, end) = match previous {
+                Some(previous) => (previous.min(y), previous.max(y)),
+                None => (y, y),
+            };
+            for row in start..=end {
+                let cell_y = row as usize / 4;
+                let dot_y = (row as usize % 4) as u16;
+                dots[cell_y * width + column / 2] |= braille_bit((column % 2) as u16, dot_y);
+            }
+            previous = Some(y);
+        }
+
+        let fade = 5.0;
+        let unit = span / (sub_height - 1) as f64;
+        let trends: Vec<f64> = (0..width)
+            .map(|cell| {
+                let center = cell as f64 * 2.0 + 0.5;
+                let left = (center - fade).max(0.0);
+                let right = (center + fade).min((sub_width - 1) as f64);
+                let slope = (value_at(right) - value_at(left)) / (right - left).max(1.0);
+                (slope / unit / 0.25).clamp(-1.0, 1.0)
+            })
+            .collect();
+        for (index, mask) in dots.iter().enumerate() {
+            if *mask == 0 {
+                continue;
+            }
+            let row = index / width;
+            let column = index % width;
+            let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
+            cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
+            cell.set_fg(trend_colour(trends[column], 1.0));
         }
     }
 }
@@ -1696,6 +1783,321 @@ fn render_snapshots(
         );
         hits.push(rect, Action::SelectSnapshot(point.id));
     }
+}
+
+fn render_price_history(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    // Outside the popup closes it; the popup surface itself absorbs the click.
+    hits.push(area, Action::ClosePriceHistory);
+    let Some(popup) = state.price_history.as_ref() else {
+        return;
+    };
+    let rect = history_popup_rect(area);
+    let inner = crate::theme::Popup::new("Price history")
+        .with_hint("Esc or click outside to close")
+        .draw(frame, rect);
+    hits.push(rect, Action::HistoryNoop);
+    if inner.width < 8 || inner.height < 4 {
+        return;
+    }
+
+    let bottom = inner.y + inner.height - 1;
+    let close = crate::theme::button(
+        frame,
+        inner,
+        inner.x + inner.width.saturating_sub(7),
+        bottom,
+        "[Close]",
+    );
+    hits.push(close, Action::ClosePriceHistory);
+
+    if let Some(history) = popup.phase.as_loaded()
+        && let Some(url) = history.icon_url.as_deref()
+    {
+        icons.ensure_visible(std::iter::once(url));
+    }
+    let mut y = inner.y;
+    let mut x = inner.x;
+    let name_width = inner.width.saturating_sub(3) as usize;
+    if icons.show_column() {
+        let icon_rect = Rect::new(x, y, 2, 1);
+        let fallback = category_glyph(&popup.request.category);
+        icons.draw_with_fallback(
+            frame,
+            icon_rect,
+            popup
+                .phase
+                .as_loaded()
+                .and_then(|history| history.icon_url.as_deref()),
+            category_colour(&popup.request.category),
+            fallback,
+        );
+        x += 3;
+    }
+    let name = truncate_display(&popup.request.item_name, name_width);
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            name,
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+        Rect::new(x, y, inner.width.saturating_sub(x - inner.x), 1),
+    );
+    y += 1;
+
+    match &popup.phase {
+        HistoryPhase::Loading => {
+            let frames = ['|', '/', '-', '\\'];
+            let glyph = frames[usize::from(state.spinner) % frames.len()];
+            frame.render_widget(
+                Paragraph::new(format!("[{glyph} Loading price history…]"))
+                    .style(Style::default().fg(crate::theme::MUTED)),
+                Rect::new(inner.x, y, inner.width, 1),
+            );
+        }
+        HistoryPhase::Failed(message) => {
+            let message = truncate_display(message, inner.width as usize);
+            frame.render_widget(
+                Paragraph::new(message).style(Style::default().fg(crate::theme::WARN)),
+                Rect::new(inner.x, y, inner.width, 1),
+            );
+            let retry = crate::theme::button(frame, inner, inner.x, bottom, "[Retry]");
+            hits.push(retry, Action::RetryPriceHistory);
+        }
+        HistoryPhase::Loaded(history) => {
+            let rate = popup.request.chaos_per_divine;
+            let (summary, volume) = match history.kind {
+                HistoryKind::Exchange => (
+                    history.format_exchange().unwrap_or_default(),
+                    history
+                        .format_volume()
+                        .map(|value| format!("Volume / hour {value}"))
+                        .unwrap_or_default(),
+                ),
+                HistoryKind::Item => (
+                    history
+                        .last_value()
+                        .map(|value| format!("Price {}", history.format_value(value, rate)))
+                        .unwrap_or_default(),
+                    history
+                        .format_volume()
+                        .map(|value| format!("Listings {value}"))
+                        .unwrap_or_default(),
+                ),
+            };
+            frame.render_widget(
+                Paragraph::new(truncate_display(&summary, inner.width as usize))
+                    .style(Style::default().fg(crate::theme::MUTED)),
+                Rect::new(inner.x, y, inner.width, 1),
+            );
+            y += 1;
+            if !volume.is_empty() {
+                frame.render_widget(
+                    Paragraph::new(truncate_display(&volume, inner.width as usize))
+                        .style(Style::default().fg(crate::theme::MUTED)),
+                    Rect::new(inner.x, y, inner.width, 1),
+                );
+                y += 1;
+            }
+            y += 1;
+
+            let volume_height: u16 = if inner.height >= 24 { 3 } else { 2 };
+            let volume_y = bottom.saturating_sub(1 + volume_height);
+            let x_label_y = volume_y.saturating_sub(1);
+            let chart_height = x_label_y.saturating_sub(y).saturating_sub(1);
+            let chart_area = Rect::new(inner.x, y, inner.width, chart_height);
+            if chart_height >= 4 {
+                render_history_chart(frame, chart_area, history, rate);
+                render_history_dates(
+                    frame,
+                    Rect::new(inner.x, x_label_y, inner.width, 1),
+                    history,
+                );
+                render_history_volumes(
+                    frame,
+                    Rect::new(inner.x, volume_y, inner.width, volume_height),
+                    history,
+                );
+            } else {
+                frame.render_widget(
+                    Paragraph::new("Not enough room for a chart; widen the terminal.")
+                        .style(Style::default().fg(crate::theme::MUTED)),
+                    chart_area,
+                );
+            }
+        }
+    }
+}
+
+impl HistoryPhase {
+    fn as_loaded(&self) -> Option<&PriceHistory> {
+        match self {
+            Self::Loaded(history) => Some(history),
+            _ => None,
+        }
+    }
+}
+
+fn render_history_chart(frame: &mut Frame<'_>, area: Rect, history: &PriceHistory, rate: f64) {
+    if area.width < 16 || area.height < 3 {
+        return;
+    }
+    let y_width = 7u16.min(area.width.saturating_sub(8));
+    let plot = Rect::new(
+        area.x + y_width + 1,
+        area.y,
+        area.width.saturating_sub(y_width + 1),
+        area.height,
+    );
+    let values: Vec<(f64, f64)> = history
+        .points
+        .iter()
+        .map(|point| (point.taken_at as f64, point.value_chaos))
+        .collect();
+    if values.len() < 2 {
+        return;
+    }
+    let mut min = values
+        .iter()
+        .map(|(_, value)| *value)
+        .fold(f64::INFINITY, f64::min);
+    let mut max = values
+        .iter()
+        .map(|(_, value)| *value)
+        .fold(f64::NEG_INFINITY, f64::max);
+    if !min.is_finite() || !max.is_finite() {
+        return;
+    }
+    let padding = ((max - min) * 0.12).max(max.abs() * 0.01).max(0.000_001);
+    min = (min - padding).max(0.0);
+    max += padding;
+    if (max - min).abs() < f64::EPSILON {
+        max = min + 1.0;
+    }
+
+    let labels = [
+        (area.y, history.format_value(max, rate)),
+        (
+            area.y + area.height / 2,
+            history.format_value((min + max) / 2.0, rate),
+        ),
+        (area.y + area.height - 1, history.format_value(min, rate)),
+    ];
+    for (row, label) in labels {
+        let label = truncate_display(&label, y_width as usize);
+        frame.render_widget(
+            Paragraph::new(pad_display_right(&label, y_width as usize))
+                .style(Style::default().fg(crate::theme::MUTED)),
+            Rect::new(area.x, row, y_width, 1),
+        );
+    }
+    frame.render_widget(
+        BrailleLine {
+            values: &values,
+            min_y: min,
+            max_y: max,
+        },
+        plot,
+    );
+
+    // Label the last point, and as many earlier points as the width can separate cleanly.
+    let plot_width = plot.width.max(1) as usize;
+    let step = (history.points.len() * 7 / plot_width).max(1);
+    let mut last_x: Option<u16> = None;
+    for (index, point) in history.points.iter().enumerate() {
+        if index % step != 0 && index + 1 != history.points.len() {
+            continue;
+        }
+        let progress = if values.len() <= 1 {
+            0.0
+        } else {
+            index as f64 / (values.len() - 1) as f64
+        };
+        let x = plot.x + ((plot.width.saturating_sub(1)) as f64 * progress).round() as u16;
+        if let Some(previous) = last_x
+            && x.saturating_sub(previous) < 5
+            && index + 1 != history.points.len()
+        {
+            continue;
+        }
+        last_x = Some(x);
+        let text = history.format_value(point.value_chaos, rate);
+        let width = display_width(&text) as u16;
+        if x + width > plot.x + plot.width {
+            continue;
+        }
+        let y = plot.y
+            + ((max - point.value_chaos) / (max - min) * (plot.height - 1) as f64)
+                .round()
+                .clamp(0.0, (plot.height - 1) as f64) as u16;
+        let label_y = y.saturating_sub(1).max(plot.y);
+        frame.render_widget(
+            Paragraph::new(text).style(Style::default().fg(Color::White)),
+            Rect::new(x, label_y, width, 1),
+        );
+    }
+}
+
+fn render_history_dates(frame: &mut Frame<'_>, area: Rect, history: &PriceHistory) {
+    if area.width < 8 || history.points.is_empty() {
+        return;
+    }
+    let first = timefmt::format_date_short(history.points.first().unwrap().taken_at);
+    let last = timefmt::format_date_short(history.points.last().unwrap().taken_at);
+    let first_width = display_width(&first) as u16;
+    let last_width = display_width(&last) as u16;
+    frame.render_widget(
+        Paragraph::new(first).style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(area.x, area.y, first_width.min(area.width), 1),
+    );
+    let last_x = area.x + area.width.saturating_sub(last_width);
+    frame.render_widget(
+        Paragraph::new(last).style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(last_x, area.y, last_width.min(area.width), 1),
+    );
+    if area.width >= 40 {
+        let middle = &history.points[history.points.len() / 2];
+        let middle_text = timefmt::format_date_short(middle.taken_at);
+        let width = display_width(&middle_text) as u16;
+        let x = area.x + area.width.saturating_sub(width) / 2;
+        if x > area.x + first_width + 1 && x + width + 1 < last_x {
+            frame.render_widget(
+                Paragraph::new(middle_text).style(Style::default().fg(crate::theme::MUTED)),
+                Rect::new(x, area.y, width, 1),
+            );
+        }
+    }
+}
+
+fn render_history_volumes(frame: &mut Frame<'_>, area: Rect, history: &PriceHistory) {
+    if area.width < 8 || area.height == 0 {
+        return;
+    }
+    let values: Vec<(f64, f64)> = history
+        .points
+        .iter()
+        .filter_map(|point| point.volume.map(|volume| (point.taken_at as f64, volume)))
+        .collect();
+    if values.len() < 2 {
+        return;
+    }
+    let max = values
+        .iter()
+        .map(|(_, value)| *value)
+        .fold(0.0, f64::max)
+        .max(1.0);
+    frame.render_widget(
+        BrailleColumns {
+            values: &values,
+            min_y: 0.0,
+            max_y: max,
+        },
+        area,
+    );
 }
 
 fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {

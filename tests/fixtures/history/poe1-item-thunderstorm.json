@@ -1,0 +1,102 @@
+{
+ "line": {
+  "id": 128554,
+  "name": "Thunderstorm",
+  "icon": "https://web.poecdn.com/gen/image/WzMwLDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9XaW5kc3Rvcm1Ta2lsbEdlbSIsInciOjEsImgiOjEsInNjYWxlIjoxfV0/82d8cd1884/WindstormSkillGem.png",
+  "levelRequired": 70,
+  "variant": "20/20",
+  "itemClass": 4,
+  "sparkLine": {
+   "totalChange": -31.62,
+   "data": [
+    0,
+    -5.13,
+    -5.98,
+    -13.25,
+    -14.53,
+    -23.08,
+    -31.62
+   ]
+  },
+  "gemLevel": 20,
+  "gemQuality": 20,
+  "chaosValue": 8.0,
+  "exaltedValue": 7.69,
+  "divineValue": 0.06,
+  "count": 41,
+  "detailsId": "thunderstorm-20-20",
+  "listingCount": 41
+ },
+ "history": [
+  {
+   "count": 2,
+   "value": 23.8,
+   "daysAgo": 13
+  },
+  {
+   "count": 9,
+   "value": 12.4,
+   "daysAgo": 12
+  },
+  {
+   "count": 17,
+   "value": 11.0,
+   "daysAgo": 11
+  },
+  {
+   "count": 19,
+   "value": 10.8,
+   "daysAgo": 10
+  },
+  {
+   "count": 20,
+   "value": 10.9,
+   "daysAgo": 9
+  },
+  {
+   "count": 7,
+   "value": 16.3,
+   "daysAgo": 8
+  },
+  {
+   "count": 11,
+   "value": 14.0,
+   "daysAgo": 7
+  },
+  {
+   "count": 24,
+   "value": 11.7,
+   "daysAgo": 6
+  },
+  {
+   "count": 23,
+   "value": 11.1,
+   "daysAgo": 5
+  },
+  {
+   "count": 21,
+   "value": 11.0,
+   "daysAgo": 4
+  },
+  {
+   "count": 22,
+   "value": 10.15,
+   "daysAgo": 3
+  },
+  {
+   "count": 35,
+   "value": 10.0,
+   "daysAgo": 2
+  },
+  {
+   "count": 39,
+   "value": 9.0,
+   "daysAgo": 1
+  },
+  {
+   "count": 41,
+   "value": 8.0,
+   "daysAgo": 0
+  }
+ ]
+}

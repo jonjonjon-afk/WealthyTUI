@@ -651,7 +651,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 ),
             }
         } else {
-            (store.save_snapshot(&snapshot)?, None)
+            let id = store.save_snapshot(&snapshot)?;
+            if let Err(error) = store.replace_price_history_refs(game, &league, &prices.history) {
+                tracing::warn!(%error, "could not store price-history metadata");
+            }
+            (id, None)
         };
         let points = store.points(game, &league)?;
         let observed_at = stash.read_at;
@@ -721,7 +725,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     // An explicit --league stays authoritative for both the tracker and the first sync.
     sync_config.request.tabs = keep_tracker_selection(&database, source, game, &league)?;
     let latest = store.latest_snapshot(game, &league)?;
-    let (data, prices, synced_at, read_at, snapshot_id, league, initial_error) = match latest {
+    let (data, mut prices, synced_at, read_at, snapshot_id, league, initial_error) = match latest {
         Some(snapshot) => {
             let data = StashData {
                 items: snapshot.items,
@@ -733,6 +737,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let prices = PriceData {
                 chaos_per_divine: snapshot.divine_rate_chaos,
                 prices: Default::default(),
+                history: Default::default(),
             };
             let id = snapshot.id.unwrap_or(0);
             (
@@ -778,6 +783,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 PriceData {
                     chaos_per_divine: 1.0,
                     prices: Default::default(),
+                    history: Default::default(),
                 },
                 now,
                 now,
@@ -796,6 +802,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 PriceData {
                     chaos_per_divine: 1.0,
                     prices: Default::default(),
+                    history: Default::default(),
                 },
                 now,
                 now,
@@ -806,6 +813,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
             SyncOutcome::Cancelled => bail!("initial sync was cancelled"),
         },
     };
+
+    // Restore the poe.ninja history locations saved with the last sync; the popup must still work
+    // after a restart without re-reading every overview.
+    prices.history = store.price_history_refs(game, &league).unwrap_or_default();
 
     // Seed the tracker from the stored selection and the tabs in the current data, so the popup
     // works before the first sync with an explicit league.

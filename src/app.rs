@@ -155,6 +155,57 @@ pub struct ChipHover {
     pub tab: Option<String>,
 }
 
+/// A popup price-history load. The generation is compared when the worker replies, so a late
+/// response for a previous item can never replace the current popup.
+#[derive(Debug, Clone)]
+pub struct PriceHistoryPopup {
+    pub request: crate::history::HistoryRequest,
+    pub generation: u64,
+    pub phase: HistoryPhase,
+}
+
+#[derive(Debug, Clone)]
+pub enum HistoryPhase {
+    Loading,
+    Loaded(crate::history::PriceHistory),
+    Failed(String),
+}
+
+impl HistoryPhase {
+    pub fn is_loading(&self) -> bool {
+        matches!(self, Self::Loading)
+    }
+}
+
+/// Five minutes, matching the provider cache. Reopening the same item within this window does not
+/// even spawn a worker.
+pub const HISTORY_CACHE_TTL_MS: Timestamp = 300_000;
+
+/// One readable line for the popup. History failures are deliberately separate from the global
+/// status bar and never affect the last good snapshot.
+pub fn history_error_text(error: &crate::providers::ProviderError, item: &str) -> String {
+    use crate::providers::ProviderError;
+    match error {
+        ProviderError::NoHistory { .. } => {
+            format!("No poe.ninja price history for {item}")
+        }
+        ProviderError::RateLimited {
+            retry_after_secs, ..
+        } => format!("poe.ninja rate-limited us; try again in {retry_after_secs}s"),
+        ProviderError::Timeout { .. } => {
+            "poe.ninja timed out while loading price history".to_owned()
+        }
+        ProviderError::Server { status, .. } => {
+            format!("poe.ninja market error (HTTP {status})")
+        }
+        ProviderError::Malformed { .. } => "Could not read poe.ninja price history".to_owned(),
+        ProviderError::Unavailable { detail, .. } => {
+            format!("Price history unavailable: {detail}")
+        }
+        other => format!("Could not load price history: {other}"),
+    }
+}
+
 /// Things a click or key can do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -184,6 +235,12 @@ pub enum Action {
     ToggleCursor,
     /// Clicking a row: select it and request a clipboard copy of its item name.
     SelectRow(usize),
+    /// Right-clicking a row: show poe.ninja price history for that item.
+    OpenPriceHistory(usize),
+    ClosePriceHistory,
+    RetryPriceHistory,
+    /// Absorbs clicks on the popup surface so they do not close it.
+    HistoryNoop,
     ScrollBy(i32),
     ScrollTop,
     ScrollBottom,
@@ -278,6 +335,14 @@ pub struct AppState {
     pub data: StashData,
     pub prices: PriceData,
     pub history: History,
+    /// Open price-history popup, if any.
+    pub price_history: Option<PriceHistoryPopup>,
+    /// Request waiting for the I/O loop to fetch it.
+    pub pending_history: Option<crate::history::HistoryRequest>,
+    /// Successful history responses kept for five minutes.
+    pub history_cache: BTreeMap<String, (Timestamp, crate::history::PriceHistory)>,
+    /// Strictly increasing, so a late worker reply cannot replace a newer popup.
+    pub history_generation: u64,
     pub summaries: Vec<RangeSummary>,
     pub tab_summaries: BTreeMap<String, Vec<RangeSummary>>,
     pub chart_mode: ChartMode,
@@ -381,6 +446,10 @@ impl AppState {
             data,
             prices,
             history,
+            price_history: None,
+            pending_history: None,
+            history_cache: BTreeMap::new(),
+            history_generation: 0,
             summaries,
             tab_summaries,
             chart_mode: ChartMode::Total,
@@ -441,6 +510,37 @@ impl AppState {
             syncing: false,
             spinner: 0,
         }
+    }
+
+    /// Apply a worker reply. A reply for a closed or replaced popup is ignored.
+    pub fn apply_history_result(
+        &mut self,
+        generation: u64,
+        result: Result<crate::history::PriceHistory, crate::providers::ProviderError>,
+    ) {
+        let Some(popup) = self.price_history.as_mut() else {
+            return;
+        };
+        if popup.generation != generation {
+            return;
+        }
+        match result {
+            Ok(history) => {
+                self.history_cache
+                    .insert(popup.request.cache_key(), (self.now, history.clone()));
+                popup.phase = HistoryPhase::Loaded(history);
+            }
+            Err(error) => {
+                popup.phase =
+                    HistoryPhase::Failed(history_error_text(&error, &popup.request.item_name));
+            }
+        }
+    }
+
+    pub fn history_loading(&self) -> bool {
+        self.price_history
+            .as_ref()
+            .is_some_and(|popup| popup.phase.is_loading())
     }
 
     /// The tab filter in effect: the popup wins over the chip when both are set.
@@ -987,6 +1087,70 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.set_message(format!("Copied {name}"), state.now);
             }
         }
+        Action::OpenPriceHistory(index) => {
+            let items = state.visible_items();
+            let Some(item) = items.get(index) else {
+                return;
+            };
+            let league = state
+                .historical
+                .as_ref()
+                .map(|snapshot| snapshot.league.clone())
+                .unwrap_or_else(|| state.league.clone());
+            let request = crate::history::HistoryRequest {
+                game: state.game,
+                league,
+                item_name: item.name.clone(),
+                category: item.category.clone(),
+                unit_price_chaos: item.unit_price_chaos,
+                chaos_per_divine: state.view_rate(),
+                now: state.now,
+                reference: state.prices.history_for(&item.name).cloned(),
+            };
+            state.history_generation = state.history_generation.wrapping_add(1);
+            let generation = state.history_generation;
+            let key = request.cache_key();
+            let cached = state
+                .history_cache
+                .get(&key)
+                .filter(|(fetched_at, _)| {
+                    state.now.saturating_sub(*fetched_at) < HISTORY_CACHE_TTL_MS
+                })
+                .map(|(_, history)| history.clone());
+            state.pending_history = None;
+            if let Some(history) = cached {
+                state.price_history = Some(PriceHistoryPopup {
+                    request,
+                    generation,
+                    phase: HistoryPhase::Loaded(history),
+                });
+            } else {
+                state.pending_history = Some(request.clone());
+                state.price_history = Some(PriceHistoryPopup {
+                    request,
+                    generation,
+                    phase: HistoryPhase::Loading,
+                });
+            }
+        }
+        Action::ClosePriceHistory => {
+            state.price_history = None;
+            state.pending_history = None;
+        }
+        Action::RetryPriceHistory => {
+            let Some(popup) = state.price_history.as_ref() else {
+                return;
+            };
+            state.history_generation = state.history_generation.wrapping_add(1);
+            let generation = state.history_generation;
+            let request = popup.request.clone();
+            state.price_history = Some(PriceHistoryPopup {
+                request: request.clone(),
+                generation,
+                phase: HistoryPhase::Loading,
+            });
+            state.pending_history = Some(request);
+        }
         Action::ScrollBy(delta) => {
             let len = state.visible_items().len();
             let next = state.scroll as i32 + delta;
@@ -1257,6 +1421,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 );
             }
         }
+        Action::HistoryNoop => {}
         Action::OpenSessionPrompt => {
             // The Wealthy Exile browser prompt is archived; only the official source is live.
             state.set_message(
@@ -1340,6 +1505,7 @@ mod tests {
             PriceData {
                 chaos_per_divine: 394.0,
                 prices: Default::default(),
+                history: Default::default(),
             },
             History::default(),
             StateMeta {
@@ -1813,6 +1979,143 @@ mod tests {
         update(&mut state, Action::ExitSnapshot);
         assert!(!state.is_historical());
         assert_eq!(state.visible_items()[0].name, "Divine Orb");
+    }
+
+    #[test]
+    fn right_click_prices_history_opens_the_row_and_requests_it() {
+        let mut state = state();
+        update(&mut state, Action::OpenPriceHistory(1));
+        let popup = state.price_history.as_ref().expect("popup");
+        assert_eq!(popup.request.item_name, "Chaos Orb");
+        assert_eq!(popup.request.game, Game::Poe1);
+        assert_eq!(popup.request.league, "Standard");
+        assert!(popup.phase.is_loading());
+        assert_eq!(
+            state
+                .pending_history
+                .as_ref()
+                .map(|request| request.item_name.as_str()),
+            Some("Chaos Orb")
+        );
+    }
+
+    #[test]
+    fn history_results_apply_only_to_the_current_generation() {
+        let mut state = state();
+        update(&mut state, Action::OpenPriceHistory(0));
+        let popup = state.price_history.as_ref().unwrap();
+        let generation = popup.generation;
+        let request = popup.request.clone();
+        let history = crate::history::synthetic_history(&request);
+
+        state.apply_history_result(generation.wrapping_sub(1), Ok(history.clone()));
+        assert!(state.price_history.as_ref().unwrap().phase.is_loading());
+        state.apply_history_result(generation, Ok(history));
+        assert!(matches!(
+            state.price_history.as_ref().unwrap().phase,
+            HistoryPhase::Loaded(_)
+        ));
+        assert!(state.history_cache.contains_key(&request.cache_key()));
+    }
+
+    #[test]
+    fn a_cached_history_opens_without_a_pending_request() {
+        let mut state = state();
+        update(&mut state, Action::OpenPriceHistory(0));
+        let request = state.pending_history.clone().unwrap();
+        let history = crate::history::synthetic_history(&request);
+        state
+            .history_cache
+            .insert(request.cache_key(), (state.now, history));
+        update(&mut state, Action::ClosePriceHistory);
+        assert!(state.price_history.is_none());
+
+        update(&mut state, Action::OpenPriceHistory(0));
+        assert!(state.pending_history.is_none());
+        assert!(matches!(
+            state.price_history.as_ref().unwrap().phase,
+            HistoryPhase::Loaded(_)
+        ));
+    }
+
+    #[test]
+    fn stale_cache_entries_are_ignored() {
+        let mut state = state();
+        update(&mut state, Action::OpenPriceHistory(0));
+        let request = state.pending_history.clone().unwrap();
+        let history = crate::history::synthetic_history(&request);
+        state.history_cache.insert(
+            request.cache_key(),
+            (state.now - HISTORY_CACHE_TTL_MS - 1, history),
+        );
+        update(&mut state, Action::ClosePriceHistory);
+        update(&mut state, Action::OpenPriceHistory(0));
+        assert!(state.pending_history.is_some());
+        assert!(state.price_history.as_ref().unwrap().phase.is_loading());
+    }
+
+    #[test]
+    fn retry_and_close_manage_the_pending_request() {
+        let mut state = state();
+        update(&mut state, Action::OpenPriceHistory(0));
+        let generation = state.price_history.as_ref().unwrap().generation;
+        state.apply_history_result(
+            generation,
+            Err(crate::providers::ProviderError::NoHistory {
+                provider: "poe.ninja",
+            }),
+        );
+        let message = match &state.price_history.as_ref().unwrap().phase {
+            HistoryPhase::Failed(message) => message.clone(),
+            _ => panic!("expected a failure"),
+        };
+        assert!(message.contains("No poe.ninja price history"), "{message}");
+
+        update(&mut state, Action::RetryPriceHistory);
+        assert!(state.price_history.as_ref().unwrap().phase.is_loading());
+        assert!(state.pending_history.is_some());
+        let retry_generation = state.price_history.as_ref().unwrap().generation;
+        assert_ne!(retry_generation, generation);
+
+        update(&mut state, Action::ClosePriceHistory);
+        assert!(state.price_history.is_none());
+        assert!(state.pending_history.is_none());
+    }
+
+    #[test]
+    fn history_uses_the_snapshot_league_and_base_name_metadata() {
+        let mut state = state();
+        state.league = "Covens".to_owned();
+        state.data.items.push(StashItem {
+            name: "Thunderstorm - 20/0".to_owned(),
+            tab: "Gem Stash".to_owned(),
+            category: "Skill Gems".to_owned(),
+            quantity: 1,
+            unit_price_chaos: 8.0,
+            icon_url: None,
+        });
+        state.prices.history.insert(
+            "thunderstorm".to_owned(),
+            crate::model::PriceHistoryRef {
+                market: crate::model::PriceHistoryMarket::Poe1Item {
+                    details_id: "thunderstorm-20-20".to_owned(),
+                    type_name: "SkillGem".to_owned(),
+                },
+                icon_url: None,
+            },
+        );
+        let index = state
+            .visible_items()
+            .iter()
+            .position(|item| item.name == "Thunderstorm - 20/0")
+            .unwrap();
+        update(&mut state, Action::OpenPriceHistory(index));
+        let request = state.pending_history.as_ref().unwrap();
+        assert_eq!(request.league, "Covens");
+        assert!(matches!(
+            request.reference.as_ref().unwrap().market,
+            crate::model::PriceHistoryMarket::Poe1Item { .. }
+        ));
     }
 
     #[test]

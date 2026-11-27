@@ -54,6 +54,57 @@ pub fn format_value(chaos: f64, chaos_per_divine: f64) -> String {
     format!("{sign}{}c", format_chaos_abs(magnitude))
 }
 
+/// Format a chaos-equivalent value in chaos, never switching to divines. Used by the price-history
+/// chart, which picks one unit for the whole series.
+pub fn format_chaos(chaos: f64) -> String {
+    if !chaos.is_finite() {
+        return "n/a".to_owned();
+    }
+    let sign = if chaos < 0.0 { "-" } else { "" };
+    format!("{sign}{}c", format_chaos_abs(chaos.abs()))
+}
+
+/// Format an exchange amount for the history summary. The website shows `144` for `143.7`.
+/// Values at or above 10 lose the decimal; smaller values keep two decimals.
+pub fn format_exchange_amount(value: f64) -> String {
+    if !value.is_finite() {
+        return "n/a".to_owned();
+    }
+    if value.abs() >= 10.0 {
+        format!("{value:.0}")
+    } else if value.abs() >= 1.0 {
+        trim_trailing_zeros(&format!("{value:.2}"))
+    } else {
+        trim_trailing_zeros(&format!("{value:.4}"))
+    }
+}
+
+/// Compact counts for volume labels: `11.7M`, `797k`, `19.6k`, `1.2B`.
+pub fn format_compact(value: f64) -> String {
+    if !value.is_finite() {
+        return "n/a".to_owned();
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    let magnitude = value.abs();
+    let (scaled, suffix) = if magnitude >= 1_000_000_000.0 {
+        (magnitude / 1_000_000_000.0, "B")
+    } else if magnitude >= 1_000_000.0 {
+        (magnitude / 1_000_000.0, "M")
+    } else if magnitude >= 1_000.0 {
+        (magnitude / 1_000.0, "k")
+    } else {
+        (magnitude, "")
+    };
+    let body = if suffix.is_empty() {
+        format!("{scaled:.0}")
+    } else if scaled >= 100.0 {
+        trim_trailing_zeros(&format!("{scaled:.0}"))
+    } else {
+        trim_trailing_zeros(&format!("{scaled:.1}"))
+    };
+    format!("{sign}{body}{suffix}")
+}
+
 /// Format a value that is already expressed in divines (e.g. divines per hour).
 ///
 /// Non-finite values render as `n/a` so the UI can show `n/a` instead of `0` or `NaN`.
@@ -69,6 +120,16 @@ pub fn format_divines(divines: f64) -> String {
         two_significant_digits(magnitude)
     };
     format!("{sign}{body}d")
+}
+
+/// Divines for a chart label, compacted above one million so an extreme outlier does not destroy
+/// the axis width (`43.7Md`).
+pub fn format_divines_compact(divines: f64) -> String {
+    if divines.is_finite() && divines.abs() >= 1_000_000.0 {
+        format!("{}d", format_compact(divines))
+    } else {
+        format_divines(divines)
+    }
 }
 
 /// Format the chaos-per-divine rate itself (`394.2`, `9.61`), without a unit suffix.
@@ -227,6 +288,23 @@ mod tests {
         assert_eq!(format_divines(0.25), "0.3d");
         assert_eq!(format_value(-4.25, RATE), "-4.3c");
         assert_eq!(format_value(126.5, RATE), "127c");
+    }
+
+    #[test]
+    fn history_helpers_keep_one_unit_and_compact_volumes() {
+        assert_eq!(format_chaos(143.7), "144c");
+        assert_eq!(format_chaos(8.0), "8c");
+        assert_eq!(format_chaos(0.0061), "0.0061c");
+        assert_eq!(format_exchange_amount(143.7), "144");
+        assert_eq!(format_exchange_amount(9.615), "9.62");
+        assert_eq!(format_exchange_amount(0.00696), "0.007");
+        assert_eq!(format_compact(11_661_244.0), "11.7M");
+        assert_eq!(format_compact(797_012.0), "797k");
+        assert_eq!(format_compact(19_588.0), "19.6k");
+        assert_eq!(format_compact(999.0), "999");
+        assert_eq!(format_compact(43_652_000.0), "43.7M");
+        assert_eq!(format_divines_compact(43_652_000.0), "43.7Md");
+        assert_eq!(format_divines_compact(2.5), "2.5d");
     }
 
     #[test]
