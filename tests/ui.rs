@@ -2018,3 +2018,39 @@ fn right_click_on_a_real_table_row_opens_history() {
     assert_eq!(popup.request.item_name, "Divine Orb");
     assert!(state.pending_clipboard.is_none());
 }
+
+#[test]
+fn hovering_the_history_chart_shows_a_tooltip_instead_of_static_labels() {
+    let mut state = history_state("Chaos Orb");
+    let (_, hits) = render(&state, 110, 100);
+    let (rect, action) = hits
+        .iter()
+        .find(|(_, action)| matches!(action, Action::HoverPriceHistory(Some(_))))
+        .expect("history chart hover target");
+    let text = match action {
+        Action::HoverPriceHistory(Some(hover)) => hover.text.clone(),
+        _ => unreachable!(),
+    };
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Moved,
+        column: rect.x,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
+    assert!(state.hovered_history.is_some());
+    let (screen, _) = render(&state, 110, 100);
+    assert!(
+        screen.contains(&format!(" {text} ")),
+        "tooltip text {text:?} missing: {screen}"
+    );
+    insta::assert_snapshot!("history_hover_110x100", screen);
+
+    let moved_off = ratatui::crossterm::event::MouseEvent {
+        column: 0,
+        row: 0,
+        ..mouse
+    };
+    wealthytui::input::handle_mouse(&mut state, moved_off, &hits);
+    assert!(state.hovered_history.is_none());
+}

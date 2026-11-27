@@ -12,7 +12,8 @@ use ratatui::widgets::{Block, Clear, Paragraph, Widget};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{
-    Action, AppState, BreakdownMode, ChartHover, ChartMode, HistoryPhase, SortColumn, ViewMode,
+    Action, AppState, BreakdownMode, ChartHover, ChartMode, HistoryHover, HistoryPhase, SortColumn,
+    ViewMode,
 };
 use crate::history::{HistoryKind, PriceHistory};
 use crate::hit::HitRegistry;
@@ -992,18 +993,23 @@ fn render_braille_area(
                 money::format_value(value, chaos_per_divine)
             ),
         };
-        hits.push(
-            Rect::new(plot.x + column, plot.y, 1, plot.height),
-            Action::HoverChart(Some(ChartHover { column, text })),
-        );
+        for row in 0..plot.height {
+            hits.push(
+                Rect::new(plot.x + column, plot.y + row, 1, 1),
+                Action::HoverChart(Some(ChartHover {
+                    column,
+                    row,
+                    text: text.clone(),
+                })),
+            );
+        }
     }
-    let Some(hover) = hovered.filter(|hover| hover.column < plot.width) else {
+    let Some(hover) = hovered.filter(|hover| hover.column < plot.width && hover.row < plot.height)
+    else {
         return;
     };
-    let width = (display_width(&hover.text) + 2).min(area.width as usize) as u16;
-    let x = (plot.x + hover.column).min(area.x + area.width.saturating_sub(width));
-    let rect = Rect::new(x, plot.y, width, 1);
-    hits.push(rect, Action::HoverChart(Some(hover.clone())));
+    let width = (display_width(&hover.text) + 2).min(plot.width as usize) as u16;
+    let rect = cursor_tooltip_rect(plot, hover.column, hover.row, width);
     frame.render_widget(Clear, rect);
     frame.render_widget(
         Paragraph::new(format!(" {} ", hover.text)).style(
@@ -1014,6 +1020,20 @@ fn render_braille_area(
         ),
         rect,
     );
+}
+
+/// A one-line tooltip anchored just below the cursor, flipped above at the bottom edge and
+/// clamped inside the chart. Both the wealth chart and the price-history chart use it.
+fn cursor_tooltip_rect(area: Rect, column: u16, row: u16, width: u16) -> Rect {
+    let width = width.min(area.width);
+    let x = (area.x + column).min(area.x + area.width.saturating_sub(width));
+    let below = area.y + row + 1;
+    let y = if below < area.y + area.height {
+        below
+    } else {
+        (area.y + row).saturating_sub(1).max(area.y)
+    };
+    Rect::new(x, y, width, 1)
 }
 
 fn render_breakdown(
@@ -1911,7 +1931,14 @@ fn render_price_history(
             let chart_height = x_label_y.saturating_sub(y).saturating_sub(1);
             let chart_area = Rect::new(inner.x, y, inner.width, chart_height);
             if chart_height >= 4 {
-                render_history_chart(frame, chart_area, history, rate);
+                render_history_chart(
+                    frame,
+                    hits,
+                    chart_area,
+                    history,
+                    rate,
+                    state.hovered_history.as_ref(),
+                );
                 render_history_dates(
                     frame,
                     Rect::new(inner.x, x_label_y, inner.width, 1),
@@ -1942,7 +1969,14 @@ impl HistoryPhase {
     }
 }
 
-fn render_history_chart(frame: &mut Frame<'_>, area: Rect, history: &PriceHistory, rate: f64) {
+fn render_history_chart(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    area: Rect,
+    history: &PriceHistory,
+    rate: f64,
+    hovered: Option<&HistoryHover>,
+) {
     if area.width < 16 || area.height < 3 {
         return;
     }
@@ -2004,42 +2038,44 @@ fn render_history_chart(frame: &mut Frame<'_>, area: Rect, history: &PriceHistor
         plot,
     );
 
-    // Label the last point, and as many earlier points as the width can separate cleanly.
-    let plot_width = plot.width.max(1) as usize;
-    let step = (history.points.len() * 7 / plot_width).max(1);
-    let mut last_x: Option<u16> = None;
-    for (index, point) in history.points.iter().enumerate() {
-        if index % step != 0 && index + 1 != history.points.len() {
-            continue;
-        }
-        let progress = if values.len() <= 1 {
-            0.0
-        } else {
-            index as f64 / (values.len() - 1) as f64
-        };
-        let x = plot.x + ((plot.width.saturating_sub(1)) as f64 * progress).round() as u16;
-        if let Some(previous) = last_x
-            && x.saturating_sub(previous) < 5
-            && index + 1 != history.points.len()
-        {
-            continue;
-        }
-        last_x = Some(x);
-        let text = history.format_value(point.value_chaos, rate);
-        let width = display_width(&text) as u16;
-        if x + width > plot.x + plot.width {
-            continue;
-        }
-        let y = plot.y
-            + ((max - point.value_chaos) / (max - min) * (plot.height - 1) as f64)
-                .round()
-                .clamp(0.0, (plot.height - 1) as f64) as u16;
-        let label_y = y.saturating_sub(1).max(plot.y);
-        frame.render_widget(
-            Paragraph::new(text).style(Style::default().fg(Color::White)),
-            Rect::new(x, label_y, width, 1),
+    // One hover target per plot column. The readout snaps to the nearest daily point so it matches
+    // the visible marker instead of interpolating values the source never published.
+    for column in 0..plot.width {
+        let progress = (f64::from(column) + 0.5) / f64::from(plot.width);
+        let index = (progress * (history.points.len() - 1) as f64).round() as usize;
+        let point = &history.points[index.min(history.points.len() - 1)];
+        let text = format!(
+            "{}  {}",
+            timefmt::format_date_short(point.taken_at),
+            history.format_value(point.value_chaos, rate)
         );
+        for row in 0..plot.height {
+            hits.push(
+                Rect::new(plot.x + column, plot.y + row, 1, 1),
+                Action::HoverPriceHistory(Some(HistoryHover {
+                    column,
+                    row,
+                    text: text.clone(),
+                })),
+            );
+        }
     }
+    let Some(hover) = hovered.filter(|hover| hover.column < plot.width && hover.row < plot.height)
+    else {
+        return;
+    };
+    let width = (display_width(&hover.text) + 2).min(plot.width as usize) as u16;
+    let rect = cursor_tooltip_rect(plot, hover.column, hover.row, width);
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(format!(" {} ", hover.text)).style(
+            Style::default()
+                .bg(Color::Rgb(64, 64, 64))
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        ),
+        rect,
+    );
 }
 
 fn render_history_dates(frame: &mut Frame<'_>, area: Rect, history: &PriceHistory) {
@@ -2712,6 +2748,32 @@ mod tests {
         );
         assert_eq!(tooltip_rect(Rect::new(10, 99, 2, 1), 20, area).y, 98);
         assert_eq!(tooltip_rect(Rect::new(105, 5, 2, 1), 20, area).x, 90);
+    }
+
+    #[test]
+    fn chart_tooltip_follows_the_cursor_and_flips_at_the_bottom() {
+        let area = Rect::new(10, 10, 30, 5);
+        assert_eq!(
+            cursor_tooltip_rect(area, 0, 0, 12),
+            Rect::new(10, 11, 12, 1),
+            "first row: tooltip below the cursor"
+        );
+        assert_eq!(
+            cursor_tooltip_rect(area, 5, 3, 12),
+            Rect::new(15, 14, 12, 1),
+            "middle row: tooltip still below"
+        );
+        assert_eq!(
+            cursor_tooltip_rect(area, 0, 4, 12).y,
+            13,
+            "last row: tooltip flips above"
+        );
+        assert_eq!(
+            cursor_tooltip_rect(area, 25, 0, 12).x,
+            28,
+            "tooltip clamps on the right edge"
+        );
+        assert_eq!(cursor_tooltip_rect(area, 0, 0, 99).width, 30);
     }
 
     #[test]

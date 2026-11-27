@@ -146,6 +146,18 @@ pub const PRICE_THRESHOLD_SETTING: &str = "price-threshold";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChartHover {
     pub column: u16,
+    /// Row within the chart plot, so the tooltip can follow the cursor vertically too.
+    pub row: u16,
+    pub text: String,
+}
+
+/// The price-history chart's hover readout. Separate from [`ChartHover`] because the popup is
+/// modal and its chart has different data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryHover {
+    pub column: u16,
+    /// Row within the chart plot, so the tooltip can follow the cursor vertically too.
+    pub row: u16,
     pub text: String,
 }
 
@@ -218,6 +230,8 @@ pub enum Action {
     HoverChip(Option<ChipHover>),
     /// Mouse moved onto (`Some`) or off (`None`) a chart column.
     HoverChart(Option<ChartHover>),
+    /// Mouse moved onto (`Some`) or off (`None`) the price-history chart.
+    HoverPriceHistory(Option<HistoryHover>),
     /// Clicking a Breakdown icon: show every item in that category. Clicking the same
     /// category again clears the filter.
     FilterByCategory(String),
@@ -364,6 +378,8 @@ pub struct AppState {
     pub hovered_chip: Option<ChipHover>,
     /// Chart column under the mouse, if any.
     pub hovered_chart: Option<ChartHover>,
+    /// Price-history chart column under the mouse, if any.
+    pub hovered_history: Option<HistoryHover>,
     /// Tabs the user can track for this league and which are selected. Rebuilt when the synced tab
     /// list changes.
     pub tracker: crate::tabs::TabTracker,
@@ -468,6 +484,7 @@ impl AppState {
             hovered_breakdown: None,
             hovered_chip: None,
             hovered_chart: None,
+            hovered_history: None,
             tracker: crate::tabs::TabTracker::default(),
             tracker_open: false,
             pending_tracker_save: false,
@@ -948,6 +965,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::HoverBreakdown(category) => state.hovered_breakdown = category,
         Action::HoverChip(chip) => state.hovered_chip = chip,
         Action::HoverChart(hover) => state.hovered_chart = hover,
+        Action::HoverPriceHistory(hover) => state.hovered_history = hover,
         Action::FilterByCategory(category) => {
             if state.filters.category.as_deref() == Some(category.as_str()) {
                 state.filters.category = None;
@@ -1108,6 +1126,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 reference: state.prices.history_for(&item.name).cloned(),
             };
             state.history_generation = state.history_generation.wrapping_add(1);
+            state.hovered_history = None;
             let generation = state.history_generation;
             let key = request.cache_key();
             let cached = state
@@ -1136,12 +1155,14 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::ClosePriceHistory => {
             state.price_history = None;
             state.pending_history = None;
+            state.hovered_history = None;
         }
         Action::RetryPriceHistory => {
             let Some(popup) = state.price_history.as_ref() else {
                 return;
             };
             state.history_generation = state.history_generation.wrapping_add(1);
+            state.hovered_history = None;
             let generation = state.history_generation;
             let request = popup.request.clone();
             state.price_history = Some(PriceHistoryPopup {

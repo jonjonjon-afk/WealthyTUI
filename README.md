@@ -147,7 +147,7 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
 - Click `[Filters]`, `[Threshold]`, `[Track …]`, `[⟳ Sync]` and the chart/breakdown toggles.
 - Click tracker rows, `[Save]`, `[Clear all]`, `[Show remove-only]` and `[Close]`.
 - Wheel over the item table, tracker list, league picker or chart.
-- Hover breakdown icons and chart columns for a readout.
+- Hover breakdown icons and chart columns for a readout. Both the wealth chart and the price-history chart show a tooltip that follows the cursor horizontally and vertically.
 
 ## Data, prices and privacy
 

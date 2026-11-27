@@ -114,6 +114,13 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
     if state.hovered_chart != hovered_chart {
         crate::app::update(state, Action::HoverChart(hovered_chart));
     }
+    let hovered_history = match &action {
+        Some(Action::HoverPriceHistory(hover)) => hover.clone(),
+        _ => None,
+    };
+    if state.hovered_history != hovered_history {
+        crate::app::update(state, Action::HoverPriceHistory(hovered_history));
+    }
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left) => {
             if let Some(action) = action
