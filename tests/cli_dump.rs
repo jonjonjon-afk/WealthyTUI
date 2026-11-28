@@ -124,10 +124,10 @@ fn oauth_logout_without_a_token_is_idempotent() {
 }
 
 #[test]
-fn oauth_login_requires_a_contact_before_it_opens_a_browser() {
+fn oauth_login_rejects_an_invalid_contact_before_it_opens_a_browser() {
     let dir = TempDir::new().expect("tempdir");
     let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
-        .args(["auth", "oauth", "login"])
+        .args(["auth", "oauth", "login", "--oauth-contact", "a\nb"])
         .env_remove("GGG_API_CONTACT")
         .env("XDG_CONFIG_HOME", dir.path())
         .env("HOME", dir.path())
@@ -135,10 +135,14 @@ fn oauth_login_requires_a_contact_before_it_opens_a_browser() {
         .expect("run binary");
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("contact is required"), "{stderr}");
+    assert!(stderr.contains("printable line"), "{stderr}");
     assert!(
         !dir.path().join("wealthytui/ggg-oauth.json").exists(),
         "a failed login must not write a token"
+    );
+    assert!(
+        !dir.path().join("wealthytui/oauth-contact").exists(),
+        "an invalid contact must not be saved"
     );
 }
 

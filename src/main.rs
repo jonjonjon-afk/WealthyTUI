@@ -174,7 +174,8 @@ fn oauth_contact_path() -> Result<PathBuf> {
         .context("could not determine the config directory for the GGG OAuth contact")
 }
 
-/// Ask for the GGG User-Agent contact when the first login has none from flags or env.
+/// Ask for the GGG User-Agent contact when no flag, environment value, saved contact or
+/// compiled-in default is available.
 fn prompt_oauth_contact() -> Result<String> {
     if !std::io::stdin().is_terminal() {
         bail!(
@@ -204,6 +205,7 @@ fn ensure_tui_login(
     contact: Option<String>,
     token_path: &std::path::Path,
     contact_path: &std::path::Path,
+    default_contact: &str,
     timeout_secs: u64,
 ) -> Result<()> {
     if source != Source::Ggg {
@@ -237,7 +239,12 @@ fn ensure_tui_login(
         return Ok(());
     }
 
-    let contact = match wealthytui::oauth::resolve_contact(contact, token_path, contact_path)? {
+    let contact = match wealthytui::oauth::resolve_contact(
+        contact,
+        token_path,
+        contact_path,
+        default_contact,
+    )? {
         Some(contact) => contact,
         None => {
             let contact = prompt_oauth_contact()?;
@@ -275,7 +282,12 @@ fn run_auth_oauth_login(
 ) -> Result<ExitCode> {
     let token_path = oauth_token_path()?;
     let contact_path = oauth_contact_path()?;
-    let contact = match wealthytui::oauth::resolve_contact(contact, &token_path, &contact_path)? {
+    let contact = match wealthytui::oauth::resolve_contact(
+        contact,
+        &token_path,
+        &contact_path,
+        wealthytui::oauth::DEFAULT_CONTACT,
+    )? {
         Some(contact) => contact,
         None => {
             let contact = prompt_oauth_contact()?;
@@ -707,6 +719,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         oauth_contact(cli.oauth_contact.clone()),
         &token_path,
         &contact_path,
+        wealthytui::oauth::DEFAULT_CONTACT,
         cli.login_timeout,
     )?;
 
@@ -960,6 +973,7 @@ mod tests {
             None,
             &path,
             &dir.path().join("oauth-contact"),
+            "",
             1,
         )
         .expect("a valid token should not open a browser");
@@ -975,6 +989,7 @@ mod tests {
             None,
             &path,
             &dir.path().join("oauth-contact"),
+            "",
             1,
         )
         .expect_err("a missing token must not start the app silently");
@@ -994,6 +1009,7 @@ mod tests {
             None,
             &path,
             &dir.path().join("oauth-contact"),
+            "",
             1,
         )
         .expect("mock does not need a login");

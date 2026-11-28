@@ -31,6 +31,9 @@ pub const DEFAULT_AUTHORIZATION_URL: &str = "https://www.pathofexile.com/oauth/a
 pub const DEFAULT_TOKEN_URL: &str = "https://www.pathofexile.com/oauth/token";
 pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:8080";
 pub const DEFAULT_SCOPES: &[&str] = &["account:stashes", "account:leagues"];
+/// Maintainer contact compiled into the app for GGG's required User-Agent header.
+/// `--oauth-contact` / `GGG_API_CONTACT` and the saved contact file override it.
+pub const DEFAULT_CONTACT: &str = "https://github.com/jonjonjon-afk/WealthyTUI";
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(300);
 /// Refresh this long before the access token actually expires, so a sync never races the clock.
 pub const REFRESH_SKEW_MS: i64 = 60_000;
@@ -291,17 +294,23 @@ pub fn save_contact(path: &Path, contact: &str) -> Result<(), OAuthError> {
 
 /// Pick the User-Agent contact for a login without prompting.
 ///
-/// Order: an explicit `--oauth-contact`/`GGG_API_CONTACT`, the contact stored with an existing
-/// token (even one that has expired), then the saved contact file. A found contact is written to
-/// the contact file so it survives `auth oauth logout` and refresh-token expiry.
+/// Order: an explicit `--oauth-contact`/`GGG_API_CONTACT`, the saved contact file, the contact
+/// stored with an existing token (even one that has expired), then the compiled-in default. A
+/// contact from the flag or token is written to the contact file so it survives
+/// `auth oauth logout` and refresh-token expiry. The compiled-in default is not written to disk,
+/// so upgrading the app can still change it.
 pub fn resolve_contact(
     explicit: Option<String>,
     token_path: &Path,
     contact_path: &Path,
+    default_contact: &str,
 ) -> Result<Option<String>, OAuthError> {
     if let Some(contact) = explicit.filter(|contact| !contact.trim().is_empty()) {
         save_contact(contact_path, &contact)?;
         return Ok(Some(contact.trim().to_owned()));
+    }
+    if let Some(contact) = load_contact(contact_path)? {
+        return Ok(Some(contact));
     }
     // A malformed or insecure token file is not fatal here: the caller already handles that
     // error, and its contact may still be reusable when only the refresh token is dead.
@@ -312,7 +321,8 @@ pub fn resolve_contact(
             return Ok(Some(contact));
         }
     }
-    load_contact(contact_path)
+    let default_contact = default_contact.trim();
+    Ok((!default_contact.is_empty()).then(|| default_contact.to_owned()))
 }
 
 pub fn new_code_verifier() -> Result<String, OAuthError> {
@@ -1238,7 +1248,7 @@ mod tests {
         let contact_path = dir.path().join("oauth-contact");
         save_contact(&contact_path, "me@example.invalid").unwrap();
         assert_eq!(
-            resolve_contact(None, &token_path, &contact_path)
+            resolve_contact(None, &token_path, &contact_path, "")
                 .unwrap()
                 .as_deref(),
             Some("me@example.invalid")
@@ -1252,7 +1262,7 @@ mod tests {
         let contact_path = dir.path().join("oauth-contact");
         save_tokens(&token_path, &tokens()).unwrap();
         assert_eq!(
-            resolve_contact(None, &token_path, &contact_path)
+            resolve_contact(None, &token_path, &contact_path, "")
                 .unwrap()
                 .as_deref(),
             Some("someone@example.invalid")
@@ -1264,7 +1274,7 @@ mod tests {
         // Logging out deletes the token, but not the remembered contact.
         std::fs::remove_file(&token_path).unwrap();
         assert_eq!(
-            resolve_contact(None, &token_path, &contact_path)
+            resolve_contact(None, &token_path, &contact_path, "")
                 .unwrap()
                 .as_deref(),
             Some("someone@example.invalid")
@@ -1281,7 +1291,7 @@ mod tests {
         tokens.refresh_token = None;
         save_tokens(&token_path, &tokens).unwrap();
         assert_eq!(
-            resolve_contact(None, &token_path, &contact_path)
+            resolve_contact(None, &token_path, &contact_path, "")
                 .unwrap()
                 .as_deref(),
             Some("someone@example.invalid")
@@ -1298,7 +1308,8 @@ mod tests {
             resolve_contact(
                 Some("new@example.invalid".to_owned()),
                 &token_path,
-                &contact_path
+                &contact_path,
+                "default@example.invalid"
             )
             .unwrap()
             .as_deref(),
@@ -1311,6 +1322,50 @@ mod tests {
     }
 
     #[test]
+    fn the_saved_contact_wins_over_an_older_token_contact() {
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let contact_path = dir.path().join("oauth-contact");
+        save_tokens(&token_path, &tokens()).unwrap();
+        save_contact(&contact_path, "newer@example.invalid").unwrap();
+        assert_eq!(
+            resolve_contact(None, &token_path, &contact_path, "")
+                .unwrap()
+                .as_deref(),
+            Some("newer@example.invalid")
+        );
+    }
+
+    #[test]
+    fn the_built_in_contact_is_used_when_nothing_else_is_saved() {
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let contact_path = dir.path().join("oauth-contact");
+        assert_eq!(
+            resolve_contact(None, &token_path, &contact_path, DEFAULT_CONTACT)
+                .unwrap()
+                .as_deref(),
+            Some(DEFAULT_CONTACT)
+        );
+        // The compiled default is not persisted, so a new build can change it.
+        assert!(!contact_path.exists());
+    }
+
+    #[test]
+    fn the_saved_contact_wins_over_the_built_in_default() {
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let contact_path = dir.path().join("oauth-contact");
+        save_contact(&contact_path, "saved@example.invalid").unwrap();
+        assert_eq!(
+            resolve_contact(None, &token_path, &contact_path, DEFAULT_CONTACT)
+                .unwrap()
+                .as_deref(),
+            Some("saved@example.invalid")
+        );
+    }
+
+    #[test]
     fn no_contact_anywhere_returns_none_so_the_caller_can_prompt() {
         let dir = TempDir::new().unwrap();
         assert_eq!(
@@ -1318,6 +1373,7 @@ mod tests {
                 None,
                 &dir.path().join("ggg-oauth.json"),
                 &dir.path().join("oauth-contact"),
+                "",
             )
             .unwrap(),
             None
