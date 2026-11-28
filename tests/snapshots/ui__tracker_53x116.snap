@@ -68,7 +68,7 @@ expression: screen
 │ │ Reading: $$$  ·  1 remove-only hidden         │ │
 │ │ [Save]  [Clear all]                           │ │
 │ │ [Show remove-only]  [Close]                   │ │
-│ ╰ Click a tab · Save to sync ───────────────────╯ │
+│ ╰ Click a tab · Save · Esc closes ──────────────╯ │
 │                                                   │
 │                                                   │
 │                                                   │

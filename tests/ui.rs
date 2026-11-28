@@ -1359,7 +1359,7 @@ fn the_tracker_cap_is_ten_tabs() {
 }
 
 #[test]
-fn the_tracker_has_no_keyboard_shortcuts() {
+fn the_tracker_has_no_shortcuts_except_escape() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
     state.tracker = wealthytui::tabs::TabTracker::from_tabs(
@@ -1381,14 +1381,15 @@ fn the_tracker_has_no_keyboard_shortcuts() {
         KeyCode::Char('r'),
         KeyCode::Char('h'),
         KeyCode::Enter,
-        KeyCode::Esc,
         KeyCode::Char('q'),
     ] {
         key(&mut state, code);
     }
-    assert!(state.tracker_open, "the tracker stays open");
+    assert!(state.tracker_open, "only Esc closes the tracker");
     assert_eq!(state.tracker.tracked_count(), 0, "Space/x did nothing");
     assert!(!state.pending_tracker_save, "Enter did not save");
+    key(&mut state, KeyCode::Esc);
+    assert!(!state.tracker_open);
 }
 
 #[test]
@@ -1708,7 +1709,7 @@ fn the_league_picker_lists_leagues_and_selects_one() {
 }
 
 #[test]
-fn keyboard_does_not_close_the_league_picker() {
+fn escape_closes_the_league_picker_but_enter_does_not() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut state = state_for(Source::Mock);
     state.leagues = vec![wealthytui::providers::ggg::LeagueOption {
@@ -1719,13 +1720,17 @@ fn keyboard_does_not_close_the_league_picker() {
     state.league = "Standard".to_owned();
     state.tracker_open = true;
     state.league_picker_open = true;
-    wealthytui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     wealthytui::input::handle_key(
         &mut state,
         KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
     );
-    assert!(state.league_picker_open, "the picker is mouse-driven");
-    assert!(state.tracker_open);
+    assert!(state.league_picker_open, "Enter does not close the picker");
+    wealthytui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(!state.league_picker_open);
+    assert!(
+        state.tracker_open,
+        "the tracker stays open under the picker"
+    );
 }
 
 #[test]

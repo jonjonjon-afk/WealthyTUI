@@ -180,6 +180,10 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
     // Threshold and filter fields accept digits and backspace. Everything else in those popups is
     // mouse-driven.
     if state.settings_open {
+        if key.code == KeyCode::Esc {
+            crate::app::update(state, Action::ToggleSettings);
+            return false;
+        }
         let action = match key.code {
             KeyCode::Backspace => Some(Action::SettingsBackspace),
             KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
@@ -193,6 +197,10 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
     if state.filters_open {
+        if key.code == KeyCode::Esc {
+            crate::app::update(state, Action::ToggleFilters);
+            return false;
+        }
         let action = match key.code {
             KeyCode::Backspace => Some(Action::FilterMinBackspace),
             KeyCode::Char(character) if character.is_ascii_digit() || character == '.' => {
@@ -206,8 +214,15 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
-    // The tracker and league picker are fully mouse-driven.
+    // The tracker is mouse-driven apart from Esc, which closes the nested picker first.
     if state.tracker_open || state.league_picker_open {
+        if key.code == KeyCode::Esc {
+            if state.league_picker_open {
+                crate::app::update(state, Action::TrackerCloseLeaguePicker);
+            } else {
+                crate::app::update(state, Action::ToggleTabTracker);
+            }
+        }
         return false;
     }
 
@@ -972,5 +987,32 @@ mod tests {
         assert!(!handle_key(&mut vendor, key(KeyCode::Esc)));
         assert!(vendor.regex_open);
         assert!(!vendor.vendor_search_focused);
+    }
+
+    #[test]
+    fn escape_closes_filters_and_threshold_without_saving() {
+        let mut state = state();
+        state.filters_open = true;
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.filters_open);
+
+        state.price_threshold = Some(2.0);
+        state.settings_open = true;
+        state.settings_input = "5".to_owned();
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.settings_open);
+        assert_eq!(state.price_threshold, Some(2.0));
+    }
+
+    #[test]
+    fn escape_closes_the_league_picker_before_the_tracker() {
+        let mut state = state();
+        state.tracker_open = true;
+        state.league_picker_open = true;
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.league_picker_open);
+        assert!(state.tracker_open);
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.tracker_open);
     }
 }

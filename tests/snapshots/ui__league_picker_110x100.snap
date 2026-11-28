@@ -54,13 +54,13 @@ expression: screen
 │[x]   Uncut Suppor│           │ ▸ Hardcore                                   │           │     35c      139c│
 │[x]   Chromatic Or│           │   Covens                                     │           │    4.2c       81c│
 │[x]   The Three Dr│           │   Settlers                                   │           │    7.8c       16c│
-│[x]   Widowhail   │           ╰ Click a league to choose ────────────────────╯           │    0.6c      2.4c│
+│[x]   Widowhail   │           ╰ Click a league · Esc closes ─────────────────╯           │    0.6c      2.4c│
 │                  │                                                                      │                  │
 │                  │                                                                      │                  │
 │                  │ Nothing tracked = syncs read no tabs. Tick up to 10.                 │                  │
 │                  │ [Save]  [Clear all]                                                  │                  │
 │                  │ [Show remove-only]  [Close]                                          │                  │
-│                  ╰ Click a tab to tick it · Save starts a sync ─────────────────────────╯                  │
+│                  ╰ Click a tab to tick it · Save starts a sync · Esc closes ────────────╯                  │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
