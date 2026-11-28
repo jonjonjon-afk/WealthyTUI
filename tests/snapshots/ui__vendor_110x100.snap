@@ -26,58 +26,58 @@ expression: screen
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Vendor ────────────────────────────────────────────────────────────────────────────────────────────────╮─┐
 │[│  Tablets   Waystones  [Vendor] [Saved]                                                                 │ │
-│─│ Regex 111/250                                                                                   [Copy] │─│
-│[│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s:       [Clear] │d│
-│[│ (am|ri)" "y: \+|s: ri"                                                                                 │d│
-│[│                                                                                                        │d│
-│[│ Group [1]  2  [+ Add] [- Rm]                                                                           │d│
-│[│ Within  OR  [AND]                                                                                      │d│
-│[│ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                              │d│
-│[│ [Search: … ]                                                                                           │d│
-│[│  Conditions                                                                                            │d│
-│[│ ─ Item property ─                                                                                      │d│
-│[│ [x] Quality                       [ ] Sockets                       [ ] Attack speed                   │d│
-│[│ [ ] Cast speed                                                                                         │d│
-│[│ ─ Movement speed ─                                                                                     │d│
-│[│ [x] Movement speed 30%            [x] Movement speed 25%            [ ] Movement speed 20%             │d│
-│[│ [ ] Movement speed 15%            [ ] Movement speed 10%                                               │d│
-│[│ ─ Resistances ─                                                                                        │d│
-│[│ [x] Fire resistance               [x] Cold resistance               [ ] Lightning resistance           │d│
-│[│ [ ] Chaos resistance                                                                                   │d│
-│[│ ─ Item modifiers ─                                                                                     │d│
-│[│ [x] Physical damage               [ ] Spell damage                  [ ] Elemental damage               │c│
-│[│ [ ] Cold damage                   [ ] Fire damage                   [ ] Lightning damage               │c│
-│[│ [ ] Chaos damage                  [x] +# Spirit                     [ ] Increased rarity               │c│
-│[│ [ ] Maximum life                  [ ] Maximum mana                                                     │c│
-│[│ ─ Skill levels ─                                                                                       │c│
-│[│ [ ] +# skill levels               [ ] +# minion skills              [ ] +# melee skills                │c│
-│[│ [ ] +# spell skills               [ ] +# fire spell skills          [ ] +# cold spell skills           │c│
-│[│ [ ] +# lightning spell skills     [ ] +# chaos spell skills         [ ] +# physical spell skills       │c│
-│[│ [ ] +# projectile skills                                                                               │c│
-│[│ ─ Attributes ─                                                                                         │c│
-│ │ [ ] Strength                      [ ] Dexterity                     [ ] Intelligence                   │ │
-│ │ ─ Item rarity ─                                                                                        │ │
-│ │ [x] Rare                          [ ] Magic                         [ ] Normal                         │ │
-│ │ ─ Item class ─                                                                                         │ │
-│ │ [x] Amulets                       [x] Rings                         [ ] Belts                          │ │
-│ │ [ ] Daggers                       [ ] Wands                         [ ] One-hand maces                 │ │
-│ │ [ ] Sceptres                      [ ] Bows                          [ ] Staves                         │ │
-│ │ [ ] Two-hand maces                [ ] Quarterstaves                 [ ] Spears                         │ │
-│ │ [ ] Crossbows                     [ ] Talismans                     [ ] Gloves                         │ │
-│ │ [ ] Boots                         [ ] Body armours                  [ ] Helmets                        │ │
-│ │ [ ] Quivers                       [ ] Foci                          [ ] Shields                        │ │
-│ │ [ ] Bucklers                                                                                           │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
+│─│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────┐ │─│
+│[│ │111/250                                                                                       [Copy]│ │d│
+│[│ │"y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s:     [Clear]│ │d│
+│[│ │(am|ri)" "y: \+|s: ri"                                                                              │ │d│
+│[│ │                                                                                                    │ │d│
+│[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
+│[│ ┌ Vendor groups ─────────────────────────────────────────────────────────────────────────────────────┐ │d│
+│[│ │Group [1]  2  [+ Add] [- Rm]                                                                        │ │d│
+│[│ │Within  OR  [AND]                                                                                   │ │d│
+│[│ │iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                           │ │d│
+│[│ │[Search: … ]                                                                                        │ │d│
+│[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
+│[│ ┌ Conditions ────────────────────────────────────────────────────────────────────────────────────────┐ │d│
+│[│ │─ Item property ─                                                                                   │ │d│
+│[│ │[x] Quality                      [ ] Sockets                      [ ] Attack speed                  │ │d│
+│[│ │[ ] Cast speed                                                                                      │ │d│
+│[│ │─ Movement speed ─                                                                                  │ │d│
+│[│ │[x] Movement speed 30%           [x] Movement speed 25%           [ ] Movement speed 20%            │ │d│
+│[│ │[ ] Movement speed 15%           [ ] Movement speed 10%                                             │ │d│
+│[│ │─ Resistances ─                                                                                     │ │c│
+│[│ │[x] Fire resistance              [x] Cold resistance              [ ] Lightning resistance          │ │c│
+│[│ │[ ] Chaos resistance                                                                                │ │c│
+│[│ │─ Item modifiers ─                                                                                  │ │c│
+│[│ │[x] Physical damage              [ ] Spell damage                 [ ] Elemental damage              │ │c│
+│[│ │[ ] Cold damage                  [ ] Fire damage                  [ ] Lightning damage              │ │c│
+│[│ │[ ] Chaos damage                 [x] +# Spirit                    [ ] Increased rarity              │ │c│
+│[│ │[ ] Maximum life                 [ ] Maximum mana                                                   │ │c│
+│[│ │─ Skill levels ─                                                                                    │ │c│
+│[│ │[ ] +# skill levels              [ ] +# minion skills             [ ] +# melee skills               │ │c│
+│ │ │[ ] +# spell skills              [ ] +# fire spell skills         [ ] +# cold spell skills          │ │ │
+│ │ │[ ] +# lightning spell skills    [ ] +# chaos spell skills        [ ] +# physical spell skills      │ │ │
+│ │ │[ ] +# projectile skills                                                                            │ │ │
+│ │ │─ Attributes ─                                                                                      │ │ │
+│ │ │[ ] Strength                     [ ] Dexterity                    [ ] Intelligence                  │ │ │
+│ │ │─ Item rarity ─                                                                                     │ │ │
+│ │ │[x] Rare                         [ ] Magic                        [ ] Normal                        │ │ │
+│ │ │─ Item class ─                                                                                      │ │ │
+│ │ │[x] Amulets                      [x] Rings                        [ ] Belts                         │ │ │
+│ │ │[ ] Daggers                      [ ] Wands                        [ ] One-hand maces                │ │ │
+│ │ │[ ] Sceptres                     [ ] Bows                         [ ] Staves                        │ │ │
+│ │ │[ ] Two-hand maces               [ ] Quarterstaves                [ ] Spears                        │ │ │
+│ │ │[ ] Crossbows                    [ ] Talismans                    [ ] Gloves                        │ │ │
+│ │ │[ ] Boots                        [ ] Body armours                 [ ] Helmets                       │ │ │
+│ │ │[ ] Quivers                      [ ] Foci                         [ ] Shields                       │ │ │
+│ │ │[ ] Bucklers                                                                                        │ │ │
+│ │ │                                                                                                    │ │ │
+│ │ │                                                                                                    │ │ │
+│ │ │                                                                                                    │ │ │
+│ │ │                                                                                                    │ │ │
+│ │ │                                                                                                    │ │ │
+│ │ │                                                                                                    │ │ │
+│ │ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Group 1/2 · 14 conditions                                                                      [Close] │ │
 │ ╰ Click the regex to copy · / search ────────────────────────────────────────────────────────────────────╯ │
 │                                                                                                            │

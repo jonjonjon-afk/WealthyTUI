@@ -6,58 +6,58 @@ expression: screen
 │[Total]  Hourly                             ││[Divines]  Percentage                               │
 │ ╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────╮ │
 │5│  Tablets   Waystones  [Vendor] [Saved]                                                       │ │
-│S│ Regex 111/250                                                                         [Copy] │ │
-│5│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" [Clear] │ │
-│ │ "s: (am|ri)" "y: \+|s: ri"                                                                   │ │
-│ │                                                                                              │ │
-│ │ Group [1]  2  [+ Add] [- Rm]                                                                 │ │
-│ │ Within  OR  [AND]                                                                            │ │
-│ │ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                    │ │
-│5│ [Search: … ]                                                                                 │ │
-│ │  Conditions                                                                                  │ │
-└─│ ─ Item property ─                                                                            │─┘
-▸A│ [x] Quality                                   [ ] Sockets                                    │  
- U│ [ ] Attack speed                              [ ] Cast speed                                 │  
-[T│ ─ Movement speed ─                                                                           │] 
-[ │ [x] Movement speed 30%                        [x] Movement speed 25%                         │c]
-┌ │ [ ] Movement speed 20%                        [ ] Movement speed 15%                         │─┐
-│[│ [ ] Movement speed 10%                                                                       │ │
-│─│ ─ Resistances ─                                                                              │─│
-│[│ [x] Fire resistance                           [x] Cold resistance                            │d│
-│[│ [ ] Lightning resistance                      [ ] Chaos resistance                           │d│
-│[│ ─ Item modifiers ─                                                                           │d│
-│[│ [x] Physical damage                           [ ] Spell damage                               │d│
-│[│ [ ] Elemental damage                          [ ] Cold damage                                │d│
-│[│ [ ] Fire damage                               [ ] Lightning damage                           │d│
-│[│ [ ] Chaos damage                              [x] +# Spirit                                  │d│
-│[│ [ ] Increased rarity                          [ ] Maximum life                               │d│
-│[│ [ ] Maximum mana                                                                             │d│
-│[│ ─ Skill levels ─                                                                             │d│
-│[│ [ ] +# skill levels                           [ ] +# minion skills                           │d│
-│[│ [ ] +# melee skills                           [ ] +# spell skills                            │d│
-│[│ [ ] +# fire spell skills                      [ ] +# cold spell skills                       │d│
-│[│ [ ] +# lightning spell skills                 [ ] +# chaos spell skills                      │d│
-│[│ [ ] +# physical spell skills                  [ ] +# projectile skills                       │d│
-│[│ ─ Attributes ─                                                                               │d│
-│[│ [ ] Strength                                  [ ] Dexterity                                  │d│
-│[│ [ ] Intelligence                                                                             │d│
-│[│ ─ Item rarity ─                                                                              │c│
-│[│ [x] Rare                                      [ ] Magic                                      │c│
-│[│ [ ] Normal                                                                                   │c│
-│[│ ─ Item class ─                                                                               │c│
-│[│ [x] Amulets                                   [x] Rings                                      │c│
-│[│ [ ] Belts                                     [ ] Daggers                                    │c│
-│[│ [ ] Wands                                     [ ] One-hand maces                             │c│
-│[│ [ ] Sceptres                                  [ ] Bows                                       │c│
-│[│ [ ] Staves                                    [ ] Two-hand maces                             │c│
-│[│ [ ] Quarterstaves                             [ ] Spears                                     │c│
-│ │ [ ] Crossbows                                 [ ] Talismans                                  │ │
-│ │ [ ] Gloves                                    [ ] Boots                                      │ │
-│ │ [ ] Body armours                              [ ] Helmets                                    │ │
-│ │ [ ] Quivers                                   [ ] Foci                                       │ │
-│ │ [ ] Shields                                   [ ] Bucklers                                   │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
+│S│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────┐ │ │
+│5│ │111/250                                                                             [Copy]│ │ │
+│ │ │"y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o   [Clear]│ │ │
+│ │ │sp" "s: (am|ri)" "y: \+|s: ri"                                                            │ │ │
+│ │ │                                                                                          │ │ │
+│ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
+│ │ ┌ Vendor groups ───────────────────────────────────────────────────────────────────────────┐ │ │
+│5│ │Group [1]  2  [+ Add] [- Rm]                                                              │ │ │
+│ │ │Within  OR  [AND]                                                                         │ │ │
+└─│ │iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                 │ │─┘
+▸A│ │[Search: … ]                                                                              │ │  
+ U│ └──────────────────────────────────────────────────────────────────────────────────────────┘ │  
+[T│ ┌ Conditions ──────────────────────────────────────────────────────────────────────────────┐ │] 
+[ │ │─ Item property ─                                                                         │ │c]
+┌ │ │[x] Quality                                  [ ] Sockets                                  │ │─┐
+│[│ │[ ] Attack speed                             [ ] Cast speed                               │ │ │
+│─│ │─ Movement speed ─                                                                        │ │─│
+│[│ │[x] Movement speed 30%                       [x] Movement speed 25%                       │ │d│
+│[│ │[ ] Movement speed 20%                       [ ] Movement speed 15%                       │ │d│
+│[│ │[ ] Movement speed 10%                                                                    │ │d│
+│[│ │─ Resistances ─                                                                           │ │d│
+│[│ │[x] Fire resistance                          [x] Cold resistance                          │ │d│
+│[│ │[ ] Lightning resistance                     [ ] Chaos resistance                         │ │d│
+│[│ │─ Item modifiers ─                                                                        │ │d│
+│[│ │[x] Physical damage                          [ ] Spell damage                             │ │d│
+│[│ │[ ] Elemental damage                         [ ] Cold damage                              │ │d│
+│[│ │[ ] Fire damage                              [ ] Lightning damage                         │ │d│
+│[│ │[ ] Chaos damage                             [x] +# Spirit                                │ │d│
+│[│ │[ ] Increased rarity                         [ ] Maximum life                             │ │d│
+│[│ │[ ] Maximum mana                                                                          │ │d│
+│[│ │─ Skill levels ─                                                                          │ │d│
+│[│ │[ ] +# skill levels                          [ ] +# minion skills                         │ │d│
+│[│ │[ ] +# melee skills                          [ ] +# spell skills                          │ │d│
+│[│ │[ ] +# fire spell skills                     [ ] +# cold spell skills                     │ │d│
+│[│ │[ ] +# lightning spell skills                [ ] +# chaos spell skills                    │ │d│
+│[│ │[ ] +# physical spell skills                 [ ] +# projectile skills                     │ │c│
+│[│ │─ Attributes ─                                                                            │ │c│
+│[│ │[ ] Strength                                 [ ] Dexterity                                │ │c│
+│[│ │[ ] Intelligence                                                                          │ │c│
+│[│ │─ Item rarity ─                                                                           │ │c│
+│[│ │[x] Rare                                     [ ] Magic                                    │ │c│
+│[│ │[ ] Normal                                                                                │ │c│
+│[│ │─ Item class ─                                                                            │ │c│
+│[│ │[x] Amulets                                  [x] Rings                                    │ │c│
+│[│ │[ ] Belts                                    [ ] Daggers                                  │ │c│
+│ │ │[ ] Wands                                    [ ] One-hand maces                           │ │ │
+│ │ │[ ] Sceptres                                 [ ] Bows                                     │ │ │
+│ │ │[ ] Staves                                   [ ] Two-hand maces                           │ │ │
+│ │ │[ ] Quarterstaves                            [ ] Spears                                   │ │ │
+│ │ │[ ] Crossbows                                [ ] Talismans                                │ │ │
+│ │ │[ ] Gloves                                   [ ] Boots                                    │ │ │
+│ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Group 1/2 · 14 conditions                                                            [Close] │ │
 │ ╰ Click the regex to copy · / search ──────────────────────────────────────────────────────────╯ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘

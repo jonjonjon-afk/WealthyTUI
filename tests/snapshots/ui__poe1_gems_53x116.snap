@@ -34,58 +34,58 @@ expression: screen
  Essence Stash                                       
 [T╭ Gems · 3.30.0.4.3 ────────────────────────────╮  
 [ │  Vendor  [Gems]  Map mods  [Saved]        [⟳] │  
-[R│ Regex 57/250                           [Copy] │c]
-┌ │ "nel s|^sacrifice s" "level:          [Clear] │─┐
-│[│ ([5-9]|10)" "quality: \+20%"                  │ │
-│─│                                               │─│
-│[│ [Level] min [5]  max [10]                     │d│
-│[│ [Quality] min [20]  max [20]                  │d│
-│[│ [Skills] [Supports]   [All]  Awakened         │c│
-│[│ Use / to search; Esc leaves the field.        │c│
-│[│                                               │c│
-│[│                                               │c│
+[R│ ┌ Regex ────────────────────────────────────┐ │c]
+┌ │ │57/250                               [Copy]│ │─┐
+│[│ │"nel s|^sacrifice s" "level:        [Clear]│ │ │
+│─│ │([5-9]|10)" "quality: \+20%"               │ │─│
+│[│ │                                           │ │d│
+│[│ └───────────────────────────────────────────┘ │d│
+│[│ ┌ Gem filters ──────────────────────────────┐ │c│
+│[│ │[Level] min [5]  max [10]                  │ │c│
+│[│ │[Quality] min [20]  max [20]               │ │c│
+│[│ │[Skills] [Supports]   [All]  Awakened      │ │c│
+│[│ │Use / to search; Esc leaves the field.     │ │c│
+│[│ └───────────────────────────────────────────┘ │c│
 │[│ Search gems… (/)                              │c│
-│[│ Gems · 5 shown · 2 selected                   │c│
-│[│ [x] ● Divine Sentinel Support                 │c│
-│[│ [ ] ● Fireball                                │c│
-│[│ [ ] ● Awakened Added Lightning Damage Support │c│
-│[│ [ ] ● Firestorm                               │c│
-│[│ [x] ● Sacrifice Support                       │c│
-│[│                                               │c│
-│[│                                               │c│
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
+│[│ ┌ Gems ─────────────────────────────────────┐ │c│
+│[│ │[x] ● Divine Sentinel Support              │ │c│
+│[│ │[ ] ● Fireball                             │ │c│
+│[│ │[ ] ● Awakened Added Lightning Damage Supp…│ │c│
+│[│ │[ ] ● Firestorm                            │ │c│
+│[│ │[x] ● Sacrifice Support                    │ │c│
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ └───────────────────────────────────────────┘ │ │
 │ │ 5 visible · 2 selected · wheel scroll [Close] │ │
 │ ╰ Click a gem to select it · / search · wheel sc╯ │
 │                                                   │

@@ -89,7 +89,7 @@ def main() -> int:
     assert "(\\w[ -]){5}\\w" in joined, "vendor socket fragment missing"
     save("vendor-selected", selected)
 
-    y, line = find_line(selected, "Regex ")
+    y, line = find_line(selected, "[Copy]")
     click(line.index("[Copy]") + 2, y)
     copied = capture()
     assert any("Copied vendor regex" in line for line in copied), "vendor copy missing"
@@ -110,7 +110,7 @@ def main() -> int:
     assert "level:" in "\n".join(selected), "gem level filter missing"
     save("gems-selected", selected)
 
-    y, line = find_line(selected, "Regex ")
+    y, line = find_line(selected, "[Copy]")
     click(line.index("[Copy]") + 2, y)
     copied = capture()
     assert any("Copied gem regex" in line for line in copied), "gem copy missing"
@@ -135,7 +135,7 @@ def main() -> int:
     assert "ied p" in "\n".join(selected), "map mod fragment missing"
     save("maps-selected", selected)
 
-    y, line = find_line(selected, "Regex ")
+    y, line = find_line(selected, "[Copy]")
     click(line.index("[Copy]") + 2, y)
     copied = capture()
     assert any("Copied map mod regex" in line for line in copied), "map copy missing"

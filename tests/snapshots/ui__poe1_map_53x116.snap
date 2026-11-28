@@ -34,58 +34,58 @@ expression: screen
  Essence Stash                                       
 [T╭ Map mods · 3.30.0.4.3 ────────────────────────╮  
 [ │  Vendor   Gems  [Map mods] [Saved]        [⟳] │  
-[R│ Regex 79/250                           [Copy] │c]
-┌ │ "!urie" "ied p" "as d.*([89].|\d..)%" [Clear] │─┐
-│[│ "ty \(Quantity\):.*([5-9].|\d..)%"            │ │
-│─│ "y: m"                                        │─│
-│[│ Quantity [80]  Pack size [ ]                  │d│
-│[│ Maps [ ]  Rarity [ ]                          │d│
-│[│ Currency [ ]  Threads [ ]                     │c│
-│[│ Divination [ ]                                │c│
-│[│ Quality [50]  Pack size [ ]                   │c│
-│[│ Rarity [ ]  Currency [ ]                      │c│
-│[│ Divination [ ]  Threads [ ]                   │c│
-│[│  Optimize quantity                            │c│
-│[│  Optimize pack size                           │c│
-│[│  Any yield                                    │c│
-│[│  Optimize quality                             │c│
-│[│ [Any quality]                                 │c│
-│[│  Normal  [Magic]  Rare                        │c│
-│[│ [Rarity include]  Corrupted                   │c│
-│[│ [Corrupted include]  Unidentified             │c│
-│ │  Unidentified include                         │ │
-│ │  Filter map types  [Nightmare mods]           │ │
-│ │ [Shaper] [Elder] [Conqueror]                  │ │
-│ │ [Originator] [Blighted] [Blight-ravaged]      │ │
-│ │  Shaper inc   Elder inc                       │ │
-│ │  Conqueror inc   Originator inc               │ │
-│ │  Blighted inc   Blight-ravaged inc            │ │
+[R│ ┌ Regex ────────────────────────────────────┐ │c]
+┌ │ │79/250                               [Copy]│ │─┐
+│[│ │"!urie" "ied p" "as                 [Clear]│ │ │
+│─│ │d.*([89].|\d..)%" "ty                      │ │─│
+│[│ │\(Quantity\):.*([5-9].|\d..)%" "y:         │ │d│
+│[│ └───────────────────────────────────────────┘ │d│
+│[│ ┌ Map filters ──────────────────────────────┐ │c│
+│[│ │Quantity [80]  Pack size [ ]               │ │c│
+│[│ │Maps [ ]  Rarity [ ]                       │ │c│
+│[│ │Currency [ ]  Threads [ ]                  │ │c│
+│[│ │Divination [ ]                             │ │c│
+│[│ │Quality [50]  Pack size [ ]                │ │c│
+│[│ │Rarity [ ]  Currency [ ]                   │ │c│
+│[│ │Divination [ ]  Threads [ ]                │ │c│
+│[│ │ Optimize quantity                         │ │c│
+│[│ │ Optimize pack size                        │ │c│
+│[│ │ Any yield                                 │ │c│
+│[│ │ Optimize quality                          │ │c│
+│[│ │[Any quality]                              │ │c│
+│ │ │ Normal  [Magic]  Rare                     │ │ │
+│ │ │[Rarity include]  Corrupted                │ │ │
+│ │ │[Corrupted include]  Unidentified          │ │ │
+│ │ │ Unidentified include                      │ │ │
+│ │ │ Filter map types  [Nightmare mods]        │ │ │
+│ │ │[Shaper] [Elder] [Conqueror]               │ │ │
+│ │ │[Originator] [Blighted] [Blight-ravaged]   │ │ │
+│ │ │ Shaper inc   Elder inc                    │ │ │
+│ │ │ Conqueror inc   Originator inc            │ │ │
+│ │ │ Blighted inc   Blight-ravaged inc         │ │ │
+│ │ └───────────────────────────────────────────┘ │ │
 │ │ Search map mods… (/)                          │ │
-│ │ I don't want these ·…  I want these · 5       │ │
-│ │ [ ]Map Boss is accom…  [x]Area contains a b…  │ │
-│ │ [ ]Monsters in a pack  [ ]Area contains man…  │ │
-│ │ [ ]Monsters deal ext…  [ ]Monsters deal ext…  │ │
-│ │ [x]Area contains man…  [ ]Monsters in a pack  │ │
-│ │ [ ]Area contains a b…  [ ]Map Boss is accom…  │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
+│ │ ┌ Map modifiers ────────────────────────────┐ │ │
+│ │ │I don't want these …  I want these · 5     │ │ │
+│ │ │[ ]Map Boss is acco…  [x]Area contains a … │ │ │
+│ │ │[ ]Monsters in a pa…  [ ]Area contains ma… │ │ │
+│ │ │[ ]Monsters deal ex…  [ ]Monsters deal ex… │ │ │
+│ │ │[x]Area contains ma…  [ ]Monsters in a pa… │ │ │
+│ │ │[ ]Area contains a …  [ ]Map Boss is acco… │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ │                                           │ │ │
+│ │ └───────────────────────────────────────────┘ │ │
 │ │ 1 bad · 1 good selected · 5 mods · wh [Close] │ │
 │ ╰ Click a mod for the bad or good column · / sea╯ │
 │                                                   │

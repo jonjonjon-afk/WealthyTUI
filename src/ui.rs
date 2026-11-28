@@ -255,20 +255,24 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
         return RegexScrollBounds::default();
     }
     let wide = inner.width >= 80;
-    let tablet_controls = if wide { 4 } else { 6 };
+    let rows_for = |fixed: u16| inner.height.saturating_sub(fixed) as usize;
+    let tablet_controls = if wide { 5 } else { 6 };
     let tablet_search = if wide { 2 } else { 3 };
-    let tablet_rows = list_body_rows(inner, 1 + 4 + tablet_controls + tablet_search + 1);
-    let waystone_controls = if wide { 7 } else { 9 };
-    let waystone_rows = list_body_rows(inner, 1 + 4 + waystone_controls + 1);
-    let vendor_controls = if wide { 4 } else { 5 };
-    let vendor_rows = list_body_rows(inner, 1 + 4 + vendor_controls + 1);
+    // tabs + output panel + controls panel + search + footer + list border
+    let tablet_rows = rows_for(1 + 6 + tablet_controls + tablet_search + 1 + 2);
+    let waystone_controls = if wide { 9 } else { 11 };
+    // ... + list border + inner column header
+    let waystone_rows = rows_for(1 + 6 + waystone_controls + 1 + 2 + 1);
+    let vendor_controls = if wide { 6 } else { 7 };
+    let vendor_rows = rows_for(1 + 6 + vendor_controls + 1 + 2);
     let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();
-    let poe1_gems_controls = if wide { 4 } else { 6 };
-    let poe1_gems_rows = list_body_rows(inner, 1 + 4 + poe1_gems_controls + 1 + 1);
+    let poe1_gems_controls = if wide { 5 } else { 6 };
+    // ... + search + footer + list border
+    let poe1_gems_rows = rows_for(1 + 6 + poe1_gems_controls + 1 + 1 + 2);
     let poe1_gems_columns = poe1_gem_columns(inner.width);
-    let poe1_maps_controls = if wide { 10 } else { 22 };
-    let poe1_maps_rows = list_body_rows(inner, 1 + 4 + poe1_maps_controls + 1 + 1);
-    let poe1_vendor_rows = inner.height.saturating_sub(7) as usize;
+    let poe1_maps_controls = if wide { 11 } else { 24 };
+    let poe1_maps_rows = rows_for(1 + 6 + poe1_maps_controls + 1 + 1 + 2 + 1);
+    let poe1_vendor_rows = rows_for(1 + 6 + 1 + 1 + 2);
     RegexScrollBounds {
         tablet_rows,
         waystone_rows,
@@ -279,11 +283,6 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
         poe1_maps_rows,
         poe1_vendor_rows,
     }
-}
-
-fn list_body_rows(inner: Rect, fixed_height: u16) -> usize {
-    // Subtract the fixed rows and the one-line column header.
-    inner.height.saturating_sub(fixed_height).saturating_sub(1) as usize
 }
 
 fn vendor_columns(width: u16) -> usize {
@@ -2929,10 +2928,10 @@ fn render_waystones(
     };
 
     let wide = inner.width >= 80;
-    let controls_height = if wide { 7 } else { 9 };
+    let controls_height = if wide { 9 } else { 11 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(4),
+        Constraint::Length(6),
         Constraint::Length(controls_height),
         Constraint::Min(4),
         Constraint::Length(1),
@@ -2952,7 +2951,7 @@ fn render_waystones(
     );
 
     // Controls.
-    let controls = chunks[2];
+    let controls = regex_panel(frame, chunks[2], "Waystone filters");
     let x = controls.x;
     let mut y = controls.y;
     let width = controls.width;
@@ -3190,7 +3189,7 @@ fn render_waystones(
     hits.push(search_rect, Action::WaystoneFocusSearch);
 
     // List.
-    let list_area = chunks[3];
+    let list_area = regex_panel(frame, chunks[3], "Waystone modifiers");
     let rows = catalog.visible(&state.waystone_search, None);
     let header = format!(
         "    Value     Modifier                                      {}",
@@ -3466,10 +3465,10 @@ fn render_vendor(
     hits.push(close, Action::RegexClose);
 
     let wide = inner.width >= 80;
-    let controls_height = if wide { 4 } else { 5 };
+    let controls_height = if wide { 6 } else { 7 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(4),
+        Constraint::Length(6),
         Constraint::Length(controls_height),
         Constraint::Min(4),
         Constraint::Length(1),
@@ -3489,7 +3488,7 @@ fn render_vendor(
     );
 
     // Group selector and condition.
-    let controls = chunks[2];
+    let controls = regex_panel(frame, chunks[2], "Vendor groups");
     let x = controls.x;
     let mut y = controls.y;
     let width = controls.width;
@@ -3617,17 +3616,7 @@ fn render_vendor(
     hits.push(search_rect, Action::VendorFocusSearch);
 
     // Condition list.
-    let list_area = chunks[3];
-    frame.render_widget(
-        Paragraph::new(" Conditions").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(list_area.x, list_area.y, list_area.width, 1),
-    );
-    let body = Rect::new(
-        list_area.x,
-        list_area.y + 1,
-        list_area.width,
-        list_area.height.saturating_sub(1),
-    );
+    let body = regex_panel(frame, chunks[3], "Conditions");
     hits.push(body, Action::VendorScrollTarget);
     let columns = vendor_columns(body.width);
     let rows = vendor_rows_at(columns, &state.vendor_search);
@@ -3837,11 +3826,11 @@ fn render_tablets(
     };
 
     let wide = inner.width >= 80;
-    let controls_height = if wide { 4 } else { 6 };
+    let controls_height = if wide { 5 } else { 6 };
     let search_height = if wide { 2 } else { 3 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(4),
+        Constraint::Length(6),
         Constraint::Length(controls_height),
         Constraint::Length(search_height),
         Constraint::Min(4),
@@ -3860,7 +3849,7 @@ fn render_tablets(
     );
 
     // Controls: rarity, tablet type, uses, match mode and clear.
-    let controls = chunks[2];
+    let controls = regex_panel(frame, chunks[2], "Tablet filters");
     let mut y = controls.y;
     let x = controls.x;
     let width = controls.width;
@@ -4079,21 +4068,11 @@ fn render_tablets(
     }
 
     // The modifier list.
-    let list_area = chunks[4];
+    let body = regex_panel(frame, chunks[4], "Modifiers");
     let rows = catalog.visible_for(
         &state.tablet_search,
         state.tablet_tag.as_deref(),
         state.tablet_builder.types,
-    );
-    frame.render_widget(
-        Paragraph::new("    Modifier").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(list_area.x, list_area.y, list_area.width, 1),
-    );
-    let body = Rect::new(
-        list_area.x,
-        list_area.y + 1,
-        list_area.width,
-        list_area.height.saturating_sub(1),
     );
     hits.push(body, Action::TabletScrollTarget);
     if rows.is_empty() {
@@ -4301,6 +4280,21 @@ fn regex_popup_shell(
 }
 
 /// The output row shared by the PoE 1 pages.
+/// A bordered section inside the regex popup, matching the main window's panel language.
+fn regex_panel(frame: &mut Frame<'_>, area: Rect, title: &str) -> Rect {
+    let block = Block::bordered()
+        .title(format!(" {title} "))
+        .border_style(Style::default().fg(Color::DarkGray))
+        .title_style(
+            Style::default()
+                .fg(crate::theme::MUTED)
+                .add_modifier(Modifier::BOLD),
+        );
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    inner
+}
+
 fn render_regex_output(
     hits: &mut HitRegistry<Action>,
     frame: &mut Frame<'_>,
@@ -4309,11 +4303,11 @@ fn render_regex_output(
     empty_hint: &str,
     clear: Action,
 ) {
+    let inner = regex_panel(frame, area, "Regex");
+    if inner.width < 12 || inner.height < 2 {
+        return;
+    }
     let length = regex.chars().count();
-    frame.render_widget(
-        Paragraph::new("Regex").style(crate::theme::panel_title("Regex")),
-        Rect::new(area.x, area.y, 5, 1),
-    );
     let length_style = if length > MAX_REGEX_LEN {
         Style::default()
             .fg(crate::theme::DANGER)
@@ -4325,22 +4319,22 @@ fn render_regex_output(
     };
     frame.render_widget(
         Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
-        Rect::new(area.x + 6, area.y, 10, 1),
+        Rect::new(inner.x, inner.y, 10, 1),
     );
     let copy = crate::theme::button(
         frame,
-        area,
-        area.x + area.width.saturating_sub(6),
-        area.y,
+        inner,
+        inner.x + inner.width.saturating_sub(6),
+        inner.y,
         "[Copy]",
     );
     hits.push(copy, Action::RegexCopy);
     // Reserve the right eight columns for the Clear button below Copy.
     let regex_area = Rect::new(
-        area.x,
-        area.y + 1,
-        area.width.saturating_sub(8),
-        area.height.saturating_sub(1),
+        inner.x,
+        inner.y + 1,
+        inner.width.saturating_sub(8),
+        inner.height.saturating_sub(1),
     );
     let regex_style = if regex.is_empty() {
         Style::default().fg(crate::theme::MUTED)
@@ -4360,12 +4354,12 @@ fn render_regex_output(
         regex_area,
     );
     hits.push(regex_area, Action::RegexCopy);
-    if area.width >= 8 && area.height >= 2 {
+    if inner.width >= 8 && inner.height >= 2 {
         let clear_rect = crate::theme::button(
             frame,
-            area,
-            area.x + area.width.saturating_sub(7),
-            area.y + 1,
+            inner,
+            inner.x + inner.width.saturating_sub(7),
+            inner.y + 1,
             "[Clear]",
         );
         hits.push(clear_rect, clear);
@@ -4592,7 +4586,7 @@ fn render_poe1_vendor(
     };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(4),
+        Constraint::Length(6),
         Constraint::Min(6),
         Constraint::Length(1),
         Constraint::Length(1),
@@ -4609,7 +4603,7 @@ fn render_poe1_vendor(
         Action::Poe1Clear,
     );
 
-    let body = chunks[2];
+    let body = regex_panel(frame, chunks[2], "Vendor conditions");
     hits.push(body, Action::Poe1VendorScrollTarget);
     let columns = if inner.width >= 80 {
         3
@@ -4755,10 +4749,10 @@ fn render_poe1_gems(
         return;
     };
     let wide = inner.width >= 80;
-    let controls_height = if wide { 4 } else { 6 };
+    let controls_height = if wide { 5 } else { 6 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(4),
+        Constraint::Length(6),
         Constraint::Length(controls_height),
         Constraint::Length(1),
         Constraint::Min(4),
@@ -4776,7 +4770,7 @@ fn render_poe1_gems(
         Action::Poe1Clear,
     );
 
-    let controls = chunks[2];
+    let controls = regex_panel(frame, chunks[2], "Gem filters");
     let mut y = controls.y;
     let builder = &state.poe1_gems_builder;
     render_toggle_row(
@@ -4914,27 +4908,15 @@ fn render_poe1_gems(
     hits.push(search, Action::Poe1FocusGemsSearch);
 
     // List.
-    let list = chunks[4];
+    let list = regex_panel(frame, chunks[4], "Gems");
     hits.push(list, Action::Poe1GemsScrollTarget);
     let visible = state.visible_poe1_gems();
     let selected = state.poe1_gems_builder.selected.len();
-    frame.render_widget(
-        Paragraph::new(Span::styled(
-            truncate_display(
-                &format!("Gems · {} shown · {} selected", visible.len(), selected),
-                list.width as usize,
-            ),
-            Style::default()
-                .fg(crate::theme::MUTED)
-                .add_modifier(Modifier::BOLD),
-        )),
-        Rect::new(list.x, list.y, list.width, 1),
-    );
     // Two columns use the popup's empty horizontal space; narrow terminals fall back to one.
     let columns = poe1_gem_columns(list.width);
     let gap = 2;
     let col_width = list.width.saturating_sub(gap * (columns - 1) as u16) / columns as u16;
-    let rows = list.height.saturating_sub(1) as usize;
+    let rows = list.height as usize;
     let icons_shown = icons.show_column();
     let icon_size = IconSize::row();
     if icons_shown {
@@ -4950,7 +4932,7 @@ fn render_poe1_gems(
                 break;
             };
             let x = list.x + column as u16 * (col_width + gap);
-            let y = list.y + 1 + row as u16;
+            let y = list.y + row as u16;
             if y >= list.y + list.height {
                 break;
             }
@@ -5064,10 +5046,10 @@ fn render_poe1_maps(
         return;
     };
     let wide = inner.width >= 80;
-    let controls_height = if wide { 10 } else { 22 };
+    let controls_height = if wide { 11 } else { 24 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(4),
+        Constraint::Length(6),
         Constraint::Length(controls_height),
         Constraint::Length(1),
         Constraint::Min(4),
@@ -5085,7 +5067,7 @@ fn render_poe1_maps(
         Action::Poe1Clear,
     );
 
-    let controls = chunks[2];
+    let controls = regex_panel(frame, chunks[2], "Map filters");
     let builder = &state.poe1_map_builder;
     let mut y = controls.y;
     if wide {
@@ -5456,7 +5438,7 @@ fn render_poe1_maps(
     hits.push(search, Action::Poe1FocusMapsSearch);
 
     // Two mod columns.
-    let list = chunks[4];
+    let list = regex_panel(frame, chunks[4], "Map modifiers");
     let gap = 2;
     let col_width = list.width.saturating_sub(gap) / 2;
     let bad_area = Rect::new(list.x, list.y, col_width, list.height);

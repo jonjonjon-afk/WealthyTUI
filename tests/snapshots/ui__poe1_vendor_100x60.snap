@@ -6,57 +6,57 @@ expression: screen
 │[Total]  Hourly                             ││[Divines]  Percentage                               │
 │ ╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────╮ │
 │1│ [Vendor]  Gems   Map mods  [Saved]                                                           │ │
-│S│ Regex 54/250                                                                          [Copy] │ │
-│1│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                               [Clear] │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │ ≡ 3-link colours               ≡ Any coloured links           Weapon bases                   │ │
-│ │ [x] ●─●─● r-r-r                [ ] ●─● 2C                     [ ] Sceptre                    │ │
-│ │ [ ] ●─●─● g-g-g                [ ] ●─●─● 3C                   [ ] Mace                       │ │
-│1│ [ ] ●─●─● b-b-b                [ ] ●─●─●─● 4C                 [x] Axe                        │ │
-│ │ [ ] ●─●─○ r-r-*                [ ] ●─●─●─●─● 5C               [ ] Sword                      │ │
-└─│ [ ] ●─●─○ g-g-*                [ ] ●─●─●─●─●─● 6C             [ ] Bow                        │─┘
-▸A│ [ ] ●─●─○ b-b-*                ≡ Any links                    [ ] Claw                       │  
- G│ [x] ●─●─● r-r-g                [ ] ●─● 2L                     [ ] Dagger                     │  
-[T│ [ ] ●─●─● r-r-b                [ ] ●─●─● 3L                   [ ] Staff                      │  
-[ │ [ ] ●─●─● g-g-r                [ ] ●─●─●─● 4L                 [ ] Wand                       │c]
-┌ │ [ ] ●─●─● g-g-b                [ ] ●─●─●─●─● 5L               [ ] Shield                     │─┐
-│[│ [ ] ●─●─● b-b-r                [ ] ●─●─●─●─●─● 6L             Damage                         │ │
-│─│ [ ] ●─●─● b-b-g                [x] ● ● ● ● ● ● Any 6 sockets  [ ] Physical damage            │─│
-│[│ [ ] ●─●─● r-g-b                ◉ Specific colours             [ ] Fire damage over time      │d│
-│[│ [ ] ●─○─○ r-*-*                [ ] ◉ Specific socket colours  [ ] Cold damage over time      │d│
-│[│ [ ] ●─○─○ g-*-*                Movement speed                 [ ] Chaos damage over time     │c│
-│[│ [ ] ●─○─○ b-*-*                [x] Movement speed 10%                                        │c│
-│[│ ≡ 2-link colours               [ ] Movement speed 15%                                        │c│
-│[│ [ ] ●─● r-r                    Gem levels                                                    │c│
-│[│ [ ] ●─● g-g                    [x] +1 lightning gems                                         │c│
-│[│ [ ] ●─● b-b                    [ ] +1 fire gems                                              │c│
-│[│ [ ] ●─● r-b                    [ ] +1 cold gems                                              │c│
-│[│ [ ] ●─● g-r                    [ ] +1 physical gems                                          │c│
-│[│ [ ] ●─● b-g                    [ ] +1 chaos gems                                             │c│
-│[│                                [ ] +1 any gems                                               │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
-│ │                                                                                              │ │
+│S│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────┐ │ │
+│1│ │54/250                                                                              [Copy]│ │ │
+│ │ │"(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                             [Clear]│ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
+│ │ ┌ Vendor conditions ───────────────────────────────────────────────────────────────────────┐ │ │
+│1│ │≡ 3-link colours              ≡ Any coloured links          Weapon bases                  │ │ │
+│ │ │[x] ●─●─● r-r-r               [ ] ●─● 2C                    [ ] Sceptre                   │ │ │
+└─│ │[ ] ●─●─● g-g-g               [ ] ●─●─● 3C                  [ ] Mace                      │ │─┘
+▸A│ │[ ] ●─●─● b-b-b               [ ] ●─●─●─● 4C                [x] Axe                       │ │  
+ G│ │[ ] ●─●─○ r-r-*               [ ] ●─●─●─●─● 5C              [ ] Sword                     │ │  
+[T│ │[ ] ●─●─○ g-g-*               [ ] ●─●─●─●─●─● 6C            [ ] Bow                       │ │  
+[ │ │[ ] ●─●─○ b-b-*               ≡ Any links                   [ ] Claw                      │ │c]
+┌ │ │[x] ●─●─● r-r-g               [ ] ●─● 2L                    [ ] Dagger                    │ │─┐
+│[│ │[ ] ●─●─● r-r-b               [ ] ●─●─● 3L                  [ ] Staff                     │ │ │
+│─│ │[ ] ●─●─● g-g-r               [ ] ●─●─●─● 4L                [ ] Wand                      │ │─│
+│[│ │[ ] ●─●─● g-g-b               [ ] ●─●─●─●─● 5L              [ ] Shield                    │ │d│
+│[│ │[ ] ●─●─● b-b-r               [ ] ●─●─●─●─●─● 6L            Damage                        │ │d│
+│[│ │[ ] ●─●─● b-b-g               [x] ● ● ● ● ● ● Any 6 socket  [ ] Physical damage           │ │c│
+│[│ │[ ] ●─●─● r-g-b               ◉ Specific colours            [ ] Fire damage over time     │ │c│
+│[│ │[ ] ●─○─○ r-*-*               [ ] ◉ Specific socket colour  [ ] Cold damage over time     │ │c│
+│[│ │[ ] ●─○─○ g-*-*               Movement speed                [ ] Chaos damage over time    │ │c│
+│[│ │[ ] ●─○─○ b-*-*               [x] Movement speed 10%                                      │ │c│
+│[│ │≡ 2-link colours              [ ] Movement speed 15%                                      │ │c│
+│[│ │[ ] ●─● r-r                   Gem levels                                                  │ │c│
+│[│ │[ ] ●─● g-g                   [x] +1 lightning gems                                       │ │c│
+│[│ │[ ] ●─● b-b                   [ ] +1 fire gems                                            │ │c│
+│[│ │[ ] ●─● r-b                   [ ] +1 cold gems                                            │ │c│
+│[│ │[ ] ●─● g-r                   [ ] +1 physical gems                                        │ │c│
+│[│ │[ ] ●─● b-g                   [ ] +1 chaos gems                                           │ │c│
+│[│ │                              [ ] +1 any gems                                             │ │c│
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ │                                                                                          │ │ │
+│ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Enable 'Specific socket colours' to set r/g/b counts                                         │ │
 │ │ 6 conditions selected · wheel scrolls the columns                                    [Close] │ │
 │ ╰ Click a condition to toggle it · wheel scrolls the columns ──────────────────────────────────╯ │
