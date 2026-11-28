@@ -22,7 +22,8 @@ SQLite, so your progress stays on your machine.
 - **Loot breakdown** — category tiles with images (or coloured glyphs), hover labels and a divines/percentage toggle.
 - **Sortable item table** — search, filter, exclude rows, copy item names and see tab colours.
 - **Price-history popup** — right-click an item for its poe.ninja daily price chart and volume bars.
-- **PoE 2 regex builder** — Tablets, Waystones and Vendor modes modelled on poe2.re. Tablets and Waystones use cached data with a manual `[Refresh]`; Vendor is code-only. No trade, price or league clutter.
+- **Regex builder for PoE 1 and PoE 2** — PoE 2 has Tablets, Waystones and Vendor; PoE 1 has Vendor, Gems and Map mods. Cached data with a manual `[Refresh]`, gem icons, and no trade/price/league clutter.
+- **Named saved regexes** — save the current regex under a name, then copy or delete it from the `[Saved]` list. Lists are separate for PoE 1 and PoE 2 and persist in SQLite.
 - **Local history** — every sync is stored in SQLite with the item quantities and prices at that time.
 - **Hourly progress** — quantity-based gains, so market moves do not look like farming.
 
@@ -30,8 +31,8 @@ SQLite, so your progress stays on your machine.
 
 - Rust (stable) and Cargo.
 - A Path of Exile 1 account.
-- A terminal with graphics-protocol support for item icons — Kitty, WezTerm, Ghostty, iTerm2, or a
-  terminal that advertises Sixel support. Without one the app still works and shows coloured glyphs
+- A terminal with graphics-protocol support for item and gem icons — Kitty, WezTerm, Ghostty,
+  iTerm2, or a terminal that advertises Sixel support. Without one the app still works and shows coloured glyphs
   instead; see [Terminal images and icons](#terminal-images-and-icons).
 - PoE2 stashes are not exposed by the official API yet (HTTP 404 as of 2026-11-28). The client is
   wired for the `poe2` realm and will use it automatically when GGG enables it; until then use the
@@ -39,20 +40,34 @@ SQLite, so your progress stays on your machine.
 
 ## Regex data and offline use
 
-The `[Regex]` popup loads the tablet and waystone modifier data once and then works from its local
-cache; use the `[Refresh]` button to update it. Vendor mode needs no data at all.
+The `[Regex]` popup loads its modifier catalogs once and then works from the local cache. Use
+`[Refresh]` to update them. Vendor pages need no data at all.
 
-For a fully offline install, download the two JSON files once and point `--regex-data` at the folder:
+| Game | Pages | Cached data |
+|---|---|---|
+| PoE 2 | Tablets, Waystones, Vendor | `tablet/Generated.Tablet.ENGLISH.min.json`, `waystone/Generated.Waystone.ENGLISH.min.json` |
+| PoE 1 | Vendor, Gems, Map mods | `gems/Generated.Gems.ENGLISH.min.json`, `mapmods/Generated.Map.ENGLISH.min.json` |
+
+For a fully offline install, download those JSON files once and point `--regex-data` at a folder:
 
 ```bash
-mkdir -p ~/.local/share/wealthytui/regex-data
-# save the files as tablet.json and waystone.json
-wealthytui --regex-data ~/.local/share/wealthytui/regex-data
+# PoE 1
+mkdir -p ~/.local/share/wealthytui/regex-data/poe1
+# save the files as poe1/gems.json and poe1/maps.json
+wealthytui --game poe1 --regex-data ~/.local/share/wealthytui/regex-data
+
+# PoE 2
+mkdir -p ~/.local/share/wealthytui/regex-data/poe2
+# save the files as poe2/tablet.json and poe2/waystone.json
+wealthytui --game poe2 --regex-data ~/.local/share/wealthytui/regex-data
 ```
 
-The folder variants `Generated.Tablet.ENGLISH.min.json` and
-`Generated.Waystone.ENGLISH.min.json` are accepted too. poe.re is AGPL-3.0, so its generated data is
-never committed to this MIT repository.
+The original `Generated.*.ENGLISH.min.json` names and the older flat `tablet.json`/`waystone.json`
+layout are accepted too.
+
+poe.re is AGPL-3.0, so its generated data is never committed to this MIT repository. Gem icons use a
+name → official `web.poecdn.com` art-path map in `assets/gem_icons.json`; the images themselves are
+fetched on first view and cached under `<data>/cache/icons`, never vendored.
 
 ## Terminal images and icons
 
@@ -150,6 +165,23 @@ sync is only a few requests.
 Click `[Threshold]` to set a minimum stack value in chaos. After prices load, items below that value
 are skipped in the next snapshot. Leave it blank to include everything.
 
+### Regex builder
+
+Click `[Regex]` in the toolbar to open the builder for the active game:
+
+- **PoE 2:** Tablets, Waystones, Vendor.
+- **PoE 1:** Vendor, Gems, Map mods.
+
+Click the generated string or `[Copy]` to copy it. `[Clear]` sits directly under `[Copy]` and resets
+the active page only. `[Refresh]` updates the catalogs; Vendor pages need no data.
+
+`[Saved]` sits next to the last tab. `[Save current]` asks for a name and stores the current regex in
+SQLite, scoped to the active game. Saved rows have `[Copy]` and `[Del]`. The PoE 1 and PoE 2 lists are
+completely separate.
+
+Gem rows use the gem's official icon when the terminal supports images. Icons are fetched once and
+cached; in tmux or with `--no-icons` they fall back to coloured glyphs.
+
 ### Price history
 
 Right-click any item row for its poe.ninja market history. The popup shows the exchange rate and
@@ -178,6 +210,8 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
   daily line chart and volume bars. Close it by clicking outside, clicking `[Close]`, or pressing
   `Esc`; no other key acts while it is open.
 - Click `[Filters]`, `[Threshold]`, `[Track …]`, `[⟳ Sync]` and the chart/breakdown toggles.
+- In `[Regex]`, click a condition/gem/mod or the generated string to copy; `[Saved]` stores named
+  regexes, and `[Clear]` under `[Copy]` resets the active page.
 - Click tracker rows, `[Save]`, `[Clear all]`, `[Show remove-only]` and `[Close]`.
 - Wheel over the item table, tracker list, league picker or chart.
 - Hover breakdown icons and chart columns for a readout. Both the wealth chart and the price-history chart show a tooltip that follows the cursor horizontally and vertically.
@@ -208,6 +242,7 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
 | Price history says rate-limited | Wait for the countdown, then click `[Retry]` in the popup. |
 | PoE2 is unavailable | GGG has not exposed the `poe2` stash realm yet (HTTP 404). The client will use it when it appears; use `--source mock --game poe2` meanwhile. |
 | No item icons | Icons need terminal image support (Kitty, WezTerm, Ghostty, iTerm2, or a Sixel terminal). Run outside `tmux` and make sure `--no-icons` is not set. Without image support, the table omits the icon column and the breakdown shows coloured glyphs. |
+| Gem icons missing | Same terminal-image requirement as item icons. Inside `tmux` or with `--no-icons`, gems use coloured glyphs. |
 | "Terminal too small" | Make the window bigger. 110×100 is the comfortable size; the minimum is 50×30. |
 
 ## Development
