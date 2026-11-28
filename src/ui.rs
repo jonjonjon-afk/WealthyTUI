@@ -2558,6 +2558,30 @@ fn render_regex_tabs(
     }
 }
 
+fn render_regex_footer(state: &AppState, frame: &mut Frame<'_>, area: Rect, counts: &str) {
+    let mut spans = Vec::new();
+    if let Some(chars) = state.regex_copy_flash() {
+        spans.push(Span::styled(
+            format!("✓ Copied {chars} chars"),
+            Style::default()
+                .fg(Color::LightGreen)
+                .add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::styled(
+            " · ",
+            Style::default().fg(crate::theme::MUTED),
+        ));
+    }
+    spans.push(Span::styled(
+        counts.to_owned(),
+        Style::default().fg(crate::theme::MUTED),
+    ));
+    frame.render_widget(
+        Paragraph::new(Line::from(spans)),
+        Rect::new(area.x, area.y, area.width.saturating_sub(8), 1),
+    );
+}
+
 fn render_waystones(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
@@ -2577,7 +2601,7 @@ fn render_waystones(
     } else if state.tablet_stale {
         "Cached data · Refresh to try again"
     } else {
-        "Click the regex to copy · Refresh updates data"
+        "Click the regex to copy · / search · Refresh updates data"
     };
     let inner = crate::theme::Popup::new(title)
         .with_hint(hint)
@@ -3066,10 +3090,7 @@ fn render_waystones(
         rows.len(),
         mod_word
     );
-    frame.render_widget(
-        Paragraph::new(footer_text).style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(footer.x, footer.y, footer.width.saturating_sub(8), 1),
-    );
+    render_regex_footer(state, frame, footer, &footer_text);
 }
 
 fn tag_colour(tag: &str) -> Color {
@@ -3217,7 +3238,7 @@ fn render_vendor(
     let rect = tablets_popup_rect(area);
     hits.push(rect, Action::RegexNoop);
     let inner = crate::theme::Popup::new("Vendor")
-        .with_hint("Click the regex to copy · Esc closes")
+        .with_hint("Click the regex to copy · / search")
         .draw(frame, rect);
     if inner.width < 20 || inner.height < 8 {
         return;
@@ -3233,7 +3254,7 @@ fn render_vendor(
     hits.push(close, Action::RegexClose);
 
     let wide = inner.width >= 80;
-    let controls_height = if wide { 3 } else { 4 };
+    let controls_height = if wide { 4 } else { 5 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(4),
@@ -3410,6 +3431,28 @@ fn render_vendor(
         let _ = fx;
     }
 
+    // Vendor condition search.
+    y += 1;
+    let search_text = format!(
+        "[Search: {} ]",
+        if state.vendor_search.is_empty() {
+            "…".to_owned()
+        } else {
+            state.vendor_search.clone()
+        }
+    );
+    let search_text = truncate_display(&search_text, width as usize);
+    let search_rect = Rect::new(x, y, display_width(&search_text) as u16, 1);
+    let search_style = if state.vendor_search_focused {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        crate::theme::button_style(false)
+    };
+    frame.render_widget(Paragraph::new(search_text).style(search_style), search_rect);
+    hits.push(search_rect, Action::VendorFocusSearch);
+
     // Condition list.
     let list_area = chunks[3];
     frame.render_widget(
@@ -3430,7 +3473,7 @@ fn render_vendor(
     } else {
         1
     };
-    let rows = vendor_rows(columns);
+    let rows = vendor_rows(columns, &state.vendor_search);
     let body_height = body.height as usize;
     let scroll = state
         .vendor_scroll
@@ -3486,10 +3529,11 @@ fn render_vendor(
     let group = state.vendor_builder.selected + 1;
     let groups = state.vendor_builder.groups.len();
     let conditions = state.vendor_builder.active_conditions();
-    frame.render_widget(
-        Paragraph::new(format!("Group {group}/{groups} · {conditions} conditions"))
-            .style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(footer.x, footer.y, footer.width.saturating_sub(8), 1),
+    render_regex_footer(
+        state,
+        frame,
+        footer,
+        &format!("Group {group}/{groups} · {conditions} conditions"),
     );
 }
 
@@ -3549,15 +3593,20 @@ enum VendorRow {
     Toggles(Vec<VendorToggle>),
 }
 
-fn vendor_rows(columns: usize) -> Vec<VendorRow> {
+fn vendor_rows(columns: usize, search: &str) -> Vec<VendorRow> {
+    let needle = search.trim().to_lowercase();
     let mut rows = Vec::new();
     for section in VENDOR_SECTIONS {
-        rows.push(VendorRow::Section(section));
         let toggles: Vec<VendorToggle> = VendorToggle::ALL
             .iter()
             .filter(|toggle| toggle.section() == section)
+            .filter(|toggle| needle.is_empty() || toggle.label().to_lowercase().contains(&needle))
             .copied()
             .collect();
+        if toggles.is_empty() {
+            continue;
+        }
+        rows.push(VendorRow::Section(section));
         for chunk in toggles.chunks(columns.max(1)) {
             rows.push(VendorRow::Toggles(chunk.to_vec()));
         }
@@ -3585,7 +3634,7 @@ fn render_tablets(
     } else if state.tablet_stale {
         "Cached data · Refresh to try again"
     } else {
-        "Click the regex to copy · Refresh updates data"
+        "Click the regex to copy · / search · Refresh updates data"
     };
     let inner = crate::theme::Popup::new(title)
         .with_hint(hint)
@@ -4047,10 +4096,7 @@ fn render_tablets(
         mod_word,
         state.tablet_builder.selected_count()
     );
-    frame.render_widget(
-        Paragraph::new(footer_text).style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(footer.x, footer.y, footer.width.saturating_sub(8), 1),
-    );
+    render_regex_footer(state, frame, footer, &footer_text);
 }
 
 fn tablet_tag_short(tag: &str) -> &'static str {

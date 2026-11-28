@@ -28,33 +28,34 @@ expression: screen
 │[x]  │ Group [1]  2  [+ Add] [- Rm]                                                                                       │l▼   │
 │─────│ Within  OR  [AND]                                                                                          [Clear] │─────│
 │[x]  │ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                                          │10.4d│
-│[x]  │  Conditions                                                                                                        │   7d│
-│[x]  │ ─ Item property ─                                                                                                  │ 4.4d│
-│[x]  │ [x] Quality                           [ ] Sockets                           [ ] Attack speed                       │ 3.5d│
-│[x]  │ [ ] Cast speed                                                                                                     │   3d│
+│[x]  │ [Search: … ]                                                                                                       │   7d│
+│[x]  │  Conditions                                                                                                        │ 4.4d│
+│[x]  │ ─ Item property ─                                                                                                  │ 3.5d│
+│[x]  │ [x] Quality                           [ ] Sockets                           [ ] Attack speed                       │   3d│
+│[x]  │ [ ] Cast speed                                                                                                     │ 2.8d│
 │[x]  │ ─ Movement speed ─                                                                                                 │ 2.8d│
-│[x]  │ [x] Movement speed 30%                [x] Movement speed 25%                [ ] Movement speed 20%                 │ 2.8d│
-│[x]  │ [ ] Movement speed 15%                [ ] Movement speed 10%                                                       │ 2.7d│
-│[x]  │ ─ Resistances ─                                                                                                    │ 2.1d│
+│[x]  │ [x] Movement speed 30%                [x] Movement speed 25%                [ ] Movement speed 20%                 │ 2.7d│
+│[x]  │ [ ] Movement speed 15%                [ ] Movement speed 10%                                                       │ 2.1d│
+│[x]  │ ─ Resistances ─                                                                                                    │ 1.9d│
 │[x]  │ [x] Fire resistance                   [x] Cold resistance                   [ ] Lightning resistance               │ 1.9d│
-│[x]  │ [ ] Chaos resistance                                                                                               │ 1.9d│
+│[x]  │ [ ] Chaos resistance                                                                                               │ 1.8d│
 │[x]  │ ─ Item modifiers ─                                                                                                 │ 1.8d│
-│[x]  │ [x] Physical damage                   [ ] Spell damage                      [ ] Elemental damage                   │ 1.8d│
+│[x]  │ [x] Physical damage                   [ ] Spell damage                      [ ] Elemental damage                   │ 1.4d│
 │[x]  │ [ ] Cold damage                       [ ] Fire damage                       [ ] Lightning damage                   │ 1.4d│
-│[x]  │ [ ] Chaos damage                      [x] +# Spirit                         [ ] Increased rarity                   │ 1.4d│
+│[x]  │ [ ] Chaos damage                      [x] +# Spirit                         [ ] Increased rarity                   │ 1.2d│
 │[x]  │ [ ] Maximum life                      [ ] Maximum mana                                                             │ 1.2d│
-│[x]  │ ─ Skill levels ─                                                                                                   │ 1.2d│
-│[x]  │ [ ] +# skill levels                   [ ] +# minion skills                  [ ] +# melee skills                    │   1d│
-│[x]  │ [ ] +# spell skills                   [ ] +# fire spell skills              [ ] +# cold spell skills               │ 357c│
-│[x]  │ [ ] +# lightning spell skills         [ ] +# chaos spell skills             [ ] +# physical spell skills           │ 242c│
-│[x]  │ [ ] +# projectile skills                                                                                           │ 221c│
-│[x]  │ ─ Attributes ─                                                                                                     │ 201c│
-│[x]  │ [ ] Strength                          [ ] Dexterity                         [ ] Intelligence                       │ 163c│
-│[x]  │ ─ Item rarity ─                                                                                                    │ 140c│
-│[x]  │ [x] Rare                              [ ] Magic                             [ ] Normal                             │ 139c│
-│[x]  │ ─ Item class ─                                                                                                     │  81c│
-│[x]  │ [x] Amulets                           [x] Rings                             [ ] Belts                              │  16c│
-│[x]  │ [ ] Daggers                           [ ] Wands                             [ ] One-hand maces                     │ 2.4c│
+│[x]  │ ─ Skill levels ─                                                                                                   │   1d│
+│[x]  │ [ ] +# skill levels                   [ ] +# minion skills                  [ ] +# melee skills                    │ 357c│
+│[x]  │ [ ] +# spell skills                   [ ] +# fire spell skills              [ ] +# cold spell skills               │ 242c│
+│[x]  │ [ ] +# lightning spell skills         [ ] +# chaos spell skills             [ ] +# physical spell skills           │ 221c│
+│[x]  │ [ ] +# projectile skills                                                                                           │ 201c│
+│[x]  │ ─ Attributes ─                                                                                                     │ 163c│
+│[x]  │ [ ] Strength                          [ ] Dexterity                         [ ] Intelligence                       │ 140c│
+│[x]  │ ─ Item rarity ─                                                                                                    │ 139c│
+│[x]  │ [x] Rare                              [ ] Magic                             [ ] Normal                             │  81c│
+│[x]  │ ─ Item class ─                                                                                                     │  16c│
+│[x]  │ [x] Amulets                           [x] Rings                             [ ] Belts                              │ 2.4c│
+│     │ [ ] Daggers                           [ ] Wands                             [ ] One-hand maces                     │     │
 │     │ [ ] Sceptres                          [ ] Bows                              [ ] Staves                             │     │
 │     │ [ ] Two-hand maces                    [ ] Quarterstaves                     [ ] Spears                             │     │
 │     │ [ ] Crossbows                         [ ] Talismans                         [ ] Gloves                             │     │
@@ -72,9 +73,8 @@ expression: screen
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
-│     │                                                                                                                    │     │
 │     │ Group 1/2 · 14 conditions                                                                                  [Close] │     │
-│     ╰ Click the regex to copy · Esc closes ──────────────────────────────────────────────────────────────────────────────╯     │
+│     ╰ Click the regex to copy · / search ────────────────────────────────────────────────────────────────────────────────╯     │
 │                                                                                                                                │
 │                                                                                                                                │
 │                                                                                                                                │

@@ -415,6 +415,10 @@ pub enum Action {
     VendorLevelBackspace,
     VendorLevelCommit,
     VendorLevelCancel,
+    VendorFocusSearch,
+    VendorBlurSearch,
+    VendorSearchInput(char),
+    VendorSearchBackspace,
     VendorClear,
     /// Mouse wheel over the vendor condition list.
     VendorScrollTarget,
@@ -498,6 +502,8 @@ pub const TABLET_VISIBLE_ROWS: usize = 18;
 pub const WAYSTONE_VISIBLE_ROWS: usize = 14;
 /// Vendor condition rows the popup scrolls by (the renderer clamps to its real height).
 pub const VENDOR_VISIBLE_ROWS: usize = 18;
+/// How long the regex popup footer shows its copy confirmation.
+pub const REGEX_COPY_FLASH_MS: i64 = 2_500;
 /// Leagues the picker shows at once (the popup scrolls beyond this).
 pub const LEAGUE_PICKER_VISIBLE_ROWS: usize = 12;
 /// Status text when the user tries to track an eleventh tab.
@@ -536,6 +542,9 @@ pub struct AppState {
     pub tablet_scroll: usize,
     pub tablet_value_focus: Option<i64>,
     pub tablet_value_input: String,
+    /// When the footer copy confirmation expires, and how many characters were copied.
+    pub regex_copy_until: Option<Timestamp>,
+    pub regex_copy_chars: Option<usize>,
     /// Which regex mode the popup is showing.
     pub regex_mode: RegexMode,
     /// The PoE 2 waystone builder and its cached catalog.
@@ -551,6 +560,8 @@ pub struct AppState {
     pub vendor_builder: VendorBuilder,
     pub vendor_number_focus: Option<VendorNumberField>,
     pub vendor_number_input: String,
+    pub vendor_search: String,
+    pub vendor_search_focused: bool,
     pub vendor_scroll: usize,
     pub summaries: Vec<RangeSummary>,
     pub tab_summaries: BTreeMap<String, Vec<RangeSummary>>,
@@ -677,6 +688,8 @@ impl AppState {
             tablet_scroll: 0,
             tablet_value_focus: None,
             tablet_value_input: String::new(),
+            regex_copy_until: None,
+            regex_copy_chars: None,
             regex_mode: RegexMode::Tablets,
             waystone_builder: WaystoneBuilder::default(),
             waystone_search: String::new(),
@@ -690,6 +703,8 @@ impl AppState {
             vendor_builder: VendorBuilder::default(),
             vendor_number_focus: None,
             vendor_number_input: String::new(),
+            vendor_search: String::new(),
+            vendor_search_focused: false,
             vendor_scroll: 0,
             summaries,
             tab_summaries,
@@ -935,6 +950,14 @@ impl AppState {
             Some(catalog) => catalog.visible(&self.waystone_search, None),
             None => Vec::new(),
         }
+    }
+
+    /// The number of characters to show in the footer copy confirmation, if it has not expired.
+    pub fn regex_copy_flash(&self) -> Option<usize> {
+        let until = self.regex_copy_until?;
+        (self.now < until)
+            .then_some(self.regex_copy_chars?)
+            .filter(|chars| *chars > 0)
     }
 
     /// Apply a finished regex-data load. This is called from the I/O loop only.
@@ -2002,11 +2025,27 @@ pub fn update(state: &mut AppState, action: Action) {
             state.vendor_number_focus = None;
             state.vendor_number_input.clear();
         }
+        Action::VendorFocusSearch => {
+            commit_vendor_level(state);
+            state.vendor_number_focus = None;
+            state.vendor_search_focused = true;
+        }
+        Action::VendorBlurSearch => state.vendor_search_focused = false,
+        Action::VendorSearchInput(character) => {
+            state.vendor_search.push(character);
+            state.vendor_scroll = 0;
+        }
+        Action::VendorSearchBackspace => {
+            state.vendor_search.pop();
+            state.vendor_scroll = 0;
+        }
         Action::VendorClear => {
             commit_vendor_level(state);
             state.vendor_builder.reset();
             state.vendor_number_focus = None;
             state.vendor_number_input.clear();
+            state.vendor_search.clear();
+            state.vendor_search_focused = false;
             state.vendor_scroll = 0;
         }
         Action::VendorScrollTarget => {}
@@ -2043,6 +2082,8 @@ pub fn update(state: &mut AppState, action: Action) {
                 Some((regex, label)) if !regex.is_empty() => {
                     let length = regex.chars().count();
                     state.pending_clipboard = Some(regex);
+                    state.regex_copy_until = Some(state.now.saturating_add(REGEX_COPY_FLASH_MS));
+                    state.regex_copy_chars = Some(length);
                     if length > crate::tablets::MAX_REGEX_LEN {
                         state.set_message(
                             format!(
@@ -2058,10 +2099,14 @@ pub fn update(state: &mut AppState, action: Action) {
                         );
                     }
                 }
-                Some((_, label)) => state.set_message(
-                    format!("Choose at least one {label} filter or modifier first"),
-                    state.now,
-                ),
+                Some((_, label)) => {
+                    state.regex_copy_until = None;
+                    state.regex_copy_chars = None;
+                    state.set_message(
+                        format!("Choose at least one {label} filter or modifier first"),
+                        state.now,
+                    );
+                }
                 None => {
                     state.set_message("Regex data is still loading", state.now);
                 }
@@ -3122,12 +3167,16 @@ mod tests {
         update(&mut state, Action::TabletToggleAffix(-2044629037));
         update(&mut state, Action::RegexCopy);
         assert_eq!(state.pending_clipboard.as_deref(), Some("\"rity$\""));
+        assert!(state.regex_copy_flash().is_some());
+        assert_eq!(state.regex_copy_chars, Some(7));
         assert!(
             state
                 .status_message
                 .as_deref()
                 .is_some_and(|message| message.contains("Copied tablet regex"))
         );
+        state.now += super::REGEX_COPY_FLASH_MS + 1;
+        assert!(state.regex_copy_flash().is_none());
         update(&mut state, Action::TabletClear);
         update(&mut state, Action::RegexCopy);
         assert!(

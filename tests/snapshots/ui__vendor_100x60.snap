@@ -13,16 +13,17 @@ expression: screen
 │ │ Group [1]  2  [+ Add] [- Rm]                                                                 │ │
 │ │ Within  OR  [AND]                                                                    [Clear] │ │
 │ │ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                    │ │
-│5│  Conditions                                                                                  │ │
-│ │ ─ Item property ─                                                                            │ │
-└─│ [x] Quality                                   [ ] Sockets                                    │─┘
-▸A│ [ ] Attack speed                              [ ] Cast speed                                 │  
- U│ ─ Movement speed ─                                                                           │  
-[T│ [x] Movement speed 30%                        [x] Movement speed 25%                         │] 
-[ │ [ ] Movement speed 20%                        [ ] Movement speed 15%                         │c]
-┌ │ [ ] Movement speed 10%                                                                       │─┐
-│[│ ─ Resistances ─                                                                              │ │
-│─│ [x] Fire resistance                           [x] Cold resistance                            │─│
+│5│ [Search: … ]                                                                                 │ │
+│ │  Conditions                                                                                  │ │
+└─│ ─ Item property ─                                                                            │─┘
+▸A│ [x] Quality                                   [ ] Sockets                                    │  
+ U│ [ ] Attack speed                              [ ] Cast speed                                 │  
+[T│ ─ Movement speed ─                                                                           │] 
+[ │ [x] Movement speed 30%                        [x] Movement speed 25%                         │c]
+┌ │ [ ] Movement speed 20%                        [ ] Movement speed 15%                         │─┐
+│[│ [ ] Movement speed 10%                                                                       │ │
+│─│ ─ Resistances ─                                                                              │─│
+│[│ [x] Fire resistance                           [x] Cold resistance                            │d│
 │[│ [ ] Lightning resistance                      [ ] Chaos resistance                           │d│
 │[│ ─ Item modifiers ─                                                                           │d│
 │[│ [x] Physical damage                           [ ] Spell damage                               │d│
@@ -40,7 +41,7 @@ expression: screen
 │[│ ─ Attributes ─                                                                               │d│
 │[│ [ ] Strength                                  [ ] Dexterity                                  │d│
 │[│ [ ] Intelligence                                                                             │d│
-│[│ ─ Item rarity ─                                                                              │d│
+│[│ ─ Item rarity ─                                                                              │c│
 │[│ [x] Rare                                      [ ] Magic                                      │c│
 │[│ [ ] Normal                                                                                   │c│
 │[│ ─ Item class ─                                                                               │c│
@@ -50,15 +51,14 @@ expression: screen
 │[│ [ ] Sceptres                                  [ ] Bows                                       │c│
 │[│ [ ] Staves                                    [ ] Two-hand maces                             │c│
 │[│ [ ] Quarterstaves                             [ ] Spears                                     │c│
-│[│ [ ] Crossbows                                 [ ] Talismans                                  │c│
+│ │ [ ] Crossbows                                 [ ] Talismans                                  │ │
 │ │ [ ] Gloves                                    [ ] Boots                                      │ │
 │ │ [ ] Body armours                              [ ] Helmets                                    │ │
 │ │ [ ] Quivers                                   [ ] Foci                                       │ │
 │ │ [ ] Shields                                   [ ] Bucklers                                   │ │
 │ │                                                                                              │ │
 │ │                                                                                              │ │
-│ │                                                                                              │ │
 │ │ Group 1/2 · 14 conditions                                                            [Close] │ │
-│ ╰ Click the regex to copy · Esc closes ────────────────────────────────────────────────────────╯ │
+│ ╰ Click the regex to copy · / search ──────────────────────────────────────────────────────────╯ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sq…

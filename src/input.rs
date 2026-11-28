@@ -33,6 +33,20 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
     // The regex builder is modal. Its text fields take keys; Esc leaves the field first and
     // closes the popup on the next press. `q` and `s` never leak through.
     if state.regex_open {
+        let search_focused = match state.regex_mode {
+            crate::regex::RegexMode::Tablets => state.tablet_search_focused,
+            crate::regex::RegexMode::Waystones => state.waystone_search_focused,
+            crate::regex::RegexMode::Vendor => state.vendor_search_focused,
+        };
+        if key.code == KeyCode::Char('/') && !search_focused {
+            let action = match state.regex_mode {
+                crate::regex::RegexMode::Tablets => Action::TabletFocusSearch,
+                crate::regex::RegexMode::Waystones => Action::WaystoneFocusSearch,
+                crate::regex::RegexMode::Vendor => Action::VendorFocusSearch,
+            };
+            crate::app::update(state, action);
+            return false;
+        }
         match state.regex_mode {
             crate::regex::RegexMode::Tablets => {
                 if state.tablet_value_focus.is_some() {
@@ -112,6 +126,20 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
                 }
             }
             crate::regex::RegexMode::Vendor => {
+                if state.vendor_search_focused {
+                    let action = match key.code {
+                        KeyCode::Esc | KeyCode::Enter => Some(Action::VendorBlurSearch),
+                        KeyCode::Backspace => Some(Action::VendorSearchBackspace),
+                        KeyCode::Char(character) if !control => {
+                            Some(Action::VendorSearchInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
                 if state.vendor_number_focus.is_some() {
                     let action = match key.code {
                         KeyCode::Esc => Some(Action::VendorLevelCancel),
@@ -921,5 +949,28 @@ mod tests {
         };
         handle_mouse(&mut state, wheel, &hits);
         assert_eq!(state.vendor_scroll, 3);
+    }
+
+    #[test]
+    fn slash_focuses_the_regex_search_in_every_mode() {
+        let mut tablet = tablet_state();
+        tablet.regex_open = true;
+        assert!(!handle_key(&mut tablet, key(KeyCode::Char('/'))));
+        assert!(tablet.tablet_search_focused);
+
+        let mut waystone = waystone_state();
+        assert!(!handle_key(&mut waystone, key(KeyCode::Char('/'))));
+        assert!(waystone.waystone_search_focused);
+        assert!(!handle_key(&mut waystone, key(KeyCode::Char('r'))));
+        assert_eq!(waystone.waystone_search, "r");
+
+        let mut vendor = vendor_state();
+        assert!(!handle_key(&mut vendor, key(KeyCode::Char('/'))));
+        assert!(vendor.vendor_search_focused);
+        assert!(!handle_key(&mut vendor, key(KeyCode::Char('r'))));
+        assert_eq!(vendor.vendor_search, "r");
+        assert!(!handle_key(&mut vendor, key(KeyCode::Esc)));
+        assert!(vendor.regex_open);
+        assert!(!vendor.vendor_search_focused);
     }
 }

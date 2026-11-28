@@ -33,6 +33,7 @@ expression: screen
 │[│ Group [1]  2  [+ Add] [- Rm]                                                                           │d│
 │[│ Within  OR  [AND]                                                                              [Clear] │d│
 │[│ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                              │d│
+│[│ [Search: … ]                                                                                           │d│
 │[│  Conditions                                                                                            │d│
 │[│ ─ Item property ─                                                                                      │d│
 │[│ [x] Quality                       [ ] Sockets                       [ ] Attack speed                   │d│
@@ -44,7 +45,7 @@ expression: screen
 │[│ [x] Fire resistance               [x] Cold resistance               [ ] Lightning resistance           │d│
 │[│ [ ] Chaos resistance                                                                                   │d│
 │[│ ─ Item modifiers ─                                                                                     │d│
-│[│ [x] Physical damage               [ ] Spell damage                  [ ] Elemental damage               │d│
+│[│ [x] Physical damage               [ ] Spell damage                  [ ] Elemental damage               │c│
 │[│ [ ] Cold damage                   [ ] Fire damage                   [ ] Lightning damage               │c│
 │[│ [ ] Chaos damage                  [x] +# Spirit                     [ ] Increased rarity               │c│
 │[│ [ ] Maximum life                  [ ] Maximum mana                                                     │c│
@@ -54,7 +55,7 @@ expression: screen
 │[│ [ ] +# lightning spell skills     [ ] +# chaos spell skills         [ ] +# physical spell skills       │c│
 │[│ [ ] +# projectile skills                                                                               │c│
 │[│ ─ Attributes ─                                                                                         │c│
-│[│ [ ] Strength                      [ ] Dexterity                     [ ] Intelligence                   │c│
+│ │ [ ] Strength                      [ ] Dexterity                     [ ] Intelligence                   │ │
 │ │ ─ Item rarity ─                                                                                        │ │
 │ │ [x] Rare                          [ ] Magic                         [ ] Normal                         │ │
 │ │ ─ Item class ─                                                                                         │ │
@@ -77,9 +78,8 @@ expression: screen
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
-│ │                                                                                                        │ │
 │ │ Group 1/2 · 14 conditions                                                                      [Close] │ │
-│ ╰ Click the regex to copy · Esc closes ──────────────────────────────────────────────────────────────────╯ │
+│ ╰ Click the regex to copy · / search ────────────────────────────────────────────────────────────────────╯ │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

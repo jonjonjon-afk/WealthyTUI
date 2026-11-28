@@ -42,6 +42,7 @@ expression: screen
 │[│ Within  OR  [AND]                     [Clear] │d│
 │[│ iLvl min [10] iLvl max [20]                   │d│
 │[│ cLvl min [  ] cLvl max [  ]                   │d│
+│[│ [Search: … ]                                  │d│
 │[│  Conditions                                   │d│
 │[│ ─ Item property ─                             │d│
 │[│ [x] Quality                                   │d│
@@ -54,7 +55,7 @@ expression: screen
 │[│ [ ] Movement speed 20%                        │d│
 │[│ [ ] Movement speed 15%                        │d│
 │[│ [ ] Movement speed 10%                        │d│
-│[│ ─ Resistances ─                               │d│
+│[│ ─ Resistances ─                               │c│
 │[│ [x] Fire resistance                           │c│
 │[│ [x] Cold resistance                           │c│
 │[│ [ ] Lightning resistance                      │c│
@@ -64,7 +65,7 @@ expression: screen
 │[│ [ ] Spell damage                              │c│
 │[│ [ ] Elemental damage                          │c│
 │[│ [ ] Cold damage                               │c│
-│[│ [ ] Fire damage                               │c│
+│ │ [ ] Fire damage                               │ │
 │ │ [ ] Lightning damage                          │ │
 │ │ [ ] Chaos damage                              │ │
 │ │ [x] +# Spirit                                 │ │
@@ -85,9 +86,8 @@ expression: screen
 │ │ ─ Attributes ─                                │ │
 │ │ [ ] Strength                                  │ │
 │ │ [ ] Dexterity                                 │ │
-│ │ [ ] Intelligence                              │ │
 │ │ Group 1/2 · 14 conditions             [Close] │ │
-│ ╰ Click the regex to copy · Esc closes ─────────╯ │
+│ ╰ Click the regex to copy · / search ───────────╯ │
 │                                                   │
 │                                                   │
 │                                                   │

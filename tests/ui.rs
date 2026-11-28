@@ -2200,3 +2200,33 @@ fn vendor_builder_snapshots() {
         insta::assert_snapshot!(format!("vendor_{width}x{height}"), screen);
     }
 }
+
+#[test]
+fn regex_footer_shows_the_copy_confirmation() {
+    let mut state = tablets_state();
+    let length = state
+        .tablet_builder
+        .length(state.tablet_catalog.as_ref().unwrap());
+    state.regex_copy_until = Some(NOW + 1_000);
+    state.regex_copy_chars = Some(length);
+    let (screen, _) = render(&state, 110, 100);
+    assert!(
+        screen.contains(&format!("✓ Copied {length} chars")),
+        "copy indicator missing: {screen}"
+    );
+    insta::assert_snapshot!("tablets_copied_110x100", screen);
+
+    state.now = NOW + 2_000;
+    let (screen, _) = render(&state, 110, 100);
+    assert!(!screen.contains("Copied"));
+}
+
+#[test]
+fn vendor_search_filters_the_condition_list() {
+    let mut state = vendor_state();
+    state.vendor_search = "rings".to_owned();
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains("Rings"));
+    assert!(!screen.contains("Quality"));
+    assert!(!screen.contains("Item property"));
+}
