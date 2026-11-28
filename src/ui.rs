@@ -13,13 +13,15 @@ use ratatui::widgets::{Block, Clear, Paragraph, Widget, Wrap};
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{
     Action, AppState, BreakdownMode, ChartHover, ChartMode, HistoryHover, HistoryPhase, SortColumn,
-    ViewMode,
+    ViewMode, WaystoneNumberField, WaystoneReviveField, WaystoneState, WaystoneTarget,
+    WaystoneTierField,
 };
 use crate::history::{HistoryKind, PriceHistory};
 use crate::hit::HitRegistry;
 use crate::icons::{ICON_WIDTH, IconRuntime, IconSize, category_colour, category_glyph};
 use crate::model::Game;
 use crate::money;
+use crate::regex::RegexMode;
 use crate::tablets::{KNOWN_TAGS, MAX_REGEX_LEN, TabletRarity, TabletType, tag_label};
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
 use crate::timefmt;
@@ -135,8 +137,8 @@ pub fn render(
     if state.league_picker_open {
         render_league_picker(state, hits, frame, area);
     }
-    if state.tablets_open {
-        render_tablets(state, hits, frame, area);
+    if state.regex_open {
+        render_regex(state, hits, frame, area);
     }
     if state.price_history.is_some() {
         render_price_history(state, hits, icons, frame, area);
@@ -198,13 +200,14 @@ fn league_picker_popup_rect(area: Rect, leagues: usize) -> Rect {
     centered_popup(area, width, height)
 }
 
-/// The tablet builder needs room for the output, four control rows, search/tags and the list.
-fn tablets_popup_rect(area: Rect) -> Rect {
+/// The regex popup: tablets need less room than the waystone/vendor forms.
+fn tablets_popup_rect(area: Rect, mode: RegexMode) -> Rect {
     let width = area.width.saturating_sub(4).clamp(48, 118);
+    let max_height = if mode == RegexMode::Tablets { 46 } else { 56 };
     let height = area
         .height
         .saturating_sub(4)
-        .clamp(28, 46)
+        .clamp(28, max_height)
         .min(area.height.saturating_sub(2));
     centered_popup(area, width, height)
 }
@@ -224,8 +227,8 @@ fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     if state.league_picker_open {
         rects.push(league_picker_popup_rect(area, state.leagues.len()));
     }
-    if state.tablets_open {
-        rects.push(tablets_popup_rect(area));
+    if state.regex_open {
+        rects.push(tablets_popup_rect(area, state.regex_mode));
     }
     rects
 }
@@ -242,7 +245,7 @@ fn render_breakdown_tooltip(
         || state.settings_open
         || state.tracker_open
         || state.league_picker_open
-        || state.tablets_open
+        || state.regex_open
         || state.price_history.is_some()
         || state.status_error.is_some()
     {
@@ -286,7 +289,7 @@ fn render_chip_tooltip(
         || state.settings_open
         || state.tracker_open
         || state.league_picker_open
-        || state.tablets_open
+        || state.regex_open
         || state.price_history.is_some()
         || state.status_error.is_some()
     {
@@ -1503,7 +1506,7 @@ fn render_toolbar(
 
     // PoE 2 tablet builder. It follows Track and wraps to the second toolbar row when needed.
     if state.game == Game::Poe2 {
-        let label = if state.tablets_open {
+        let label = if state.regex_open {
             "[Regex*]"
         } else {
             "[Regex]"
@@ -1522,7 +1525,7 @@ fn render_toolbar(
                 Paragraph::new(label).style(crate::theme::button_style(false)),
                 rect,
             );
-            hits.push(rect, Action::ToggleTablets);
+            hits.push(rect, Action::ToggleRegex);
         }
     }
 
@@ -2495,6 +2498,690 @@ fn render_tracker(
     }
 }
 
+fn render_regex(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    match state.regex_mode {
+        RegexMode::Tablets => render_tablets(state, hits, frame, area),
+        RegexMode::Waystones => render_waystones(state, hits, frame, area),
+        RegexMode::Vendor => render_vendor(state, hits, frame, area),
+    }
+}
+
+fn render_regex_tabs(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let mut x = area.x;
+    for mode in RegexMode::ALL {
+        let label = toggle_text(mode.label(), state.regex_mode == mode);
+        let width = display_width(&label) as u16;
+        if x + width > area.x + area.width {
+            break;
+        }
+        let style = if state.regex_mode == mode {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(crate::theme::MUTED)
+        };
+        frame.render_widget(
+            Paragraph::new(label).style(style),
+            Rect::new(x, area.y, width, 1),
+        );
+        hits.push(Rect::new(x, area.y, width, 1), Action::SetRegexMode(mode));
+        x += width + 1;
+    }
+}
+
+fn render_waystones(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    hits.push(area, Action::RegexClose);
+    let rect = tablets_popup_rect(area, RegexMode::Waystones);
+    hits.push(rect, Action::RegexNoop);
+    let title = match &state.waystone_catalog {
+        Some(catalog) => format!(
+            "Waystone regex · poe2.re {} · {}",
+            catalog.patch, catalog.commit
+        ),
+        None => "Waystone regex · poe2.re".to_owned(),
+    };
+    let hint = if state.tablet_stale {
+        "Cached data · the live fetch failed"
+    } else {
+        "Click the regex to copy · Esc closes"
+    };
+    let inner = crate::theme::Popup::new(title)
+        .with_hint(hint)
+        .draw(frame, rect);
+    if inner.width < 20 || inner.height < 8 {
+        return;
+    }
+    let bottom = inner.y + inner.height - 1;
+    let close = crate::theme::button(
+        frame,
+        inner,
+        inner.x + inner.width.saturating_sub(7),
+        bottom,
+        "[Close]",
+    );
+    hits.push(close, Action::RegexClose);
+
+    if let Some(error) = &state.tablet_error {
+        frame.render_widget(
+            Paragraph::new(error.as_str())
+                .wrap(Wrap { trim: true })
+                .style(Style::default().fg(crate::theme::DANGER)),
+            Rect::new(
+                inner.x,
+                inner.y,
+                inner.width,
+                inner.height.saturating_sub(2),
+            ),
+        );
+        let retry =
+            crate::theme::button(frame, inner, inner.x, bottom.saturating_sub(1), "[Retry]");
+        hits.push(retry, Action::RegexRetry);
+        return;
+    }
+    let Some(catalog) = &state.waystone_catalog else {
+        frame.render_widget(
+            Paragraph::new("Loading regex data from poe2.re…")
+                .style(Style::default().fg(crate::theme::MUTED)),
+            inner,
+        );
+        return;
+    };
+
+    let wide = inner.width >= 80;
+    let controls_height = if wide { 7 } else { 9 };
+    let chunks = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(3),
+        Constraint::Length(controls_height),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(inner);
+    render_regex_tabs(state, hits, frame, chunks[0]);
+
+    // Output.
+    let output = chunks[1];
+    let regex = state.waystone_builder.build_regex(catalog);
+    let length = regex.chars().count();
+    frame.render_widget(
+        Paragraph::new("Regex").style(crate::theme::panel_title("Regex")),
+        Rect::new(output.x, output.y, 5, 1),
+    );
+    let length_style = if length > MAX_REGEX_LEN {
+        Style::default()
+            .fg(crate::theme::DANGER)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(crate::theme::MUTED)
+    };
+    frame.render_widget(
+        Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
+        Rect::new(output.x + 6, output.y, 10, 1),
+    );
+    let copy = crate::theme::button(
+        frame,
+        output,
+        output.x + output.width.saturating_sub(6),
+        output.y,
+        "[Copy]",
+    );
+    hits.push(copy, Action::RegexCopy);
+    let regex_area = Rect::new(
+        output.x,
+        output.y + 1,
+        output.width,
+        output.height.saturating_sub(1),
+    );
+    let regex_style = if regex.is_empty() {
+        Style::default().fg(crate::theme::MUTED)
+    } else {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    };
+    frame.render_widget(
+        Paragraph::new(if regex.is_empty() {
+            "Choose a rarity, tier, state, yield value or modifier."
+        } else {
+            regex.as_str()
+        })
+        .wrap(Wrap { trim: false })
+        .style(regex_style),
+        regex_area,
+    );
+    hits.push(regex_area, Action::RegexCopy);
+
+    // Controls.
+    let controls = chunks[2];
+    let x = controls.x;
+    let mut y = controls.y;
+    let width = controls.width;
+
+    frame.render_widget(
+        Paragraph::new("Rarity").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 6, 1),
+    );
+    let rarity_items = vec![
+        (
+            "Rare".to_owned(),
+            state.waystone_builder.rarities.rare,
+            Action::WaystoneToggleRarity(TabletRarity::Rare),
+        ),
+        (
+            "Magic".to_owned(),
+            state.waystone_builder.rarities.magic,
+            Action::WaystoneToggleRarity(TabletRarity::Magic),
+        ),
+        (
+            "Normal".to_owned(),
+            state.waystone_builder.rarities.normal,
+            Action::WaystoneToggleRarity(TabletRarity::Normal),
+        ),
+    ];
+    render_toggle_row(
+        frame,
+        hits,
+        x + 7,
+        y,
+        width.saturating_sub(7),
+        &rarity_items,
+    );
+    y += 1;
+
+    frame.render_widget(
+        Paragraph::new("State").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 5, 1),
+    );
+    let state_items = vec![
+        (
+            "Corr".to_owned(),
+            state.waystone_builder.state.corrupted,
+            Action::WaystoneToggleState(WaystoneState::Corrupted),
+        ),
+        (
+            "Uncorr".to_owned(),
+            state.waystone_builder.state.uncorrupted,
+            Action::WaystoneToggleState(WaystoneState::Uncorrupted),
+        ),
+        (
+            "Delir".to_owned(),
+            state.waystone_builder.state.delirious,
+            Action::WaystoneToggleState(WaystoneState::Delirious),
+        ),
+        (
+            "R10".to_owned(),
+            state.waystone_builder.round10,
+            Action::WaystoneToggleRound10,
+        ),
+    ];
+    render_toggle_row(frame, hits, x + 6, y, width.saturating_sub(6), &state_items);
+    y += 1;
+
+    // Tier and revives are two compact steppers.
+    frame.render_widget(
+        Paragraph::new("Tier").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 4, 1),
+    );
+    let mut sx = x + 5;
+    sx += draw_stepper(
+        frame,
+        hits,
+        controls,
+        (sx, y),
+        state.waystone_builder.tier_min,
+        Action::WaystoneTierStep(WaystoneTierField::Min, -1),
+        Action::WaystoneTierStep(WaystoneTierField::Min, 1),
+    );
+    frame.render_widget(
+        Paragraph::new("to").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(sx + 1, y, 2, 1),
+    );
+    sx += 4;
+    let _ = draw_stepper(
+        frame,
+        hits,
+        controls,
+        (sx, y),
+        state.waystone_builder.tier_max,
+        Action::WaystoneTierStep(WaystoneTierField::Max, -1),
+        Action::WaystoneTierStep(WaystoneTierField::Max, 1),
+    );
+    y += 1;
+
+    frame.render_widget(
+        Paragraph::new("Revives").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 7, 1),
+    );
+    sx = x + 8;
+    sx += draw_stepper(
+        frame,
+        hits,
+        controls,
+        (sx, y),
+        state.waystone_builder.revives_min,
+        Action::WaystoneReviveStep(WaystoneReviveField::Min, -1),
+        Action::WaystoneReviveStep(WaystoneReviveField::Min, 1),
+    );
+    frame.render_widget(
+        Paragraph::new("to").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(sx + 1, y, 2, 1),
+    );
+    sx += 4;
+    let _ = draw_stepper(
+        frame,
+        hits,
+        controls,
+        (sx, y),
+        state.waystone_builder.revives_max,
+        Action::WaystoneReviveStep(WaystoneReviveField::Max, -1),
+        Action::WaystoneReviveStep(WaystoneReviveField::Max, 1),
+    );
+    y += 1;
+
+    // Yield fields.
+    let stats = [
+        (WaystoneNumberField::ItemRarity, "IIR"),
+        (WaystoneNumberField::PackSize, "Pack"),
+        (WaystoneNumberField::MonsterRarity, "Rar"),
+        (WaystoneNumberField::MonsterEffectiveness, "Eff"),
+        (WaystoneNumberField::WaystoneDropChance, "Drop"),
+    ];
+    if wide {
+        draw_stat_row(state, hits, frame, x, y, width, &stats);
+        y += 1;
+    } else {
+        draw_stat_row(state, hits, frame, x, y, width, &stats[..3]);
+        y += 1;
+        draw_stat_row(state, hits, frame, x, y, width, &stats[3..]);
+        y += 1;
+    }
+
+    // Wanted/unwanted target and match mode.
+    frame.render_widget(
+        Paragraph::new("Mods").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 4, 1),
+    );
+    let target_items = vec![
+        (
+            "Wanted".to_owned(),
+            state.waystone_target == WaystoneTarget::Wanted,
+            Action::WaystoneSetTarget(WaystoneTarget::Wanted),
+        ),
+        (
+            "Unwanted".to_owned(),
+            state.waystone_target == WaystoneTarget::Unwanted,
+            Action::WaystoneSetTarget(WaystoneTarget::Unwanted),
+        ),
+    ];
+    render_toggle_row(
+        frame,
+        hits,
+        x + 5,
+        y,
+        width.saturating_sub(5),
+        &target_items,
+    );
+    if wide {
+        let match_items = vec![
+            (
+                "Any".to_owned(),
+                state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::Any,
+                Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::Any),
+            ),
+            (
+                "All".to_owned(),
+                state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::All,
+                Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::All),
+            ),
+        ];
+        frame.render_widget(
+            Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
+            Rect::new(x + 24, y, 5, 1),
+        );
+        render_toggle_row(
+            frame,
+            hits,
+            x + 30,
+            y,
+            width.saturating_sub(30),
+            &match_items,
+        );
+        let clear =
+            crate::theme::button(frame, controls, x + width.saturating_sub(7), y, "[Clear]");
+        hits.push(clear, Action::WaystoneClear);
+    } else {
+        y += 1;
+        let match_items = vec![
+            (
+                "Any".to_owned(),
+                state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::Any,
+                Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::Any),
+            ),
+            (
+                "All".to_owned(),
+                state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::All,
+                Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::All),
+            ),
+        ];
+        frame.render_widget(
+            Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
+            Rect::new(x, y, 5, 1),
+        );
+        render_toggle_row(frame, hits, x + 6, y, 14, &match_items);
+        let clear =
+            crate::theme::button(frame, controls, x + width.saturating_sub(7), y, "[Clear]");
+        hits.push(clear, Action::WaystoneClear);
+    }
+    y += 1;
+
+    // Search.
+    let search_text = format!(
+        "[Search: {} ]",
+        if state.waystone_search.is_empty() {
+            "…".to_owned()
+        } else {
+            state.waystone_search.clone()
+        }
+    );
+    let search_text = truncate_display(&search_text, width as usize);
+    let search_rect = Rect::new(x, y, display_width(&search_text) as u16, 1);
+    let search_style = if state.waystone_search_focused {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        crate::theme::button_style(false)
+    };
+    frame.render_widget(Paragraph::new(search_text).style(search_style), search_rect);
+    hits.push(search_rect, Action::WaystoneFocusSearch);
+
+    // List.
+    let list_area = chunks[3];
+    let rows = catalog.visible(&state.waystone_search, None);
+    let header = format!(
+        "   P Modifier                                      {}",
+        state.waystone_target.label()
+    );
+    frame.render_widget(
+        Paragraph::new(truncate_display(&header, list_area.width as usize))
+            .style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(list_area.x, list_area.y, list_area.width, 1),
+    );
+    let body = Rect::new(
+        list_area.x,
+        list_area.y + 1,
+        list_area.width,
+        list_area.height.saturating_sub(1),
+    );
+    hits.push(body, Action::WaystoneScrollTarget);
+    if rows.is_empty() {
+        frame.render_widget(
+            Paragraph::new("No waystone modifiers match this search.")
+                .style(Style::default().fg(crate::theme::MUTED)),
+            body,
+        );
+    } else {
+        let body_height = body.height as usize;
+        let scroll = state
+            .waystone_scroll
+            .min(rows.len().saturating_sub(body_height));
+        for (offset, token) in rows.iter().skip(scroll).take(body_height).enumerate() {
+            let row_y = body.y + offset as u16;
+            let wanted = state.waystone_builder.is_wanted(token.id);
+            let unwanted = state.waystone_builder.is_unwanted(token.id);
+            let selected_in_target = match state.waystone_target {
+                WaystoneTarget::Wanted => wanted,
+                WaystoneTarget::Unwanted => unwanted,
+            };
+            let marker = if selected_in_target {
+                "[x]"
+            } else if wanted || unwanted {
+                "[o]"
+            } else {
+                "[ ]"
+            };
+            let style = if selected_in_target {
+                Style::default()
+                    .fg(crate::theme::ACCENT)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+            };
+            let row_rect = Rect::new(body.x, row_y, body.width, 1);
+            frame.render_widget(Paragraph::new(marker).style(style), row_rect);
+            let prefix = if token.prefix { "P" } else { " " };
+            frame.render_widget(
+                Paragraph::new(prefix).style(Style::default().fg(crate::theme::WARN)),
+                Rect::new(body.x + 4, row_y, 1, 1),
+            );
+            let tag_width = if wide { 10 } else { 6 };
+            let tag = token
+                .tags
+                .first()
+                .map(|tag| waystone_tag_label(tag))
+                .unwrap_or("");
+            frame.render_widget(
+                Paragraph::new(truncate_display(tag, tag_width as usize)).style(
+                    Style::default()
+                        .fg(crate::theme::MUTED)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Rect::new(body.x + 6, row_y, tag_width, 1),
+            );
+            let show_value = selected_in_target && !token.ranges.is_empty();
+            let value_width = if show_value { 7 } else { 0 };
+            let text_x = body.x + 6 + tag_width + 1;
+            let text_width = body.width.saturating_sub(
+                text_x.saturating_sub(body.x) + value_width + u16::from(show_value),
+            );
+            frame.render_widget(
+                Paragraph::new(truncate_display(&token.display_text(), text_width as usize))
+                    .style(style),
+                Rect::new(text_x, row_y, text_width, 1),
+            );
+            if show_value {
+                let box_x = body.x + body.width - value_width;
+                let focus = state.waystone_value_focus == Some((state.waystone_target, token.id));
+                let current = match state.waystone_target {
+                    WaystoneTarget::Wanted => state.waystone_builder.wanted_value(token.id),
+                    WaystoneTarget::Unwanted => state.waystone_builder.unwanted_value(token.id),
+                };
+                let value_text = if focus {
+                    format!("[{:<3}_]", state.waystone_value_input)
+                } else {
+                    current
+                        .map(|value| format!("[{value:>3} ]"))
+                        .unwrap_or_else(|| {
+                            token
+                                .ranges
+                                .first()
+                                .map(|(min, max)| format!("[{min}-{max}]"))
+                                .unwrap_or_else(|| "[    ]".to_owned())
+                        })
+                };
+                let value_style = if focus || current.is_some() {
+                    Style::default()
+                        .fg(crate::theme::ACCENT)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(crate::theme::MUTED)
+                };
+                frame.render_widget(
+                    Paragraph::new(truncate_display(&value_text, value_width as usize))
+                        .style(value_style),
+                    Rect::new(box_x, row_y, value_width, 1),
+                );
+                hits.push(
+                    Rect::new(box_x, row_y, value_width, 1),
+                    Action::WaystoneFocusValue(token.id),
+                );
+            }
+            hits.push(row_rect, Action::WaystoneToggleMod(token.id));
+        }
+    }
+
+    let footer = chunks[4];
+    let wanted = state.waystone_builder.wanted.len();
+    let unwanted = state.waystone_builder.unwanted.len();
+    let mod_word = if rows.len() == 1 { "mod" } else { "mods" };
+    let footer_text = format!(
+        "{} {} · {wanted} wanted · {unwanted} unwanted",
+        rows.len(),
+        mod_word
+    );
+    frame.render_widget(
+        Paragraph::new(footer_text).style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(footer.x, footer.y, footer.width.saturating_sub(8), 1),
+    );
+}
+
+fn waystone_tag_label(tag: &str) -> &'static str {
+    match tag {
+        "map_key_low" => "Low",
+        "map_key_medium" => "Med",
+        "map_key_high" => "High",
+        "map_key_highest" => "Max",
+        "default" => "Gen",
+        _ => "?",
+    }
+}
+
+fn draw_stepper(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    area: Rect,
+    pos: (u16, u16),
+    value: u8,
+    minus: Action,
+    plus: Action,
+) -> u16 {
+    let (x, y) = pos;
+    let minus_rect = crate::theme::button(frame, area, x, y, "[-]");
+    hits.push(minus_rect, minus);
+    frame.render_widget(
+        Paragraph::new(format!(" {value:<2}")).style(
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Rect::new(x + 3, y, 3, 1),
+    );
+    let plus_rect = crate::theme::button(frame, area, x + 7, y, "[+]");
+    hits.push(plus_rect, plus);
+    10
+}
+
+fn draw_stat_row(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    x: u16,
+    y: u16,
+    max_width: u16,
+    fields: &[(WaystoneNumberField, &str)],
+) {
+    let mut cursor = x;
+    for (field, label) in fields {
+        let label_width = display_width(label) as u16 + 1;
+        if cursor + label_width + 6 > x + max_width {
+            break;
+        }
+        frame.render_widget(
+            Paragraph::new(format!("{label} ")).style(Style::default().fg(crate::theme::MUTED)),
+            Rect::new(cursor, y, label_width, 1),
+        );
+        cursor += label_width;
+        let focused = state.waystone_number_focus == Some(*field);
+        let value = waystone_stat_text(state, *field);
+        let text = if focused {
+            format!("[{:<3}_]", state.waystone_number_input)
+        } else if value.is_empty() {
+            "[    ]".to_owned()
+        } else {
+            format!("[{value:>3} ]")
+        };
+        let style = if focused || !value.is_empty() {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(crate::theme::MUTED)
+        };
+        frame.render_widget(
+            Paragraph::new(text).style(style),
+            Rect::new(cursor, y, 6, 1),
+        );
+        hits.push(
+            Rect::new(cursor, y, 6, 1),
+            Action::WaystoneFocusNumber(*field),
+        );
+        cursor += 7;
+    }
+}
+
+fn waystone_stat_text(state: &AppState, field: WaystoneNumberField) -> String {
+    match field {
+        WaystoneNumberField::ItemRarity => state.waystone_builder.stats.item_rarity.clone(),
+        WaystoneNumberField::PackSize => state.waystone_builder.stats.pack_size.clone(),
+        WaystoneNumberField::MonsterRarity => state.waystone_builder.stats.monster_rarity.clone(),
+        WaystoneNumberField::MonsterEffectiveness => {
+            state.waystone_builder.stats.monster_effectiveness.clone()
+        }
+        WaystoneNumberField::WaystoneDropChance => {
+            state.waystone_builder.stats.waystone_drop_chance.clone()
+        }
+    }
+}
+
+fn render_vendor(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    hits.push(area, Action::RegexClose);
+    let rect = tablets_popup_rect(area, RegexMode::Vendor);
+    hits.push(rect, Action::RegexNoop);
+    let inner = crate::theme::Popup::new("Vendor regex · poe2.re")
+        .with_hint("Click the regex to copy · Esc closes")
+        .draw(frame, rect);
+    if inner.width < 20 || inner.height < 8 {
+        return;
+    }
+    let bottom = inner.y + inner.height - 1;
+    let close = crate::theme::button(
+        frame,
+        inner,
+        inner.x + inner.width.saturating_sub(7),
+        bottom,
+        "[Close]",
+    );
+    hits.push(close, Action::RegexClose);
+    let tabs = Rect::new(inner.x, inner.y, inner.width, 1);
+    render_regex_tabs(state, hits, frame, tabs);
+    frame.render_widget(
+        Paragraph::new("The Vendor builder is the next milestone.")
+            .style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(inner.x, inner.y + 2, inner.width, 1),
+    );
+}
+
 fn render_tablets(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
@@ -2502,9 +3189,9 @@ fn render_tablets(
     area: Rect,
 ) {
     // Clicking outside closes; the popup absorbs clicks and wheel events.
-    hits.push(area, Action::TabletClose);
-    let rect = tablets_popup_rect(area);
-    hits.push(rect, Action::TabletNoop);
+    hits.push(area, Action::RegexClose);
+    let rect = tablets_popup_rect(area, RegexMode::Tablets);
+    hits.push(rect, Action::RegexNoop);
     let title = match &state.tablet_catalog {
         Some(catalog) => format!(
             "Tablet regex · poe2.re {} · {}",
@@ -2531,7 +3218,7 @@ fn render_tablets(
         bottom,
         "[Close]",
     );
-    hits.push(close, Action::TabletClose);
+    hits.push(close, Action::RegexClose);
 
     if let Some(error) = &state.tablet_error {
         let text_area = Rect::new(
@@ -2548,12 +3235,12 @@ fn render_tablets(
         );
         let retry =
             crate::theme::button(frame, inner, inner.x, bottom.saturating_sub(1), "[Retry]");
-        hits.push(retry, Action::TabletRetry);
+        hits.push(retry, Action::RegexRetry);
         return;
     }
     let Some(catalog) = &state.tablet_catalog else {
         frame.render_widget(
-            Paragraph::new("Loading tablet data from poe2.re…")
+            Paragraph::new("Loading regex data from poe2.re…")
                 .style(Style::default().fg(crate::theme::MUTED)),
             inner,
         );
@@ -2564,6 +3251,7 @@ fn render_tablets(
     let controls_height = if wide { 4 } else { 6 };
     let search_height = if wide { 2 } else { 3 };
     let chunks = Layout::vertical([
+        Constraint::Length(1),
         Constraint::Length(3),
         Constraint::Length(controls_height),
         Constraint::Length(search_height),
@@ -2571,7 +3259,8 @@ fn render_tablets(
         Constraint::Length(1),
     ])
     .split(inner);
-    let output = chunks[0];
+    render_regex_tabs(state, hits, frame, chunks[0]);
+    let output = chunks[1];
     let regex = state.tablet_builder.build_regex(catalog);
     let length = regex.chars().count();
     frame.render_widget(
@@ -2596,7 +3285,7 @@ fn render_tablets(
         output.y,
         "[Copy]",
     );
-    hits.push(copy, Action::TabletCopy);
+    hits.push(copy, Action::RegexCopy);
     let regex_area = Rect::new(
         output.x,
         output.y + 1,
@@ -2622,10 +3311,10 @@ fn render_tablets(
         regex_area,
     );
     // Clicking the generated string copies it, matching the "click result" habit from the site.
-    hits.push(regex_area, Action::TabletCopy);
+    hits.push(regex_area, Action::RegexCopy);
 
     // Controls: rarity, tablet type, uses, match mode and clear.
-    let controls = chunks[1];
+    let controls = chunks[2];
     let mut y = controls.y;
     let x = controls.x;
     let width = controls.width;
@@ -2785,7 +3474,7 @@ fn render_tablets(
     }
 
     // Search and tag chips.
-    let search_row = chunks[2];
+    let search_row = chunks[3];
     let search_text = format!(
         "[Search: {} ]",
         if state.tablet_search.is_empty() {
@@ -2853,7 +3542,7 @@ fn render_tablets(
     }
 
     // The modifier list.
-    let list_area = chunks[3];
+    let list_area = chunks[4];
     let rows = catalog.visible_for(
         &state.tablet_search,
         state.tablet_tag.as_deref(),
@@ -2912,9 +3601,9 @@ fn render_tablets(
             let show_value = selected && !token.ranges.is_empty();
             let value_width = if show_value { 7 } else { 0 };
             let text_x = body.x + 6 + tag_width + 1;
-            let text_width = body
-                .width
-                .saturating_sub(text_x.saturating_sub(body.x) + value_width);
+            let text_width = body.width.saturating_sub(
+                text_x.saturating_sub(body.x) + value_width + u16::from(show_value),
+            );
             frame.render_widget(
                 Paragraph::new(truncate_display(&token.display_text(), text_width as usize))
                     .style(style),
@@ -2960,7 +3649,7 @@ fn render_tablets(
         }
     }
 
-    let footer = chunks[4];
+    let footer = chunks[5];
     let mod_word = if rows.len() == 1 { "mod" } else { "mods" };
     let footer_text = format!(
         "{} {} · {} selected",

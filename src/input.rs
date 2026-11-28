@@ -30,38 +30,91 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
-    // The tablet builder is modal. Its search/value fields take text keys; Esc leaves the field
-    // first and closes the popup on the next press. `q` and `s` never leak through.
-    if state.tablets_open {
-        if state.tablet_value_focus.is_some() {
-            let action = match key.code {
-                KeyCode::Esc => Some(Action::TabletValueCancel),
-                KeyCode::Enter => Some(Action::TabletValueCommit),
-                KeyCode::Backspace => Some(Action::TabletValueBackspace),
-                KeyCode::Char(character) if character.is_ascii_digit() => {
-                    Some(Action::TabletValueInput(character))
+    // The regex builder is modal. Its text fields take keys; Esc leaves the field first and
+    // closes the popup on the next press. `q` and `s` never leak through.
+    if state.regex_open {
+        match state.regex_mode {
+            crate::regex::RegexMode::Tablets => {
+                if state.tablet_value_focus.is_some() {
+                    let action = match key.code {
+                        KeyCode::Esc => Some(Action::TabletValueCancel),
+                        KeyCode::Enter => Some(Action::TabletValueCommit),
+                        KeyCode::Backspace => Some(Action::TabletValueBackspace),
+                        KeyCode::Char(character) if character.is_ascii_digit() => {
+                            Some(Action::TabletValueInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
                 }
-                _ => None,
-            };
-            if let Some(action) = action {
-                crate::app::update(state, action);
+                if state.tablet_search_focused {
+                    let action = match key.code {
+                        KeyCode::Esc | KeyCode::Enter => Some(Action::TabletBlurSearch),
+                        KeyCode::Backspace => Some(Action::TabletSearchBackspace),
+                        KeyCode::Char(character) if !control => {
+                            Some(Action::TabletSearchInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
             }
-            return false;
-        }
-        if state.tablet_search_focused {
-            let action = match key.code {
-                KeyCode::Esc | KeyCode::Enter => Some(Action::TabletBlurSearch),
-                KeyCode::Backspace => Some(Action::TabletSearchBackspace),
-                KeyCode::Char(character) if !control => Some(Action::TabletSearchInput(character)),
-                _ => None,
-            };
-            if let Some(action) = action {
-                crate::app::update(state, action);
+            crate::regex::RegexMode::Waystones => {
+                if state.waystone_number_focus.is_some() {
+                    let action = match key.code {
+                        KeyCode::Esc => Some(Action::WaystoneNumberCancel),
+                        KeyCode::Enter => Some(Action::WaystoneNumberCommit),
+                        KeyCode::Backspace => Some(Action::WaystoneNumberBackspace),
+                        KeyCode::Char(character) if character.is_ascii_digit() => {
+                            Some(Action::WaystoneNumberInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
+                if state.waystone_value_focus.is_some() {
+                    let action = match key.code {
+                        KeyCode::Esc => Some(Action::WaystoneValueCancel),
+                        KeyCode::Enter => Some(Action::WaystoneValueCommit),
+                        KeyCode::Backspace => Some(Action::WaystoneValueBackspace),
+                        KeyCode::Char(character) if character.is_ascii_digit() => {
+                            Some(Action::WaystoneValueInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
+                if state.waystone_search_focused {
+                    let action = match key.code {
+                        KeyCode::Esc | KeyCode::Enter => Some(Action::WaystoneBlurSearch),
+                        KeyCode::Backspace => Some(Action::WaystoneSearchBackspace),
+                        KeyCode::Char(character) if !control => {
+                            Some(Action::WaystoneSearchInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
             }
-            return false;
+            crate::regex::RegexMode::Vendor => {}
         }
         if key.code == KeyCode::Esc {
-            crate::app::update(state, Action::TabletClose);
+            crate::app::update(state, Action::RegexClose);
         }
         return false;
     }
@@ -207,6 +260,16 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
             if hits.contains_action(mouse.column, mouse.row, &Action::TrackerScrollTarget) =>
         {
             crate::app::update(state, Action::TrackerScroll(-3));
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::WaystoneScrollTarget) =>
+        {
+            crate::app::update(state, Action::WaystoneScroll(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::WaystoneScrollTarget) =>
+        {
+            crate::app::update(state, Action::WaystoneScroll(-3));
         }
         MouseEventKind::ScrollDown
             if hits.contains_action(mouse.column, mouse.row, &Action::TabletScrollTarget) =>
@@ -620,34 +683,34 @@ mod tests {
     #[test]
     fn escape_closes_the_tablet_builder_and_q_and_s_do_not_leak() {
         let mut state = tablet_state();
-        state.tablets_open = true;
+        state.regex_open = true;
         assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
         assert!(!handle_key(&mut state, key(KeyCode::Char('s'))));
-        assert!(state.tablets_open);
+        assert!(state.regex_open);
         assert!(!handle_key(&mut state, key(KeyCode::Esc)));
-        assert!(!state.tablets_open);
+        assert!(!state.regex_open);
     }
 
     #[test]
     fn tablet_search_only_takes_text_when_it_is_focused() {
         let mut state = tablet_state();
-        state.tablets_open = true;
+        state.regex_open = true;
         assert!(!handle_key(&mut state, key(KeyCode::Char('a'))));
         assert!(state.tablet_search.is_empty());
         crate::app::update(&mut state, Action::TabletFocusSearch);
         assert!(!handle_key(&mut state, key(KeyCode::Char('a'))));
         assert_eq!(state.tablet_search, "a");
         assert!(!handle_key(&mut state, key(KeyCode::Esc)));
-        assert!(state.tablets_open);
+        assert!(state.regex_open);
         assert!(!state.tablet_search_focused);
         assert!(!handle_key(&mut state, key(KeyCode::Esc)));
-        assert!(!state.tablets_open);
+        assert!(!state.regex_open);
     }
 
     #[test]
     fn tablet_value_editor_accepts_digits_and_enter() {
         let mut state = tablet_state();
-        state.tablets_open = true;
+        state.regex_open = true;
         crate::app::update(&mut state, Action::TabletToggleAffix(-2044629037));
         crate::app::update(&mut state, Action::TabletFocusValue(-2044629037));
         assert!(!handle_key(&mut state, key(KeyCode::Char('1'))));
@@ -663,7 +726,7 @@ mod tests {
         let mut hits = crate::hit::HitRegistry::new();
         hits.push(
             ratatui::layout::Rect::new(10, 10, 9, 1),
-            Action::ToggleTablets,
+            Action::ToggleRegex,
         );
         let click = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -672,7 +735,7 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         handle_mouse(&mut state, click, &hits);
-        assert!(state.tablets_open);
+        assert!(state.regex_open);
         assert!(state.tablet_pending_load);
 
         let mut hits = crate::hit::HitRegistry::new();
@@ -703,7 +766,7 @@ mod tests {
             catalog.tokens.push(token);
         }
         state.tablet_catalog = Some(catalog);
-        state.tablets_open = true;
+        state.regex_open = true;
         let mut hits = crate::hit::HitRegistry::new();
         hits.push(
             ratatui::layout::Rect::new(4, 20, 40, 10),
@@ -717,5 +780,71 @@ mod tests {
         };
         handle_mouse(&mut state, wheel, &hits);
         assert_eq!(state.tablet_scroll, 3);
+    }
+
+    fn waystone_state() -> AppState {
+        let mut state = state();
+        state.game = Game::Poe2;
+        state.waystone_catalog = Some(
+            crate::tablets::TabletCatalog::from_json(
+                "0.5.5.10",
+                "cd8569b",
+                include_str!("../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
+            )
+            .unwrap(),
+        );
+        state.regex_open = true;
+        state.regex_mode = crate::regex::RegexMode::Waystones;
+        state
+    }
+
+    #[test]
+    fn escape_closes_the_regex_builder_in_waystone_mode() {
+        let mut state = waystone_state();
+        assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('s'))));
+        assert!(state.regex_open);
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.regex_open);
+    }
+
+    #[test]
+    fn waystone_search_and_numeric_fields_take_text_when_focused() {
+        let mut state = waystone_state();
+        assert!(!handle_key(&mut state, key(KeyCode::Char('a'))));
+        assert!(state.waystone_search.is_empty());
+        crate::app::update(&mut state, Action::WaystoneFocusSearch);
+        assert!(!handle_key(&mut state, key(KeyCode::Char('a'))));
+        assert_eq!(state.waystone_search, "a");
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(state.regex_open);
+        assert!(!state.waystone_search_focused);
+
+        crate::app::update(
+            &mut state,
+            Action::WaystoneFocusNumber(crate::app::WaystoneNumberField::PackSize),
+        );
+        assert!(!handle_key(&mut state, key(KeyCode::Char('2'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('5'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Enter)));
+        assert_eq!(state.waystone_builder.stats.pack_size, "25");
+    }
+
+    #[test]
+    fn clicking_a_regex_mode_tab_switches_mode() {
+        let mut state = state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(0, 0, 9, 1),
+            Action::SetRegexMode(crate::regex::RegexMode::Vendor),
+        );
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 1,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, click, &hits);
+        assert_eq!(state.regex_mode, crate::regex::RegexMode::Vendor);
     }
 }

@@ -14,7 +14,7 @@ pub mod tablets;
 pub use fixture::Poe1FixtureProvider;
 pub use ggg::{GggConfig, GggProvider};
 pub use mock::MockProvider;
-pub use tablets::{LiveTabletSource, SyntheticTabletSource, TabletLoad, TabletSource};
+pub use tablets::{LiveRegexSource, RegexLoad, RegexSource, SyntheticRegexSource};
 
 use crate::clock::Clock;
 use crate::model::{Game, PriceData, StashData};

@@ -1,0 +1,104 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
+│56.4d  0.024d/h  ·  all tabs                     ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│Stash synced 2 min ago · read 1 min ago          │││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d       │
+│57.5d                                            ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│                                                 ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│                                            ⢀⣠⣤⣶⣾│││ ◆  │ 5.3d  │ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c       │
+│                                      ⢀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│                                 ⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││╭────╮       ╭────╮       ╭────╮                         │
+│                           ⢀⣀⣤⣴⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│││ ▭  │ 221c  │ ▣  │ 217c  │ ⚔  │ 2.4c                    │
+│                      ⣀⣠⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││╰────╯       ╰────╯       ╰────╯                         │
+│                ⢀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│          ⢀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      ⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      Jan 08                               Jan 15││                                                         │
+└─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
+ Delirium Stash     Essence Stash                                                                             
+[Tabs]  Snapshots                                                                                PoE1  [PoE2] 
+[ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
+┌ ╭ Waystone regex · poe2.re 0.5.5.10 · cd8569b ───────────────────────────────────────────────────────────╮─┐
+│[│  Tablets  [Waystones]  Vendor                                                                          │ │
+│─│ Regex 73/250                                                                                    [Copy] │─│
+│[│ "y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                              │d│
+│[│                                                                                                        │d│
+│[│ Rarity [Rare]  Magic   Normal                                                                          │d│
+│[│ State  Corr   Uncorr  [Delir]  R10                                                                     │d│
+│[│ Tier [-] 5  [+] to [-] 10 [+]                                                                          │d│
+│[│ Revives [-] 1  [+] to [-] 2  [+]                                                                       │d│
+│[│ IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                               │d│
+│[│ Mods [Wanted]  Unwanted Match [Any]  All                                                       [Clear] │d│
+│[│ [Search: … ]                                                                                           │d│
+│[│    P Modifier                                      Wanted                                              │d│
+│[│ [ ]   Low        Area has patches of Ignited Ground                                                    │d│
+│[│ [ ] P Med        Monsters have #% increased Effectiveness                                              │d│
+│[│ [ ] P Low        Monsters have #% increased Pack Size                                                  │d│
+│[│ [ ] P Low        Monsters have #% increased Rarity of Items found                                      │d│
+│[│ [x]   Low        Monsters take #% reduced Extra Damage from Critical Hits                      [15-30] │d│
+│[│ [ ]   High       Players have #% less Recovery Rate of Life and Energy Shield                          │d│
+│[│ [ ]   Max        Players in Area are #% Delirious                                                      │d│
+│[│ [ ] P High       Waystones dropped in Area have #% increased quantity                                  │d│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │ 8 mods · 1 wanted · 0 unwanted                                                                 [Close] │ │
+│ ╰ Click the regex to copy · Esc closes ──────────────────────────────────────────────────────────────────╯ │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sqlite3

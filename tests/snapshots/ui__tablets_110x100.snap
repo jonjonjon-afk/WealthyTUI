@@ -30,6 +30,7 @@ expression: screen
 │[x]  ▸Breach Splinter                                                 Fragment …   3,557      1.2c     10.4d│
 │[x]   Divine Orb                                                      Currency …       7      394c        7d│
 │[╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ─────────────────────────────────────────────────────────────╮d│
+│[│ [Tablets]  Waystones   Vendor                                                                          │d│
 │[│ Regex 52/250                                                                                    [Copy] │d│
 │[│ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                   │d│
 │[│                                                                                                        │d│
@@ -43,7 +44,6 @@ expression: screen
 │[│ [ ] P General    Map has #% increased Monster Effectiveness                                            │d│
 │[│ [x] P General    Map has #% increased Monster Rarity                                           [ 15 ]  │d│
 │[│ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                            │d│
-│[│                                                                                                        │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│

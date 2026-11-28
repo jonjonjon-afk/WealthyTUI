@@ -24,6 +24,7 @@ pub mod oauth;
 pub mod paths;
 pub mod private_file;
 pub mod providers;
+pub mod regex;
 pub mod store;
 pub mod sync;
 pub mod tablets;
@@ -34,6 +35,7 @@ pub mod theme;
 pub mod timefmt;
 pub mod tui;
 pub mod ui;
+pub mod waystones;
 
 pub use clock::{Clock, FakeClock, SystemClock};
 pub use model::{

@@ -2064,7 +2064,7 @@ fn tablets_state() -> AppState {
     )
     .expect("tablet fixture");
     state.tablet_catalog = Some(catalog);
-    state.tablets_open = true;
+    state.regex_open = true;
     state
         .tablet_builder
         .rarities
@@ -2099,9 +2099,9 @@ fn tablet_builder_snapshots() {
 #[test]
 fn tablet_loading_and_error_states_render() {
     let mut loading = state_for(Source::Mock);
-    loading.tablets_open = true;
+    loading.regex_open = true;
     let (screen, _) = render(&loading, 110, 100);
-    assert!(screen.contains("Loading tablet data"));
+    assert!(screen.contains("Loading regex data"));
     insta::assert_snapshot!("tablets_loading_110x100", screen);
 
     let mut error = loading.clone();
@@ -2110,4 +2110,48 @@ fn tablet_loading_and_error_states_render() {
     assert!(screen.contains("Could not load tablet data"));
     assert!(screen.contains("[Retry]"));
     insta::assert_snapshot!("tablets_error_110x100", screen);
+}
+
+fn waystones_state() -> AppState {
+    let mut state = state_for(Source::Mock);
+    let catalog = wealthytui::tablets::TabletCatalog::from_json(
+        "0.5.5.10",
+        "cd8569b",
+        include_str!("fixtures/tablets/poe2re_waystones_synthetic.json"),
+    )
+    .expect("waystone fixture");
+    state.waystone_catalog = Some(catalog);
+    state.regex_open = true;
+    state.regex_mode = wealthytui::regex::RegexMode::Waystones;
+    state.waystone_builder.rarities.rare = true;
+    state.waystone_builder.tier_min = 5;
+    state.waystone_builder.tier_max = 10;
+    state.waystone_builder.revives_min = 1;
+    state.waystone_builder.revives_max = 2;
+    state.waystone_builder.stats.item_rarity = "80".to_owned();
+    state.waystone_builder.state.delirious = true;
+    let id = state
+        .waystone_catalog
+        .as_ref()
+        .unwrap()
+        .tokens
+        .iter()
+        .find(|token| token.regex == "tak")
+        .unwrap()
+        .id;
+    state.waystone_builder.toggle_wanted(id);
+    state
+}
+
+#[test]
+fn waystone_builder_snapshots() {
+    let state = waystones_state();
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("Waystone regex"),
+            "waystone popup missing at {width}x{height}: {screen}"
+        );
+        insta::assert_snapshot!(format!("waystones_{width}x{height}"), screen);
+    }
 }

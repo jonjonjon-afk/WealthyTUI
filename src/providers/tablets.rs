@@ -20,29 +20,31 @@ pub const PROVIDER_NAME: &str = "poe2.re";
 pub const CACHE_TTL_MS: i64 = 24 * 60 * 60 * 1_000;
 const DEFAULT_BASE_URL: &str = "https://data.poe.re";
 const TABLET_FILE: &str = "tablet/Generated.Tablet.ENGLISH.min.json";
+const WAYSTONE_FILE: &str = "waystone/Generated.Waystone.ENGLISH.min.json";
 const MAX_BODY_BYTES: u64 = 4 * 1024 * 1024;
 const USER_AGENT: &str = "wealthytui/0.1 (local Path of Exile wealth viewer)";
 
-/// A loaded catalog plus whether it came from a stale cache.
+/// The loaded tablet and waystone catalogs plus whether they came from a stale cache.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TabletLoad {
-    pub catalog: TabletCatalog,
+pub struct RegexLoad {
+    pub tablets: TabletCatalog,
+    pub waystones: TabletCatalog,
     pub stale: bool,
 }
 
-/// Anything that can supply the tablet catalog. The UI only sees this trait.
-pub trait TabletSource: Send + Sync {
-    fn load(&self, now: Timestamp) -> Result<TabletLoad, ProviderError>;
+/// Anything that can supply the regex catalogs. The UI only sees this trait.
+pub trait RegexSource: Send + Sync {
+    fn load(&self, now: Timestamp) -> Result<RegexLoad, ProviderError>;
 }
 
-/// The real source: `data.poe.re/current.json` then the patch-pinned tablet JSON.
-pub struct LiveTabletSource {
+/// The real source: `data.poe.re/current.json` then the patch-pinned tablet and waystone JSON.
+pub struct LiveRegexSource {
     base_url: String,
     cache_dir: PathBuf,
     client: reqwest::blocking::Client,
 }
 
-impl LiveTabletSource {
+impl LiveRegexSource {
     pub fn new() -> Result<Self, ProviderError> {
         let cache_dir = paths::data_dir()
             .unwrap_or_else(|| PathBuf::from("."))
@@ -79,10 +81,10 @@ impl LiveTabletSource {
         )
     }
 
-    fn catalog_path(&self, patch: &str, commit: &str) -> PathBuf {
+    fn catalog_path(&self, patch: &str, commit: &str, kind: &str) -> PathBuf {
         let safe = |value: &str| value.replace(['/', '\\', ':'], "_");
         self.cache_dir
-            .join(format!("tablet-{}-{}.json", safe(patch), safe(commit)))
+            .join(format!("{kind}-{}-{}.json", safe(patch), safe(commit)))
     }
 
     fn ensure_cache_dir(&self) -> Result<(), ProviderError> {
@@ -174,17 +176,20 @@ impl LiveTabletSource {
         let _ = std::fs::write(meta_path, serde_json::to_vec(meta).unwrap_or_default());
     }
 
-    fn catalog_body(&self, patch: &str, commit: &str) -> Result<String, ProviderError> {
-        let path = self.catalog_path(patch, commit);
+    fn catalog_body(
+        &self,
+        patch: &str,
+        commit: &str,
+        file: &str,
+        kind: &str,
+    ) -> Result<String, ProviderError> {
+        let path = self.catalog_path(patch, commit, kind);
         if let Ok(text) = std::fs::read_to_string(&path)
             && !text.trim().is_empty()
         {
             return Ok(text);
         }
-        let url = format!(
-            "{}/generated/poe2/{patch}/{TABLET_FILE}?v={commit}",
-            self.base_url
-        );
+        let url = format!("{}/generated/poe2/{patch}/{file}?v={commit}", self.base_url);
         let response = self
             .client
             .get(&url)
@@ -212,34 +217,49 @@ impl LiveTabletSource {
         let body = read_limited(response, &url)?;
         self.ensure_cache_dir()?;
         if let Err(error) = std::fs::write(&path, &body) {
-            tracing::warn!(%error, "could not cache the poe2.re tablet catalog");
+            tracing::warn!(%error, "could not cache the poe2.re regex catalog");
         }
         Ok(body)
     }
 }
 
-impl TabletSource for LiveTabletSource {
-    fn load(&self, now: Timestamp) -> Result<TabletLoad, ProviderError> {
+impl RegexSource for LiveRegexSource {
+    fn load(&self, now: Timestamp) -> Result<RegexLoad, ProviderError> {
         let (patch, commit, stale) = self.current(now)?;
-        let body = self.catalog_body(&patch, &commit)?;
-        let catalog = TabletCatalog::from_json(&patch, &commit, &body).map_err(tablet_error)?;
-        Ok(TabletLoad { catalog, stale })
+        let tablet_body = self.catalog_body(&patch, &commit, TABLET_FILE, "tablet")?;
+        let waystone_body = self.catalog_body(&patch, &commit, WAYSTONE_FILE, "waystone")?;
+        let tablets =
+            TabletCatalog::from_json(&patch, &commit, &tablet_body).map_err(tablet_error)?;
+        let waystones =
+            TabletCatalog::from_json(&patch, &commit, &waystone_body).map_err(tablet_error)?;
+        Ok(RegexLoad {
+            tablets,
+            waystones,
+            stale,
+        })
     }
 }
 
-/// Offline/demo source. The fixture is synthetic and bundled with the app.
-pub struct SyntheticTabletSource;
+/// Offline/demo source. The fixtures are synthetic and bundled with the app.
+pub struct SyntheticRegexSource;
 
-impl TabletSource for SyntheticTabletSource {
-    fn load(&self, _now: Timestamp) -> Result<TabletLoad, ProviderError> {
-        let catalog = TabletCatalog::from_json(
+impl RegexSource for SyntheticRegexSource {
+    fn load(&self, _now: Timestamp) -> Result<RegexLoad, ProviderError> {
+        let tablets = TabletCatalog::from_json(
             "synthetic",
             "fixture",
             include_str!("../../tests/fixtures/tablets/poe2re_tablets_synthetic.json"),
         )
         .map_err(tablet_error)?;
-        Ok(TabletLoad {
-            catalog,
+        let waystones = TabletCatalog::from_json(
+            "synthetic",
+            "fixture",
+            include_str!("../../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
+        )
+        .map_err(tablet_error)?;
+        Ok(RegexLoad {
+            tablets,
+            waystones,
             stale: false,
         })
     }
@@ -247,10 +267,10 @@ impl TabletSource for SyntheticTabletSource {
 
 /// Pick the source for a `--source`. PoE 1 has no tablets, but the synthetic catalog keeps the
 /// offline build testable.
-pub fn for_source(source: Source) -> Result<Box<dyn TabletSource>, ProviderError> {
+pub fn for_source(source: Source) -> Result<Box<dyn RegexSource>, ProviderError> {
     match source {
-        Source::Mock | Source::Poe1 => Ok(Box::new(SyntheticTabletSource)),
-        Source::Ggg | Source::Live => Ok(Box::new(LiveTabletSource::new()?)),
+        Source::Mock | Source::Poe1 => Ok(Box::new(SyntheticRegexSource)),
+        Source::Ggg | Source::Live => Ok(Box::new(LiveRegexSource::new()?)),
     }
 }
 
@@ -358,6 +378,20 @@ mod tests {
         include_str!("../../tests/fixtures/tablets/poe2re_tablets_synthetic.json").to_owned()
     }
 
+    fn waystone_json() -> String {
+        include_str!("../../tests/fixtures/tablets/poe2re_waystones_synthetic.json").to_owned()
+    }
+
+    fn data_for(request: &Request) -> ResponseTemplate {
+        let path = request.url.path();
+        let body = if path.contains("/waystone/") {
+            waystone_json()
+        } else {
+            tablet_json()
+        };
+        ResponseTemplate::new(200).set_body_string(body)
+    }
+
     fn server_with(
         responder: impl Fn(&Request) -> ResponseTemplate + Send + Sync + 'static,
     ) -> (tokio::runtime::Runtime, MockServer, Arc<Mutex<Vec<String>>>) {
@@ -380,9 +414,9 @@ mod tests {
 
     fn load(
         runtime: &tokio::runtime::Runtime,
-        provider: LiveTabletSource,
+        provider: LiveRegexSource,
         now: Timestamp,
-    ) -> Result<TabletLoad, ProviderError> {
+    ) -> Result<RegexLoad, ProviderError> {
         runtime.block_on(async move {
             tokio::task::spawn_blocking(move || provider.load(now))
                 .await
@@ -397,32 +431,35 @@ mod tests {
             if request.url.path() == "/current.json" {
                 ResponseTemplate::new(200).set_body_string(CURRENT)
             } else {
-                ResponseTemplate::new(200).set_body_string(tablet_json())
+                data_for(request)
             }
         });
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         let now = 1_000_000;
         let first = load(&runtime, provider, now).unwrap();
-        assert_eq!(first.catalog.patch, "0.5.5.10");
-        assert_eq!(first.catalog.commit, "cd8569b");
-        assert_eq!(first.catalog.tokens.len(), 10);
+        assert_eq!(first.tablets.patch, "0.5.5.10");
+        assert_eq!(first.tablets.commit, "cd8569b");
+        assert_eq!(first.tablets.tokens.len(), 10);
         assert!(!first.stale);
-        assert_eq!(requests.lock().unwrap().len(), 2);
+        assert_eq!(requests.lock().unwrap().len(), 3);
         assert!(requests.lock().unwrap()[0].ends_with("/current.json"));
-        assert!(requests.lock().unwrap()[1].contains("/generated/poe2/0.5.5.10/"));
+        assert!(requests.lock().unwrap()[1].contains("/tablet/"));
+        assert!(requests.lock().unwrap()[2].contains("/waystone/"));
         assert!(requests.lock().unwrap()[1].ends_with("?v=cd8569b"));
+        assert!(requests.lock().unwrap()[2].ends_with("?v=cd8569b"));
 
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         let second = load(&runtime, provider, now + 1_000).unwrap();
-        assert_eq!(second.catalog, first.catalog);
+        assert_eq!(second.tablets, first.tablets);
+        assert_eq!(second.waystones, first.waystones);
         assert!(!second.stale);
         assert_eq!(
             requests.lock().unwrap().len(),
-            2,
+            3,
             "cache must avoid requests"
         );
     }
@@ -431,7 +468,7 @@ mod tests {
     fn a_stale_current_cache_survives_a_network_failure() {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, server, _) = server_with(|_| ResponseTemplate::new(500));
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         std::fs::create_dir_all(dir.path()).unwrap();
@@ -442,13 +479,18 @@ mod tests {
         )
         .unwrap();
         std::fs::write(
+            dir.path().join("waystone-0.5.5.10-cd8569b.json"),
+            waystone_json(),
+        )
+        .unwrap();
+        std::fs::write(
             dir.path().join("current.meta.json"),
             r#"{"fetched_at_ms":1}"#,
         )
         .unwrap();
         let result = load(&runtime, provider, 100_000_000).unwrap();
         assert!(result.stale);
-        assert_eq!(result.catalog.patch, "0.5.5.10");
+        assert_eq!(result.tablets.patch, "0.5.5.10");
     }
 
     #[test]
@@ -463,11 +505,16 @@ mod tests {
         )
         .unwrap();
         std::fs::write(
+            dir.path().join("waystone-0.5.5.10-cd8569b.json"),
+            waystone_json(),
+        )
+        .unwrap();
+        std::fs::write(
             dir.path().join("current.meta.json"),
             r#"{"etag":"\"abc\"","fetched_at_ms":1}"#,
         )
         .unwrap();
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         let result = load(&runtime, provider, 100_000_000).unwrap();
@@ -484,7 +531,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, server, _) =
             server_with(|_| ResponseTemplate::new(429).insert_header("retry-after", "17"));
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         let error = load(&runtime, provider, 1).unwrap_err();
@@ -501,7 +548,7 @@ mod tests {
     fn no_cache_and_a_server_error_is_typed() {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, server, _) = server_with(|_| ResponseTemplate::new(503));
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         let error = load(&runtime, provider, 1).unwrap_err();
@@ -513,7 +560,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, server, _) =
             server_with(|_| ResponseTemplate::new(200).set_body_string(r#"{"current":{}}"#));
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         assert!(matches!(
@@ -529,7 +576,7 @@ mod tests {
                 ResponseTemplate::new(200).set_body_string(r#"{"tokens":[]}"#)
             }
         });
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         assert!(matches!(
@@ -546,23 +593,25 @@ mod tests {
                 ResponseTemplate::new(200)
                     .set_body_string(r#"{"current":{"poe2":{"patch":"9.9.9","commit":"new"}}}"#)
             } else {
-                ResponseTemplate::new(200).set_body_string(tablet_json())
+                data_for(request)
             }
         });
-        let provider = LiveTabletSource::new()
+        let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
         let result = load(&runtime, provider, 1).unwrap();
-        assert_eq!(result.catalog.patch, "9.9.9");
+        assert_eq!(result.tablets.patch, "9.9.9");
+        assert_eq!(result.waystones.patch, "9.9.9");
         assert!(requests.lock().unwrap()[1].contains("9.9.9"));
         assert!(requests.lock().unwrap()[1].ends_with("?v=new"));
     }
 
     #[test]
     fn the_synthetic_source_is_offline_and_bundled() {
-        let source = SyntheticTabletSource;
+        let source = SyntheticRegexSource;
         let load = source.load(1).unwrap();
-        assert_eq!(load.catalog.tokens.len(), 10);
+        assert_eq!(load.tablets.tokens.len(), 10);
+        assert_eq!(load.waystones.tokens.len(), 8);
         assert!(!load.stale);
     }
 
@@ -570,19 +619,27 @@ mod tests {
     #[ignore = "live network; run with make live-smoke"]
     fn real_poe2re_tablet_catalog_matches_the_public_contract() {
         let dir = tempfile::tempdir().unwrap();
-        let source = LiveTabletSource::new()
+        let source = LiveRegexSource::new()
             .unwrap()
             .with_base(DEFAULT_BASE_URL.to_owned(), dir.path().to_path_buf());
         let load = source.load(crate::SystemClock.now()).unwrap();
         assert!(!load.stale);
-        assert!(!load.catalog.patch.is_empty());
-        assert!(!load.catalog.commit.is_empty());
-        assert_eq!(load.catalog.tokens.len(), 86);
-        assert_eq!(load.catalog.tag_count("default"), 24);
-        assert_eq!(load.catalog.tag_count("expedition"), 13);
-        assert!(load.catalog.tokens.iter().any(|token| token.prefix));
+        assert!(!load.tablets.patch.is_empty());
+        assert!(!load.tablets.commit.is_empty());
+        assert_eq!(load.tablets.tokens.len(), 86);
+        assert_eq!(load.tablets.tag_count("default"), 24);
+        assert_eq!(load.tablets.tag_count("expedition"), 13);
+        assert!(load.tablets.tokens.iter().any(|token| token.prefix));
         assert!(
-            load.catalog
+            load.tablets
+                .tokens
+                .iter()
+                .all(|token| !token.regex.is_empty() && !token.display_text().is_empty())
+        );
+        assert_eq!(load.waystones.tokens.len(), 32);
+        assert_eq!(load.waystones.tag_count("default"), 6);
+        assert!(
+            load.waystones
                 .tokens
                 .iter()
                 .all(|token| !token.regex.is_empty() && !token.display_text().is_empty())

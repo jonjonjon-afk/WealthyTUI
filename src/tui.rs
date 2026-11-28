@@ -43,7 +43,7 @@ impl HistoryHandle {
     }
 }
 
-type TabletResult = Result<crate::providers::tablets::TabletLoad, crate::providers::ProviderError>;
+type TabletResult = Result<crate::providers::tablets::RegexLoad, crate::providers::ProviderError>;
 
 struct TabletHandle {
     receiver: std::sync::mpsc::Receiver<TabletResult>,
@@ -507,7 +507,7 @@ pub fn run(
         }
         if let Some(result) = tablet_handle.as_ref().and_then(TabletHandle::try_recv) {
             tablet_handle = None;
-            state.apply_tablet_result(result);
+            state.apply_regex_result(result);
         }
 
         if state.pending_sync && handle.is_none() {

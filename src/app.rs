@@ -8,7 +8,9 @@ use crate::errors::SyncError;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
 };
+use crate::regex::RegexMode;
 use crate::sync::{STATUS_MESSAGE_TTL, SyncThrottle};
+use crate::waystones::{WaystoneBuilder, WaystoneMatch};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartMode {
@@ -24,6 +26,62 @@ impl ChartMode {
             Self::Hourly => "Hourly",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WaystoneTarget {
+    #[default]
+    Wanted,
+    Unwanted,
+}
+
+impl WaystoneTarget {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Wanted => "Wanted",
+            Self::Unwanted => "Unwanted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaystoneState {
+    Corrupted,
+    Uncorrupted,
+    Delirious,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaystoneNumberField {
+    ItemRarity,
+    PackSize,
+    MonsterRarity,
+    MonsterEffectiveness,
+    WaystoneDropChance,
+}
+
+impl WaystoneNumberField {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ItemRarity => "Item rarity",
+            Self::PackSize => "Pack size",
+            Self::MonsterRarity => "Monster rarity",
+            Self::MonsterEffectiveness => "Monster effectiveness",
+            Self::WaystoneDropChance => "Waystone drop chance",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaystoneTierField {
+    Min,
+    Max,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaystoneReviveField {
+    Min,
+    Max,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -269,10 +327,10 @@ pub enum Action {
     /// Open/close the tab tracker popup.
     ToggleTabTracker,
     /// Open/close the PoE 2 tablet regex builder.
-    ToggleTablets,
-    TabletClose,
-    /// Retry a failed tablet-data load.
-    TabletRetry,
+    ToggleRegex,
+    RegexClose,
+    /// Retry a failed regex-data load.
+    RegexRetry,
     TabletFocusSearch,
     TabletBlurSearch,
     TabletSearchInput(char),
@@ -293,12 +351,40 @@ pub enum Action {
     TabletValueCommit,
     TabletValueCancel,
     TabletClear,
-    TabletCopy,
+    RegexCopy,
     /// Mouse wheel over the tablet list.
     TabletScrollTarget,
     TabletScroll(i32),
+    /// Switch the popup between Tablets, Waystones and Vendor.
+    SetRegexMode(RegexMode),
+    WaystoneFocusSearch,
+    WaystoneBlurSearch,
+    WaystoneSearchInput(char),
+    WaystoneSearchBackspace,
+    WaystoneToggleRarity(crate::tablets::TabletRarity),
+    WaystoneToggleState(WaystoneState),
+    WaystoneToggleRound10,
+    WaystoneSetMatch(WaystoneMatch),
+    WaystoneSetTarget(WaystoneTarget),
+    WaystoneToggleMod(i64),
+    WaystoneFocusValue(i64),
+    WaystoneValueInput(char),
+    WaystoneValueBackspace,
+    WaystoneValueCommit,
+    WaystoneValueCancel,
+    WaystoneFocusNumber(WaystoneNumberField),
+    WaystoneNumberInput(char),
+    WaystoneNumberBackspace,
+    WaystoneNumberCommit,
+    WaystoneNumberCancel,
+    WaystoneTierStep(WaystoneTierField, i32),
+    WaystoneReviveStep(WaystoneReviveField, i32),
+    WaystoneClear,
+    /// Mouse wheel over the waystone list.
+    WaystoneScrollTarget,
+    WaystoneScroll(i32),
     /// Absorbs clicks on the popup surface so they do not close it.
-    TabletNoop,
+    RegexNoop,
     /// Move the tab tracker cursor or scroll it.
     TrackerMove(i32),
     TrackerToggleCursor,
@@ -372,6 +458,8 @@ pub struct PendingSuspicion {
 pub const TRACKER_VISIBLE_ROWS: usize = 12;
 /// Tablet rows the popup scrolls by (the renderer clamps to its real height).
 pub const TABLET_VISIBLE_ROWS: usize = 18;
+/// Waystone rows the popup scrolls by (the renderer clamps to its real height).
+pub const WAYSTONE_VISIBLE_ROWS: usize = 14;
 /// Leagues the picker shows at once (the popup scrolls beyond this).
 pub const LEAGUE_PICKER_VISIBLE_ROWS: usize = 12;
 /// Status text when the user tries to track an eleventh tab.
@@ -391,8 +479,9 @@ pub struct AppState {
     /// Strictly increasing, so a late worker reply cannot replace a newer popup.
     pub history_generation: u64,
     /// The PoE 2 tablet builder popup and its cached catalog.
-    pub tablets_open: bool,
+    pub regex_open: bool,
     pub tablet_catalog: Option<crate::tablets::TabletCatalog>,
+    pub waystone_catalog: Option<crate::tablets::TabletCatalog>,
     pub tablet_builder: crate::tablets::TabletBuilder,
     pub tablet_loading: bool,
     pub tablet_error: Option<String>,
@@ -405,6 +494,18 @@ pub struct AppState {
     pub tablet_scroll: usize,
     pub tablet_value_focus: Option<i64>,
     pub tablet_value_input: String,
+    /// Which regex mode the popup is showing.
+    pub regex_mode: RegexMode,
+    /// The PoE 2 waystone builder and its cached catalog.
+    pub waystone_builder: WaystoneBuilder,
+    pub waystone_search: String,
+    pub waystone_search_focused: bool,
+    pub waystone_scroll: usize,
+    pub waystone_target: WaystoneTarget,
+    pub waystone_value_focus: Option<(WaystoneTarget, i64)>,
+    pub waystone_value_input: String,
+    pub waystone_number_focus: Option<WaystoneNumberField>,
+    pub waystone_number_input: String,
     pub summaries: Vec<RangeSummary>,
     pub tab_summaries: BTreeMap<String, Vec<RangeSummary>>,
     pub chart_mode: ChartMode,
@@ -514,8 +615,9 @@ impl AppState {
             pending_history: None,
             history_cache: BTreeMap::new(),
             history_generation: 0,
-            tablets_open: false,
+            regex_open: false,
             tablet_catalog: None,
+            waystone_catalog: None,
             tablet_builder: crate::tablets::TabletBuilder::default(),
             tablet_loading: false,
             tablet_error: None,
@@ -527,6 +629,16 @@ impl AppState {
             tablet_scroll: 0,
             tablet_value_focus: None,
             tablet_value_input: String::new(),
+            regex_mode: RegexMode::Tablets,
+            waystone_builder: WaystoneBuilder::default(),
+            waystone_search: String::new(),
+            waystone_search_focused: false,
+            waystone_scroll: 0,
+            waystone_target: WaystoneTarget::Wanted,
+            waystone_value_focus: None,
+            waystone_value_input: String::new(),
+            waystone_number_focus: None,
+            waystone_number_input: String::new(),
             summaries,
             tab_summaries,
             chart_mode: ChartMode::Total,
@@ -765,20 +877,29 @@ impl AppState {
         }
     }
 
-    /// Apply a finished tablet-data load. This is called from the I/O loop only.
-    pub fn apply_tablet_result(
+    /// Waystone rows after the search filter, sorted by display text.
+    pub fn visible_waystone_tokens(&self) -> Vec<&crate::tablets::TabletToken> {
+        match &self.waystone_catalog {
+            Some(catalog) => catalog.visible(&self.waystone_search, None),
+            None => Vec::new(),
+        }
+    }
+
+    /// Apply a finished regex-data load. This is called from the I/O loop only.
+    pub fn apply_regex_result(
         &mut self,
-        result: Result<crate::providers::tablets::TabletLoad, crate::providers::ProviderError>,
+        result: Result<crate::providers::tablets::RegexLoad, crate::providers::ProviderError>,
     ) {
         self.tablet_loading = false;
         match result {
             Ok(load) => {
-                self.tablet_catalog = Some(load.catalog);
+                self.tablet_catalog = Some(load.tablets);
+                self.waystone_catalog = Some(load.waystones);
                 self.tablet_stale = load.stale;
                 self.tablet_error = None;
             }
             Err(error) => {
-                self.tablet_error = Some(format!("Could not load tablet data: {error}"));
+                self.tablet_error = Some(format!("Could not load regex data: {error}"));
             }
         }
     }
@@ -1069,6 +1190,78 @@ fn commit_tablet_value(state: &mut AppState) {
     }
 }
 
+fn waystone_stat(builder: &WaystoneBuilder, field: WaystoneNumberField) -> &String {
+    match field {
+        WaystoneNumberField::ItemRarity => &builder.stats.item_rarity,
+        WaystoneNumberField::PackSize => &builder.stats.pack_size,
+        WaystoneNumberField::MonsterRarity => &builder.stats.monster_rarity,
+        WaystoneNumberField::MonsterEffectiveness => &builder.stats.monster_effectiveness,
+        WaystoneNumberField::WaystoneDropChance => &builder.stats.waystone_drop_chance,
+    }
+}
+
+fn waystone_stat_mut(builder: &mut WaystoneBuilder, field: WaystoneNumberField) -> &mut String {
+    match field {
+        WaystoneNumberField::ItemRarity => &mut builder.stats.item_rarity,
+        WaystoneNumberField::PackSize => &mut builder.stats.pack_size,
+        WaystoneNumberField::MonsterRarity => &mut builder.stats.monster_rarity,
+        WaystoneNumberField::MonsterEffectiveness => &mut builder.stats.monster_effectiveness,
+        WaystoneNumberField::WaystoneDropChance => &mut builder.stats.waystone_drop_chance,
+    }
+}
+
+/// Commit the waystone modifier roll-value editor, if one is open.
+fn commit_waystone_value(state: &mut AppState) {
+    let Some((target, id)) = state.waystone_value_focus.take() else {
+        return;
+    };
+    let input = state.waystone_value_input.trim().to_owned();
+    state.waystone_value_input.clear();
+    if input.is_empty() {
+        let selection = match target {
+            WaystoneTarget::Wanted => state.waystone_builder.wanted_mut(id),
+            WaystoneTarget::Unwanted => state.waystone_builder.unwanted_mut(id),
+        };
+        if let Some(selection) = selection {
+            selection.value = None;
+        }
+        return;
+    }
+    match input.parse::<u32>() {
+        Ok(value) if value <= 999 => {
+            let selection = match target {
+                WaystoneTarget::Wanted => state.waystone_builder.wanted_mut(id),
+                WaystoneTarget::Unwanted => state.waystone_builder.unwanted_mut(id),
+            };
+            if let Some(selection) = selection {
+                selection.value = Some(value);
+            }
+        }
+        Ok(_) => state.set_message("Waystone roll values must be 0-999", state.now),
+        Err(_) => state.set_message("Waystone roll values must be numbers", state.now),
+    }
+}
+
+/// Commit the focused numeric yield field.
+fn commit_waystone_number(state: &mut AppState) {
+    let Some(field) = state.waystone_number_focus.take() else {
+        return;
+    };
+    let input = state.waystone_number_input.trim().to_owned();
+    state.waystone_number_input.clear();
+    if input.is_empty() {
+        waystone_stat_mut(&mut state.waystone_builder, field).clear();
+        return;
+    }
+    match input.parse::<u32>() {
+        Ok(value) if value <= 999 => {
+            *waystone_stat_mut(&mut state.waystone_builder, field) = value.to_string();
+        }
+        Ok(_) => state.set_message("Waystone values must be 0-999", state.now),
+        Err(_) => state.set_message("Waystone values must be numbers", state.now),
+    }
+}
+
 pub fn update(state: &mut AppState, action: Action) {
     match action {
         Action::Quit | Action::ScrollTarget => {}
@@ -1318,7 +1511,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.settings_open = false;
                 state.tracker_open = false;
                 state.league_picker_open = false;
-                state.tablets_open = false;
+                state.regex_open = false;
                 state.filters.min_input = if state.filters.min_total_chaos > 0.0 {
                     format!("{}", state.filters.min_total_chaos)
                 } else {
@@ -1335,7 +1528,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 if state.tracker_open {
                     state.filters_open = false;
                     state.settings_open = false;
-                    state.tablets_open = false;
+                    state.regex_open = false;
                     state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
                     // A tracker built from a synced snapshot only knows the tracked tabs. Fetch
                     // the league's full list when this session has not read it yet; after a fetch
@@ -1348,14 +1541,14 @@ pub fn update(state: &mut AppState, action: Action) {
                 }
             }
         }
-        Action::ToggleTablets => {
-            if state.tablets_open {
+        Action::ToggleRegex => {
+            if state.regex_open {
                 commit_tablet_value(state);
-                state.tablets_open = false;
+                state.regex_open = false;
                 state.tablet_value_focus = None;
                 state.tablet_value_input.clear();
             } else {
-                state.tablets_open = true;
+                state.regex_open = true;
                 state.search_focused = false;
                 state.filters_open = false;
                 state.settings_open = false;
@@ -1365,24 +1558,24 @@ pub fn update(state: &mut AppState, action: Action) {
                     state.tablet_pending_load = true;
                     state.tablet_loading = true;
                     state.tablet_error = None;
-                    state.set_message("Loading tablet data from poe2.re…", state.now);
+                    state.set_message("Loading regex data from poe2.re…", state.now);
                 }
             }
         }
-        Action::TabletClose => {
+        Action::RegexClose => {
             commit_tablet_value(state);
-            state.tablets_open = false;
+            state.regex_open = false;
             state.tablet_value_focus = None;
             state.tablet_value_input.clear();
         }
-        Action::TabletRetry => {
+        Action::RegexRetry => {
             if state.tablet_loading {
                 return;
             }
             state.tablet_error = None;
             state.tablet_pending_load = true;
             state.tablet_loading = true;
-            state.set_message("Loading tablet data from poe2.re…", state.now);
+            state.set_message("Loading regex data from poe2.re…", state.now);
         }
         Action::TabletFocusSearch => {
             commit_tablet_value(state);
@@ -1471,16 +1664,205 @@ pub fn update(state: &mut AppState, action: Action) {
             state.tablet_tag = None;
             state.tablet_scroll = 0;
         }
-        Action::TabletCopy => {
+        Action::SetRegexMode(mode) => {
             commit_tablet_value(state);
-            if let Some(catalog) = &state.tablet_catalog {
-                let regex = state.tablet_builder.build_regex(catalog);
-                if regex.is_empty() {
-                    state.set_message(
-                        "Choose at least one tablet filter or modifier first",
-                        state.now,
-                    );
-                } else {
+            commit_waystone_value(state);
+            commit_waystone_number(state);
+            state.regex_mode = mode;
+            state.tablet_search_focused = false;
+            state.waystone_search_focused = false;
+        }
+        Action::WaystoneFocusSearch => {
+            commit_waystone_value(state);
+            commit_waystone_number(state);
+            state.waystone_search_focused = true;
+            state.tablet_search_focused = false;
+        }
+        Action::WaystoneBlurSearch => state.waystone_search_focused = false,
+        Action::WaystoneSearchInput(character) => {
+            state.waystone_search.push(character);
+            state.waystone_scroll = 0;
+        }
+        Action::WaystoneSearchBackspace => {
+            state.waystone_search.pop();
+            state.waystone_scroll = 0;
+        }
+        Action::WaystoneToggleRarity(rarity) => state.waystone_builder.rarities.toggle(rarity),
+        Action::WaystoneToggleState(kind) => {
+            let current = match kind {
+                WaystoneState::Corrupted => state.waystone_builder.state.corrupted,
+                WaystoneState::Uncorrupted => state.waystone_builder.state.uncorrupted,
+                WaystoneState::Delirious => state.waystone_builder.state.delirious,
+            };
+            match kind {
+                WaystoneState::Corrupted => state.waystone_builder.state.corrupted = !current,
+                WaystoneState::Uncorrupted => state.waystone_builder.state.uncorrupted = !current,
+                WaystoneState::Delirious => state.waystone_builder.state.delirious = !current,
+            }
+        }
+        Action::WaystoneToggleRound10 => {
+            state.waystone_builder.round10 = !state.waystone_builder.round10
+        }
+        Action::WaystoneSetMatch(mode) => state.waystone_builder.wanted_match = mode,
+        Action::WaystoneSetTarget(target) => {
+            commit_waystone_value(state);
+            state.waystone_target = target;
+        }
+        Action::WaystoneToggleMod(id) => {
+            commit_waystone_value(state);
+            match state.waystone_target {
+                WaystoneTarget::Wanted => {
+                    if state.waystone_builder.is_wanted(id) {
+                        state.waystone_builder.remove_wanted(id);
+                    } else {
+                        state.waystone_builder.remove_unwanted(id);
+                        state.waystone_builder.toggle_wanted(id);
+                    }
+                }
+                WaystoneTarget::Unwanted => {
+                    if state.waystone_builder.is_unwanted(id) {
+                        state.waystone_builder.remove_unwanted(id);
+                    } else {
+                        state.waystone_builder.remove_wanted(id);
+                        state.waystone_builder.toggle_unwanted(id);
+                    }
+                }
+            }
+            let still_selected = match state.waystone_target {
+                WaystoneTarget::Wanted => state.waystone_builder.is_wanted(id),
+                WaystoneTarget::Unwanted => state.waystone_builder.is_unwanted(id),
+            };
+            if !still_selected && state.waystone_value_focus == Some((state.waystone_target, id)) {
+                state.waystone_value_focus = None;
+                state.waystone_value_input.clear();
+            }
+        }
+        Action::WaystoneFocusValue(id) => {
+            commit_waystone_value(state);
+            commit_waystone_number(state);
+            let target = state.waystone_target;
+            let selected = match target {
+                WaystoneTarget::Wanted => state.waystone_builder.is_wanted(id),
+                WaystoneTarget::Unwanted => state.waystone_builder.is_unwanted(id),
+            };
+            let has_range = state
+                .waystone_catalog
+                .as_ref()
+                .and_then(|catalog| catalog.token(id))
+                .is_some_and(|token| !token.ranges.is_empty());
+            if selected && has_range {
+                state.waystone_search_focused = false;
+                state.waystone_value_input = match target {
+                    WaystoneTarget::Wanted => state.waystone_builder.wanted_value(id),
+                    WaystoneTarget::Unwanted => state.waystone_builder.unwanted_value(id),
+                }
+                .map(|value| value.to_string())
+                .unwrap_or_default();
+                state.waystone_value_focus = Some((target, id));
+            }
+        }
+        Action::WaystoneValueInput(character) => {
+            if state.waystone_value_focus.is_some()
+                && character.is_ascii_digit()
+                && state.waystone_value_input.len() < 3
+            {
+                state.waystone_value_input.push(character);
+            }
+        }
+        Action::WaystoneValueBackspace => {
+            if state.waystone_value_focus.is_some() {
+                state.waystone_value_input.pop();
+            }
+        }
+        Action::WaystoneValueCommit => commit_waystone_value(state),
+        Action::WaystoneValueCancel => {
+            state.waystone_value_focus = None;
+            state.waystone_value_input.clear();
+        }
+        Action::WaystoneFocusNumber(field) => {
+            commit_waystone_value(state);
+            commit_waystone_number(state);
+            state.waystone_search_focused = false;
+            state.waystone_value_focus = None;
+            state.waystone_number_input = waystone_stat(&state.waystone_builder, field).clone();
+            state.waystone_number_focus = Some(field);
+        }
+        Action::WaystoneNumberInput(character) => {
+            if state.waystone_number_focus.is_some()
+                && character.is_ascii_digit()
+                && state.waystone_number_input.len() < 3
+            {
+                state.waystone_number_input.push(character);
+            }
+        }
+        Action::WaystoneNumberBackspace => {
+            if state.waystone_number_focus.is_some() {
+                state.waystone_number_input.pop();
+            }
+        }
+        Action::WaystoneNumberCommit => commit_waystone_number(state),
+        Action::WaystoneNumberCancel => {
+            state.waystone_number_focus = None;
+            state.waystone_number_input.clear();
+        }
+        Action::WaystoneTierStep(field, delta) => {
+            let min = state.waystone_builder.tier_min as i32;
+            let max = state.waystone_builder.tier_max as i32;
+            match field {
+                WaystoneTierField::Min => {
+                    state.waystone_builder.tier_min = (min + delta).clamp(1, max.max(1)) as u8;
+                }
+                WaystoneTierField::Max => {
+                    state.waystone_builder.tier_max =
+                        (max + delta).clamp(min.clamp(1, 16), 16) as u8;
+                }
+            }
+        }
+        Action::WaystoneReviveStep(field, delta) => {
+            let min = state.waystone_builder.revives_min as i32;
+            let max = state.waystone_builder.revives_max as i32;
+            match field {
+                WaystoneReviveField::Min => {
+                    state.waystone_builder.revives_min = (min + delta).clamp(0, max.max(0)) as u8;
+                }
+                WaystoneReviveField::Max => {
+                    state.waystone_builder.revives_max = (max + delta).clamp(min.max(0), 6) as u8;
+                }
+            }
+        }
+        Action::WaystoneClear => {
+            commit_waystone_value(state);
+            commit_waystone_number(state);
+            state.waystone_builder.reset();
+            state.waystone_search.clear();
+            state.waystone_search_focused = false;
+            state.waystone_target = WaystoneTarget::Wanted;
+            state.waystone_scroll = 0;
+        }
+        Action::WaystoneScrollTarget => {}
+        Action::WaystoneScroll(delta) => {
+            let rows = state.visible_waystone_tokens().len();
+            let max = rows.saturating_sub(WAYSTONE_VISIBLE_ROWS);
+            state.waystone_scroll =
+                (state.waystone_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
+        Action::RegexCopy => {
+            commit_tablet_value(state);
+            commit_waystone_value(state);
+            commit_waystone_number(state);
+            let built = match state.regex_mode {
+                RegexMode::Tablets => state
+                    .tablet_catalog
+                    .as_ref()
+                    .map(|catalog| (state.tablet_builder.build_regex(catalog), "tablet")),
+                RegexMode::Waystones => state
+                    .waystone_catalog
+                    .as_ref()
+                    .map(|catalog| (state.waystone_builder.build_regex(catalog), "waystone")),
+                RegexMode::Vendor => Some((String::new(), "vendor")),
+            };
+            match built {
+                Some((regex, label)) if !regex.is_empty() => {
                     let length = regex.chars().count();
                     state.pending_clipboard = Some(regex);
                     if length > crate::tablets::MAX_REGEX_LEN {
@@ -1493,10 +1875,17 @@ pub fn update(state: &mut AppState, action: Action) {
                         );
                     } else {
                         state.set_message(
-                            format!("Copied tablet regex ({length} chars)"),
+                            format!("Copied {label} regex ({length} chars)"),
                             state.now,
                         );
                     }
+                }
+                Some((_, label)) => state.set_message(
+                    format!("Choose at least one {label} filter or modifier first"),
+                    state.now,
+                ),
+                None => {
+                    state.set_message("Regex data is still loading", state.now);
                 }
             }
         }
@@ -1507,7 +1896,7 @@ pub fn update(state: &mut AppState, action: Action) {
             state.tablet_scroll =
                 (state.tablet_scroll as i32 + delta).clamp(0, max as i32) as usize;
         }
-        Action::TabletNoop => {}
+        Action::RegexNoop => {}
         Action::TrackerMove(delta) => {
             state.tracker.move_cursor(delta);
             // The popup clamps to its real list height when it draws; this keeps the cursor sane
@@ -1614,7 +2003,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.filters_open = false;
                 state.tracker_open = false;
                 state.league_picker_open = false;
-                state.tablets_open = false;
+                state.regex_open = false;
                 state.settings_input = state
                     .price_threshold
                     .map(|value| format!("{value}"))
@@ -2467,13 +2856,13 @@ mod tests {
     fn opening_the_tablet_builder_starts_one_load_and_closes_other_popups() {
         let mut state = state();
         state.filters_open = true;
-        update(&mut state, Action::ToggleTablets);
-        assert!(state.tablets_open);
+        update(&mut state, Action::ToggleRegex);
+        assert!(state.regex_open);
         assert!(!state.filters_open);
         assert!(state.tablet_pending_load);
         assert!(state.tablet_loading);
-        update(&mut state, Action::ToggleTablets);
-        assert!(!state.tablets_open);
+        update(&mut state, Action::ToggleRegex);
+        assert!(!state.regex_open);
     }
 
     #[test]
@@ -2553,7 +2942,7 @@ mod tests {
     fn tablet_copy_requests_the_clipboard_and_reports_the_length() {
         let mut state = tablet_state();
         update(&mut state, Action::TabletToggleAffix(-2044629037));
-        update(&mut state, Action::TabletCopy);
+        update(&mut state, Action::RegexCopy);
         assert_eq!(state.pending_clipboard.as_deref(), Some("\"rity$\""));
         assert!(
             state
@@ -2562,7 +2951,7 @@ mod tests {
                 .is_some_and(|message| message.contains("Copied tablet regex"))
         );
         update(&mut state, Action::TabletClear);
-        update(&mut state, Action::TabletCopy);
+        update(&mut state, Action::RegexCopy);
         assert!(
             state
                 .status_message
@@ -2588,5 +2977,177 @@ mod tests {
         assert_eq!(state.tablet_scroll, 0);
         update(&mut state, Action::TabletScroll(1000));
         assert_eq!(state.tablet_scroll, 40 - super::TABLET_VISIBLE_ROWS);
+    }
+
+    fn waystone_catalog() -> crate::tablets::TabletCatalog {
+        crate::tablets::TabletCatalog::from_json(
+            "0.5.5.10",
+            "cd8569b",
+            include_str!("../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
+        )
+        .unwrap()
+    }
+
+    fn waystone_state() -> AppState {
+        let mut state = state();
+        state.game = Game::Poe2;
+        state.waystone_catalog = Some(waystone_catalog());
+        state.regex_open = true;
+        state.regex_mode = crate::regex::RegexMode::Waystones;
+        state
+    }
+
+    #[test]
+    fn waystone_controls_build_the_expected_regex() {
+        let mut state = waystone_state();
+        update(
+            &mut state,
+            Action::WaystoneToggleRarity(crate::tablets::TabletRarity::Rare),
+        );
+        update(
+            &mut state,
+            Action::WaystoneTierStep(super::WaystoneTierField::Min, 4),
+        ); // 1 -> 5
+        update(
+            &mut state,
+            Action::WaystoneTierStep(super::WaystoneTierField::Max, -6),
+        ); // 16 -> 10
+        update(
+            &mut state,
+            Action::WaystoneReviveStep(super::WaystoneReviveField::Min, 1),
+        );
+        update(
+            &mut state,
+            Action::WaystoneReviveStep(super::WaystoneReviveField::Max, -4),
+        );
+        update(
+            &mut state,
+            Action::WaystoneToggleState(super::WaystoneState::Delirious),
+        );
+        let id = state
+            .waystone_catalog
+            .as_ref()
+            .unwrap()
+            .tokens
+            .iter()
+            .find(|token| token.regex == "tak")
+            .unwrap()
+            .id;
+        update(&mut state, Action::WaystoneToggleMod(id));
+        update(
+            &mut state,
+            Action::WaystoneFocusNumber(super::WaystoneNumberField::ItemRarity),
+        );
+        update(&mut state, Action::WaystoneNumberInput('8'));
+        update(&mut state, Action::WaystoneNumberInput('0'));
+        update(&mut state, Action::WaystoneNumberCommit);
+        let regex = state
+            .waystone_builder
+            .build_regex(state.waystone_catalog.as_ref().unwrap());
+        assert_eq!(
+            regex,
+            "\"y: r\" \"er r [5-9]\\)|10\\)\" \"le: [12]\" \"tak\" delir \"m rar.*([8-9].|\\d..)%\""
+        );
+        update(&mut state, Action::RegexCopy);
+        assert_eq!(state.pending_clipboard.as_deref(), Some(regex.as_str()));
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Copied waystone regex"))
+        );
+    }
+
+    #[test]
+    fn waystone_wanted_and_unwanted_are_exclusive_and_values_work() {
+        let mut state = waystone_state();
+        let tak = state
+            .waystone_catalog
+            .as_ref()
+            .unwrap()
+            .tokens
+            .iter()
+            .find(|token| token.regex == "tak")
+            .unwrap()
+            .id;
+        let gn = state
+            .waystone_catalog
+            .as_ref()
+            .unwrap()
+            .tokens
+            .iter()
+            .find(|token| token.regex == "gn")
+            .unwrap()
+            .id;
+        update(&mut state, Action::WaystoneToggleMod(tak));
+        assert!(state.waystone_builder.is_wanted(tak));
+        update(&mut state, Action::WaystoneFocusValue(tak));
+        update(&mut state, Action::WaystoneValueInput('2'));
+        update(&mut state, Action::WaystoneValueInput('0'));
+        update(&mut state, Action::WaystoneValueCommit);
+        assert_eq!(state.waystone_builder.wanted_value(tak), Some(20));
+        update(
+            &mut state,
+            Action::WaystoneSetTarget(super::WaystoneTarget::Unwanted),
+        );
+        update(&mut state, Action::WaystoneToggleMod(tak));
+        assert!(!state.waystone_builder.is_wanted(tak));
+        assert!(state.waystone_builder.is_unwanted(tak));
+        update(&mut state, Action::WaystoneToggleMod(gn));
+        assert!(state.waystone_builder.is_unwanted(gn));
+        update(&mut state, Action::WaystoneToggleMod(gn));
+        assert!(!state.waystone_builder.is_unwanted(gn));
+    }
+
+    #[test]
+    fn waystone_numeric_fields_commit_and_clear() {
+        let mut state = waystone_state();
+        update(
+            &mut state,
+            Action::WaystoneFocusNumber(super::WaystoneNumberField::PackSize),
+        );
+        update(&mut state, Action::WaystoneNumberInput('2'));
+        update(&mut state, Action::WaystoneNumberInput('5'));
+        update(&mut state, Action::WaystoneNumberCommit);
+        assert_eq!(state.waystone_builder.stats.pack_size, "25");
+        update(
+            &mut state,
+            Action::WaystoneFocusNumber(super::WaystoneNumberField::PackSize),
+        );
+        update(&mut state, Action::WaystoneNumberBackspace);
+        update(&mut state, Action::WaystoneNumberBackspace);
+        update(&mut state, Action::WaystoneNumberCommit);
+        assert!(state.waystone_builder.stats.pack_size.is_empty());
+    }
+
+    #[test]
+    fn switching_modes_keeps_each_builder() {
+        let mut state = waystone_state();
+        state.tablet_catalog = Some(tablet_catalog());
+        update(
+            &mut state,
+            Action::TabletToggleRarity(crate::tablets::TabletRarity::Rare),
+        );
+        update(
+            &mut state,
+            Action::SetRegexMode(crate::regex::RegexMode::Tablets),
+        );
+        assert_eq!(state.regex_mode, crate::regex::RegexMode::Tablets);
+        assert_eq!(
+            state
+                .tablet_builder
+                .build_regex(state.tablet_catalog.as_ref().unwrap()),
+            "\"y: r\""
+        );
+        update(
+            &mut state,
+            Action::SetRegexMode(crate::regex::RegexMode::Waystones),
+        );
+        assert_eq!(
+            state
+                .waystone_builder
+                .build_regex(state.waystone_catalog.as_ref().unwrap()),
+            ""
+        );
     }
 }

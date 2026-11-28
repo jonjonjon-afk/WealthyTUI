@@ -246,7 +246,7 @@ impl RaritySet {
         }
     }
 
-    fn regex(self) -> Option<String> {
+    pub(crate) fn regex(self) -> Option<String> {
         if (self.normal && self.magic && self.rare) || (!self.normal && !self.magic && !self.rare) {
             return None;
         }
@@ -553,7 +553,7 @@ fn selection_value(builder: &TabletBuilder, id: i64) -> Option<u32> {
 
 /// The site's `h(token, round10)`: a plain fragment unless the user entered a value for a token
 /// with a range, in which case the numeric regex is placed on the correct side of the text.
-fn affix_regex(token: &TabletToken, value: Option<u32>, round10: bool) -> String {
+pub(crate) fn affix_regex(token: &TabletToken, value: Option<u32>, round10: bool) -> String {
     let Some(value) = value else {
         return token.regex.clone();
     };
@@ -687,7 +687,7 @@ fn value_regex(value: u32, max: u32, round10: bool) -> String {
 }
 
 /// The site's `d(value, round10)`.
-fn single_value(value: u32, round10: bool) -> String {
+pub(crate) fn single_value(value: u32, round10: bool) -> String {
     let digits = value.to_string();
     if digits.is_empty() {
         return String::new();

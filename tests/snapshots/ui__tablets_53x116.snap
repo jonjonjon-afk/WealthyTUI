@@ -38,6 +38,7 @@ expression: screen
 │[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│
 │[╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ────╮d│
+│[│ [Tablets]  Waystones   Vendor                 │d│
 │[│ Regex 52/250                           [Copy] │d│
 │[│ "y: r" "(tual)" "(1[0-8]) us"                 │d│
 │[│ "(1[5-9]|20)\(.*rity$"                        │d│
@@ -52,9 +53,8 @@ expression: screen
 │[│  Delir   Boss   Incur   Breach                │d│
 │[│    P Modifier                                 │d│
 │[│ [ ] P Gener… Map has #% increased Monster Ef… │d│
-│[│ [x] P Gener… Map has #% increased Mon…[ 15 ]  │d│
+│[│ [x] P Gener… Map has #% increased Mo… [ 15 ]  │d│
 │[│ [ ]   Ritual Ritual Favours in Map have #% i… │d│
-│[│                                               │d│
 │[│                                               │c│
 │[│                                               │c│
 │[│                                               │c│
