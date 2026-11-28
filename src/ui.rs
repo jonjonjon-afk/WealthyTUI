@@ -212,7 +212,58 @@ fn tablets_popup_rect(area: Rect) -> Rect {
     centered_popup(area, width, height)
 }
 
-/// Popups whose text must stay above item images.
+/// Visible regex-list heights for the current terminal size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RegexScrollBounds {
+    pub tablet_rows: usize,
+    pub waystone_rows: usize,
+    pub vendor_rows: usize,
+    pub vendor_total: usize,
+}
+
+/// Pure layout calculation used by the TUI loop to keep scroll positions inside the real lists.
+pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexScrollBounds {
+    if width < MIN_WIDTH || height < MIN_HEIGHT {
+        return RegexScrollBounds::default();
+    }
+    let area = Rect::new(0, 0, width, height);
+    let inner = Block::bordered().inner(tablets_popup_rect(area));
+    if inner.width < 20 || inner.height < 8 {
+        return RegexScrollBounds::default();
+    }
+    let wide = inner.width >= 80;
+    let tablet_controls = if wide { 4 } else { 6 };
+    let tablet_search = if wide { 2 } else { 3 };
+    let tablet_rows = list_body_rows(inner, 1 + 4 + tablet_controls + tablet_search + 1);
+    let waystone_controls = if wide { 7 } else { 9 };
+    let waystone_rows = list_body_rows(inner, 1 + 4 + waystone_controls + 1);
+    let vendor_controls = if wide { 4 } else { 5 };
+    let vendor_rows = list_body_rows(inner, 1 + 4 + vendor_controls + 1);
+    let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();
+    RegexScrollBounds {
+        tablet_rows,
+        waystone_rows,
+        vendor_rows,
+        vendor_total,
+    }
+}
+
+fn list_body_rows(inner: Rect, fixed_height: u16) -> usize {
+    // Subtract the fixed rows and the one-line column header.
+    inner.height.saturating_sub(fixed_height).saturating_sub(1) as usize
+}
+
+fn vendor_columns(width: u16) -> usize {
+    if width >= 96 {
+        3
+    } else if width >= 64 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Popups whose text must stay above item images./// Popups whose text must stay above item images.
 fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     let mut rects = Vec::new();
     if state.filters_open {
@@ -3468,14 +3519,8 @@ fn render_vendor(
         list_area.height.saturating_sub(1),
     );
     hits.push(body, Action::VendorScrollTarget);
-    let columns = if body.width >= 96 {
-        3
-    } else if body.width >= 64 {
-        2
-    } else {
-        1
-    };
-    let rows = vendor_rows(columns, &state.vendor_search);
+    let columns = vendor_columns(body.width);
+    let rows = vendor_rows_at(columns, &state.vendor_search);
     let body_height = body.height as usize;
     let scroll = state
         .vendor_scroll
@@ -3595,7 +3640,7 @@ enum VendorRow {
     Toggles(Vec<VendorToggle>),
 }
 
-fn vendor_rows(columns: usize, search: &str) -> Vec<VendorRow> {
+fn vendor_rows_at(columns: usize, search: &str) -> Vec<VendorRow> {
     let needle = search.trim().to_lowercase();
     let mut rows = Vec::new();
     for section in VENDOR_SECTIONS {

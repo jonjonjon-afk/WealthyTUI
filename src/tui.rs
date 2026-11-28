@@ -272,6 +272,14 @@ pub fn run(
     let mut pending_refresh_league: Option<String> = None;
     loop {
         icons.poll();
+        if let Ok(size) = terminal.size() {
+            let bounds = crate::ui::regex_scroll_bounds(state, size.width, size.height);
+            state.tablet_list_rows = bounds.tablet_rows.max(1);
+            state.waystone_list_rows = bounds.waystone_rows.max(1);
+            state.vendor_list_rows = bounds.vendor_rows.max(1);
+            state.vendor_total_lines = bounds.vendor_total.max(1);
+            state.clamp_regex_scroll();
+        }
         load_pending_snapshot(state, &*store);
 
         // A league chosen in the tracker: switch the session and read that league's tab list.

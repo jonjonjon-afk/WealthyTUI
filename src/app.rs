@@ -545,6 +545,11 @@ pub struct AppState {
     /// When the footer copy confirmation expires, and how many characters were copied.
     pub regex_copy_until: Option<Timestamp>,
     pub regex_copy_chars: Option<usize>,
+    /// Real visible list heights, refreshed from the terminal layout by the TUI loop.
+    pub tablet_list_rows: usize,
+    pub waystone_list_rows: usize,
+    pub vendor_list_rows: usize,
+    pub vendor_total_lines: usize,
     /// Which regex mode the popup is showing.
     pub regex_mode: RegexMode,
     /// The PoE 2 waystone builder and its cached catalog.
@@ -690,6 +695,10 @@ impl AppState {
             tablet_value_input: String::new(),
             regex_copy_until: None,
             regex_copy_chars: None,
+            tablet_list_rows: TABLET_VISIBLE_ROWS,
+            waystone_list_rows: WAYSTONE_VISIBLE_ROWS,
+            vendor_list_rows: VENDOR_VISIBLE_ROWS,
+            vendor_total_lines: 0,
             regex_mode: RegexMode::Tablets,
             waystone_builder: WaystoneBuilder::default(),
             waystone_search: String::new(),
@@ -958,6 +967,22 @@ impl AppState {
         (self.now < until)
             .then_some(self.regex_copy_chars?)
             .filter(|chars| *chars > 0)
+    }
+
+    /// Clamp the three regex lists to their real visible heights.
+    pub fn clamp_regex_scroll(&mut self) {
+        let tablet_rows = self.visible_tablet_tokens().len();
+        self.tablet_scroll = self
+            .tablet_scroll
+            .min(tablet_rows.saturating_sub(self.tablet_list_rows.max(1)));
+        let waystone_rows = self.visible_waystone_tokens().len();
+        self.waystone_scroll = self
+            .waystone_scroll
+            .min(waystone_rows.saturating_sub(self.waystone_list_rows.max(1)));
+        self.vendor_scroll = self.vendor_scroll.min(
+            self.vendor_total_lines
+                .saturating_sub(self.vendor_list_rows.max(1)),
+        );
     }
 
     /// Apply a finished regex-data load. This is called from the I/O loop only.
@@ -1971,7 +1996,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::WaystoneScrollTarget => {}
         Action::WaystoneScroll(delta) => {
             let rows = state.visible_waystone_tokens().len();
-            let max = rows.saturating_sub(WAYSTONE_VISIBLE_ROWS);
+            let max = rows.saturating_sub(state.waystone_list_rows.max(1));
             state.waystone_scroll =
                 (state.waystone_scroll as i32 + delta).clamp(0, max as i32) as usize;
         }
@@ -2050,16 +2075,9 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::VendorScrollTarget => {}
         Action::VendorScroll(delta) => {
-            let rows = crate::vendor::VENDOR_SECTIONS
-                .iter()
-                .map(|section| {
-                    1 + crate::vendor::VendorToggle::ALL
-                        .iter()
-                        .filter(|toggle| toggle.section() == *section)
-                        .count()
-                })
-                .sum::<usize>();
-            let max = rows.saturating_sub(VENDOR_VISIBLE_ROWS);
+            let max = state
+                .vendor_total_lines
+                .saturating_sub(state.vendor_list_rows.max(1));
             state.vendor_scroll =
                 (state.vendor_scroll as i32 + delta).clamp(0, max as i32) as usize;
         }
@@ -2115,7 +2133,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::TabletScrollTarget => {}
         Action::TabletScroll(delta) => {
             let rows = state.visible_tablet_tokens().len();
-            let max = rows.saturating_sub(TABLET_VISIBLE_ROWS);
+            let max = rows.saturating_sub(state.tablet_list_rows.max(1));
             state.tablet_scroll =
                 (state.tablet_scroll as i32 + delta).clamp(0, max as i32) as usize;
         }
@@ -3505,5 +3523,61 @@ mod tests {
                 .as_deref()
                 .is_some_and(|message| message.contains("Refreshing regex data"))
         );
+    }
+
+    fn many_token_catalog(kind: &str) -> crate::tablets::TabletCatalog {
+        let mut catalog = if kind == "waystone" {
+            crate::tablets::TabletCatalog::from_json(
+                "0.5.5.10",
+                "cd8569b",
+                include_str!("../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
+            )
+            .unwrap()
+        } else {
+            tablet_catalog()
+        };
+        let base = catalog.tokens[0].clone();
+        catalog.tokens.clear();
+        for id in 0..60 {
+            let mut token = base.clone();
+            token.id = id;
+            token.name = format!("Modifier|{id:02}");
+            catalog.tokens.push(token);
+        }
+        catalog
+    }
+
+    #[test]
+    fn scrolling_up_after_the_real_bottom_moves_immediately() {
+        let mut state = tablet_state();
+        state.tablet_catalog = Some(many_token_catalog("tablet"));
+        let bounds = crate::ui::regex_scroll_bounds(&state, 110, 100);
+        assert!(bounds.tablet_rows > 0);
+        state.tablet_list_rows = bounds.tablet_rows;
+        let max = 60usize.saturating_sub(bounds.tablet_rows);
+        update(&mut state, Action::TabletScroll(1000));
+        assert_eq!(state.tablet_scroll, max);
+        update(&mut state, Action::TabletScroll(-3));
+        assert_eq!(state.tablet_scroll, max.saturating_sub(3));
+
+        let mut state = waystone_state();
+        state.waystone_catalog = Some(many_token_catalog("waystone"));
+        let bounds = crate::ui::regex_scroll_bounds(&state, 110, 100);
+        state.waystone_list_rows = bounds.waystone_rows;
+        let max = 60usize.saturating_sub(bounds.waystone_rows);
+        update(&mut state, Action::WaystoneScroll(1000));
+        assert_eq!(state.waystone_scroll, max);
+        update(&mut state, Action::WaystoneScroll(-3));
+        assert_eq!(state.waystone_scroll, max.saturating_sub(3));
+
+        let mut state = vendor_state();
+        let bounds = crate::ui::regex_scroll_bounds(&state, 110, 100);
+        state.vendor_list_rows = bounds.vendor_rows;
+        state.vendor_total_lines = bounds.vendor_total;
+        let max = bounds.vendor_total.saturating_sub(bounds.vendor_rows);
+        update(&mut state, Action::VendorScroll(1000));
+        assert_eq!(state.vendor_scroll, max);
+        update(&mut state, Action::VendorScroll(-3));
+        assert_eq!(state.vendor_scroll, max.saturating_sub(3));
     }
 }

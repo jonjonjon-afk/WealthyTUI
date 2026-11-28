@@ -951,6 +951,8 @@ mod tests {
     #[test]
     fn vendor_wheel_scrolls_the_condition_list() {
         let mut state = vendor_state();
+        state.vendor_total_lines = 70;
+        state.vendor_list_rows = 10;
         let mut hits = crate::hit::HitRegistry::new();
         hits.push(
             ratatui::layout::Rect::new(4, 20, 40, 10),
