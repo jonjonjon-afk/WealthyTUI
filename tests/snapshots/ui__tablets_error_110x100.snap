@@ -74,7 +74,7 @@ expression: screen
 │ │                                                                                                        │ │
 │ │ [Retry]                                                                                                │ │
 │ │                                                                                                [Close] │ │
-│ ╰ Click the regex to copy · Click a modifier to include it · Esc closes ─────────────────────────────────╯ │
+│ ╰ Click the regex to copy · Refresh updates data ────────────────────────────────────────────────────────╯ │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

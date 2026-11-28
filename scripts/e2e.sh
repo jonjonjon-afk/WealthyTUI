@@ -111,10 +111,13 @@ if command -v tmux >/dev/null 2>&1; then
     fi
     tmux kill-session -t stash-e2e-history 2>/dev/null || true
 
-    # M28: the PoE 2 tablet regex builder against the bundled synthetic catalog.
+    # M28/M35/M36: the regex builder against an explicit local data folder.
+    mkdir -p target/e2e/regex-data
+    cp tests/fixtures/tablets/poe2re_tablets_synthetic.json target/e2e/regex-data/tablet.json
+    cp tests/fixtures/tablets/poe2re_waystones_synthetic.json target/e2e/regex-data/waystone.json
     tmux kill-session -t stash-e2e-tablets 2>/dev/null || true
     tmux new-session -d -s stash-e2e-tablets -x 110 -y 100 \
-        "exec $PWD/target/debug/wealthytui --no-icons --source mock --game poe2 --db $PWD/target/e2e/tmux-tablets.sqlite3 --demo-history 30d"
+        "exec $PWD/target/debug/wealthytui --no-icons --source mock --game poe2 --regex-data $PWD/target/e2e/regex-data --db $PWD/target/e2e/tmux-tablets.sqlite3 --demo-history 30d"
     tmux set-option -t stash-e2e-tablets status off
     if ! python3 scripts/tmux_tablets.py stash-e2e-tablets docs/evidence; then
         tmux kill-session -t stash-e2e-tablets 2>/dev/null || true

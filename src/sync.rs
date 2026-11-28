@@ -60,6 +60,8 @@ pub struct SyncConfig {
     pub cancel: Option<Arc<AtomicBool>>,
     /// Official GGG OAuth source configuration. Ignored by the other sources.
     pub ggg: crate::providers::GggConfig,
+    /// Optional folder with tablet.json/waystone.json for a fully offline regex builder.
+    pub regex_data: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug)]
@@ -748,6 +750,7 @@ mod tests {
             preloaded_stash: None,
             cancel: None,
             ggg: crate::providers::GggConfig::default(),
+            regex_data: None,
         }
     }
 

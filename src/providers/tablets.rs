@@ -5,7 +5,7 @@
 //! versioned catalog request once per patch+commit. The last successful catalog survives a
 //! network failure and is returned with `stale: true`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -30,11 +30,18 @@ pub struct RegexLoad {
     pub tablets: TabletCatalog,
     pub waystones: TabletCatalog,
     pub stale: bool,
+    /// True when the data came from a local folder or the bundled synthetic fixture.
+    pub local: bool,
 }
 
 /// Anything that can supply the regex catalogs. The UI only sees this trait.
 pub trait RegexSource: Send + Sync {
+    /// Cache-first load: no network when the catalogs are already on disk.
     fn load(&self, now: Timestamp) -> Result<RegexLoad, ProviderError>;
+    /// Force a refresh. The default is a normal load for offline sources.
+    fn refresh(&self, now: Timestamp) -> Result<RegexLoad, ProviderError> {
+        self.load(now)
+    }
 }
 
 /// The real source: `data.poe.re/current.json` then the patch-pinned tablet and waystone JSON.
@@ -94,15 +101,21 @@ impl LiveRegexSource {
         })
     }
 
-    /// Current patch/commit, preferring the 24-hour cache and falling back to a stale copy.
-    fn current(&self, now: Timestamp) -> Result<(String, String, bool), ProviderError> {
+    /// Current patch/commit. `force` skips the 24-hour shortcut for a manual refresh; both paths
+    /// fall back to a stale copy when the network fails.
+    fn current(
+        &self,
+        now: Timestamp,
+        force: bool,
+    ) -> Result<(String, String, bool), ProviderError> {
         let (body_path, meta_path) = self.current_paths();
         let meta: CacheMeta = std::fs::read_to_string(&meta_path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
         let cached = std::fs::read_to_string(&body_path).ok();
-        if let Some(body) = &cached
+        if !force
+            && let Some(body) = &cached
             && now.saturating_sub(meta.fetched_at_ms) < CACHE_TTL_MS
         {
             return parse_current(body).map(|(patch, commit)| (patch, commit, false));
@@ -176,19 +189,18 @@ impl LiveRegexSource {
         let _ = std::fs::write(meta_path, serde_json::to_vec(meta).unwrap_or_default());
     }
 
-    fn catalog_body(
+    fn cached_catalog(&self, patch: &str, commit: &str, kind: &str) -> Option<String> {
+        std::fs::read_to_string(self.catalog_path(patch, commit, kind))
+            .ok()
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    fn download_catalog(
         &self,
         patch: &str,
         commit: &str,
         file: &str,
-        kind: &str,
     ) -> Result<String, ProviderError> {
-        let path = self.catalog_path(patch, commit, kind);
-        if let Ok(text) = std::fs::read_to_string(&path)
-            && !text.trim().is_empty()
-        {
-            return Ok(text);
-        }
         let url = format!("{}/generated/poe2/{patch}/{file}?v={commit}", self.base_url);
         let response = self
             .client
@@ -214,29 +226,94 @@ impl LiveRegexSource {
                 status,
             });
         }
-        let body = read_limited(response, &url)?;
-        self.ensure_cache_dir()?;
-        if let Err(error) = std::fs::write(&path, &body) {
-            tracing::warn!(%error, "could not cache the poe2.re regex catalog");
+        read_limited(response, &url)
+    }
+
+    fn catalog_body(
+        &self,
+        patch: &str,
+        commit: &str,
+        file: &str,
+        kind: &str,
+        force: bool,
+    ) -> Result<String, ProviderError> {
+        let cached = self.cached_catalog(patch, commit, kind);
+        if !force && let Some(text) = &cached {
+            return Ok(text.clone());
         }
-        Ok(body)
+        match self.download_catalog(patch, commit, file) {
+            Ok(body) => {
+                self.ensure_cache_dir()?;
+                if let Err(error) = std::fs::write(self.catalog_path(patch, commit, kind), &body) {
+                    tracing::warn!(%error, "could not cache the poe2.re regex catalog");
+                }
+                Ok(body)
+            }
+            Err(error) => {
+                if let Some(text) = cached {
+                    tracing::warn!(%error, "using the cached poe2.re catalog");
+                    Ok(text)
+                } else {
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
+impl LiveRegexSource {
+    fn cached(&self) -> Result<RegexLoad, ProviderError> {
+        let (body_path, _) = self.current_paths();
+        let body =
+            std::fs::read_to_string(body_path).map_err(|error| ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: format!("no cached current.json: {error}"),
+            })?;
+        let (patch, commit) = parse_current(&body)?;
+        let tablet_body = self
+            .cached_catalog(&patch, &commit, "tablet")
+            .ok_or_else(|| ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: "the cached tablet catalog is missing".to_owned(),
+            })?;
+        let waystone_body = self
+            .cached_catalog(&patch, &commit, "waystone")
+            .ok_or_else(|| ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: "the cached waystone catalog is missing".to_owned(),
+            })?;
+        Ok(RegexLoad {
+            tablets: TabletCatalog::from_json(&patch, &commit, &tablet_body)
+                .map_err(tablet_error)?,
+            waystones: TabletCatalog::from_json(&patch, &commit, &waystone_body)
+                .map_err(tablet_error)?,
+            stale: false,
+            local: false,
+        })
+    }
+
+    fn fetch(&self, now: Timestamp) -> Result<RegexLoad, ProviderError> {
+        let (patch, commit, stale) = self.current(now, true)?;
+        let tablet_body = self.catalog_body(&patch, &commit, TABLET_FILE, "tablet", true)?;
+        let waystone_body = self.catalog_body(&patch, &commit, WAYSTONE_FILE, "waystone", true)?;
+        Ok(RegexLoad {
+            tablets: TabletCatalog::from_json(&patch, &commit, &tablet_body)
+                .map_err(tablet_error)?,
+            waystones: TabletCatalog::from_json(&patch, &commit, &waystone_body)
+                .map_err(tablet_error)?,
+            stale,
+            local: false,
+        })
     }
 }
 
 impl RegexSource for LiveRegexSource {
     fn load(&self, now: Timestamp) -> Result<RegexLoad, ProviderError> {
-        let (patch, commit, stale) = self.current(now)?;
-        let tablet_body = self.catalog_body(&patch, &commit, TABLET_FILE, "tablet")?;
-        let waystone_body = self.catalog_body(&patch, &commit, WAYSTONE_FILE, "waystone")?;
-        let tablets =
-            TabletCatalog::from_json(&patch, &commit, &tablet_body).map_err(tablet_error)?;
-        let waystones =
-            TabletCatalog::from_json(&patch, &commit, &waystone_body).map_err(tablet_error)?;
-        Ok(RegexLoad {
-            tablets,
-            waystones,
-            stale,
-        })
+        self.cached().or_else(|_| self.fetch(now))
+    }
+
+    fn refresh(&self, now: Timestamp) -> Result<RegexLoad, ProviderError> {
+        self.fetch(now)
     }
 }
 
@@ -261,8 +338,63 @@ impl RegexSource for SyntheticRegexSource {
             tablets,
             waystones,
             stale: false,
+            local: false,
         })
     }
+}
+
+/// Read the two catalogs from a user-provided local folder. This is the fully offline path.
+pub struct LocalRegexSource {
+    dir: PathBuf,
+}
+
+impl LocalRegexSource {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    fn read(&self) -> Result<RegexLoad, ProviderError> {
+        let tablet_body = read_local_file(
+            &self.dir,
+            &["tablet.json", "Generated.Tablet.ENGLISH.min.json"],
+        )?;
+        let waystone_body = read_local_file(
+            &self.dir,
+            &["waystone.json", "Generated.Waystone.ENGLISH.min.json"],
+        )?;
+        Ok(RegexLoad {
+            tablets: TabletCatalog::from_json("local", "folder", &tablet_body)
+                .map_err(tablet_error)?,
+            waystones: TabletCatalog::from_json("local", "folder", &waystone_body)
+                .map_err(tablet_error)?,
+            stale: false,
+            local: true,
+        })
+    }
+}
+
+impl RegexSource for LocalRegexSource {
+    fn load(&self, _now: Timestamp) -> Result<RegexLoad, ProviderError> {
+        self.read()
+    }
+}
+
+fn read_local_file(dir: &std::path::Path, names: &[&str]) -> Result<String, ProviderError> {
+    for name in names {
+        let path = dir.join(name);
+        if let Ok(text) = std::fs::read_to_string(&path)
+            && !text.trim().is_empty()
+        {
+            return Ok(text);
+        }
+    }
+    Err(ProviderError::Unavailable {
+        provider: PROVIDER_NAME,
+        detail: format!(
+            "{} has no tablet.json/waystone.json (or Generated.*.ENGLISH.min.json)",
+            dir.display()
+        ),
+    })
 }
 
 /// Pick the source for a `--source`. PoE 1 has no tablets, but the synthetic catalog keeps the
@@ -272,6 +404,17 @@ pub fn for_source(source: Source) -> Result<Box<dyn RegexSource>, ProviderError>
         Source::Mock | Source::Poe1 => Ok(Box::new(SyntheticRegexSource)),
         Source::Ggg | Source::Live => Ok(Box::new(LiveRegexSource::new()?)),
     }
+}
+
+/// Prefer an explicit local data folder, otherwise the source's normal provider.
+pub fn for_source_with_data(
+    source: Source,
+    data_dir: Option<&Path>,
+) -> Result<Box<dyn RegexSource>, ProviderError> {
+    if let Some(dir) = data_dir {
+        return Ok(Box::new(LocalRegexSource::new(dir.to_path_buf())));
+    }
+    for_source(source)
 }
 
 fn parse_current(body: &str) -> Result<(String, String), ProviderError> {
@@ -424,6 +567,18 @@ mod tests {
         })
     }
 
+    fn refresh(
+        runtime: &tokio::runtime::Runtime,
+        provider: LiveRegexSource,
+        now: Timestamp,
+    ) -> Result<RegexLoad, ProviderError> {
+        runtime.block_on(async move {
+            tokio::task::spawn_blocking(move || provider.refresh(now))
+                .await
+                .unwrap()
+        })
+    }
+
     #[test]
     fn fetch_cache_and_version_pin_work_together() {
         let dir = tempfile::tempdir().unwrap();
@@ -488,7 +643,7 @@ mod tests {
             r#"{"fetched_at_ms":1}"#,
         )
         .unwrap();
-        let result = load(&runtime, provider, 100_000_000).unwrap();
+        let result = refresh(&runtime, provider, 100_000_000).unwrap();
         assert!(result.stale);
         assert_eq!(result.tablets.patch, "0.5.5.10");
     }
@@ -517,7 +672,7 @@ mod tests {
         let provider = LiveRegexSource::new()
             .unwrap()
             .with_base(server.uri(), dir.path().to_path_buf());
-        let result = load(&runtime, provider, 100_000_000).unwrap();
+        let result = refresh(&runtime, provider, 100_000_000).unwrap();
         assert!(!result.stale);
         let meta: CacheMeta = serde_json::from_str(
             &std::fs::read_to_string(dir.path().join("current.meta.json")).unwrap(),
@@ -613,6 +768,85 @@ mod tests {
         assert_eq!(load.tablets.tokens.len(), 10);
         assert_eq!(load.waystones.tokens.len(), 8);
         assert!(!load.stale);
+        assert!(!load.local);
+    }
+
+    #[test]
+    fn a_cached_catalog_is_used_without_any_request() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("current.json"), CURRENT).unwrap();
+        std::fs::write(
+            dir.path().join("tablet-0.5.5.10-cd8569b.json"),
+            tablet_json(),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("waystone-0.5.5.10-cd8569b.json"),
+            waystone_json(),
+        )
+        .unwrap();
+        let (runtime, server, requests) = server_with(|_| ResponseTemplate::new(500));
+        let provider = LiveRegexSource::new()
+            .unwrap()
+            .with_base(server.uri(), dir.path().to_path_buf());
+        let result = load(&runtime, provider, 100_000_000).unwrap();
+        assert!(!result.stale);
+        assert!(!result.local);
+        assert_eq!(result.tablets.tokens.len(), 10);
+        assert_eq!(result.waystones.tokens.len(), 8);
+        assert!(
+            requests.lock().unwrap().is_empty(),
+            "cache-first load must not touch the network"
+        );
+    }
+
+    #[test]
+    fn refresh_forces_a_new_request_with_a_cached_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("current.json"), CURRENT).unwrap();
+        std::fs::write(
+            dir.path().join("tablet-0.5.5.10-cd8569b.json"),
+            tablet_json(),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("waystone-0.5.5.10-cd8569b.json"),
+            waystone_json(),
+        )
+        .unwrap();
+        let (runtime, server, requests) = server_with(|request| {
+            if request.url.path() == "/current.json" {
+                ResponseTemplate::new(200).set_body_string(CURRENT)
+            } else {
+                data_for(request)
+            }
+        });
+        let provider = LiveRegexSource::new()
+            .unwrap()
+            .with_base(server.uri(), dir.path().to_path_buf());
+        let result = refresh(&runtime, provider, 100_000_000).unwrap();
+        assert!(!result.stale);
+        assert_eq!(requests.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_local_folder_is_fully_offline() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("tablet.json"), tablet_json()).unwrap();
+        std::fs::write(dir.path().join("waystone.json"), waystone_json()).unwrap();
+        let source = LocalRegexSource::new(dir.path().to_path_buf());
+        let load = source.load(1).unwrap();
+        assert!(load.local);
+        assert!(!load.stale);
+        assert_eq!(load.tablets.patch, "local");
+        assert_eq!(load.tablets.tokens.len(), 10);
+        assert_eq!(load.waystones.tokens.len(), 8);
+
+        let empty = tempfile::tempdir().unwrap();
+        let error = LocalRegexSource::new(empty.path().to_path_buf())
+            .load(1)
+            .unwrap_err();
+        assert!(matches!(error, ProviderError::Unavailable { .. }));
     }
 
     #[test]

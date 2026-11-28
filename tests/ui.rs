@@ -1045,6 +1045,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
         preloaded_stash: None,
         ggg: GggConfig::default(),
         cancel: None,
+        regex_data: None,
     };
     let mut handle = sync::start(config, NOW);
     let started = Instant::now();
@@ -2153,5 +2154,49 @@ fn waystone_builder_snapshots() {
             "waystone popup missing at {width}x{height}: {screen}"
         );
         insta::assert_snapshot!(format!("waystones_{width}x{height}"), screen);
+    }
+}
+
+fn vendor_state() -> AppState {
+    let mut state = state_for(Source::Mock);
+    state.regex_open = true;
+    state.regex_mode = wealthytui::regex::RegexMode::Vendor;
+    {
+        let group = &mut state.vendor_builder.groups[0];
+        group.condition = wealthytui::vendor::VendorCondition::And;
+        group.quality = true;
+        group.rare = true;
+        group.fire_res = true;
+        group.cold_res = true;
+        group.move30 = true;
+        group.move25 = true;
+        group.physical = true;
+        group.spirit = true;
+        group.item_level_min = 10;
+        group.item_level_max = 20;
+        group.rings = true;
+        group.amulets = true;
+    }
+    state.vendor_builder.add_group();
+    {
+        let group = &mut state.vendor_builder.groups[1];
+        group.condition = wealthytui::vendor::VendorCondition::Or;
+        group.quality = true;
+        group.rings = true;
+    }
+    state.vendor_builder.select(0);
+    state
+}
+
+#[test]
+fn vendor_builder_snapshots() {
+    let state = vendor_state();
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("Vendor regex"),
+            "vendor popup missing at {width}x{height}: {screen}"
+        );
+        insta::assert_snapshot!(format!("vendor_{width}x{height}"), screen);
     }
 }

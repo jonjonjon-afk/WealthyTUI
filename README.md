@@ -22,7 +22,7 @@ SQLite, so your progress stays on your machine.
 - **Loot breakdown** — category tiles with images (or coloured glyphs), hover labels and a divines/percentage toggle.
 - **Sortable item table** — search, filter, exclude rows, copy item names and see tab colours.
 - **Price-history popup** — right-click an item for its poe.ninja daily price chart and volume bars.
-- **PoE 2 tablet regex builder** — build the same tablet search regex as poe2.re (rarity, type, uses, affixes and roll values), with the data cached for 24 hours. No trade or price clutter.
+- **PoE 2 regex builder** — Tablets, Waystones and Vendor modes modelled on poe2.re. Tablets and Waystones use cached data with a manual `[Refresh]`; Vendor is code-only. No trade, price or league clutter.
 - **Local history** — every sync is stored in SQLite with the item quantities and prices at that time.
 - **Hourly progress** — quantity-based gains, so market moves do not look like farming.
 
@@ -36,6 +36,23 @@ SQLite, so your progress stays on your machine.
 - PoE2 stashes are not exposed by the official API yet (HTTP 404 as of 2026-11-28). The client is
   wired for the `poe2` realm and will use it automatically when GGG enables it; until then use the
   offline mock source (`--source mock --game poe2`) to explore the UI.
+
+## Regex data and offline use
+
+The `[Regex]` popup loads the tablet and waystone modifier data once and then works from its local
+cache; use the `[Refresh]` button to update it. Vendor mode needs no data at all.
+
+For a fully offline install, download the two JSON files once and point `--regex-data` at the folder:
+
+```bash
+mkdir -p ~/.local/share/wealthytui/regex-data
+# save the files as tablet.json and waystone.json
+wealthytui --regex-data ~/.local/share/wealthytui/regex-data
+```
+
+The folder variants `Generated.Tablet.ENGLISH.min.json` and
+`Generated.Waystone.ENGLISH.min.json` are accepted too. poe.re is AGPL-3.0, so its generated data is
+never committed to this MIT repository.
 
 ## Terminal images and icons
 

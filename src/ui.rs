@@ -13,8 +13,8 @@ use ratatui::widgets::{Block, Clear, Paragraph, Widget, Wrap};
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{
     Action, AppState, BreakdownMode, ChartHover, ChartMode, HistoryHover, HistoryPhase, SortColumn,
-    ViewMode, WaystoneNumberField, WaystoneReviveField, WaystoneState, WaystoneTarget,
-    WaystoneTierField,
+    VendorNumberField, ViewMode, WaystoneNumberField, WaystoneReviveField, WaystoneState,
+    WaystoneTarget, WaystoneTierField,
 };
 use crate::history::{HistoryKind, PriceHistory};
 use crate::hit::HitRegistry;
@@ -25,6 +25,7 @@ use crate::regex::RegexMode;
 use crate::tablets::{KNOWN_TAGS, MAX_REGEX_LEN, TabletRarity, TabletType, tag_label};
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
 use crate::timefmt;
+use crate::vendor::{VENDOR_SECTIONS, VendorCondition, VendorToggle};
 
 /// Minimum supported terminal. The user's real terminal is 53×116 and must render.
 pub const MIN_WIDTH: u16 = 50;
@@ -2538,6 +2539,24 @@ fn render_regex_tabs(
         hits.push(Rect::new(x, area.y, width, 1), Action::SetRegexMode(mode));
         x += width + 1;
     }
+    if state.regex_mode != RegexMode::Vendor {
+        let label = if state.tablet_loading {
+            "[Refreshing]"
+        } else {
+            "[Refresh]"
+        };
+        let width = display_width(label) as u16;
+        if area.width > width {
+            let rect = crate::theme::button(
+                frame,
+                area,
+                area.x + area.width.saturating_sub(width),
+                area.y,
+                label,
+            );
+            hits.push(rect, Action::RegexRefresh);
+        }
+    }
 }
 
 fn render_waystones(
@@ -2556,10 +2575,12 @@ fn render_waystones(
         ),
         None => "Waystone regex · poe2.re".to_owned(),
     };
-    let hint = if state.tablet_stale {
-        "Cached data · the live fetch failed"
+    let hint = if state.tablet_local {
+        "Local data folder · Refresh re-reads it"
+    } else if state.tablet_stale {
+        "Cached data · Refresh to try again"
     } else {
-        "Click the regex to copy · Esc closes"
+        "Click the regex to copy · Refresh updates data"
     };
     let inner = crate::theme::Popup::new(title)
         .with_hint(hint)
@@ -2607,7 +2628,7 @@ fn render_waystones(
     let controls_height = if wide { 7 } else { 9 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(3),
+        Constraint::Length(4),
         Constraint::Length(controls_height),
         Constraint::Min(4),
         Constraint::Length(1),
@@ -3173,13 +3194,313 @@ fn render_vendor(
         "[Close]",
     );
     hits.push(close, Action::RegexClose);
-    let tabs = Rect::new(inner.x, inner.y, inner.width, 1);
-    render_regex_tabs(state, hits, frame, tabs);
+
+    let wide = inner.width >= 80;
+    let controls_height = if wide { 3 } else { 4 };
+    let chunks = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(4),
+        Constraint::Length(controls_height),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(inner);
+    render_regex_tabs(state, hits, frame, chunks[0]);
+
+    // Output.
+    let output = chunks[1];
+    let regex = state.vendor_builder.build_regex();
+    let length = regex.chars().count();
     frame.render_widget(
-        Paragraph::new("The Vendor builder is the next milestone.")
-            .style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(inner.x, inner.y + 2, inner.width, 1),
+        Paragraph::new("Regex").style(crate::theme::panel_title("Regex")),
+        Rect::new(output.x, output.y, 5, 1),
     );
+    let length_style = if length > MAX_REGEX_LEN {
+        Style::default()
+            .fg(crate::theme::DANGER)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(crate::theme::MUTED)
+    };
+    frame.render_widget(
+        Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
+        Rect::new(output.x + 6, output.y, 10, 1),
+    );
+    let copy = crate::theme::button(
+        frame,
+        output,
+        output.x + output.width.saturating_sub(6),
+        output.y,
+        "[Copy]",
+    );
+    hits.push(copy, Action::RegexCopy);
+    let regex_area = Rect::new(
+        output.x,
+        output.y + 1,
+        output.width,
+        output.height.saturating_sub(1),
+    );
+    let regex_style = if regex.is_empty() {
+        Style::default().fg(crate::theme::MUTED)
+    } else {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    };
+    frame.render_widget(
+        Paragraph::new(if regex.is_empty() {
+            "Choose at least one vendor condition."
+        } else {
+            regex.as_str()
+        })
+        .wrap(Wrap { trim: false })
+        .style(regex_style),
+        regex_area,
+    );
+    hits.push(regex_area, Action::RegexCopy);
+
+    // Group selector and condition.
+    let controls = chunks[2];
+    let x = controls.x;
+    let mut y = controls.y;
+    let width = controls.width;
+    frame.render_widget(
+        Paragraph::new("Group").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 5, 1),
+    );
+    let mut gx = x + 6;
+    for index in 0..state.vendor_builder.groups.len() {
+        let label = toggle_text(
+            &(index + 1).to_string(),
+            index == state.vendor_builder.selected,
+        );
+        let label_width = display_width(&label) as u16;
+        if gx + label_width > x + width {
+            break;
+        }
+        let style = if index == state.vendor_builder.selected {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(crate::theme::MUTED)
+        };
+        frame.render_widget(
+            Paragraph::new(label).style(style),
+            Rect::new(gx, y, label_width, 1),
+        );
+        hits.push(
+            Rect::new(gx, y, label_width, 1),
+            Action::VendorSelectGroup(index),
+        );
+        gx += label_width + 1;
+    }
+    let add = crate::theme::button(frame, controls, gx, y, "[+ Add]");
+    hits.push(add, Action::VendorAddGroup);
+    let remove = crate::theme::button(frame, controls, add.x + add.width + 1, y, "[- Rm]");
+    hits.push(remove, Action::VendorRemoveGroup);
+    y += 1;
+
+    frame.render_widget(
+        Paragraph::new("Within").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 6, 1),
+    );
+    let condition_items = vec![
+        (
+            "OR".to_owned(),
+            state.vendor_builder.selected_group().condition == VendorCondition::Or,
+            Action::VendorSetCondition(VendorCondition::Or),
+        ),
+        (
+            "AND".to_owned(),
+            state.vendor_builder.selected_group().condition == VendorCondition::And,
+            Action::VendorSetCondition(VendorCondition::And),
+        ),
+    ];
+    render_toggle_row(
+        frame,
+        hits,
+        x + 7,
+        y,
+        width.saturating_sub(7),
+        &condition_items,
+    );
+    let clear = crate::theme::button(frame, controls, x + width.saturating_sub(7), y, "[Clear]");
+    hits.push(clear, Action::VendorClear);
+    y += 1;
+
+    if wide {
+        let mut fx = x;
+        for field in [
+            VendorNumberField::ItemLevelMin,
+            VendorNumberField::ItemLevelMax,
+        ] {
+            fx += draw_vendor_level(state, hits, frame, fx, y, field);
+        }
+        frame.render_widget(
+            Paragraph::new("  ").style(Style::default()),
+            Rect::new(fx, y, 2, 1),
+        );
+        fx += 2;
+        for field in [
+            VendorNumberField::CharacterLevelMin,
+            VendorNumberField::CharacterLevelMax,
+        ] {
+            fx += draw_vendor_level(state, hits, frame, fx, y, field);
+        }
+    } else {
+        let mut fx = x;
+        for field in [
+            VendorNumberField::ItemLevelMin,
+            VendorNumberField::ItemLevelMax,
+        ] {
+            fx += draw_vendor_level(state, hits, frame, fx, y, field);
+        }
+        y += 1;
+        let mut fx = x;
+        for field in [
+            VendorNumberField::CharacterLevelMin,
+            VendorNumberField::CharacterLevelMax,
+        ] {
+            fx += draw_vendor_level(state, hits, frame, fx, y, field);
+        }
+        let _ = fx;
+    }
+
+    // Condition list.
+    let list_area = chunks[3];
+    frame.render_widget(
+        Paragraph::new(" Conditions").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(list_area.x, list_area.y, list_area.width, 1),
+    );
+    let body = Rect::new(
+        list_area.x,
+        list_area.y + 1,
+        list_area.width,
+        list_area.height.saturating_sub(1),
+    );
+    hits.push(body, Action::VendorScrollTarget);
+    let rows = vendor_rows();
+    let body_height = body.height as usize;
+    let scroll = state
+        .vendor_scroll
+        .min(rows.len().saturating_sub(body_height));
+    for (offset, row) in rows.iter().skip(scroll).take(body_height).enumerate() {
+        let row_y = body.y + offset as u16;
+        match row {
+            VendorRow::Section(label) => {
+                let text = format!("─ {label} ─");
+                frame.render_widget(
+                    Paragraph::new(truncate_display(&text, body.width as usize)).style(
+                        Style::default()
+                            .fg(crate::theme::TITLE)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Rect::new(body.x, row_y, body.width, 1),
+                );
+            }
+            VendorRow::Toggle(toggle) => {
+                let selected = toggle.is_set(state.vendor_builder.selected_group());
+                let style = if selected {
+                    Style::default()
+                        .fg(crate::theme::ACCENT)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
+                let marker = if selected { "[x]" } else { "[ ]" };
+                let text = format!("{marker} {}", toggle.label());
+                frame.render_widget(
+                    Paragraph::new(truncate_display(&text, body.width as usize)).style(style),
+                    Rect::new(body.x, row_y, body.width, 1),
+                );
+                hits.push(
+                    Rect::new(body.x, row_y, body.width, 1),
+                    Action::VendorToggle(*toggle),
+                );
+            }
+        }
+    }
+
+    let footer = chunks[4];
+    let group = state.vendor_builder.selected + 1;
+    let groups = state.vendor_builder.groups.len();
+    let conditions = state.vendor_builder.active_conditions();
+    frame.render_widget(
+        Paragraph::new(format!("Group {group}/{groups} · {conditions} conditions"))
+            .style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(footer.x, footer.y, footer.width.saturating_sub(8), 1),
+    );
+}
+
+fn draw_vendor_level(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    x: u16,
+    y: u16,
+    field: VendorNumberField,
+) -> u16 {
+    let label = field.label();
+    let label_width = display_width(label) as u16 + 1;
+    frame.render_widget(
+        Paragraph::new(format!("{label} ")).style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, label_width, 1),
+    );
+    let value = match field {
+        VendorNumberField::ItemLevelMin => state.vendor_builder.selected_group().item_level_min,
+        VendorNumberField::ItemLevelMax => state.vendor_builder.selected_group().item_level_max,
+        VendorNumberField::CharacterLevelMin => {
+            state.vendor_builder.selected_group().character_level_min
+        }
+        VendorNumberField::CharacterLevelMax => {
+            state.vendor_builder.selected_group().character_level_max
+        }
+    };
+    let focused = state.vendor_number_focus == Some(field);
+    let text = if focused {
+        format!("[{:<2}_]", state.vendor_number_input)
+    } else if value == 0 {
+        "[  ]".to_owned()
+    } else {
+        format!("[{value:>2}]")
+    };
+    let style = if focused || value > 0 {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(crate::theme::MUTED)
+    };
+    frame.render_widget(
+        Paragraph::new(text).style(style),
+        Rect::new(x + label_width, y, 4, 1),
+    );
+    hits.push(
+        Rect::new(x + label_width, y, 4, 1),
+        Action::VendorFocusLevel(field),
+    );
+    label_width + 5
+}
+
+#[derive(Debug, Clone, Copy)]
+enum VendorRow {
+    Section(&'static str),
+    Toggle(VendorToggle),
+}
+
+fn vendor_rows() -> Vec<VendorRow> {
+    let mut rows = Vec::new();
+    for section in VENDOR_SECTIONS {
+        rows.push(VendorRow::Section(section.label()));
+        for toggle in VendorToggle::ALL
+            .iter()
+            .filter(|toggle| toggle.section() == section)
+        {
+            rows.push(VendorRow::Toggle(*toggle));
+        }
+    }
+    rows
 }
 
 fn render_tablets(
@@ -3199,10 +3520,12 @@ fn render_tablets(
         ),
         None => "Tablet regex · poe2.re".to_owned(),
     };
-    let hint = if state.tablet_stale {
-        "Cached data · the live fetch failed"
+    let hint = if state.tablet_local {
+        "Local data folder · Refresh re-reads it"
+    } else if state.tablet_stale {
+        "Cached data · Refresh to try again"
     } else {
-        "Click the regex to copy · Click a modifier to include it · Esc closes"
+        "Click the regex to copy · Refresh updates data"
     };
     let inner = crate::theme::Popup::new(title)
         .with_hint(hint)
@@ -3252,7 +3575,7 @@ fn render_tablets(
     let search_height = if wide { 2 } else { 3 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(3),
+        Constraint::Length(4),
         Constraint::Length(controls_height),
         Constraint::Length(search_height),
         Constraint::Min(4),

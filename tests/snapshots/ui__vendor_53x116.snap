@@ -1,0 +1,120 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ───────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D        │
+│56.4d  0.024d/h  ·  all tabs                       │
+│Stash synced 2 min ago · read 1 min ago            │
+│57.5d                                              │
+│                                        ⢀⣀⣀⣠⣤⣤⣴⣶⣶⣾⣿│
+│                            ⢀⣀⣀⣠⣤⣤⣴⣶⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│                ⢀⣀⣀⣠⣤⣤⣴⣶⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│      ⣀⣠⣤⣤⣴⣶⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│
+│      Jan 08                                 Jan 15│
+└───────────────────────────────────────────────────┘
+┌ Breakdown ────────────────────────────────────────┐
+│[Divines]  Percentage                              │
+│╭────╮       ╭────╮       ╭────╮       ╭────╮      │
+││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d │
+│╰────╯       ╰────╯       ╰────╯       ╰────╯      │
+│╭────╮       ╭────╮       ╭────╮       ╭────╮      │
+││ ◆  │ 5.3d  │ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c │
+│╰────╯       ╰────╯       ╰────╯       ╰────╯      │
+│╭────╮       ╭────╮       ╭────╮                   │
+││ ▭  │ 221c  │ ▣  │ 217c  │ ⚔  │ 2.4c              │
+│╰────╯       ╰────╯       ╰────╯                   │
+│                                                   │
+│                                                   │
+└───────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash                
+ Fragment Stash     Map Stash     Gem Stash          
+ Unique Stash     Delirium Stash     Essence Stash   
+[Tabs]  Snapshots                       PoE1  [PoE2] 
+[ ╭ Vendor regex · poe2.re ───────────────────────╮  
+[R│  Tablets   Waystones  [Vendor]                │c]
+┌ │ Regex 111/250                          [Copy] │─┐
+│[│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) │ │
+│─│ res" "(30|25)% i.+mov" "ph.*da" "o sp" "s:    │─│
+│[│ (am|ri)" "y: \+|s: ri"                        │d│
+│[│ Group [1]  2  [+ Add] [- Rm]                  │d│
+│[│ Within  OR  [AND]                     [Clear] │d│
+│[│ iLvl min [10] iLvl max [20]                   │d│
+│[│ cLvl min [  ] cLvl max [  ]                   │d│
+│[│  Conditions                                   │d│
+│[│ ─ Item property ─                             │d│
+│[│ [x] Quality                                   │d│
+│[│ [ ] Sockets                                   │d│
+│[│ [ ] Attack speed                              │d│
+│[│ [ ] Cast speed                                │d│
+│[│ ─ Movement speed ─                            │d│
+│[│ [x] Movement speed 30%                        │d│
+│[│ [x] Movement speed 25%                        │d│
+│[│ [ ] Movement speed 20%                        │d│
+│[│ [ ] Movement speed 15%                        │d│
+│[│ [ ] Movement speed 10%                        │d│
+│[│ ─ Resistances ─                               │d│
+│[│ [x] Fire resistance                           │c│
+│[│ [x] Cold resistance                           │c│
+│[│ [ ] Lightning resistance                      │c│
+│[│ [ ] Chaos resistance                          │c│
+│[│ ─ Item modifiers ─                            │c│
+│[│ [x] Physical damage                           │c│
+│[│ [ ] Spell damage                              │c│
+│[│ [ ] Elemental damage                          │c│
+│[│ [ ] Cold damage                               │c│
+│[│ [ ] Fire damage                               │c│
+│ │ [ ] Lightning damage                          │ │
+│ │ [ ] Chaos damage                              │ │
+│ │ [x] +# Spirit                                 │ │
+│ │ [ ] Increased rarity                          │ │
+│ │ [ ] Maximum life                              │ │
+│ │ [ ] Maximum mana                              │ │
+│ │ ─ Skill levels ─                              │ │
+│ │ [ ] +# skill levels                           │ │
+│ │ [ ] +# minion skills                          │ │
+│ │ [ ] +# melee skills                           │ │
+│ │ [ ] +# spell skills                           │ │
+│ │ [ ] +# fire spell skills                      │ │
+│ │ [ ] +# cold spell skills                      │ │
+│ │ [ ] +# lightning spell skills                 │ │
+│ │ [ ] +# chaos spell skills                     │ │
+│ │ [ ] +# physical spell skills                  │ │
+│ │ [ ] +# projectile skills                      │ │
+│ │ ─ Attributes ─                                │ │
+│ │ [ ] Strength                                  │ │
+│ │ [ ] Dexterity                                 │ │
+│ │ [ ] Intelligence                              │ │
+│ │ Group 1/2 · 14 conditions             [Close] │ │
+│ ╰ Click the regex to copy · Esc closes ─────────╯ │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+└───────────────────────────────────────────────────┘
+WealthyTUI · source=mock · game=poe2 · league=Forbid…

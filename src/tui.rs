@@ -497,10 +497,20 @@ pub fn run(
         if tablet_handle.is_none() && state.tablet_pending_load {
             state.tablet_pending_load = false;
             let source = config.source;
+            let data_dir = config.regex_data.clone();
+            let force = state.tablet_force_refresh;
             let (sender, receiver) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
-                let result = crate::providers::tablets::for_source(source)
-                    .and_then(|source| source.load(crate::SystemClock.now()));
+                let result =
+                    crate::providers::tablets::for_source_with_data(source, data_dir.as_deref())
+                        .and_then(|source| {
+                            let now = crate::SystemClock.now();
+                            if force {
+                                source.refresh(now)
+                            } else {
+                                source.load(now)
+                            }
+                        });
                 let _ = sender.send(result);
             });
             tablet_handle = Some(TabletHandle { receiver });
@@ -756,6 +766,7 @@ mod tests {
             preloaded_stash: None,
             cancel: None,
             ggg: crate::providers::GggConfig::default(),
+            regex_data: None,
         };
         let next = sync_config_for_state(&config, &state);
         assert_eq!(next.league, "Standard");

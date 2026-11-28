@@ -577,6 +577,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         preloaded_stash: None,
         cancel: None,
         ggg: ggg.clone(),
+        regex_data: cli.regex_data.clone(),
     };
     if cli.dump {
         // The non-interactive dump path stays read-only; only a manual TUI Sync triggers the

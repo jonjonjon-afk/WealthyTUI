@@ -111,7 +111,23 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
                     return false;
                 }
             }
-            crate::regex::RegexMode::Vendor => {}
+            crate::regex::RegexMode::Vendor => {
+                if state.vendor_number_focus.is_some() {
+                    let action = match key.code {
+                        KeyCode::Esc => Some(Action::VendorLevelCancel),
+                        KeyCode::Enter => Some(Action::VendorLevelCommit),
+                        KeyCode::Backspace => Some(Action::VendorLevelBackspace),
+                        KeyCode::Char(character) if character.is_ascii_digit() => {
+                            Some(Action::VendorLevelInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
+            }
         }
         if key.code == KeyCode::Esc {
             crate::app::update(state, Action::RegexClose);
@@ -260,6 +276,16 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
             if hits.contains_action(mouse.column, mouse.row, &Action::TrackerScrollTarget) =>
         {
             crate::app::update(state, Action::TrackerScroll(-3));
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::VendorScrollTarget) =>
+        {
+            crate::app::update(state, Action::VendorScroll(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::VendorScrollTarget) =>
+        {
+            crate::app::update(state, Action::VendorScroll(-3));
         }
         MouseEventKind::ScrollDown
             if hits.contains_action(mouse.column, mouse.row, &Action::WaystoneScrollTarget) =>
@@ -846,5 +872,54 @@ mod tests {
         };
         handle_mouse(&mut state, click, &hits);
         assert_eq!(state.regex_mode, crate::regex::RegexMode::Vendor);
+    }
+
+    fn vendor_state() -> AppState {
+        let mut state = state();
+        state.game = Game::Poe2;
+        state.regex_open = true;
+        state.regex_mode = crate::regex::RegexMode::Vendor;
+        state
+    }
+
+    #[test]
+    fn escape_closes_the_vendor_builder_and_q_s_do_not_leak() {
+        let mut state = vendor_state();
+        assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('s'))));
+        assert!(state.regex_open);
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.regex_open);
+    }
+
+    #[test]
+    fn vendor_level_takes_text_when_focused() {
+        let mut state = vendor_state();
+        crate::app::update(
+            &mut state,
+            Action::VendorFocusLevel(crate::app::VendorNumberField::ItemLevelMax),
+        );
+        assert!(!handle_key(&mut state, key(KeyCode::Char('5'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('0'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Enter)));
+        assert_eq!(state.vendor_builder.selected_group().item_level_max, 50);
+    }
+
+    #[test]
+    fn vendor_wheel_scrolls_the_condition_list() {
+        let mut state = vendor_state();
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(4, 20, 40, 10),
+            Action::VendorScrollTarget,
+        );
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 5,
+            row: 21,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, wheel, &hits);
+        assert_eq!(state.vendor_scroll, 3);
     }
 }

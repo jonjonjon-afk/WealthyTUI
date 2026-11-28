@@ -10,6 +10,7 @@ use crate::model::{
 };
 use crate::regex::RegexMode;
 use crate::sync::{STATUS_MESSAGE_TTL, SyncThrottle};
+use crate::vendor::{VendorBuilder, VendorCondition, VendorToggle};
 use crate::waystones::{WaystoneBuilder, WaystoneMatch};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -82,6 +83,25 @@ pub enum WaystoneTierField {
 pub enum WaystoneReviveField {
     Min,
     Max,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VendorNumberField {
+    ItemLevelMin,
+    ItemLevelMax,
+    CharacterLevelMin,
+    CharacterLevelMax,
+}
+
+impl VendorNumberField {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ItemLevelMin => "iLvl min",
+            Self::ItemLevelMax => "iLvl max",
+            Self::CharacterLevelMin => "cLvl min",
+            Self::CharacterLevelMax => "cLvl max",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -331,6 +351,8 @@ pub enum Action {
     RegexClose,
     /// Retry a failed regex-data load.
     RegexRetry,
+    /// Force a fresh fetch even when a cached catalog exists.
+    RegexRefresh,
     TabletFocusSearch,
     TabletBlurSearch,
     TabletSearchInput(char),
@@ -383,6 +405,20 @@ pub enum Action {
     /// Mouse wheel over the waystone list.
     WaystoneScrollTarget,
     WaystoneScroll(i32),
+    VendorToggle(VendorToggle),
+    VendorSetCondition(VendorCondition),
+    VendorSelectGroup(usize),
+    VendorAddGroup,
+    VendorRemoveGroup,
+    VendorFocusLevel(VendorNumberField),
+    VendorLevelInput(char),
+    VendorLevelBackspace,
+    VendorLevelCommit,
+    VendorLevelCancel,
+    VendorClear,
+    /// Mouse wheel over the vendor condition list.
+    VendorScrollTarget,
+    VendorScroll(i32),
     /// Absorbs clicks on the popup surface so they do not close it.
     RegexNoop,
     /// Move the tab tracker cursor or scroll it.
@@ -460,6 +496,8 @@ pub const TRACKER_VISIBLE_ROWS: usize = 12;
 pub const TABLET_VISIBLE_ROWS: usize = 18;
 /// Waystone rows the popup scrolls by (the renderer clamps to its real height).
 pub const WAYSTONE_VISIBLE_ROWS: usize = 14;
+/// Vendor condition rows the popup scrolls by (the renderer clamps to its real height).
+pub const VENDOR_VISIBLE_ROWS: usize = 18;
 /// Leagues the picker shows at once (the popup scrolls beyond this).
 pub const LEAGUE_PICKER_VISIBLE_ROWS: usize = 12;
 /// Status text when the user tries to track an eleventh tab.
@@ -486,8 +524,12 @@ pub struct AppState {
     pub tablet_loading: bool,
     pub tablet_error: Option<String>,
     pub tablet_stale: bool,
+    /// The catalogs came from a local folder or the bundled synthetic fixture.
+    pub tablet_local: bool,
     /// Set by the UI; the I/O loop performs the load and clears it.
     pub tablet_pending_load: bool,
+    /// Use `refresh` instead of the cache-first `load` for the next request.
+    pub tablet_force_refresh: bool,
     pub tablet_search: String,
     pub tablet_search_focused: bool,
     pub tablet_tag: Option<String>,
@@ -506,6 +548,10 @@ pub struct AppState {
     pub waystone_value_input: String,
     pub waystone_number_focus: Option<WaystoneNumberField>,
     pub waystone_number_input: String,
+    pub vendor_builder: VendorBuilder,
+    pub vendor_number_focus: Option<VendorNumberField>,
+    pub vendor_number_input: String,
+    pub vendor_scroll: usize,
     pub summaries: Vec<RangeSummary>,
     pub tab_summaries: BTreeMap<String, Vec<RangeSummary>>,
     pub chart_mode: ChartMode,
@@ -622,7 +668,9 @@ impl AppState {
             tablet_loading: false,
             tablet_error: None,
             tablet_stale: false,
+            tablet_local: false,
             tablet_pending_load: false,
+            tablet_force_refresh: false,
             tablet_search: String::new(),
             tablet_search_focused: false,
             tablet_tag: None,
@@ -639,6 +687,10 @@ impl AppState {
             waystone_value_input: String::new(),
             waystone_number_focus: None,
             waystone_number_input: String::new(),
+            vendor_builder: VendorBuilder::default(),
+            vendor_number_focus: None,
+            vendor_number_input: String::new(),
+            vendor_scroll: 0,
             summaries,
             tab_summaries,
             chart_mode: ChartMode::Total,
@@ -891,11 +943,14 @@ impl AppState {
         result: Result<crate::providers::tablets::RegexLoad, crate::providers::ProviderError>,
     ) {
         self.tablet_loading = false;
+        self.tablet_force_refresh = false;
         match result {
             Ok(load) => {
                 self.tablet_catalog = Some(load.tablets);
                 self.waystone_catalog = Some(load.waystones);
                 self.tablet_stale = load.stale;
+                self.tablet_local = load.local;
+                self.tablet_force_refresh = false;
                 self.tablet_error = None;
             }
             Err(error) => {
@@ -1262,6 +1317,44 @@ fn commit_waystone_number(state: &mut AppState) {
     }
 }
 
+fn vendor_level(builder: &VendorBuilder, field: VendorNumberField) -> u8 {
+    let group = builder.selected_group();
+    match field {
+        VendorNumberField::ItemLevelMin => group.item_level_min,
+        VendorNumberField::ItemLevelMax => group.item_level_max,
+        VendorNumberField::CharacterLevelMin => group.character_level_min,
+        VendorNumberField::CharacterLevelMax => group.character_level_max,
+    }
+}
+
+fn set_vendor_level(builder: &mut VendorBuilder, field: VendorNumberField, value: u8) {
+    let group = builder.selected_group_mut();
+    match field {
+        VendorNumberField::ItemLevelMin => group.item_level_min = value,
+        VendorNumberField::ItemLevelMax => group.item_level_max = value,
+        VendorNumberField::CharacterLevelMin => group.character_level_min = value,
+        VendorNumberField::CharacterLevelMax => group.character_level_max = value,
+    }
+}
+
+/// Commit the focused vendor level field.
+fn commit_vendor_level(state: &mut AppState) {
+    let Some(field) = state.vendor_number_focus.take() else {
+        return;
+    };
+    let input = state.vendor_number_input.trim().to_owned();
+    state.vendor_number_input.clear();
+    if input.is_empty() {
+        set_vendor_level(&mut state.vendor_builder, field, 0);
+        return;
+    }
+    match input.parse::<u8>() {
+        Ok(value) if value <= 99 => set_vendor_level(&mut state.vendor_builder, field, value),
+        Ok(_) => state.set_message("Vendor levels must be 0-99", state.now),
+        Err(_) => state.set_message("Vendor levels must be numbers", state.now),
+    }
+}
+
 pub fn update(state: &mut AppState, action: Action) {
     match action {
         Action::Quit | Action::ScrollTarget => {}
@@ -1556,6 +1649,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.league_picker_open = false;
                 if state.tablet_catalog.is_none() && !state.tablet_loading {
                     state.tablet_pending_load = true;
+                    state.tablet_force_refresh = false;
                     state.tablet_loading = true;
                     state.tablet_error = None;
                     state.set_message("Loading regex data from poe2.re…", state.now);
@@ -1574,8 +1668,19 @@ pub fn update(state: &mut AppState, action: Action) {
             }
             state.tablet_error = None;
             state.tablet_pending_load = true;
+            state.tablet_force_refresh = false;
             state.tablet_loading = true;
             state.set_message("Loading regex data from poe2.re…", state.now);
+        }
+        Action::RegexRefresh => {
+            if state.tablet_loading {
+                return;
+            }
+            state.tablet_error = None;
+            state.tablet_pending_load = true;
+            state.tablet_force_refresh = true;
+            state.tablet_loading = true;
+            state.set_message("Refreshing regex data from poe2.re…", state.now);
         }
         Action::TabletFocusSearch => {
             commit_tablet_value(state);
@@ -1668,6 +1773,7 @@ pub fn update(state: &mut AppState, action: Action) {
             commit_tablet_value(state);
             commit_waystone_value(state);
             commit_waystone_number(state);
+            commit_vendor_level(state);
             state.regex_mode = mode;
             state.tablet_search_focused = false;
             state.waystone_search_focused = false;
@@ -1846,6 +1952,78 @@ pub fn update(state: &mut AppState, action: Action) {
             state.waystone_scroll =
                 (state.waystone_scroll as i32 + delta).clamp(0, max as i32) as usize;
         }
+        Action::VendorToggle(toggle) => {
+            let selected = toggle.is_set(state.vendor_builder.selected_group());
+            toggle.set(state.vendor_builder.selected_group_mut(), !selected);
+        }
+        Action::VendorSetCondition(condition) => {
+            state.vendor_builder.selected_group_mut().condition = condition;
+        }
+        Action::VendorSelectGroup(index) => {
+            commit_vendor_level(state);
+            state.vendor_builder.select(index);
+            state.vendor_scroll = 0;
+        }
+        Action::VendorAddGroup => {
+            commit_vendor_level(state);
+            state.vendor_builder.add_group();
+            state.vendor_scroll = 0;
+        }
+        Action::VendorRemoveGroup => {
+            commit_vendor_level(state);
+            state.vendor_builder.remove_group();
+            state.vendor_scroll = 0;
+        }
+        Action::VendorFocusLevel(field) => {
+            commit_vendor_level(state);
+            let value = vendor_level(&state.vendor_builder, field);
+            state.vendor_number_input = if value == 0 {
+                String::new()
+            } else {
+                value.to_string()
+            };
+            state.vendor_number_focus = Some(field);
+        }
+        Action::VendorLevelInput(character) => {
+            if state.vendor_number_focus.is_some()
+                && character.is_ascii_digit()
+                && state.vendor_number_input.len() < 2
+            {
+                state.vendor_number_input.push(character);
+            }
+        }
+        Action::VendorLevelBackspace => {
+            if state.vendor_number_focus.is_some() {
+                state.vendor_number_input.pop();
+            }
+        }
+        Action::VendorLevelCommit => commit_vendor_level(state),
+        Action::VendorLevelCancel => {
+            state.vendor_number_focus = None;
+            state.vendor_number_input.clear();
+        }
+        Action::VendorClear => {
+            commit_vendor_level(state);
+            state.vendor_builder.reset();
+            state.vendor_number_focus = None;
+            state.vendor_number_input.clear();
+            state.vendor_scroll = 0;
+        }
+        Action::VendorScrollTarget => {}
+        Action::VendorScroll(delta) => {
+            let rows = crate::vendor::VENDOR_SECTIONS
+                .iter()
+                .map(|section| {
+                    1 + crate::vendor::VendorToggle::ALL
+                        .iter()
+                        .filter(|toggle| toggle.section() == *section)
+                        .count()
+                })
+                .sum::<usize>();
+            let max = rows.saturating_sub(VENDOR_VISIBLE_ROWS);
+            state.vendor_scroll =
+                (state.vendor_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
         Action::RegexCopy => {
             commit_tablet_value(state);
             commit_waystone_value(state);
@@ -1859,7 +2037,7 @@ pub fn update(state: &mut AppState, action: Action) {
                     .waystone_catalog
                     .as_ref()
                     .map(|catalog| (state.waystone_builder.build_regex(catalog), "waystone")),
-                RegexMode::Vendor => Some((String::new(), "vendor")),
+                RegexMode::Vendor => Some((state.vendor_builder.build_regex(), "vendor")),
             };
             match built {
                 Some((regex, label)) if !regex.is_empty() => {
@@ -3148,6 +3326,135 @@ mod tests {
                 .waystone_builder
                 .build_regex(state.waystone_catalog.as_ref().unwrap()),
             ""
+        );
+    }
+
+    fn vendor_state() -> AppState {
+        let mut state = state();
+        state.game = Game::Poe2;
+        state.regex_open = true;
+        state.regex_mode = crate::regex::RegexMode::Vendor;
+        state
+    }
+
+    #[test]
+    fn vendor_groups_build_and_switch_conditions() {
+        let mut state = vendor_state();
+        for toggle in [
+            crate::vendor::VendorToggle::Quality,
+            crate::vendor::VendorToggle::Rare,
+            crate::vendor::VendorToggle::FireRes,
+            crate::vendor::VendorToggle::Physical,
+            crate::vendor::VendorToggle::Rings,
+        ] {
+            update(&mut state, Action::VendorToggle(toggle));
+        }
+        for (field, digit) in [
+            (super::VendorNumberField::ItemLevelMin, '1'),
+            (super::VendorNumberField::ItemLevelMin, '0'),
+            (super::VendorNumberField::ItemLevelMax, '2'),
+            (super::VendorNumberField::ItemLevelMax, '0'),
+        ] {
+            update(&mut state, Action::VendorFocusLevel(field));
+            update(&mut state, Action::VendorLevelInput(digit));
+            update(&mut state, Action::VendorLevelCommit);
+        }
+        assert_eq!(
+            state.vendor_builder.build_regex(),
+            "\"y: \\+|y: r|m level: (1\\d|20)\\b|re res|ph.*da|s: ri\""
+        );
+        update(
+            &mut state,
+            Action::VendorSetCondition(crate::vendor::VendorCondition::And),
+        );
+        assert_eq!(
+            state.vendor_builder.build_regex(),
+            "\"y: \\+\" \"y: r\" \"m level: (1\\d|20)\\b\" \"re res\" \"ph.*da\" \"s: ri\""
+        );
+        update(&mut state, Action::RegexCopy);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Copied vendor regex"))
+        );
+    }
+
+    #[test]
+    fn vendor_groups_can_be_added_removed_and_selected() {
+        let mut state = vendor_state();
+        update(
+            &mut state,
+            Action::VendorToggle(crate::vendor::VendorToggle::Rare),
+        );
+        update(&mut state, Action::VendorAddGroup);
+        assert_eq!(state.vendor_builder.groups.len(), 2);
+        assert_eq!(state.vendor_builder.selected, 1);
+        update(
+            &mut state,
+            Action::VendorSetCondition(crate::vendor::VendorCondition::And),
+        );
+        update(
+            &mut state,
+            Action::VendorToggle(crate::vendor::VendorToggle::Quality),
+        );
+        update(
+            &mut state,
+            Action::VendorToggle(crate::vendor::VendorToggle::Rings),
+        );
+        assert_eq!(
+            state.vendor_builder.build_regex(),
+            "\"y: r\" \"y: \\+\" \"s: ri\""
+        );
+        update(&mut state, Action::VendorSelectGroup(0));
+        assert_eq!(state.vendor_builder.selected, 0);
+        update(&mut state, Action::VendorRemoveGroup);
+        assert_eq!(state.vendor_builder.groups.len(), 1);
+        assert_eq!(state.vendor_builder.build_regex(), "\"y: \\+\" \"s: ri\"");
+        update(&mut state, Action::VendorRemoveGroup);
+        assert_eq!(state.vendor_builder.groups.len(), 1);
+        assert_eq!(state.vendor_builder.build_regex(), "");
+    }
+
+    #[test]
+    fn vendor_level_fields_commit_and_clear() {
+        let mut state = vendor_state();
+        update(
+            &mut state,
+            Action::VendorFocusLevel(super::VendorNumberField::CharacterLevelMax),
+        );
+        update(&mut state, Action::VendorLevelInput('9'));
+        update(&mut state, Action::VendorLevelInput('9'));
+        update(&mut state, Action::VendorLevelCommit);
+        assert_eq!(
+            state.vendor_builder.selected_group().character_level_max,
+            99
+        );
+        update(
+            &mut state,
+            Action::VendorFocusLevel(super::VendorNumberField::CharacterLevelMax),
+        );
+        update(&mut state, Action::VendorLevelBackspace);
+        update(&mut state, Action::VendorLevelBackspace);
+        update(&mut state, Action::VendorLevelCommit);
+        assert_eq!(state.vendor_builder.selected_group().character_level_max, 0);
+    }
+
+    #[test]
+    fn regex_refresh_requests_a_forced_reload() {
+        let mut state = state();
+        state.regex_open = true;
+        state.tablet_catalog = Some(tablet_catalog());
+        state.tablet_pending_load = false;
+        update(&mut state, Action::RegexRefresh);
+        assert!(state.tablet_pending_load);
+        assert!(state.tablet_force_refresh);
+        assert!(state.tablet_loading);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Refreshing regex data"))
         );
     }
 }

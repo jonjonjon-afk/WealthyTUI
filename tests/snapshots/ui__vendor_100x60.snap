@@ -1,0 +1,64 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
+│[Total]  Hourly                             ││[Divines]  Percentage                               │
+│ ╭ Vendor regex · poe2.re ──────────────────────────────────────────────────────────────────────╮ │
+│5│  Tablets   Waystones  [Vendor]                                                               │ │
+│S│ Regex 111/250                                                                         [Copy] │ │
+│5│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s:     │ │
+│ │ (am|ri)" "y: \+|s: ri"                                                                       │ │
+│ │                                                                                              │ │
+│ │ Group [1]  2  [+ Add] [- Rm]                                                                 │ │
+│ │ Within  OR  [AND]                                                                    [Clear] │ │
+│ │ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                    │ │
+│5│  Conditions                                                                                  │ │
+│ │ ─ Item property ─                                                                            │ │
+└─│ [x] Quality                                                                                  │─┘
+▸A│ [ ] Sockets                                                                                  │  
+ U│ [ ] Attack speed                                                                             │  
+[T│ [ ] Cast speed                                                                               │] 
+[ │ ─ Movement speed ─                                                                           │c]
+┌ │ [x] Movement speed 30%                                                                       │─┐
+│[│ [x] Movement speed 25%                                                                       │ │
+│─│ [ ] Movement speed 20%                                                                       │─│
+│[│ [ ] Movement speed 15%                                                                       │d│
+│[│ [ ] Movement speed 10%                                                                       │d│
+│[│ ─ Resistances ─                                                                              │d│
+│[│ [x] Fire resistance                                                                          │d│
+│[│ [x] Cold resistance                                                                          │d│
+│[│ [ ] Lightning resistance                                                                     │d│
+│[│ [ ] Chaos resistance                                                                         │d│
+│[│ ─ Item modifiers ─                                                                           │d│
+│[│ [x] Physical damage                                                                          │d│
+│[│ [ ] Spell damage                                                                             │d│
+│[│ [ ] Elemental damage                                                                         │d│
+│[│ [ ] Cold damage                                                                              │d│
+│[│ [ ] Fire damage                                                                              │d│
+│[│ [ ] Lightning damage                                                                         │d│
+│[│ [ ] Chaos damage                                                                             │d│
+│[│ [x] +# Spirit                                                                                │d│
+│[│ [ ] Increased rarity                                                                         │d│
+│[│ [ ] Maximum life                                                                             │d│
+│[│ [ ] Maximum mana                                                                             │c│
+│[│ ─ Skill levels ─                                                                             │c│
+│[│ [ ] +# skill levels                                                                          │c│
+│[│ [ ] +# minion skills                                                                         │c│
+│[│ [ ] +# melee skills                                                                          │c│
+│[│ [ ] +# spell skills                                                                          │c│
+│[│ [ ] +# fire spell skills                                                                     │c│
+│[│ [ ] +# cold spell skills                                                                     │c│
+│[│ [ ] +# lightning spell skills                                                                │c│
+│[│ [ ] +# chaos spell skills                                                                    │c│
+│ │ [ ] +# physical spell skills                                                                 │ │
+│ │ [ ] +# projectile skills                                                                     │ │
+│ │ ─ Attributes ─                                                                               │ │
+│ │ [ ] Strength                                                                                 │ │
+│ │ [ ] Dexterity                                                                                │ │
+│ │ [ ] Intelligence                                                                             │ │
+│ │ ─ Item rarity ─                                                                              │ │
+│ │ Group 1/2 · 14 conditions                                                            [Close] │ │
+│ ╰ Click the regex to copy · Esc closes ────────────────────────────────────────────────────────╯ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sq…

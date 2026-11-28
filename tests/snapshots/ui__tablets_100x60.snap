@@ -10,21 +10,21 @@ expression: screen
 │57.5d                                       ││╭────╮       ╭────╮       ╭────╮       ╭────╮       │
 │                                      ⣀⣀⣤⣤⣶⣶│││ ◆  │ 5.3d  │ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c  │
 │ ╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ───────────────────────────────────────────────────╮ │
-│ │ [Tablets]  Waystones   Vendor                                                                │ │
+│ │ [Tablets]  Waystones   Vendor                                                      [Refresh] │ │
 │ │ Regex 52/250                                                                          [Copy] │ │
 │ │ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                         │ │
 │5│                                                                                              │ │
-│ │ Rarity [Rare]  Magic   Normal                                                                │ │
-└─│ Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                        │─┘
-▸A│ Uses [-]  10 [+]  Match [Any]  All   R10                                             [Clear] │  
- U│                                                                                              │  
-[T│ [Search: … ]                                                                                 │] 
-[ │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                            │c]
-┌ │    P Modifier                                                                                │─┐
-│[│ [ ] P General    Map has #% increased Monster Effectiveness                                  │ │
-│─│ [x] P General    Map has #% increased Monster Rarity                                 [ 15 ]  │─│
+│ │                                                                                              │ │
+└─│ Rarity [Rare]  Magic   Normal                                                                │─┘
+▸A│ Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                        │  
+ U│ Uses [-]  10 [+]  Match [Any]  All   R10                                             [Clear] │  
+[T│                                                                                              │] 
+[ │ [Search: … ]                                                                                 │c]
+┌ │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                            │─┐
+│[│    P Modifier                                                                                │ │
+│─│ [ ] P General    Map has #% increased Monster Effectiveness                                  │─│
+│[│ [x] P General    Map has #% increased Monster Rarity                                 [ 15 ]  │d│
 │[│ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                  │d│
-│[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
@@ -54,7 +54,7 @@ expression: screen
 │ │                                                                                              │ │
 │ │                                                                                              │ │
 │ │ 3 mods · 1 selected                                                                  [Close] │ │
-│ ╰ Click the regex to copy · Click a modifier to include it · Esc closes ───────────────────────╯ │
+│ ╰ Click the regex to copy · Refresh updates data ──────────────────────────────────────────────╯ │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │

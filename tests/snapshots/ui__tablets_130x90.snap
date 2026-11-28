@@ -25,21 +25,21 @@ expression: screen
 [Tabs]  Snapshots                                                                                                    PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                                                 [⟳ Sync]
 ┌ Item╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ─────────────────────────────────────────────────────────────────────────╮─────┐
-│[x]  │ [Tablets]  Waystones   Vendor                                                                                      │l▼   │
+│[x]  │ [Tablets]  Waystones   Vendor                                                                            [Refresh] │l▼   │
 │─────│ Regex 52/250                                                                                                [Copy] │─────│
 │[x]  │ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                               │10.4d│
 │[x]  │                                                                                                                    │   7d│
-│[x]  │ Rarity [Rare]  Magic   Normal                                                                                      │ 4.4d│
-│[x]  │ Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                                              │ 3.5d│
-│[x]  │ Uses [-]  10 [+]  Match [Any]  All   R10                                                                   [Clear] │   3d│
+│[x]  │                                                                                                                    │ 4.4d│
+│[x]  │ Rarity [Rare]  Magic   Normal                                                                                      │ 3.5d│
+│[x]  │ Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                                              │   3d│
+│[x]  │ Uses [-]  10 [+]  Match [Any]  All   R10                                                                   [Clear] │ 2.8d│
 │[x]  │                                                                                                                    │ 2.8d│
-│[x]  │ [Search: … ]                                                                                                       │ 2.8d│
-│[x]  │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                                  │ 2.7d│
-│[x]  │    P Modifier                                                                                                      │ 2.1d│
+│[x]  │ [Search: … ]                                                                                                       │ 2.7d│
+│[x]  │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                                  │ 2.1d│
+│[x]  │    P Modifier                                                                                                      │ 1.9d│
 │[x]  │ [ ] P General    Map has #% increased Monster Effectiveness                                                        │ 1.9d│
-│[x]  │ [x] P General    Map has #% increased Monster Rarity                                                       [ 15 ]  │ 1.9d│
+│[x]  │ [x] P General    Map has #% increased Monster Rarity                                                       [ 15 ]  │ 1.8d│
 │[x]  │ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                                        │ 1.8d│
-│[x]  │                                                                                                                    │ 1.8d│
 │[x]  │                                                                                                                    │ 1.4d│
 │[x]  │                                                                                                                    │ 1.4d│
 │[x]  │                                                                                                                    │ 1.2d│
@@ -69,7 +69,7 @@ expression: screen
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │ 3 mods · 1 selected                                                                                        [Close] │     │
-│     ╰ Click the regex to copy · Click a modifier to include it · Esc closes ─────────────────────────────────────────────╯     │
+│     ╰ Click the regex to copy · Refresh updates data ────────────────────────────────────────────────────────────────────╯     │
 │                                                                                                                                │
 │                                                                                                                                │
 │                                                                                                                                │

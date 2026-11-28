@@ -46,6 +46,10 @@ pub struct Cli {
     #[arg(long, value_name = "PATH")]
     pub db: Option<PathBuf>,
 
+    /// Folder with tablet.json/waystone.json for the offline regex builder.
+    #[arg(long, global = true, value_name = "DIR")]
+    pub regex_data: Option<PathBuf>,
+
     /// Make the mock source misbehave on demand.
     #[arg(long, value_enum, value_name = "KIND")]
     pub inject_fault: Option<FaultArg>,

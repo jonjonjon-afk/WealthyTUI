@@ -25,9 +25,10 @@ expression: screen
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Waystone regex · poe2.re 0.5.5.10 · cd8569b ───────────────────────────────────────────────────────────╮─┐
-│[│  Tablets  [Waystones]  Vendor                                                                          │ │
+│[│  Tablets  [Waystones]  Vendor                                                                [Refresh] │ │
 │─│ Regex 73/250                                                                                    [Copy] │─│
 │[│ "y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                              │d│
+│[│                                                                                                        │d│
 │[│                                                                                                        │d│
 │[│ Rarity [Rare]  Magic   Normal                                                                          │d│
 │[│ State  Corr   Uncorr  [Delir]  R10                                                                     │d│
@@ -44,8 +45,7 @@ expression: screen
 │[│ [x]   Low        Monsters take #% reduced Extra Damage from Critical Hits                      [15-30] │d│
 │[│ [ ]   High       Players have #% less Recovery Rate of Life and Energy Shield                          │d│
 │[│ [ ]   Max        Players in Area are #% Delirious                                                      │d│
-│[│ [ ] P High       Waystones dropped in Area have #% increased quantity                                  │d│
-│[│                                                                                                        │c│
+│[│ [ ] P High       Waystones dropped in Area have #% increased quantity                                  │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
@@ -79,7 +79,7 @@ expression: screen
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │ 8 mods · 1 wanted · 0 unwanted                                                                 [Close] │ │
-│ ╰ Click the regex to copy · Esc closes ──────────────────────────────────────────────────────────────────╯ │
+│ ╰ Click the regex to copy · Refresh updates data ────────────────────────────────────────────────────────╯ │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

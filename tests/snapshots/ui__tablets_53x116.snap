@@ -38,10 +38,11 @@ expression: screen
 │[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│
 │[╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ────╮d│
-│[│ [Tablets]  Waystones   Vendor                 │d│
+│[│ [Tablets]  Waystones   Vendor       [Refresh] │d│
 │[│ Regex 52/250                           [Copy] │d│
 │[│ "y: r" "(tual)" "(1[0-8]) us"                 │d│
 │[│ "(1[5-9]|20)\(.*rity$"                        │d│
+│[│                                               │d│
 │[│ Rarity [Rare]  Magic   Normal                 │d│
 │[│ Type  Irr  [Ritual]  Delir   Breach           │d│
 │[│  Abyss   Temple   Overseer   Exp              │d│
@@ -54,8 +55,7 @@ expression: screen
 │[│    P Modifier                                 │d│
 │[│ [ ] P Gener… Map has #% increased Monster Ef… │d│
 │[│ [x] P Gener… Map has #% increased Mo… [ 15 ]  │d│
-│[│ [ ]   Ritual Ritual Favours in Map have #% i… │d│
-│[│                                               │c│
+│[│ [ ]   Ritual Ritual Favours in Map have #% i… │c│
 │[│                                               │c│
 │[│                                               │c│
 │[│                                               │c│
@@ -82,7 +82,7 @@ expression: screen
 │ │                                               │ │
 │ │                                               │ │
 │ │ 3 mods · 1 selected                   [Close] │ │
-│ ╰ Click the regex to copy · Click a modifier to ╯ │
+│ ╰ Click the regex to copy · Refresh updates data╯ │
 │                                                   │
 │                                                   │
 │                                                   │

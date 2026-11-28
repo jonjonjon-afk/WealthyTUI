@@ -113,6 +113,53 @@ def main() -> int:
     assert not any("Tablet regex" in line for line in closed), "popup did not close"
     save("closed", closed)
     print("M28 close: ok")
+
+    # Waystone mode.
+    y, line = find_line(closed, "[Regex]")
+    click(line.index("[Regex]") + 2, y)
+    opened = wait_for("Tablet regex")
+    y, line = find_line(opened, "Waystones")
+    click(line.index("Waystones") + 1, y)
+    waystone = wait_for("Waystone regex")
+    save("waystone-open", waystone)
+    y, line = find_line(waystone, "Monsters take")
+    click(line.index("Monsters take") + 2, y)
+    selected = capture()
+    assert '"tak"' in "\n".join(selected), "waystone fragment missing"
+    save("waystone-selected", selected)
+    y, line = find_line(selected, '"tak"')
+    click(line.index('"tak"') + 1, y)
+    copied = capture()
+    assert any("Copied waystone regex" in line for line in copied), "waystone copy missing"
+    save("waystone-copied", copied)
+    print("M35 waystone: ok")
+    press("Escape")
+
+    # Vendor mode.
+    closed = wait_for("Items")
+    y, line = find_line(closed, "[Regex]")
+    click(line.index("[Regex]") + 2, y)
+    opened = wait_for("Waystone regex")
+    y, line = find_line(opened, "Vendor")
+    click(line.index("Vendor") + 1, y)
+    vendor = wait_for("Vendor regex")
+    save("vendor-open", vendor)
+    y, line = find_line(vendor, "Quality")
+    click(line.index("Quality") + 2, y)
+    y, line = find_line(capture(), "Sockets")
+    click(line.index("Sockets") + 2, y)
+    selected = capture()
+    assert "y: \\+" in "\n".join(selected), "vendor quality fragment missing"
+    assert "ts: S" in "\n".join(selected), "vendor sockets fragment missing"
+    save("vendor-selected", selected)
+    y, line = find_line(selected, '"y: \\+')
+    click(line.index('"y: \\+') + 1, y)
+    copied = capture()
+    assert any("Copied vendor regex" in line for line in copied), "vendor copy missing"
+    save("vendor-copied", copied)
+    print("M36 vendor: ok")
+    press("Escape")
+    wait_for("Items")
     return 0
 
 

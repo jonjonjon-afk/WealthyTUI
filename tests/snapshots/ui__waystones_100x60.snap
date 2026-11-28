@@ -5,27 +5,27 @@ expression: screen
 ┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
 │[Total]  Hourly                             ││[Divines]  Percentage                               │
 │ ╭ Waystone regex · poe2.re 0.5.5.10 · cd8569b ─────────────────────────────────────────────────╮ │
-│5│  Tablets  [Waystones]  Vendor                                                                │ │
+│5│  Tablets  [Waystones]  Vendor                                                      [Refresh] │ │
 │S│ Regex 73/250                                                                          [Copy] │ │
 │5│ "y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                    │ │
+│ │                                                                                              │ │
 │ │                                                                                              │ │
 │ │ Rarity [Rare]  Magic   Normal                                                                │ │
 │ │ State  Corr   Uncorr  [Delir]  R10                                                           │ │
 │ │ Tier [-] 5  [+] to [-] 10 [+]                                                                │ │
-│ │ Revives [-] 1  [+] to [-] 2  [+]                                                             │ │
-│5│ IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                     │ │
-│ │ Mods [Wanted]  Unwanted Match [Any]  All                                             [Clear] │ │
-└─│ [Search: … ]                                                                                 │─┘
-▸A│    P Modifier                                      Wanted                                    │  
- U│ [ ]   Low        Area has patches of Ignited Ground                                          │  
-[T│ [ ] P Med        Monsters have #% increased Effectiveness                                    │] 
-[ │ [ ] P Low        Monsters have #% increased Pack Size                                        │c]
-┌ │ [ ] P Low        Monsters have #% increased Rarity of Items found                            │─┐
-│[│ [x]   Low        Monsters take #% reduced Extra Damage from Critical Hits            [15-30] │ │
-│─│ [ ]   High       Players have #% less Recovery Rate of Life and Energy Shield                │─│
+│5│ Revives [-] 1  [+] to [-] 2  [+]                                                             │ │
+│ │ IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                     │ │
+└─│ Mods [Wanted]  Unwanted Match [Any]  All                                             [Clear] │─┘
+▸A│ [Search: … ]                                                                                 │  
+ U│    P Modifier                                      Wanted                                    │  
+[T│ [ ]   Low        Area has patches of Ignited Ground                                          │] 
+[ │ [ ] P Med        Monsters have #% increased Effectiveness                                    │c]
+┌ │ [ ] P Low        Monsters have #% increased Pack Size                                        │─┐
+│[│ [ ] P Low        Monsters have #% increased Rarity of Items found                            │ │
+│─│ [x]   Low        Monsters take #% reduced Extra Damage from Critical Hits            [15-30] │─│
+│[│ [ ]   High       Players have #% less Recovery Rate of Life and Energy Shield                │d│
 │[│ [ ]   Max        Players in Area are #% Delirious                                            │d│
 │[│ [ ] P High       Waystones dropped in Area have #% increased quantity                        │d│
-│[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
@@ -59,6 +59,6 @@ expression: screen
 │ │                                                                                              │ │
 │ │                                                                                              │ │
 │ │ 8 mods · 1 wanted · 0 unwanted                                                       [Close] │ │
-│ ╰ Click the regex to copy · Esc closes ────────────────────────────────────────────────────────╯ │
+│ ╰ Click the regex to copy · Refresh updates data ──────────────────────────────────────────────╯ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sq…
