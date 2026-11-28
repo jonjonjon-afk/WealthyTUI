@@ -2235,3 +2235,196 @@ fn vendor_search_filters_the_condition_list() {
     assert!(!screen.contains("Quality"));
     assert!(!screen.contains("Item property"));
 }
+
+fn poe1_regex_state() -> AppState {
+    let mut state = state_for(Source::Poe1);
+    state.poe1_gems_catalog = Some(
+        wealthytui::poe1_gems::GemsCatalog::from_json(
+            "3.30.0.4.3",
+            "17bc109",
+            include_str!("fixtures/tablets/poe1re_gems_synthetic.json"),
+        )
+        .expect("gem fixture"),
+    );
+    state.poe1_map_catalog = Some(
+        wealthytui::poe1_maps::MapCatalog::from_json(
+            "3.30.0.4.3",
+            "17bc109",
+            include_str!("fixtures/tablets/poe1re_maps_synthetic.json"),
+        )
+        .expect("map fixture"),
+    );
+    state.regex_open = true;
+    state.regex_mode = wealthytui::regex::RegexMode::Poe1Vendor;
+    state
+}
+
+fn poe1_vendor_state() -> AppState {
+    let mut state = poe1_regex_state();
+    for toggle in [
+        wealthytui::poe1_vendor::Poe1VendorToggle::Rrr,
+        wealthytui::poe1_vendor::Poe1VendorToggle::Rrg,
+        wealthytui::poe1_vendor::Poe1VendorToggle::AnySixSocket,
+        wealthytui::poe1_vendor::Poe1VendorToggle::MovementTen,
+        wealthytui::poe1_vendor::Poe1VendorToggle::PlusLightning,
+        wealthytui::poe1_vendor::Poe1VendorToggle::WeaponAxe,
+    ] {
+        state.poe1_vendor_builder.toggle(toggle);
+    }
+    state
+}
+
+#[test]
+fn poe1_vendor_builder_snapshots() {
+    let state = poe1_vendor_state();
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("3-link colours"),
+            "poe1 vendor controls missing at {width}x{height}: {screen}"
+        );
+        assert!(screen.contains("Vendor"));
+        insta::assert_snapshot!(format!("poe1_vendor_{width}x{height}"), screen);
+    }
+}
+
+fn poe1_gems_state() -> AppState {
+    let mut state = poe1_regex_state();
+    state.regex_mode = wealthytui::regex::RegexMode::Poe1Gems;
+    state.poe1_gems_builder.toggle(1);
+    state.poe1_gems_builder.toggle(2);
+    state.poe1_gems_builder.level_enabled = true;
+    state.poe1_gems_builder.level_min = "5".to_owned();
+    state.poe1_gems_builder.level_max = "10".to_owned();
+    state.poe1_gems_builder.quality_enabled = true;
+    state.poe1_gems_builder.quality_min = "20".to_owned();
+    state.poe1_gems_builder.quality_max = "20".to_owned();
+    state
+}
+
+#[test]
+fn poe1_gems_builder_snapshots() {
+    let state = poe1_gems_state();
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("Divine Sentinel Support"),
+            "poe1 gem list missing at {width}x{height}: {screen}"
+        );
+        assert!(screen.contains("level:"));
+        insta::assert_snapshot!(format!("poe1_gems_{width}x{height}"), screen);
+    }
+}
+
+fn poe1_maps_state() -> AppState {
+    let mut state = poe1_regex_state();
+    state.regex_mode = wealthytui::regex::RegexMode::Poe1MapMods;
+    state.poe1_map_builder.toggle_good(2);
+    state.poe1_map_builder.toggle_bad(3);
+    state.poe1_map_builder.quantity = "80".to_owned();
+    state.poe1_map_builder.quality.regular = "50".to_owned();
+    state.poe1_map_builder.rarity.magic = true;
+    state.poe1_map_builder.rarity.normal = false;
+    state.poe1_map_builder.rarity.rare = false;
+    state
+}
+
+#[test]
+fn poe1_map_builder_snapshots() {
+    let state = poe1_maps_state();
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("I want these"),
+            "poe1 map columns missing at {width}x{height}: {screen}"
+        );
+        if width >= 100 {
+            assert!(screen.contains("buried Sentinel"));
+        }
+        insta::assert_snapshot!(format!("poe1_map_{width}x{height}"), screen);
+    }
+}
+
+#[test]
+fn poe1_scroll_bounds_are_computed_for_every_page() {
+    let state = poe1_gems_state();
+    let bounds = wealthytui::ui::regex_scroll_bounds(&state, 110, 100);
+    assert!(bounds.poe1_gems_rows > 0);
+    assert!(bounds.poe1_maps_rows > 0);
+    assert!(bounds.poe1_vendor_rows > 0);
+}
+
+#[test]
+fn clicking_a_poe1_gem_row_selects_it() {
+    let state = poe1_gems_state();
+    let (_, hits) = render(&state, 110, 100);
+    let (rect, id) = hits
+        .iter()
+        .find_map(|(rect, action)| match action {
+            Action::Poe1ToggleGem(id) => Some((*rect, *id)),
+            _ => None,
+        })
+        .expect("gem row");
+    let before = state.poe1_gems_builder.is_selected(id);
+    let mut state = state;
+    let click = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: rect.x + 1,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, click, &hits);
+    assert_eq!(state.poe1_gems_builder.is_selected(id), !before);
+}
+
+#[test]
+fn clicking_a_poe1_map_row_toggles_the_good_column() {
+    let state = poe1_maps_state();
+    let (_, hits) = render(&state, 110, 100);
+    let (rect, id) = hits
+        .iter()
+        .find_map(|(rect, action)| match action {
+            Action::Poe1ToggleMapGood(id) => Some((*rect, *id)),
+            _ => None,
+        })
+        .expect("good map row");
+    let before = state.poe1_map_builder.is_good(id);
+    let mut state = state;
+    let click = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: rect.x + 1,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, click, &hits);
+    assert_eq!(state.poe1_map_builder.is_good(id), !before);
+}
+
+#[test]
+fn clicking_a_poe1_vendor_toggle_changes_it() {
+    let state = poe1_vendor_state();
+    let (_, hits) = render(&state, 110, 100);
+    let (rect, toggle) = hits
+        .iter()
+        .find_map(|(rect, action)| match action {
+            Action::Poe1ToggleVendor(toggle) => Some((*rect, *toggle)),
+            _ => None,
+        })
+        .expect("vendor toggle");
+    let before = state.poe1_vendor_builder.is_set(toggle);
+    let mut state = state;
+    let click = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: rect.x + 1,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, click, &hits);
+    assert_eq!(state.poe1_vendor_builder.is_set(toggle), !before);
+}

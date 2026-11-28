@@ -278,6 +278,9 @@ pub fn run(
             state.waystone_list_rows = bounds.waystone_rows.max(1);
             state.vendor_list_rows = bounds.vendor_rows.max(1);
             state.vendor_total_lines = bounds.vendor_total.max(1);
+            state.poe1_gems_list_rows = bounds.poe1_gems_rows.max(1);
+            state.poe1_maps_list_rows = bounds.poe1_maps_rows.max(1);
+            state.poe1_vendor_list_rows = bounds.poe1_vendor_rows.max(1);
             state.clamp_regex_scroll();
         }
         load_pending_snapshot(state, &*store);
@@ -505,20 +508,24 @@ pub fn run(
         if tablet_handle.is_none() && state.tablet_pending_load {
             state.tablet_pending_load = false;
             let source = config.source;
+            let game = state.game;
             let data_dir = config.regex_data.clone();
             let force = state.tablet_force_refresh;
             let (sender, receiver) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
-                let result =
-                    crate::providers::tablets::for_source_with_data(source, data_dir.as_deref())
-                        .and_then(|source| {
-                            let now = crate::SystemClock.now();
-                            if force {
-                                source.refresh(now)
-                            } else {
-                                source.load(now)
-                            }
-                        });
+                let result = crate::providers::tablets::for_source_with_data(
+                    source,
+                    game,
+                    data_dir.as_deref(),
+                )
+                .and_then(|source| {
+                    let now = crate::SystemClock.now();
+                    if force {
+                        source.refresh(now)
+                    } else {
+                        source.load(now)
+                    }
+                });
                 let _ = sender.send(result);
             });
             tablet_handle = Some(TabletHandle { receiver });

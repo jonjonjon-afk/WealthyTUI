@@ -1,0 +1,64 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
+│[Total]  Hourly                             ││[Divines]  Percentage                               │
+│ ╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────╮ │
+│1│ [Vendor]  Gems   Map mods                                                                    │ │
+│S│ Regex 54/250                                                                          [Copy] │ │
+│1│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                       │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │ 3-link colours                 Any coloured links             Weapon bases                   │ │
+│ │ [r-r-r]                         Any 2 coloured links           Sceptre                       │ │
+│ │  g-g-g                          Any 3 coloured links           Mace                          │ │
+│1│  b-b-b                          Any 4 coloured links          [Axe]                          │ │
+│ │  r-r-*                          Any 5 coloured links           Sword                         │ │
+└─│  g-g-*                          Any 6 coloured links           Bow                           │─┘
+▸A│  b-b-*                         Any links                       Claw                          │  
+ G│ [r-r-g]                         Any 2 links                    Dagger                        │  
+[T│  r-r-b                          Any 3 links                    Staff                         │  
+[ │  g-g-r                          Any 4 links                    Wand                          │c]
+┌ │  g-g-b                          Any 5 links                    Shield                        │─┐
+│[│  b-b-r                          Any 6 links                   Damage                         │ │
+│─│  b-b-g                         [Any 6 sockets]                 Physical damage               │─│
+│[│  r-g-b                         Specific colours                Fire damage over time         │d│
+│[│  r-*-*                          Specific socket colours        Cold damage over time         │d│
+│[│  g-*-*                         Movement speed                  Chaos damage over time        │c│
+│[│  b-*-*                         [Movement speed 10%]                                          │c│
+│[│ 2-link colours                  Movement speed 15%                                           │c│
+│[│  r-r                           Gem levels                                                    │c│
+│[│  g-g                           [+1 lightning gems]                                           │c│
+│[│  b-b                            +1 fire gems                                                 │c│
+│[│  r-b                            +1 cold gems                                                 │c│
+│[│  g-r                            +1 physical gems                                             │c│
+│[│  b-g                            +1 chaos gems                                                │c│
+│[│                                 +1 any gems                                                  │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │ [Clear] Enable 'Specific socket colours' to set r/g/b counts                                 │ │
+│ │ 6 conditions selected · wheel scrolls the columns                                    [Close] │ │
+│ ╰ Click a condition to toggle it · wheel scrolls the columns ──────────────────────────────────╯ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=poe1 · game=poe1 · league=Standard · db /tmp/wealthytui-evidence/poe1.sqlite3

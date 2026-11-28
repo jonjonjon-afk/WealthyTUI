@@ -1,0 +1,94 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ──────────────────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D               ││[Divines]  Percentage                                               │
+│15.4d  0.0067d/h  ·  all tabs                             ││╭────╮       ╭────╮       ╭────╮       ╭────╮       ╭────╮          │
+│Stash synced 2 min ago · read 1 min ago                   │││ ◉  │ 11.7d │ ◆  │ 2.5d  │ ▭  │ 212c  │ ❖  │ 205c  │ ⌗  │ 100c     │
+│15.7d                                                     ││╰────╯       ╰────╯       ╰────╯       ╰────╯       ╰────╯          │
+│                                                          ││                                                                    │
+│                                                    ⢀⣀⣤⣤⣶⣾││                                                                    │
+│                                             ⢀⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                                       ⣀⣠⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                                ⣀⣠⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                         ⣀⣀⣤⣴⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                  ⢀⣀⣤⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│           ⢀⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      ⣠⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│14d   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      Jan 08                                        Jan 15││                                                                    │
+└─────╭ Map mods · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
+▸All  │  Vendor   Gems  [Map mods]                                                                               [Refresh] │      
+ Delir│ Regex 79/250                                                                                                [Copy] │      
+[Tabs]│ "!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                                    │PoE2  
+[ / Se│                                                                                                                    │ Sync]
+┌ Item│                                                                                                                    │─────┐
+│[x]  │ Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ ]                                                                 │l▼   │
+│─────│ Currency [ ]  Threads [ ]  Divination [ ]                                                                          │─────│
+│[x]  │  Optimize quantity   Optimize pack size   Any yield                                                                │   8d│
+│[x]  │ Quality [50]  Pack size [ ]  Rarity [ ]                                                                            │ 1.6d│
+│[x]  │ Currency [ ]  Divination [ ]  Threads [ ]                                                                          │ 394c│
+│[x]  │  Optimize quality  [Any quality]                                                                                   │ 394c│
+│[x]  │  Normal  [Magic]  Rare  [Rarity include]  Corrupted  [Corrupted include]  Unidentified   Unidentified include      │ 306c│
+│[x]  │  Filter map types  [Nightmare mods]                                                                                │ 267c│
+│[x]  │ [Shaper] [Elder] [Conqueror] [Originator] [Blighted] [Blight-ravaged]                                              │ 212c│
+│[x]  │  Shaper inc   Elder inc   Conqueror inc   Originator inc   Blighted inc   Blight-ravaged inc                       │ 137c│
+│[x]  │ Search map mods… (/)                                                                                               │ 103c│
+│[x]  │ I don't want these · 5                                    I want these · 5                                         │ 100c│
+│[x]  │ [ ]P Map Boss is accompanied by a Synthesis Boss          [x]Area contains a buried Sentinel                       │ 100c│
+│[x]  │ [ ]Monsters in a pack                                     [ ]Area contains many Rogue Exiles                       │  84c│
+│[x]  │ [ ]P Monsters deal extra damage                           [ ]P Monsters deal extra damage                          │  77c│
+│[x]  │ [x]Area contains many Rogue Exiles                        [ ]Monsters in a pack                                    │  68c│
+│[x]  │ [ ]Area contains a buried Sentinel                        [ ]P Map Boss is accompanied by a Synthesis Boss         │  68c│
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │ 1 bad · 1 good selected · 5 mods · wheel scrolls each column                                               [Close] │     │
+│     ╰ Click a mod for the bad or good column · / search · wheel scrolls ─────────────────────────────────────────────────╯     │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=poe1 · game=poe1 · league=Standard · db /tmp/wealthytui-evidence/poe1.sqlite3

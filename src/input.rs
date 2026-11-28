@@ -37,14 +37,37 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
             crate::regex::RegexMode::Tablets => state.tablet_search_focused,
             crate::regex::RegexMode::Waystones => state.waystone_search_focused,
             crate::regex::RegexMode::Vendor => state.vendor_search_focused,
+            crate::regex::RegexMode::Poe1Vendor => false,
+            crate::regex::RegexMode::Poe1Gems => state.poe1_gems_search_focused,
+            crate::regex::RegexMode::Poe1MapMods => state.poe1_maps_search_focused,
         };
         if key.code == KeyCode::Char('/') && !search_focused {
             let action = match state.regex_mode {
-                crate::regex::RegexMode::Tablets => Action::TabletFocusSearch,
-                crate::regex::RegexMode::Waystones => Action::WaystoneFocusSearch,
-                crate::regex::RegexMode::Vendor => Action::VendorFocusSearch,
+                crate::regex::RegexMode::Tablets => Some(Action::TabletFocusSearch),
+                crate::regex::RegexMode::Waystones => Some(Action::WaystoneFocusSearch),
+                crate::regex::RegexMode::Vendor => Some(Action::VendorFocusSearch),
+                crate::regex::RegexMode::Poe1Vendor => None,
+                crate::regex::RegexMode::Poe1Gems => Some(Action::Poe1FocusGemsSearch),
+                crate::regex::RegexMode::Poe1MapMods => Some(Action::Poe1FocusMapsSearch),
             };
-            crate::app::update(state, action);
+            if let Some(action) = action {
+                crate::app::update(state, action);
+            }
+            return false;
+        }
+        if state.poe1_number_focus.is_some() {
+            let action = match key.code {
+                KeyCode::Esc => Some(Action::Poe1NumberCancel),
+                KeyCode::Enter => Some(Action::Poe1NumberCommit),
+                KeyCode::Backspace => Some(Action::Poe1NumberBackspace),
+                KeyCode::Char(character) if character.is_ascii_digit() => {
+                    Some(Action::Poe1NumberInput(character))
+                }
+                _ => None,
+            };
+            if let Some(action) = action {
+                crate::app::update(state, action);
+            }
             return false;
         }
         match state.regex_mode {
@@ -147,6 +170,39 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
                         KeyCode::Backspace => Some(Action::VendorLevelBackspace),
                         KeyCode::Char(character) if character.is_ascii_digit() => {
                             Some(Action::VendorLevelInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
+            }
+            crate::regex::RegexMode::Poe1Vendor => {}
+            crate::regex::RegexMode::Poe1Gems => {
+                if state.poe1_gems_search_focused {
+                    let action = match key.code {
+                        KeyCode::Esc | KeyCode::Enter => Some(Action::Poe1BlurGemsSearch),
+                        KeyCode::Backspace => Some(Action::Poe1GemsSearchBackspace),
+                        KeyCode::Char(character) if !control => {
+                            Some(Action::Poe1GemsSearchInput(character))
+                        }
+                        _ => None,
+                    };
+                    if let Some(action) = action {
+                        crate::app::update(state, action);
+                    }
+                    return false;
+                }
+            }
+            crate::regex::RegexMode::Poe1MapMods => {
+                if state.poe1_maps_search_focused {
+                    let action = match key.code {
+                        KeyCode::Esc | KeyCode::Enter => Some(Action::Poe1BlurMapsSearch),
+                        KeyCode::Backspace => Some(Action::Poe1MapsSearchBackspace),
+                        KeyCode::Char(character) if !control => {
+                            Some(Action::Poe1MapsSearchInput(character))
                         }
                         _ => None,
                     };
@@ -329,6 +385,46 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent, hits: &HitRegistry<
             if hits.contains_action(mouse.column, mouse.row, &Action::VendorScrollTarget) =>
         {
             crate::app::update(state, Action::VendorScroll(-3));
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1VendorScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1VendorScroll(1));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1VendorScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1VendorScroll(-1));
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1GemsScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1GemsScroll(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1GemsScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1GemsScroll(-3));
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1MapsBadScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1MapsBadScroll(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1MapsBadScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1MapsBadScroll(-3));
+        }
+        MouseEventKind::ScrollDown
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1MapsGoodScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1MapsGoodScroll(3));
+        }
+        MouseEventKind::ScrollUp
+            if hits.contains_action(mouse.column, mouse.row, &Action::Poe1MapsGoodScrollTarget) =>
+        {
+            crate::app::update(state, Action::Poe1MapsGoodScroll(-3));
         }
         MouseEventKind::ScrollDown
             if hits.contains_action(mouse.column, mouse.row, &Action::WaystoneScrollTarget) =>
@@ -1016,5 +1112,113 @@ mod tests {
         assert!(state.tracker_open);
         assert!(!handle_key(&mut state, key(KeyCode::Esc)));
         assert!(!state.tracker_open);
+    }
+    fn poe1_regex_state() -> AppState {
+        let mut state = state();
+        state.game = Game::Poe1;
+        state.regex_open = true;
+        state.regex_mode = crate::regex::RegexMode::Poe1Vendor;
+        state.poe1_gems_catalog = Some(
+            crate::poe1_gems::GemsCatalog::from_json(
+                "3.30.0.4.3",
+                "17bc109",
+                include_str!("../tests/fixtures/tablets/poe1re_gems_synthetic.json"),
+            )
+            .unwrap(),
+        );
+        state.poe1_map_catalog = Some(
+            crate::poe1_maps::MapCatalog::from_json(
+                "3.30.0.4.3",
+                "17bc109",
+                include_str!("../tests/fixtures/tablets/poe1re_maps_synthetic.json"),
+            )
+            .unwrap(),
+        );
+        state
+    }
+
+    #[test]
+    fn escape_closes_each_poe1_regex_page() {
+        for mode in [
+            crate::regex::RegexMode::Poe1Vendor,
+            crate::regex::RegexMode::Poe1Gems,
+            crate::regex::RegexMode::Poe1MapMods,
+        ] {
+            let mut state = poe1_regex_state();
+            state.regex_mode = mode;
+            assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
+            assert!(!handle_key(&mut state, key(KeyCode::Char('s'))));
+            assert!(state.regex_open);
+            assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+            assert!(!state.regex_open, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn poe1_search_is_focused_with_slash_and_escape_blurs_first() {
+        let mut state = poe1_regex_state();
+        state.regex_mode = crate::regex::RegexMode::Poe1Gems;
+        assert!(!handle_key(&mut state, key(KeyCode::Char('/'))));
+        assert!(state.poe1_gems_search_focused);
+        assert!(!handle_key(&mut state, key(KeyCode::Char('a'))));
+        assert_eq!(state.poe1_gems_search, "a");
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(state.regex_open);
+        assert!(!state.poe1_gems_search_focused);
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.regex_open);
+
+        let mut state = poe1_regex_state();
+        state.regex_mode = crate::regex::RegexMode::Poe1MapMods;
+        assert!(!handle_key(&mut state, key(KeyCode::Char('/'))));
+        assert!(state.poe1_maps_search_focused);
+        assert!(!handle_key(&mut state, key(KeyCode::Char('b'))));
+        assert_eq!(state.poe1_maps_search, "b");
+    }
+
+    #[test]
+    fn poe1_numeric_fields_take_digits_and_enter() {
+        let mut state = poe1_regex_state();
+        state.regex_mode = crate::regex::RegexMode::Poe1Gems;
+        crate::app::update(
+            &mut state,
+            Action::Poe1FocusNumber(crate::app::Poe1NumberField::GemLevelMax),
+        );
+        assert!(!handle_key(&mut state, key(KeyCode::Backspace)));
+        assert!(!handle_key(&mut state, key(KeyCode::Backspace)));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('1'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('8'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Enter)));
+        assert_eq!(state.poe1_gems_builder.level_max, "18");
+        assert!(state.poe1_number_focus.is_none());
+    }
+
+    #[test]
+    fn poe1_wheel_scrolls_the_gem_and_map_lists() {
+        let mut state = poe1_regex_state();
+        state.regex_mode = crate::regex::RegexMode::Poe1Gems;
+        state.poe1_gems_list_rows = 2;
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(4, 20, 40, 10),
+            Action::Poe1GemsScrollTarget,
+        );
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 5,
+            row: 21,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, wheel, &hits);
+        assert_eq!(state.poe1_gems_scroll, 3);
+
+        let mut hits = crate::hit::HitRegistry::new();
+        hits.push(
+            ratatui::layout::Rect::new(4, 20, 40, 10),
+            Action::Poe1MapsGoodScrollTarget,
+        );
+        state.poe1_maps_list_rows = 2;
+        handle_mouse(&mut state, wheel, &hits);
+        assert_eq!(state.poe1_maps_good_scroll, 3);
     }
 }

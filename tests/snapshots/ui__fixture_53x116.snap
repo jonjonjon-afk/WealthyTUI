@@ -34,7 +34,7 @@ expression: screen
  Essence Stash                                       
 [Tabs]  Snapshots                      [PoE1]  PoE2  
 [ / Search… ] [Filters] [Threshold] [Track 0/10]     
-                                             [⟳ Sync]
+[Regex]                                      [⟳ Sync]
 ┌ Items 15 ─────────────────────────────────────────┐
 │[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│

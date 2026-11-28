@@ -8,10 +8,45 @@ use crate::errors::SyncError;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, StashData, StashItem, StashTab, Timestamp,
 };
+use crate::poe1_gems::{GemsSupportType, Poe1GemsBuilder};
+use crate::poe1_maps::{MapType, Poe1MapBuilder};
+use crate::poe1_vendor::{Poe1VendorBuilder, Poe1VendorToggle};
 use crate::regex::RegexMode;
 use crate::sync::{STATUS_MESSAGE_TTL, SyncThrottle};
 use crate::vendor::{VendorBuilder, VendorCondition, VendorToggle};
 use crate::waystones::{WaystoneBuilder, WaystoneMatch};
+
+/// A numeric text field on one of the PoE 1 regex pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Poe1NumberField {
+    VendorSpecRed,
+    VendorSpecGreen,
+    VendorSpecBlue,
+    GemLevelMin,
+    GemLevelMax,
+    GemQualityMin,
+    GemQualityMax,
+    MapQuantity,
+    MapPackSize,
+    MapItemRarity,
+    MapCurrency,
+    MapScarab,
+    MapDivination,
+    MapDropChance,
+    MapQualityRegular,
+    MapQualityPackSize,
+    MapQualityRarity,
+    MapQualityCurrency,
+    MapQualityDivination,
+    MapQualityScarab,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapRarityKind {
+    Normal,
+    Magic,
+    Rare,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartMode {
@@ -423,6 +458,56 @@ pub enum Action {
     /// Mouse wheel over the vendor condition list.
     VendorScrollTarget,
     VendorScroll(i32),
+    /// PoE 1 vendor toggles and the three specific-link colour inputs.
+    Poe1ToggleVendor(Poe1VendorToggle),
+    /// PoE 1 gem selection, ranges and list filters.
+    Poe1ToggleGem(i64),
+    Poe1ToggleGemsLevel,
+    Poe1ToggleGemsQuality,
+    Poe1ToggleGemsSkills,
+    Poe1ToggleGemsSupports,
+    Poe1SetGemsSupportType(GemsSupportType),
+    Poe1FocusNumber(Poe1NumberField),
+    Poe1NumberInput(char),
+    Poe1NumberBackspace,
+    Poe1NumberCommit,
+    Poe1NumberCancel,
+    /// PoE 1 map mods and filters.
+    Poe1ToggleMapBad(i64),
+    Poe1ToggleMapGood(i64),
+    Poe1ToggleMapAllGood,
+    Poe1ToggleMapNightmare,
+    Poe1ToggleMapRarity(MapRarityKind),
+    Poe1ToggleMapRarityInclude,
+    Poe1ToggleMapCorrupted,
+    Poe1ToggleMapCorruptedInclude,
+    Poe1ToggleMapUnidentified,
+    Poe1ToggleMapUnidentifiedInclude,
+    Poe1ToggleMapAnyYield,
+    Poe1ToggleMapAnyQuality,
+    Poe1ToggleMapOptimizeQuantity,
+    Poe1ToggleMapOptimizePackSize,
+    Poe1ToggleMapOptimizeQuality,
+    Poe1ToggleMapTypesInRegex,
+    Poe1ToggleMapType(MapType),
+    Poe1ToggleMapTypeInclude(MapType),
+    Poe1FocusGemsSearch,
+    Poe1BlurGemsSearch,
+    Poe1GemsSearchInput(char),
+    Poe1GemsSearchBackspace,
+    Poe1FocusMapsSearch,
+    Poe1BlurMapsSearch,
+    Poe1MapsSearchInput(char),
+    Poe1MapsSearchBackspace,
+    Poe1GemsScrollTarget,
+    Poe1GemsScroll(i32),
+    Poe1MapsBadScrollTarget,
+    Poe1MapsBadScroll(i32),
+    Poe1MapsGoodScrollTarget,
+    Poe1MapsGoodScroll(i32),
+    Poe1VendorScrollTarget,
+    Poe1VendorScroll(i32),
+    Poe1Clear,
     /// Absorbs clicks on the popup surface so they do not close it.
     RegexNoop,
     /// Move the tab tracker cursor or scroll it.
@@ -568,6 +653,25 @@ pub struct AppState {
     pub vendor_search: String,
     pub vendor_search_focused: bool,
     pub vendor_scroll: usize,
+    /// The PoE 1 Vendor/Gems/Map-mod pages and their catalogs.
+    pub poe1_gems_catalog: Option<crate::poe1_gems::GemsCatalog>,
+    pub poe1_map_catalog: Option<crate::poe1_maps::MapCatalog>,
+    pub poe1_vendor_builder: Poe1VendorBuilder,
+    pub poe1_gems_builder: Poe1GemsBuilder,
+    pub poe1_map_builder: Poe1MapBuilder,
+    pub poe1_gems_search: String,
+    pub poe1_gems_search_focused: bool,
+    pub poe1_maps_search: String,
+    pub poe1_maps_search_focused: bool,
+    pub poe1_gems_scroll: usize,
+    pub poe1_maps_bad_scroll: usize,
+    pub poe1_maps_good_scroll: usize,
+    pub poe1_vendor_scroll: usize,
+    pub poe1_number_focus: Option<Poe1NumberField>,
+    pub poe1_number_input: String,
+    pub poe1_gems_list_rows: usize,
+    pub poe1_maps_list_rows: usize,
+    pub poe1_vendor_list_rows: usize,
     pub summaries: Vec<RangeSummary>,
     pub tab_summaries: BTreeMap<String, Vec<RangeSummary>>,
     pub chart_mode: ChartMode,
@@ -699,7 +803,7 @@ impl AppState {
             waystone_list_rows: WAYSTONE_VISIBLE_ROWS,
             vendor_list_rows: VENDOR_VISIBLE_ROWS,
             vendor_total_lines: 0,
-            regex_mode: RegexMode::Tablets,
+            regex_mode: RegexMode::default_for_game(meta.game),
             waystone_builder: WaystoneBuilder::default(),
             waystone_search: String::new(),
             waystone_search_focused: false,
@@ -715,6 +819,24 @@ impl AppState {
             vendor_search: String::new(),
             vendor_search_focused: false,
             vendor_scroll: 0,
+            poe1_gems_catalog: None,
+            poe1_map_catalog: None,
+            poe1_vendor_builder: Poe1VendorBuilder::default(),
+            poe1_gems_builder: Poe1GemsBuilder::default(),
+            poe1_map_builder: Poe1MapBuilder::default(),
+            poe1_gems_search: String::new(),
+            poe1_gems_search_focused: false,
+            poe1_maps_search: String::new(),
+            poe1_maps_search_focused: false,
+            poe1_gems_scroll: 0,
+            poe1_maps_bad_scroll: 0,
+            poe1_maps_good_scroll: 0,
+            poe1_vendor_scroll: 0,
+            poe1_number_focus: None,
+            poe1_number_input: String::new(),
+            poe1_gems_list_rows: 12,
+            poe1_maps_list_rows: 12,
+            poe1_vendor_list_rows: 12,
             summaries,
             tab_summaries,
             chart_mode: ChartMode::Total,
@@ -961,6 +1083,48 @@ impl AppState {
         }
     }
 
+    /// PoE 1 gem rows after the search and type filters.
+    pub fn visible_poe1_gems(&self) -> Vec<&crate::poe1_gems::GemToken> {
+        match &self.poe1_gems_catalog {
+            Some(catalog) => catalog.visible(
+                &self.poe1_gems_search,
+                self.poe1_gems_builder.show_skills,
+                self.poe1_gems_builder.show_supports,
+                self.poe1_gems_builder.support_type == GemsSupportType::Awakened,
+            ),
+            None => Vec::new(),
+        }
+    }
+
+    /// PoE 1 map mods for the "I don't want these" column.
+    pub fn visible_poe1_map_bad(&self) -> Vec<&crate::poe1_maps::MapToken> {
+        match &self.poe1_map_catalog {
+            Some(catalog) => catalog.visible(
+                &self.poe1_maps_search,
+                self.poe1_map_builder.display_nightmare_mods,
+                true,
+            ),
+            None => Vec::new(),
+        }
+    }
+
+    /// PoE 1 map mods for the "I want these" column.
+    pub fn visible_poe1_map_good(&self) -> Vec<&crate::poe1_maps::MapToken> {
+        match &self.poe1_map_catalog {
+            Some(catalog) => catalog.visible(
+                &self.poe1_maps_search,
+                self.poe1_map_builder.display_nightmare_mods,
+                false,
+            ),
+            None => Vec::new(),
+        }
+    }
+
+    /// Display text for a PoE 1 numeric field, used by the renderer.
+    pub fn poe1_number_text(&self, field: Poe1NumberField) -> String {
+        poe1_number_value(self, field)
+    }
+
     /// The number of characters to show in the footer copy confirmation, if it has not expired.
     pub fn regex_copy_flash(&self) -> Option<usize> {
         let until = self.regex_copy_until?;
@@ -969,7 +1133,7 @@ impl AppState {
             .filter(|chars| *chars > 0)
     }
 
-    /// Clamp the three regex lists to their real visible heights.
+    /// Clamp every regex list to its real visible height.
     pub fn clamp_regex_scroll(&mut self) {
         let tablet_rows = self.visible_tablet_tokens().len();
         self.tablet_scroll = self
@@ -983,6 +1147,26 @@ impl AppState {
             self.vendor_total_lines
                 .saturating_sub(self.vendor_list_rows.max(1)),
         );
+        let gems = self.visible_poe1_gems().len();
+        self.poe1_gems_scroll = self
+            .poe1_gems_scroll
+            .min(gems.saturating_sub(self.poe1_gems_list_rows.max(1)));
+        let bad = self.visible_poe1_map_bad().len();
+        self.poe1_maps_bad_scroll = self
+            .poe1_maps_bad_scroll
+            .min(bad.saturating_sub(self.poe1_maps_list_rows.max(1)));
+        let good = self.visible_poe1_map_good().len();
+        self.poe1_maps_good_scroll = self
+            .poe1_maps_good_scroll
+            .min(good.saturating_sub(self.poe1_maps_list_rows.max(1)));
+        let vendor_rows = crate::poe1_vendor::POE1_VENDOR_COLUMNS
+            .iter()
+            .map(|column| column.len())
+            .max()
+            .unwrap_or(0);
+        self.poe1_vendor_scroll = self
+            .poe1_vendor_scroll
+            .min(vendor_rows.saturating_sub(self.poe1_vendor_list_rows.max(1)));
     }
 
     /// Apply a finished regex-data load. This is called from the I/O loop only.
@@ -994,11 +1178,12 @@ impl AppState {
         self.tablet_force_refresh = false;
         match result {
             Ok(load) => {
-                self.tablet_catalog = Some(load.tablets);
-                self.waystone_catalog = Some(load.waystones);
+                self.tablet_catalog = load.tablets;
+                self.waystone_catalog = load.waystones;
+                self.poe1_gems_catalog = load.gems;
+                self.poe1_map_catalog = load.maps;
                 self.tablet_stale = load.stale;
                 self.tablet_local = load.local;
-                self.tablet_force_refresh = false;
                 self.tablet_error = None;
             }
             Err(error) => {
@@ -1403,6 +1588,159 @@ fn commit_vendor_level(state: &mut AppState) {
     }
 }
 
+/// Commit every inline editor, whichever regex page is open.
+fn commit_regex_editors(state: &mut AppState) {
+    commit_tablet_value(state);
+    commit_waystone_value(state);
+    commit_waystone_number(state);
+    commit_vendor_level(state);
+    commit_poe1_number(state);
+}
+
+fn regex_data_missing(state: &AppState) -> bool {
+    match state.regex_mode {
+        RegexMode::Vendor | RegexMode::Poe1Vendor => false,
+        RegexMode::Poe1Gems => state.poe1_gems_catalog.is_none(),
+        RegexMode::Poe1MapMods => state.poe1_map_catalog.is_none(),
+        RegexMode::Tablets | RegexMode::Waystones => {
+            state.tablet_catalog.is_none() || state.waystone_catalog.is_none()
+        }
+    }
+}
+
+fn begin_regex_load(state: &mut AppState, force: bool) {
+    if state.tablet_loading {
+        return;
+    }
+    state.tablet_pending_load = true;
+    state.tablet_force_refresh = force;
+    state.tablet_loading = true;
+    state.set_message(
+        if force {
+            "Refreshing regex data from poe.re…"
+        } else {
+            "Loading regex data from poe.re…"
+        },
+        state.now,
+    );
+}
+
+fn poe1_number_value(state: &AppState, field: Poe1NumberField) -> String {
+    let vendor = &state.poe1_vendor_builder;
+    let gems = &state.poe1_gems_builder;
+    let map = &state.poe1_map_builder;
+    let value = match field {
+        Poe1NumberField::VendorSpecRed => vendor.spec_colour('r'),
+        Poe1NumberField::VendorSpecGreen => vendor.spec_colour('g'),
+        Poe1NumberField::VendorSpecBlue => vendor.spec_colour('b'),
+        Poe1NumberField::GemLevelMin => return gems.level_min.clone(),
+        Poe1NumberField::GemLevelMax => return gems.level_max.clone(),
+        Poe1NumberField::GemQualityMin => return gems.quality_min.clone(),
+        Poe1NumberField::GemQualityMax => return gems.quality_max.clone(),
+        Poe1NumberField::MapQuantity => return map.quantity.clone(),
+        Poe1NumberField::MapPackSize => return map.pack_size.clone(),
+        Poe1NumberField::MapItemRarity => return map.item_rarity.clone(),
+        Poe1NumberField::MapCurrency => return map.currency.clone(),
+        Poe1NumberField::MapScarab => return map.scarab.clone(),
+        Poe1NumberField::MapDivination => return map.divination.clone(),
+        Poe1NumberField::MapDropChance => return map.map_drop_chance.clone(),
+        Poe1NumberField::MapQualityRegular => return map.quality.regular.clone(),
+        Poe1NumberField::MapQualityPackSize => return map.quality.pack_size.clone(),
+        Poe1NumberField::MapQualityRarity => return map.quality.rarity.clone(),
+        Poe1NumberField::MapQualityCurrency => return map.quality.currency.clone(),
+        Poe1NumberField::MapQualityDivination => return map.quality.divination.clone(),
+        Poe1NumberField::MapQualityScarab => return map.quality.scarab.clone(),
+    };
+    value.map(|value| value.to_string()).unwrap_or_default()
+}
+
+fn clamped_number(text: &str, min: u32, max: u32) -> String {
+    let text = text.trim();
+    if text.is_empty() {
+        return String::new();
+    }
+    text.parse::<u32>()
+        .map(|value| value.clamp(min, max).to_string())
+        .unwrap_or_default()
+}
+
+fn set_poe1_number(state: &mut AppState, field: Poe1NumberField, text: &str) {
+    match field {
+        Poe1NumberField::VendorSpecRed => {
+            let value = text.trim().parse::<u8>().ok().filter(|value| *value > 0);
+            state.poe1_vendor_builder.set_spec_colour('r', value);
+        }
+        Poe1NumberField::VendorSpecGreen => {
+            let value = text.trim().parse::<u8>().ok().filter(|value| *value > 0);
+            state.poe1_vendor_builder.set_spec_colour('g', value);
+        }
+        Poe1NumberField::VendorSpecBlue => {
+            let value = text.trim().parse::<u8>().ok().filter(|value| *value > 0);
+            state.poe1_vendor_builder.set_spec_colour('b', value);
+        }
+        Poe1NumberField::GemLevelMin => {
+            state.poe1_gems_builder.level_min = clamped_number(text, 1, 21);
+        }
+        Poe1NumberField::GemLevelMax => {
+            state.poe1_gems_builder.level_max = clamped_number(text, 1, 21);
+        }
+        Poe1NumberField::GemQualityMin => {
+            state.poe1_gems_builder.quality_min = clamped_number(text, 0, 23);
+        }
+        Poe1NumberField::GemQualityMax => {
+            state.poe1_gems_builder.quality_max = clamped_number(text, 0, 23);
+        }
+        Poe1NumberField::MapQuantity => {
+            state.poe1_map_builder.quantity = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapPackSize => {
+            state.poe1_map_builder.pack_size = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapItemRarity => {
+            state.poe1_map_builder.item_rarity = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapCurrency => {
+            state.poe1_map_builder.currency = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapScarab => {
+            state.poe1_map_builder.scarab = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapDivination => {
+            state.poe1_map_builder.divination = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapDropChance => {
+            state.poe1_map_builder.map_drop_chance = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapQualityRegular => {
+            state.poe1_map_builder.quality.regular = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapQualityPackSize => {
+            state.poe1_map_builder.quality.pack_size = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapQualityRarity => {
+            state.poe1_map_builder.quality.rarity = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapQualityCurrency => {
+            state.poe1_map_builder.quality.currency = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapQualityDivination => {
+            state.poe1_map_builder.quality.divination = clamped_number(text, 0, 999);
+        }
+        Poe1NumberField::MapQualityScarab => {
+            state.poe1_map_builder.quality.scarab = clamped_number(text, 0, 999);
+        }
+    }
+}
+
+fn commit_poe1_number(state: &mut AppState) {
+    let Some(field) = state.poe1_number_focus.take() else {
+        return;
+    };
+    let text = state.poe1_number_input.trim().to_owned();
+    state.poe1_number_input.clear();
+    set_poe1_number(state, field, &text);
+}
+
 pub fn update(state: &mut AppState, action: Action) {
     match action {
         Action::Quit | Action::ScrollTarget => {}
@@ -1684,10 +2022,8 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::ToggleRegex => {
             if state.regex_open {
-                commit_tablet_value(state);
+                commit_regex_editors(state);
                 state.regex_open = false;
-                state.tablet_value_focus = None;
-                state.tablet_value_input.clear();
             } else {
                 state.regex_open = true;
                 state.search_focused = false;
@@ -1695,40 +2031,31 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.settings_open = false;
                 state.tracker_open = false;
                 state.league_picker_open = false;
-                if state.tablet_catalog.is_none() && !state.tablet_loading {
-                    state.tablet_pending_load = true;
-                    state.tablet_force_refresh = false;
-                    state.tablet_loading = true;
-                    state.tablet_error = None;
-                    state.set_message("Loading regex data from poe2.re…", state.now);
+                if !RegexMode::for_game(state.game).contains(&state.regex_mode) {
+                    state.regex_mode = RegexMode::default_for_game(state.game);
+                }
+                if regex_data_missing(state) {
+                    begin_regex_load(state, false);
                 }
             }
         }
         Action::RegexClose => {
-            commit_tablet_value(state);
+            commit_regex_editors(state);
             state.regex_open = false;
-            state.tablet_value_focus = None;
-            state.tablet_value_input.clear();
         }
         Action::RegexRetry => {
             if state.tablet_loading {
                 return;
             }
             state.tablet_error = None;
-            state.tablet_pending_load = true;
-            state.tablet_force_refresh = false;
-            state.tablet_loading = true;
-            state.set_message("Loading regex data from poe2.re…", state.now);
+            begin_regex_load(state, false);
         }
         Action::RegexRefresh => {
             if state.tablet_loading {
                 return;
             }
             state.tablet_error = None;
-            state.tablet_pending_load = true;
-            state.tablet_force_refresh = true;
-            state.tablet_loading = true;
-            state.set_message("Refreshing regex data from poe2.re…", state.now);
+            begin_regex_load(state, true);
         }
         Action::TabletFocusSearch => {
             commit_tablet_value(state);
@@ -1818,13 +2145,19 @@ pub fn update(state: &mut AppState, action: Action) {
             state.tablet_scroll = 0;
         }
         Action::SetRegexMode(mode) => {
-            commit_tablet_value(state);
-            commit_waystone_value(state);
-            commit_waystone_number(state);
-            commit_vendor_level(state);
+            commit_regex_editors(state);
+            if !RegexMode::for_game(state.game).contains(&mode) {
+                return;
+            }
             state.regex_mode = mode;
             state.tablet_search_focused = false;
             state.waystone_search_focused = false;
+            state.vendor_search_focused = false;
+            state.poe1_gems_search_focused = false;
+            state.poe1_maps_search_focused = false;
+            if regex_data_missing(state) {
+                begin_regex_load(state, false);
+            }
         }
         Action::WaystoneFocusSearch => {
             commit_waystone_value(state);
@@ -2081,10 +2414,202 @@ pub fn update(state: &mut AppState, action: Action) {
             state.vendor_scroll =
                 (state.vendor_scroll as i32 + delta).clamp(0, max as i32) as usize;
         }
+        Action::Poe1ToggleVendor(toggle) => state.poe1_vendor_builder.toggle(toggle),
+        Action::Poe1ToggleGem(id) => {
+            state.poe1_gems_builder.toggle(id);
+        }
+        Action::Poe1ToggleGemsLevel => {
+            state.poe1_gems_builder.level_enabled = !state.poe1_gems_builder.level_enabled;
+        }
+        Action::Poe1ToggleGemsQuality => {
+            state.poe1_gems_builder.quality_enabled = !state.poe1_gems_builder.quality_enabled;
+        }
+        Action::Poe1ToggleGemsSkills => {
+            state.poe1_gems_builder.show_skills = !state.poe1_gems_builder.show_skills;
+            state.poe1_gems_scroll = 0;
+        }
+        Action::Poe1ToggleGemsSupports => {
+            state.poe1_gems_builder.show_supports = !state.poe1_gems_builder.show_supports;
+            state.poe1_gems_scroll = 0;
+        }
+        Action::Poe1SetGemsSupportType(kind) => {
+            state.poe1_gems_builder.support_type = kind;
+            state.poe1_gems_scroll = 0;
+        }
+        Action::Poe1FocusNumber(field) => {
+            commit_poe1_number(state);
+            state.poe1_number_input = poe1_number_value(state, field);
+            state.poe1_number_focus = Some(field);
+        }
+        Action::Poe1NumberInput(character) => {
+            if state.poe1_number_focus.is_some()
+                && character.is_ascii_digit()
+                && state.poe1_number_input.len() < 3
+            {
+                state.poe1_number_input.push(character);
+            }
+        }
+        Action::Poe1NumberBackspace => {
+            if state.poe1_number_focus.is_some() {
+                state.poe1_number_input.pop();
+            }
+        }
+        Action::Poe1NumberCommit => commit_poe1_number(state),
+        Action::Poe1NumberCancel => {
+            state.poe1_number_focus = None;
+            state.poe1_number_input.clear();
+        }
+        Action::Poe1ToggleMapBad(id) => {
+            state.poe1_map_builder.toggle_bad(id);
+        }
+        Action::Poe1ToggleMapGood(id) => {
+            state.poe1_map_builder.toggle_good(id);
+        }
+        Action::Poe1ToggleMapAllGood => {
+            state.poe1_map_builder.all_good_mods = !state.poe1_map_builder.all_good_mods;
+        }
+        Action::Poe1ToggleMapNightmare => {
+            state.poe1_map_builder.display_nightmare_mods =
+                !state.poe1_map_builder.display_nightmare_mods;
+            state.poe1_maps_bad_scroll = 0;
+            state.poe1_maps_good_scroll = 0;
+        }
+        Action::Poe1ToggleMapRarity(kind) => {
+            let rarity = &mut state.poe1_map_builder.rarity;
+            match kind {
+                MapRarityKind::Normal => rarity.normal = !rarity.normal,
+                MapRarityKind::Magic => rarity.magic = !rarity.magic,
+                MapRarityKind::Rare => rarity.rare = !rarity.rare,
+            }
+        }
+        Action::Poe1ToggleMapRarityInclude => {
+            state.poe1_map_builder.rarity.include = !state.poe1_map_builder.rarity.include;
+        }
+        Action::Poe1ToggleMapCorrupted => {
+            let state_filter = &mut state.poe1_map_builder.corrupted;
+            state_filter.enabled = !state_filter.enabled;
+        }
+        Action::Poe1ToggleMapCorruptedInclude => {
+            state.poe1_map_builder.corrupted.include = !state.poe1_map_builder.corrupted.include;
+        }
+        Action::Poe1ToggleMapUnidentified => {
+            let state_filter = &mut state.poe1_map_builder.unidentified;
+            state_filter.enabled = !state_filter.enabled;
+        }
+        Action::Poe1ToggleMapUnidentifiedInclude => {
+            state.poe1_map_builder.unidentified.include =
+                !state.poe1_map_builder.unidentified.include;
+        }
+        Action::Poe1ToggleMapAnyYield => {
+            state.poe1_map_builder.any_yield = !state.poe1_map_builder.any_yield;
+        }
+        Action::Poe1ToggleMapAnyQuality => {
+            state.poe1_map_builder.any_quality = !state.poe1_map_builder.any_quality;
+        }
+        Action::Poe1ToggleMapOptimizeQuantity => {
+            state.poe1_map_builder.optimize_quantity = !state.poe1_map_builder.optimize_quantity;
+        }
+        Action::Poe1ToggleMapOptimizePackSize => {
+            state.poe1_map_builder.optimize_pack_size = !state.poe1_map_builder.optimize_pack_size;
+        }
+        Action::Poe1ToggleMapOptimizeQuality => {
+            state.poe1_map_builder.optimize_quality = !state.poe1_map_builder.optimize_quality;
+        }
+        Action::Poe1ToggleMapTypesInRegex => {
+            state.poe1_map_builder.map_types_in_regex = !state.poe1_map_builder.map_types_in_regex;
+        }
+        Action::Poe1ToggleMapType(kind) => {
+            let state_type = state.poe1_map_builder.map_types.state_mut(kind);
+            state_type.enabled = !state_type.enabled;
+        }
+        Action::Poe1ToggleMapTypeInclude(kind) => {
+            let state_type = state.poe1_map_builder.map_types.state_mut(kind);
+            state_type.include = !state_type.include;
+        }
+        Action::Poe1FocusGemsSearch => {
+            commit_poe1_number(state);
+            state.poe1_gems_search_focused = true;
+            state.poe1_maps_search_focused = false;
+        }
+        Action::Poe1BlurGemsSearch => state.poe1_gems_search_focused = false,
+        Action::Poe1GemsSearchInput(character) => {
+            state.poe1_gems_search.push(character);
+            state.poe1_gems_scroll = 0;
+        }
+        Action::Poe1GemsSearchBackspace => {
+            state.poe1_gems_search.pop();
+            state.poe1_gems_scroll = 0;
+        }
+        Action::Poe1FocusMapsSearch => {
+            commit_poe1_number(state);
+            state.poe1_maps_search_focused = true;
+            state.poe1_gems_search_focused = false;
+        }
+        Action::Poe1BlurMapsSearch => state.poe1_maps_search_focused = false,
+        Action::Poe1MapsSearchInput(character) => {
+            state.poe1_maps_search.push(character);
+            state.poe1_maps_bad_scroll = 0;
+            state.poe1_maps_good_scroll = 0;
+        }
+        Action::Poe1MapsSearchBackspace => {
+            state.poe1_maps_search.pop();
+            state.poe1_maps_bad_scroll = 0;
+            state.poe1_maps_good_scroll = 0;
+        }
+        Action::Poe1GemsScrollTarget => {}
+        Action::Poe1GemsScroll(delta) => {
+            let max = state
+                .visible_poe1_gems()
+                .len()
+                .saturating_sub(state.poe1_gems_list_rows.max(1));
+            state.poe1_gems_scroll =
+                (state.poe1_gems_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
+        Action::Poe1MapsBadScrollTarget => {}
+        Action::Poe1MapsBadScroll(delta) => {
+            let max = state
+                .visible_poe1_map_bad()
+                .len()
+                .saturating_sub(state.poe1_maps_list_rows.max(1));
+            state.poe1_maps_bad_scroll =
+                (state.poe1_maps_bad_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
+        Action::Poe1MapsGoodScrollTarget => {}
+        Action::Poe1MapsGoodScroll(delta) => {
+            let max = state
+                .visible_poe1_map_good()
+                .len()
+                .saturating_sub(state.poe1_maps_list_rows.max(1));
+            state.poe1_maps_good_scroll =
+                (state.poe1_maps_good_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
+        Action::Poe1VendorScrollTarget => {}
+        Action::Poe1VendorScroll(delta) => {
+            let rows = crate::poe1_vendor::POE1_VENDOR_COLUMNS
+                .iter()
+                .map(|column| column.len())
+                .max()
+                .unwrap_or(0);
+            let max = rows.saturating_sub(state.poe1_vendor_list_rows.max(1));
+            state.poe1_vendor_scroll =
+                (state.poe1_vendor_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
+        Action::Poe1Clear => {
+            commit_poe1_number(state);
+            state.poe1_vendor_builder.reset();
+            state.poe1_gems_builder.reset();
+            state.poe1_map_builder.reset();
+            state.poe1_gems_search.clear();
+            state.poe1_maps_search.clear();
+            state.poe1_gems_search_focused = false;
+            state.poe1_maps_search_focused = false;
+            state.poe1_gems_scroll = 0;
+            state.poe1_maps_bad_scroll = 0;
+            state.poe1_maps_good_scroll = 0;
+            state.poe1_vendor_scroll = 0;
+        }
         Action::RegexCopy => {
-            commit_tablet_value(state);
-            commit_waystone_value(state);
-            commit_waystone_number(state);
+            commit_regex_editors(state);
             let built = match state.regex_mode {
                 RegexMode::Tablets => state
                     .tablet_catalog
@@ -2095,6 +2620,15 @@ pub fn update(state: &mut AppState, action: Action) {
                     .as_ref()
                     .map(|catalog| (state.waystone_builder.build_regex(catalog), "waystone")),
                 RegexMode::Vendor => Some((state.vendor_builder.build_regex(), "vendor")),
+                RegexMode::Poe1Vendor => Some((state.poe1_vendor_builder.build_regex(), "vendor")),
+                RegexMode::Poe1Gems => state
+                    .poe1_gems_catalog
+                    .as_ref()
+                    .map(|catalog| (state.poe1_gems_builder.build_regex(catalog), "gem")),
+                RegexMode::Poe1MapMods => state
+                    .poe1_map_catalog
+                    .as_ref()
+                    .map(|catalog| (state.poe1_map_builder.build_regex(catalog), "map mod")),
             };
             match built {
                 Some((regex, label)) if !regex.is_empty() => {
@@ -3089,6 +3623,7 @@ mod tests {
     fn tablet_state() -> AppState {
         let mut state = state();
         state.game = Game::Poe2;
+        state.regex_mode = RegexMode::Tablets;
         state.tablet_catalog = Some(tablet_catalog());
         state
     }
@@ -3096,6 +3631,8 @@ mod tests {
     #[test]
     fn opening_the_tablet_builder_starts_one_load_and_closes_other_popups() {
         let mut state = state();
+        state.game = Game::Poe2;
+        state.regex_mode = RegexMode::Tablets;
         state.filters_open = true;
         update(&mut state, Action::ToggleRegex);
         assert!(state.regex_open);
@@ -3579,5 +4116,164 @@ mod tests {
         assert_eq!(state.vendor_scroll, max);
         update(&mut state, Action::VendorScroll(-3));
         assert_eq!(state.vendor_scroll, max.saturating_sub(3));
+    }
+    fn poe1_state() -> AppState {
+        let mut state = state();
+        state.game = Game::Poe1;
+        state.regex_mode = RegexMode::Poe1Gems;
+        state.poe1_gems_catalog = Some(
+            crate::poe1_gems::GemsCatalog::from_json(
+                "3.30.0.4.3",
+                "17bc109",
+                include_str!("../tests/fixtures/tablets/poe1re_gems_synthetic.json"),
+            )
+            .unwrap(),
+        );
+        state.poe1_map_catalog = Some(
+            crate::poe1_maps::MapCatalog::from_json(
+                "3.30.0.4.3",
+                "17bc109",
+                include_str!("../tests/fixtures/tablets/poe1re_maps_synthetic.json"),
+            )
+            .unwrap(),
+        );
+        state.regex_open = true;
+        state
+    }
+
+    #[test]
+    fn poe1_defaults_to_the_vendor_page_and_does_not_load_for_it() {
+        let mut state = state();
+        assert_eq!(state.game, Game::Poe1);
+        assert_eq!(state.regex_mode, RegexMode::Poe1Vendor);
+        update(&mut state, Action::ToggleRegex);
+        assert!(state.regex_open);
+        assert!(!state.tablet_pending_load);
+    }
+
+    #[test]
+    fn opening_the_poe1_gems_page_starts_a_load() {
+        let mut state = state();
+        state.regex_mode = RegexMode::Poe1Vendor;
+        update(&mut state, Action::ToggleRegex);
+        update(&mut state, Action::SetRegexMode(RegexMode::Poe1Gems));
+        assert!(state.tablet_pending_load);
+        assert!(state.tablet_loading);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("poe.re"))
+        );
+    }
+
+    #[test]
+    fn poe1_vendor_controls_and_copy_work() {
+        let mut state = poe1_state();
+        state.regex_mode = RegexMode::Poe1Vendor;
+        update(
+            &mut state,
+            Action::Poe1ToggleVendor(crate::poe1_vendor::Poe1VendorToggle::Rrr),
+        );
+        update(
+            &mut state,
+            Action::Poe1ToggleVendor(crate::poe1_vendor::Poe1VendorToggle::AnySixSocket),
+        );
+        assert_eq!(
+            state.poe1_vendor_builder.build_regex(),
+            "\"(\\w[ -]){5}\\w|r-r-r\""
+        );
+        update(&mut state, Action::RegexCopy);
+        assert_eq!(
+            state.pending_clipboard.as_deref(),
+            Some("\"(\\w[ -]){5}\\w|r-r-r\"")
+        );
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Copied vendor regex"))
+        );
+    }
+
+    #[test]
+    fn poe1_gems_select_level_and_copy() {
+        let mut state = poe1_state();
+        update(&mut state, Action::Poe1ToggleGem(1));
+        update(&mut state, Action::Poe1ToggleGem(2));
+        update(&mut state, Action::Poe1ToggleGemsLevel);
+        update(
+            &mut state,
+            Action::Poe1FocusNumber(Poe1NumberField::GemLevelMin),
+        );
+        update(&mut state, Action::Poe1NumberBackspace);
+        update(&mut state, Action::Poe1NumberInput('5'));
+        update(&mut state, Action::Poe1NumberCommit);
+        update(&mut state, Action::RegexCopy);
+        assert_eq!(
+            state.pending_clipboard.as_deref(),
+            Some("\"nel s|^sacrifice s\" \"level: ([5-9]|1.|2[0-1])\"")
+        );
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Copied gem regex"))
+        );
+    }
+
+    #[test]
+    fn poe1_map_mods_and_copy_work() {
+        let mut state = poe1_state();
+        state.regex_mode = RegexMode::Poe1MapMods;
+        update(&mut state, Action::Poe1ToggleMapGood(2));
+        update(&mut state, Action::Poe1ToggleMapBad(3));
+        update(
+            &mut state,
+            Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
+        );
+        update(
+            &mut state,
+            Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
+        );
+        update(&mut state, Action::Poe1ToggleMapRarity(MapRarityKind::Rare));
+        update(&mut state, Action::RegexCopy);
+        assert_eq!(
+            state.pending_clipboard.as_deref(),
+            Some("\"!urie\" \"ied p\"")
+        );
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Copied map mod regex"))
+        );
+    }
+
+    #[test]
+    fn poe1_clear_resets_all_three_pages() {
+        let mut state = poe1_state();
+        update(&mut state, Action::Poe1ToggleGem(1));
+        update(&mut state, Action::Poe1ToggleGemsLevel);
+        update(&mut state, Action::Poe1ToggleMapBad(1));
+        update(
+            &mut state,
+            Action::Poe1ToggleVendor(crate::poe1_vendor::Poe1VendorToggle::Rrr),
+        );
+        update(&mut state, Action::Poe1Clear);
+        assert_eq!(
+            state.poe1_vendor_builder,
+            crate::poe1_vendor::Poe1VendorBuilder::default()
+        );
+        assert_eq!(
+            state.poe1_gems_builder,
+            crate::poe1_gems::Poe1GemsBuilder::default()
+        );
+        assert_eq!(
+            state.poe1_map_builder,
+            crate::poe1_maps::Poe1MapBuilder::default()
+        );
+        assert!(state.poe1_gems_search.is_empty());
+        assert!(state.poe1_maps_search.is_empty());
     }
 }

@@ -1,0 +1,104 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
+│15.4d  0.0067d/h  ·  all tabs                    ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│Stash synced 2 min ago · read 1 min ago          │││ ◉  │ 11.7d │ ◆  │ 2.5d  │ ▭  │ 212c  │ ❖  │ 205c       │
+│15.7d                                            ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│                                                 ││╭────╮                                                   │
+│                                            ⢀⣠⣤⣶⣾│││ ⌗  │ 100c                                              │
+│                                      ⢀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿││╰────╯                                                   │
+│                                 ⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│                           ⢀⣀⣤⣴⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│                      ⣀⣠⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│                ⢀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│          ⢀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      ⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│14d   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      Jan 08                               Jan 15││                                                         │
+└─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Divination Stash     Gem Stash     
+ Unique Stash     Delirium Stash     Essence Stash                                                            
+[Tabs]  Snapshots                                                                               [PoE1]  PoE2  
+[ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
+┌ ╭ Gems · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────╮─┐
+│[│  Vendor  [Gems]  Map mods                                                                    [Refresh] │ │
+│─│ Regex 57/250                                                                                    [Copy] │─│
+│[│ "nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                              │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │c│
+│[│ [Level] min [5]  max [10]                                                                              │c│
+│[│ [Quality] min [20]  max [20]                                                                           │c│
+│[│ [Skills] [Supports]   [All]  Awakened                                                                  │c│
+│[│                                                                                                        │c│
+│[│ Search gems… (/)                                                                                       │c│
+│[│ Gems · 6 shown · 2 selected                                                                            │c│
+│[│ [x] Divine Sentinel Support                                                                            │c│
+│[│ [ ] Fireball                                                                                           │c│
+│[│ [ ] Awakened Added Lightning Damage Support                                                            │c│
+│[│ [ ] Firestorm                                                                                          │c│
+│[│ [x] Sacrifice Support                                                                                  │c│
+│[│ [ ] Wand Mastery                                                                                       │c│
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │ 6 visible · 2 selected · wheel scrolls the list                                                [Close] │ │
+│ ╰ Click a gem to select it · / search · wheel scrolls the list ──────────────────────────────────────────╯ │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=poe1 · game=poe1 · league=Standard · db /tmp/wealthytui-evidence/poe1.sqlite3

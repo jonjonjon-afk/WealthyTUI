@@ -1,0 +1,64 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
+│[Total]  Hourly                             ││[Divines]  Percentage                               │
+│ ╭ Map mods · 3.30.0.4.3 ───────────────────────────────────────────────────────────────────────╮ │
+│1│  Vendor   Gems  [Map mods]                                                         [Refresh] │ │
+│S│ Regex 79/250                                                                          [Copy] │ │
+│1│ "!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │ Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ ]                                           │ │
+│ │ Currency [ ]  Threads [ ]  Divination [ ]                                                    │ │
+│ │  Optimize quantity   Optimize pack size   Any yield                                          │ │
+│1│ Quality [50]  Pack size [ ]  Rarity [ ]                                                      │ │
+│ │ Currency [ ]  Divination [ ]  Threads [ ]                                                    │ │
+└─│  Optimize quality  [Any quality]                                                             │─┘
+▸A│  Normal  [Magic]  Rare  [Rarity include]  Corrupted  [Corrupted include]  Unidentified       │  
+ G│  Filter map types  [Nightmare mods]                                                          │  
+[T│ [Shaper] [Elder] [Conqueror] [Originator] [Blighted] [Blight-ravaged]                        │  
+[ │  Shaper inc   Elder inc   Conqueror inc   Originator inc   Blighted inc                      │c]
+┌ │ Search map mods… (/)                                                                         │─┐
+│[│ I don't want these · 5                         I want these · 5                              │ │
+│─│ [ ]P Map Boss is accompanied by a Synthesis …  [x]Area contains a buried Sentinel            │─│
+│[│ [ ]Monsters in a pack                          [ ]Area contains many Rogue Exiles            │d│
+│[│ [ ]P Monsters deal extra damage                [ ]P Monsters deal extra damage               │d│
+│[│ [x]Area contains many Rogue Exiles             [ ]Monsters in a pack                         │c│
+│[│ [ ]Area contains a buried Sentinel             [ ]P Map Boss is accompanied by a Synthesis … │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │ 1 bad · 1 good selected · 5 mods · wheel scrolls each column                         [Close] │ │
+│ ╰ Click a mod for the bad or good column · / search · wheel scrolls ───────────────────────────╯ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=poe1 · game=poe1 · league=Standard · db /tmp/wealthytui-evidence/poe1.sqlite3

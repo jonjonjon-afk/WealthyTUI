@@ -1,0 +1,71 @@
+{
+  "tokens": [
+    {
+      "id": 1,
+      "regex": "nel s",
+      "rawText": "Divine Sentinel Support",
+      "generalizedText": "^divine sentinel support$",
+      "options": {
+        "c": "r",
+        "support": true,
+        "regexNoTransfiguredMatch": "nel s"
+      }
+    },
+    {
+      "id": 2,
+      "regex": "^sacrifice s",
+      "rawText": "Sacrifice Support",
+      "generalizedText": "^sacrifice support$",
+      "options": {
+        "c": "b",
+        "support": true,
+        "regexNoTransfiguredMatch": "^sacrifice s"
+      }
+    },
+    {
+      "id": 3,
+      "regex": "fire",
+      "rawText": "Fireball",
+      "generalizedText": "^fireball$",
+      "options": {
+        "c": "r",
+        "support": false,
+        "regexNoTransfiguredMatch": "fire"
+      }
+    },
+    {
+      "id": 4,
+      "regex": "singe",
+      "rawText": "Firestorm",
+      "generalizedText": "^firestorm$",
+      "options": {
+        "c": "g",
+        "support": false,
+        "regexNoTransfiguredMatch": "singe"
+      }
+    },
+    {
+      "id": 5,
+      "regex": "derha",
+      "rawText": "Awakened Added Lightning Damage Support",
+      "generalizedText": "^awakened added lightning damage support$",
+      "options": {
+        "c": "g",
+        "support": true,
+        "regexNoTransfiguredMatch": "derha"
+      }
+    },
+    {
+      "id": 6,
+      "regex": "wa",
+      "rawText": "Wand Mastery",
+      "generalizedText": "^wand mastery$",
+      "options": {
+        "c": "w",
+        "support": false,
+        "regexNoTransfiguredMatch": "wa"
+      }
+    }
+  ],
+  "optimizationTable": {}
+}

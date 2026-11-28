@@ -1,0 +1,94 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ──────────────────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D               ││[Divines]  Percentage                                               │
+│15.4d  0.0067d/h  ·  all tabs                             ││╭────╮       ╭────╮       ╭────╮       ╭────╮       ╭────╮          │
+│Stash synced 2 min ago · read 1 min ago                   │││ ◉  │ 11.7d │ ◆  │ 2.5d  │ ▭  │ 212c  │ ❖  │ 205c  │ ⌗  │ 100c     │
+│15.7d                                                     ││╰────╯       ╰────╯       ╰────╯       ╰────╯       ╰────╯          │
+│                                                          ││                                                                    │
+│                                                    ⢀⣀⣤⣤⣶⣾││                                                                    │
+│                                             ⢀⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                                       ⣀⣠⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                                ⣀⣠⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                         ⣀⣀⣤⣴⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│                  ⢀⣀⣤⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│           ⢀⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      ⣠⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│14d   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      Jan 08                                        Jan 15││                                                                    │
+└─────╭ Vendor ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
+▸All  │ [Vendor]  Gems   Map mods                                                                                          │      
+ Delir│ Regex 54/250                                                                                                [Copy] │      
+[Tabs]│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                                             │PoE2  
+[ / Se│                                                                                                                    │ Sync]
+┌ Item│                                                                                                                    │─────┐
+│[x]  │ 3-link colours                        Any coloured links                    Weapon bases                           │l▼   │
+│─────│ [r-r-r]                                Any 2 coloured links                  Sceptre                               │─────│
+│[x]  │  g-g-g                                 Any 3 coloured links                  Mace                                  │   8d│
+│[x]  │  b-b-b                                 Any 4 coloured links                 [Axe]                                  │ 1.6d│
+│[x]  │  r-r-*                                 Any 5 coloured links                  Sword                                 │ 394c│
+│[x]  │  g-g-*                                 Any 6 coloured links                  Bow                                   │ 394c│
+│[x]  │  b-b-*                                Any links                              Claw                                  │ 306c│
+│[x]  │ [r-r-g]                                Any 2 links                           Dagger                                │ 267c│
+│[x]  │  r-r-b                                 Any 3 links                           Staff                                 │ 212c│
+│[x]  │  g-g-r                                 Any 4 links                           Wand                                  │ 137c│
+│[x]  │  g-g-b                                 Any 5 links                           Shield                                │ 103c│
+│[x]  │  b-b-r                                 Any 6 links                          Damage                                 │ 100c│
+│[x]  │  b-b-g                                [Any 6 sockets]                        Physical damage                       │ 100c│
+│[x]  │  r-g-b                                Specific colours                       Fire damage over time                 │  84c│
+│[x]  │  r-*-*                                 Specific socket colours               Cold damage over time                 │  77c│
+│[x]  │  g-*-*                                Movement speed                         Chaos damage over time                │  68c│
+│[x]  │  b-*-*                                [Movement speed 10%]                                                         │  68c│
+│     │ 2-link colours                         Movement speed 15%                                                          │     │
+│     │  r-r                                  Gem levels                                                                   │     │
+│     │  g-g                                  [+1 lightning gems]                                                          │     │
+│     │  b-b                                   +1 fire gems                                                                │     │
+│     │  r-b                                   +1 cold gems                                                                │     │
+│     │  g-r                                   +1 physical gems                                                            │     │
+│     │  b-g                                   +1 chaos gems                                                               │     │
+│     │                                        +1 any gems                                                                 │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │ [Clear] Enable 'Specific socket colours' to set r/g/b counts                                                       │     │
+│     │ 6 conditions selected · wheel scrolls the columns                                                          [Close] │     │
+│     ╰ Click a condition to toggle it · wheel scrolls the columns ────────────────────────────────────────────────────────╯     │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=poe1 · game=poe1 · league=Standard · db /tmp/wealthytui-evidence/poe1.sqlite3

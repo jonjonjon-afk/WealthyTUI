@@ -1,0 +1,83 @@
+{
+  "tokens": [
+    {
+      "id": 1,
+      "regex": "cco",
+      "rawText": "Map Boss is accompanied by a Synthesis Boss",
+      "generalizedText": "^map boss is accompanied by a synthesis boss$",
+      "options": {
+        "scary": 1001,
+        "nm": true,
+        "prefix": true,
+        "rewards": [
+          {
+            "type": "Rarity",
+            "value": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "regex": "ied p",
+      "rawText": "Area contains a buried Sentinel",
+      "generalizedText": "^area contains a buried sentinel$",
+      "options": {
+        "scary": 0,
+        "nm": false,
+        "prefix": false,
+        "rewards": []
+      }
+    },
+    {
+      "id": 3,
+      "regex": "urie",
+      "rawText": "Area contains many Rogue Exiles",
+      "generalizedText": "^area contains many rogue exiles$",
+      "options": {
+        "scary": 10,
+        "nm": false,
+        "prefix": false,
+        "rewards": []
+      }
+    },
+    {
+      "id": 4,
+      "regex": "d nu",
+      "rawText": "Monsters deal extra damage",
+      "generalizedText": "^monsters deal extra damage$",
+      "options": {
+        "scary": 20,
+        "nm": false,
+        "prefix": true,
+        "rewards": []
+      }
+    },
+    {
+      "id": 5,
+      "regex": "ters in a",
+      "rawText": "Monsters in a pack",
+      "generalizedText": "^monsters in a pack$",
+      "options": {
+        "scary": 30,
+        "nm": false,
+        "prefix": false,
+        "rewards": []
+      }
+    }
+  ],
+  "optimizationTable": {
+    "1:2": {
+      "ids": [1, 2],
+      "regex": "combo12",
+      "weight": 4,
+      "count": 2
+    },
+    "3:4": {
+      "ids": [3, 4],
+      "regex": "combo34",
+      "weight": 6,
+      "count": 2
+    }
+  }
+}

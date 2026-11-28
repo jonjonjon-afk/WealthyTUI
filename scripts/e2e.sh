@@ -125,6 +125,20 @@ if command -v tmux >/dev/null 2>&1; then
     fi
     tmux kill-session -t stash-e2e-tablets 2>/dev/null || true
 
+    # M43: PoE 1 Vendor/Gems/Map-mod pages against an explicit local folder.
+    mkdir -p target/e2e/regex-data-poe1/poe1
+    cp tests/fixtures/tablets/poe1re_gems_synthetic.json target/e2e/regex-data-poe1/poe1/gems.json
+    cp tests/fixtures/tablets/poe1re_maps_synthetic.json target/e2e/regex-data-poe1/poe1/maps.json
+    tmux kill-session -t stash-e2e-poe1 2>/dev/null || true
+    tmux new-session -d -s stash-e2e-poe1 -x 110 -y 100 \
+        "exec $PWD/target/debug/wealthytui --no-icons --source poe1 --game poe1 --regex-data $PWD/target/e2e/regex-data-poe1 --db $PWD/target/e2e/tmux-poe1.sqlite3"
+    tmux set-option -t stash-e2e-poe1 status off
+    if ! python3 scripts/tmux_poe1_regex.py stash-e2e-poe1 docs/evidence; then
+        tmux kill-session -t stash-e2e-poe1 2>/dev/null || true
+        exit 1
+    fi
+    tmux kill-session -t stash-e2e-poe1 2>/dev/null || true
+
     # M5: every injected fault shows a readable error while keeping the last good data.
     if ! python3 scripts/tmux_faults.py docs/evidence "$PWD/target/debug/wealthytui"; then
         exit 1

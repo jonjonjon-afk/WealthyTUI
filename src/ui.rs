@@ -12,15 +12,18 @@ use ratatui::widgets::{Block, Clear, Paragraph, Widget, Wrap};
 
 use crate::aggregate::{CategorySlice, MIN_RATE_SPAN_MS, Range, points_in_range};
 use crate::app::{
-    Action, AppState, BreakdownMode, ChartHover, ChartMode, HistoryHover, HistoryPhase, SortColumn,
-    VendorNumberField, ViewMode, WaystoneNumberField, WaystoneReviveField, WaystoneState,
-    WaystoneTarget, WaystoneTierField,
+    Action, AppState, BreakdownMode, ChartHover, ChartMode, HistoryHover, HistoryPhase,
+    MapRarityKind, Poe1NumberField, SortColumn, VendorNumberField, ViewMode, WaystoneNumberField,
+    WaystoneReviveField, WaystoneState, WaystoneTarget, WaystoneTierField,
 };
 use crate::history::{HistoryKind, PriceHistory};
 use crate::hit::HitRegistry;
 use crate::icons::{ICON_WIDTH, IconRuntime, IconSize, category_colour, category_glyph};
 use crate::model::Game;
 use crate::money;
+use crate::poe1_gems::GemsSupportType;
+use crate::poe1_maps::MapType;
+use crate::poe1_vendor::{POE1_VENDOR_COLUMNS, Poe1VendorEntry, Poe1VendorToggle};
 use crate::regex::RegexMode;
 use crate::tablets::{KNOWN_TAGS, MAX_REGEX_LEN, TabletRarity, TabletType, tag_label};
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
@@ -219,6 +222,9 @@ pub struct RegexScrollBounds {
     pub waystone_rows: usize,
     pub vendor_rows: usize,
     pub vendor_total: usize,
+    pub poe1_gems_rows: usize,
+    pub poe1_maps_rows: usize,
+    pub poe1_vendor_rows: usize,
 }
 
 /// Pure layout calculation used by the TUI loop to keep scroll positions inside the real lists.
@@ -240,11 +246,19 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
     let vendor_controls = if wide { 4 } else { 5 };
     let vendor_rows = list_body_rows(inner, 1 + 4 + vendor_controls + 1);
     let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();
+    let poe1_gems_controls = if wide { 4 } else { 6 };
+    let poe1_gems_rows = list_body_rows(inner, 1 + 4 + poe1_gems_controls + 1 + 1);
+    let poe1_maps_controls = if wide { 10 } else { 15 };
+    let poe1_maps_rows = list_body_rows(inner, 1 + 4 + poe1_maps_controls + 1 + 1);
+    let poe1_vendor_rows = inner.height.saturating_sub(7) as usize;
     RegexScrollBounds {
         tablet_rows,
         waystone_rows,
         vendor_rows,
         vendor_total,
+        poe1_gems_rows,
+        poe1_maps_rows,
+        poe1_vendor_rows,
     }
 }
 
@@ -1555,8 +1569,9 @@ fn render_toolbar(
         hits.push(track_rect, Action::ToggleTabTracker);
     }
 
-    // PoE 2 tablet builder. It follows Track and wraps to the second toolbar row when needed.
-    if state.game == Game::Poe2 {
+    // Regex builder for the active game. It follows Track and wraps to the second toolbar row
+    // when needed.
+    {
         let label = if state.regex_open {
             "[Regex*]"
         } else {
@@ -2561,6 +2576,9 @@ fn render_regex(
         RegexMode::Tablets => render_tablets(state, hits, frame, area),
         RegexMode::Waystones => render_waystones(state, hits, frame, area),
         RegexMode::Vendor => render_vendor(state, hits, frame, area),
+        RegexMode::Poe1Vendor => render_poe1_vendor(state, hits, frame, area),
+        RegexMode::Poe1Gems => render_poe1_gems(state, hits, frame, area),
+        RegexMode::Poe1MapMods => render_poe1_maps(state, hits, frame, area),
     }
 }
 
@@ -2571,7 +2589,7 @@ fn render_regex_tabs(
     area: Rect,
 ) {
     let mut x = area.x;
-    for mode in RegexMode::ALL {
+    for mode in RegexMode::for_game(state.game).iter().copied() {
         let label = toggle_text(mode.label(), state.regex_mode == mode);
         let width = display_width(&label) as u16;
         if x + width > area.x + area.width {
@@ -2591,7 +2609,7 @@ fn render_regex_tabs(
         hits.push(Rect::new(x, area.y, width, 1), Action::SetRegexMode(mode));
         x += width + 1;
     }
-    if state.regex_mode != RegexMode::Vendor {
+    if state.regex_mode.needs_data() {
         let label = if state.tablet_loading {
             "[Refreshing]"
         } else {
@@ -4221,6 +4239,957 @@ fn render_league_picker(
             row_rect,
         );
         hits.push(row_rect, Action::TrackerSelectLeague(league.id.clone()));
+    }
+}
+
+/// A shared shell for the PoE 1 pages: background close, popup, hint and Close button.
+fn regex_popup_shell(
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &str,
+    hint: &'static str,
+) -> Option<Rect> {
+    hits.push(area, Action::RegexClose);
+    let rect = tablets_popup_rect(area);
+    hits.push(rect, Action::RegexNoop);
+    let inner = crate::theme::Popup::new(title.to_owned())
+        .with_hint(hint)
+        .draw(frame, rect);
+    if inner.width < 20 || inner.height < 8 {
+        return None;
+    }
+    let bottom = inner.y + inner.height - 1;
+    let close = crate::theme::button(
+        frame,
+        inner,
+        inner.x + inner.width.saturating_sub(7),
+        bottom,
+        "[Close]",
+    );
+    hits.push(close, Action::RegexClose);
+    Some(inner)
+}
+
+/// The output row shared by the PoE 1 pages.
+fn render_regex_output(
+    _state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    regex: &str,
+    empty_hint: &str,
+) {
+    let length = regex.chars().count();
+    frame.render_widget(
+        Paragraph::new("Regex").style(crate::theme::panel_title("Regex")),
+        Rect::new(area.x, area.y, 5, 1),
+    );
+    let length_style = if length > MAX_REGEX_LEN {
+        Style::default()
+            .fg(crate::theme::DANGER)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default()
+            .fg(Color::LightGreen)
+            .add_modifier(Modifier::BOLD)
+    };
+    frame.render_widget(
+        Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
+        Rect::new(area.x + 6, area.y, 10, 1),
+    );
+    let copy = crate::theme::button(
+        frame,
+        area,
+        area.x + area.width.saturating_sub(6),
+        area.y,
+        "[Copy]",
+    );
+    hits.push(copy, Action::RegexCopy);
+    let regex_area = Rect::new(
+        area.x,
+        area.y + 1,
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    let regex_style = if regex.is_empty() {
+        Style::default().fg(crate::theme::MUTED)
+    } else if length > MAX_REGEX_LEN {
+        Style::default()
+            .fg(crate::theme::DANGER)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default()
+            .fg(Color::LightGreen)
+            .add_modifier(Modifier::BOLD)
+    };
+    frame.render_widget(
+        Paragraph::new(if regex.is_empty() { empty_hint } else { regex })
+            .wrap(Wrap { trim: false })
+            .style(regex_style),
+        regex_area,
+    );
+    hits.push(regex_area, Action::RegexCopy);
+}
+
+/// Draw a clickable `Label [value]` numeric field. Returns the width used.
+fn render_number_field(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    x: u16,
+    y: u16,
+    label: &str,
+    field: Poe1NumberField,
+) -> u16 {
+    let focused = state.poe1_number_focus == Some(field);
+    let value = if focused {
+        state.poe1_number_input.clone()
+    } else {
+        state.poe1_number_text(field)
+    };
+    let shown = if value.is_empty() {
+        " ".to_owned()
+    } else {
+        value
+    };
+    let text = format!("{label} [{shown}]");
+    let width = display_width(&text) as u16;
+    let style = if focused {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default()
+            .fg(Color::Gray)
+            .add_modifier(Modifier::BOLD)
+    };
+    frame.render_widget(
+        Paragraph::new(Span::styled(text, style)),
+        Rect::new(x, y, width, 1),
+    );
+    hits.push(Rect::new(x, y, width, 1), Action::Poe1FocusNumber(field));
+    width
+}
+
+fn render_fields_row(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    x: u16,
+    y: u16,
+    width: u16,
+    fields: &[(&str, Poe1NumberField)],
+) -> u16 {
+    let mut cursor = x;
+    for (label, field) in fields {
+        if cursor >= x.saturating_add(width) {
+            break;
+        }
+        let used = render_number_field(state, hits, frame, cursor, y, label, *field);
+        cursor = cursor.saturating_add(used).saturating_add(2);
+    }
+    cursor
+}
+
+fn render_poe1_vendor(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let Some(inner) = regex_popup_shell(
+        hits,
+        frame,
+        area,
+        "Vendor",
+        "Click a condition to toggle it · wheel scrolls the columns",
+    ) else {
+        return;
+    };
+    let chunks = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(4),
+        Constraint::Min(6),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .split(inner);
+    render_regex_tabs(state, hits, frame, chunks[0]);
+    let regex = state.poe1_vendor_builder.build_regex();
+    render_regex_output(
+        state,
+        hits,
+        frame,
+        chunks[1],
+        &regex,
+        "Choose at least one vendor condition.",
+    );
+
+    let body = chunks[2];
+    hits.push(body, Action::Poe1VendorScrollTarget);
+    let columns = if inner.width >= 80 {
+        3
+    } else if inner.width >= 50 {
+        2
+    } else {
+        1
+    };
+    let gap = 2;
+    let col_width = body.width.saturating_sub(gap * (columns - 1) as u16) / columns as u16;
+    let visible = usize::from(body.height);
+    let scroll = state.poe1_vendor_scroll;
+    for (column_index, column) in POE1_VENDOR_COLUMNS.iter().take(columns).enumerate() {
+        let x = body.x + column_index as u16 * (col_width + gap);
+        for row in 0..visible {
+            let index = scroll + row;
+            let Some(entry) = column.get(index) else {
+                break;
+            };
+            let y = body.y + row as u16;
+            match entry {
+                Poe1VendorEntry::Header(label) => {
+                    frame.render_widget(
+                        Paragraph::new(Span::styled(
+                            truncate_display(label, col_width as usize),
+                            Style::default()
+                                .fg(crate::theme::MUTED)
+                                .add_modifier(Modifier::BOLD),
+                        )),
+                        Rect::new(x, y, col_width, 1),
+                    );
+                }
+                Poe1VendorEntry::Toggle(toggle) => {
+                    let selected = state.poe1_vendor_builder.is_set(*toggle);
+                    render_toggle_row(
+                        frame,
+                        hits,
+                        x,
+                        y,
+                        col_width,
+                        &[(
+                            toggle.label().to_owned(),
+                            selected,
+                            Action::Poe1ToggleVendor(*toggle),
+                        )],
+                    );
+                }
+            }
+        }
+    }
+
+    // Bottom controls: Clear and the specific-link colour counts.
+    let controls = chunks[3];
+    let clear_x = controls.x;
+    let clear = crate::theme::button(frame, controls, clear_x, controls.y, "[Clear]");
+    hits.push(clear, Action::Poe1Clear);
+    let fields_x = clear_x + 8;
+    if state.poe1_vendor_builder.colors.spec_link {
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            fields_x,
+            controls.y,
+            controls.width.saturating_sub(10),
+            &[
+                ("r", Poe1NumberField::VendorSpecRed),
+                ("g", Poe1NumberField::VendorSpecGreen),
+                ("b", Poe1NumberField::VendorSpecBlue),
+            ],
+        );
+    } else {
+        frame.render_widget(
+            Paragraph::new("Enable 'Specific socket colours' to set r/g/b counts")
+                .style(Style::default().fg(crate::theme::MUTED)),
+            Rect::new(fields_x, controls.y, controls.width.saturating_sub(10), 1),
+        );
+    }
+
+    let selected = Poe1VendorToggle::ALL
+        .iter()
+        .filter(|toggle| state.poe1_vendor_builder.is_set(**toggle))
+        .count();
+    render_regex_footer(
+        state,
+        frame,
+        chunks[4],
+        &format!("{selected} conditions selected · wheel scrolls the columns"),
+    );
+}
+
+fn render_poe1_gems(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let title = match &state.poe1_gems_catalog {
+        Some(catalog) if catalog.patch == "local" => "Gems · local data".to_owned(),
+        Some(catalog) => format!("Gems · {}", catalog.patch),
+        None => "Gems".to_owned(),
+    };
+    let hint = if state.tablet_local {
+        "Local data folder · Refresh re-reads it"
+    } else if state.tablet_stale {
+        "Cached data · Refresh to try again"
+    } else {
+        "Click a gem to select it · / search · wheel scrolls the list"
+    };
+    let Some(inner) = regex_popup_shell(hits, frame, area, &title, hint) else {
+        return;
+    };
+    let bottom = inner.y + inner.height - 1;
+    if let Some(error) = &state.tablet_error {
+        frame.render_widget(
+            Paragraph::new(error.as_str())
+                .wrap(Wrap { trim: true })
+                .style(Style::default().fg(crate::theme::DANGER)),
+            Rect::new(
+                inner.x,
+                inner.y,
+                inner.width,
+                inner.height.saturating_sub(2),
+            ),
+        );
+        let retry =
+            crate::theme::button(frame, inner, inner.x, bottom.saturating_sub(1), "[Retry]");
+        hits.push(retry, Action::RegexRetry);
+        return;
+    }
+    let Some(catalog) = &state.poe1_gems_catalog else {
+        frame.render_widget(
+            Paragraph::new("Loading regex data from poe.re…")
+                .style(Style::default().fg(crate::theme::MUTED)),
+            inner,
+        );
+        return;
+    };
+    let wide = inner.width >= 80;
+    let controls_height = if wide { 4 } else { 6 };
+    let chunks = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(4),
+        Constraint::Length(controls_height),
+        Constraint::Length(1),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(inner);
+    render_regex_tabs(state, hits, frame, chunks[0]);
+    let regex = state.poe1_gems_builder.build_regex(catalog);
+    render_regex_output(
+        state,
+        hits,
+        frame,
+        chunks[1],
+        &regex,
+        "Select at least one gem, level or quality filter.",
+    );
+
+    let controls = chunks[2];
+    let mut y = controls.y;
+    let builder = &state.poe1_gems_builder;
+    render_toggle_row(
+        frame,
+        hits,
+        controls.x,
+        y,
+        controls.width,
+        &[(
+            "Level".to_owned(),
+            builder.level_enabled,
+            Action::Poe1ToggleGemsLevel,
+        )],
+    );
+    let mut x = controls.x + 8;
+    let used = render_number_field(
+        state,
+        hits,
+        frame,
+        x,
+        y,
+        "min",
+        Poe1NumberField::GemLevelMin,
+    );
+    x = x.saturating_add(used).saturating_add(2);
+    render_number_field(
+        state,
+        hits,
+        frame,
+        x,
+        y,
+        "max",
+        Poe1NumberField::GemLevelMax,
+    );
+    y += 1;
+    render_toggle_row(
+        frame,
+        hits,
+        controls.x,
+        y,
+        controls.width,
+        &[(
+            "Quality".to_owned(),
+            builder.quality_enabled,
+            Action::Poe1ToggleGemsQuality,
+        )],
+    );
+    x = controls.x + 10;
+    let used = render_number_field(
+        state,
+        hits,
+        frame,
+        x,
+        y,
+        "min",
+        Poe1NumberField::GemQualityMin,
+    );
+    x = x.saturating_add(used).saturating_add(2);
+    render_number_field(
+        state,
+        hits,
+        frame,
+        x,
+        y,
+        "max",
+        Poe1NumberField::GemQualityMax,
+    );
+    y += 1;
+    render_toggle_row(
+        frame,
+        hits,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            (
+                "Skills".to_owned(),
+                builder.show_skills,
+                Action::Poe1ToggleGemsSkills,
+            ),
+            (
+                "Supports".to_owned(),
+                builder.show_supports,
+                Action::Poe1ToggleGemsSupports,
+            ),
+        ],
+    );
+    x = controls.x + 22;
+    render_toggle_row(
+        frame,
+        hits,
+        x,
+        y,
+        controls.width.saturating_sub(x.saturating_sub(controls.x)),
+        &[
+            (
+                "All".to_owned(),
+                builder.support_type == GemsSupportType::All,
+                Action::Poe1SetGemsSupportType(GemsSupportType::All),
+            ),
+            (
+                "Awakened".to_owned(),
+                builder.support_type == GemsSupportType::Awakened,
+                Action::Poe1SetGemsSupportType(GemsSupportType::Awakened),
+            ),
+        ],
+    );
+    if !wide {
+        y += 1;
+        frame.render_widget(
+            Paragraph::new("Use / to search; Esc leaves the field.")
+                .style(Style::default().fg(crate::theme::MUTED)),
+            Rect::new(controls.x, y, controls.width, 1),
+        );
+    }
+
+    // Search.
+    let search = chunks[3];
+    let search_style = if state.poe1_gems_search_focused {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(crate::theme::MUTED)
+    };
+    let search_text = if state.poe1_gems_search.is_empty() {
+        "Search gems… (/)".to_owned()
+    } else {
+        format!("Search: {}", state.poe1_gems_search)
+    };
+    frame.render_widget(
+        Paragraph::new(search_text).style(search_style),
+        Rect::new(search.x, search.y, search.width, 1),
+    );
+    hits.push(search, Action::Poe1FocusGemsSearch);
+
+    // List.
+    let list = chunks[4];
+    hits.push(list, Action::Poe1GemsScrollTarget);
+    let visible = state.visible_poe1_gems();
+    let selected = state.poe1_gems_builder.selected.len();
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            truncate_display(
+                &format!("Gems · {} shown · {} selected", visible.len(), selected),
+                list.width as usize,
+            ),
+            Style::default()
+                .fg(crate::theme::MUTED)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Rect::new(list.x, list.y, list.width, 1),
+    );
+    let rows = usize::from(list.height.saturating_sub(1));
+    for row in 0..rows {
+        let index = state.poe1_gems_scroll + row;
+        let Some(token) = visible.get(index) else {
+            break;
+        };
+        let y = list.y + 1 + row as u16;
+        if y >= list.y + list.height {
+            break;
+        }
+        let marker = if state.poe1_gems_builder.is_selected(token.id) {
+            "[x]"
+        } else {
+            "[ ]"
+        };
+        let text = truncate_display(
+            &format!("{marker} {}", token.display_text()),
+            list.width as usize,
+        );
+        let colour = match token.colour.as_str() {
+            "r" => Color::LightRed,
+            "g" => Color::LightGreen,
+            "b" => Color::LightBlue,
+            "w" => Color::White,
+            _ => Color::Gray,
+        };
+        let style = if state.poe1_gems_builder.is_selected(token.id) {
+            Style::default().fg(colour).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(colour)
+        };
+        let rect = Rect::new(list.x, y, list.width, 1);
+        frame.render_widget(Paragraph::new(Span::styled(text, style)), rect);
+        hits.push(rect, Action::Poe1ToggleGem(token.id));
+    }
+    render_regex_footer(
+        state,
+        frame,
+        chunks[5],
+        &format!(
+            "{} visible · {} selected · wheel scrolls the list",
+            visible.len(),
+            selected
+        ),
+    );
+}
+
+fn render_poe1_maps(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    let title = match &state.poe1_map_catalog {
+        Some(catalog) if catalog.patch == "local" => "Map mods · local data".to_owned(),
+        Some(catalog) => format!("Map mods · {}", catalog.patch),
+        None => "Map mods".to_owned(),
+    };
+    let hint = if state.tablet_local {
+        "Local data folder · Refresh re-reads it"
+    } else if state.tablet_stale {
+        "Cached data · Refresh to try again"
+    } else {
+        "Click a mod for the bad or good column · / search · wheel scrolls"
+    };
+    let Some(inner) = regex_popup_shell(hits, frame, area, &title, hint) else {
+        return;
+    };
+    let bottom = inner.y + inner.height - 1;
+    if let Some(error) = &state.tablet_error {
+        frame.render_widget(
+            Paragraph::new(error.as_str())
+                .wrap(Wrap { trim: true })
+                .style(Style::default().fg(crate::theme::DANGER)),
+            Rect::new(
+                inner.x,
+                inner.y,
+                inner.width,
+                inner.height.saturating_sub(2),
+            ),
+        );
+        let retry =
+            crate::theme::button(frame, inner, inner.x, bottom.saturating_sub(1), "[Retry]");
+        hits.push(retry, Action::RegexRetry);
+        return;
+    }
+    let Some(catalog) = &state.poe1_map_catalog else {
+        frame.render_widget(
+            Paragraph::new("Loading regex data from poe.re…")
+                .style(Style::default().fg(crate::theme::MUTED)),
+            inner,
+        );
+        return;
+    };
+    let wide = inner.width >= 80;
+    let controls_height = if wide { 10 } else { 15 };
+    let chunks = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(4),
+        Constraint::Length(controls_height),
+        Constraint::Length(1),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(inner);
+    render_regex_tabs(state, hits, frame, chunks[0]);
+    let regex = state.poe1_map_builder.build_regex(catalog);
+    render_regex_output(
+        state,
+        hits,
+        frame,
+        chunks[1],
+        &regex,
+        "Choose a yield, quality, state or modifier.",
+    );
+
+    let controls = chunks[2];
+    let builder = &state.poe1_map_builder;
+    let mut y = controls.y;
+    render_fields_row(
+        state,
+        hits,
+        frame,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            ("Quantity", Poe1NumberField::MapQuantity),
+            ("Pack size", Poe1NumberField::MapPackSize),
+            ("Maps", Poe1NumberField::MapDropChance),
+            ("Rarity", Poe1NumberField::MapItemRarity),
+        ],
+    );
+    y += 1;
+    render_fields_row(
+        state,
+        hits,
+        frame,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            ("Currency", Poe1NumberField::MapCurrency),
+            ("Threads", Poe1NumberField::MapScarab),
+            ("Divination", Poe1NumberField::MapDivination),
+        ],
+    );
+    y += 1;
+    render_toggle_row(
+        frame,
+        hits,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            (
+                "Optimize quantity".to_owned(),
+                builder.optimize_quantity,
+                Action::Poe1ToggleMapOptimizeQuantity,
+            ),
+            (
+                "Optimize pack size".to_owned(),
+                builder.optimize_pack_size,
+                Action::Poe1ToggleMapOptimizePackSize,
+            ),
+            (
+                "Any yield".to_owned(),
+                builder.any_yield,
+                Action::Poe1ToggleMapAnyYield,
+            ),
+        ],
+    );
+    y += 1;
+    render_fields_row(
+        state,
+        hits,
+        frame,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            ("Quality", Poe1NumberField::MapQualityRegular),
+            ("Pack size", Poe1NumberField::MapQualityPackSize),
+            ("Rarity", Poe1NumberField::MapQualityRarity),
+        ],
+    );
+    y += 1;
+    render_fields_row(
+        state,
+        hits,
+        frame,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            ("Currency", Poe1NumberField::MapQualityCurrency),
+            ("Divination", Poe1NumberField::MapQualityDivination),
+            ("Threads", Poe1NumberField::MapQualityScarab),
+        ],
+    );
+    y += 1;
+    render_toggle_row(
+        frame,
+        hits,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            (
+                "Optimize quality".to_owned(),
+                builder.optimize_quality,
+                Action::Poe1ToggleMapOptimizeQuality,
+            ),
+            (
+                "Any quality".to_owned(),
+                builder.any_quality,
+                Action::Poe1ToggleMapAnyQuality,
+            ),
+        ],
+    );
+    y += 1;
+    render_toggle_row(
+        frame,
+        hits,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            (
+                "Normal".to_owned(),
+                builder.rarity.normal,
+                Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
+            ),
+            (
+                "Magic".to_owned(),
+                builder.rarity.magic,
+                Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
+            ),
+            (
+                "Rare".to_owned(),
+                builder.rarity.rare,
+                Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
+            ),
+            (
+                "Rarity include".to_owned(),
+                builder.rarity.include,
+                Action::Poe1ToggleMapRarityInclude,
+            ),
+            (
+                "Corrupted".to_owned(),
+                builder.corrupted.enabled,
+                Action::Poe1ToggleMapCorrupted,
+            ),
+            (
+                "Corrupted include".to_owned(),
+                builder.corrupted.include,
+                Action::Poe1ToggleMapCorruptedInclude,
+            ),
+            (
+                "Unidentified".to_owned(),
+                builder.unidentified.enabled,
+                Action::Poe1ToggleMapUnidentified,
+            ),
+            (
+                "Unidentified include".to_owned(),
+                builder.unidentified.include,
+                Action::Poe1ToggleMapUnidentifiedInclude,
+            ),
+        ],
+    );
+    y += 1;
+    render_toggle_row(
+        frame,
+        hits,
+        controls.x,
+        y,
+        controls.width,
+        &[
+            (
+                "Filter map types".to_owned(),
+                builder.map_types_in_regex,
+                Action::Poe1ToggleMapTypesInRegex,
+            ),
+            (
+                "Nightmare mods".to_owned(),
+                builder.display_nightmare_mods,
+                Action::Poe1ToggleMapNightmare,
+            ),
+        ],
+    );
+    y += 1;
+    let type_items: Vec<(String, bool, Action)> = MapType::ALL
+        .iter()
+        .map(|kind| {
+            (
+                kind.label().to_owned(),
+                builder.map_types.state(*kind).enabled,
+                Action::Poe1ToggleMapType(*kind),
+            )
+        })
+        .collect();
+    render_toggle_row(frame, hits, controls.x, y, controls.width, &type_items);
+    y += 1;
+    let include_items: Vec<(String, bool, Action)> = MapType::ALL
+        .iter()
+        .map(|kind| {
+            (
+                format!("{} inc", kind.label()),
+                builder.map_types.state(*kind).include,
+                Action::Poe1ToggleMapTypeInclude(*kind),
+            )
+        })
+        .collect();
+    render_toggle_row(frame, hits, controls.x, y, controls.width, &include_items);
+
+    // Search.
+    let search = chunks[3];
+    let search_style = if state.poe1_maps_search_focused {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(crate::theme::MUTED)
+    };
+    let search_text = if state.poe1_maps_search.is_empty() {
+        "Search map mods… (/)".to_owned()
+    } else {
+        format!("Search: {}", state.poe1_maps_search)
+    };
+    frame.render_widget(
+        Paragraph::new(search_text).style(search_style),
+        Rect::new(search.x, search.y, search.width, 1),
+    );
+    hits.push(search, Action::Poe1FocusMapsSearch);
+
+    // Two mod columns.
+    let list = chunks[4];
+    let gap = 2;
+    let col_width = list.width.saturating_sub(gap) / 2;
+    let bad_area = Rect::new(list.x, list.y, col_width, list.height);
+    let good_area = Rect::new(list.x + col_width + gap, list.y, col_width, list.height);
+    let bad = state.visible_poe1_map_bad();
+    let good = state.visible_poe1_map_good();
+    render_map_column(
+        state,
+        hits,
+        frame,
+        bad_area,
+        &bad,
+        state.poe1_maps_bad_scroll,
+        true,
+    );
+    render_map_column(
+        state,
+        hits,
+        frame,
+        good_area,
+        &good,
+        state.poe1_maps_good_scroll,
+        false,
+    );
+
+    render_regex_footer(
+        state,
+        frame,
+        chunks[5],
+        &format!(
+            "{} bad · {} good selected · {} mods · wheel scrolls each column",
+            state.poe1_map_builder.bad_ids.len(),
+            state.poe1_map_builder.good_ids.len(),
+            catalog.tokens.len()
+        ),
+    );
+}
+
+fn render_map_column(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    tokens: &[&crate::poe1_maps::MapToken],
+    scroll: usize,
+    bad: bool,
+) {
+    let target = if bad {
+        Action::Poe1MapsBadScrollTarget
+    } else {
+        Action::Poe1MapsGoodScrollTarget
+    };
+    hits.push(area, target);
+    let title = if bad {
+        format!("I don't want these · {}", tokens.len())
+    } else {
+        format!("I want these · {}", tokens.len())
+    };
+    frame.render_widget(
+        Paragraph::new(truncate_display(&title, area.width as usize)).style(
+            Style::default()
+                .fg(crate::theme::MUTED)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Rect::new(area.x, area.y, area.width, 1),
+    );
+    let rows = usize::from(area.height.saturating_sub(1));
+    for row in 0..rows {
+        let index = scroll + row;
+        let Some(token) = tokens.get(index) else {
+            break;
+        };
+        let y = area.y + 1 + row as u16;
+        if y >= area.y + area.height {
+            break;
+        }
+        let selected = if bad {
+            state.poe1_map_builder.is_bad(token.id)
+        } else {
+            state.poe1_map_builder.is_good(token.id)
+        };
+        let marker = if selected { "[x]" } else { "[ ]" };
+        let prefix = if token.prefix { "P " } else { "" };
+        let text = truncate_display(
+            &format!("{marker}{prefix}{}", token.display_text()),
+            area.width as usize,
+        );
+        let style = if selected {
+            Style::default()
+                .fg(if bad {
+                    Color::LightRed
+                } else {
+                    Color::LightGreen
+                })
+                .add_modifier(Modifier::BOLD)
+        } else if token.scary >= 1000 {
+            Style::default().fg(crate::theme::DANGER)
+        } else if token.scary >= 500 {
+            Style::default().fg(crate::theme::WARN)
+        } else {
+            Style::default()
+        };
+        let rect = Rect::new(area.x, y, area.width, 1);
+        frame.render_widget(Paragraph::new(Span::styled(text, style)), rect);
+        hits.push(
+            rect,
+            if bad {
+                Action::Poe1ToggleMapBad(token.id)
+            } else {
+                Action::Poe1ToggleMapGood(token.id)
+            },
+        );
     }
 }
 
