@@ -29,7 +29,7 @@ mod tests {
         assert!(icon_url("Cleave").is_some());
         assert!(
             icon_url("Divine Sentinel Support")
-                .is_some_and(|url| url.starts_with("https://cdn.poedb.tw/"))
+                .is_some_and(|url| url.starts_with("https://web.poecdn.com/"))
         );
     }
 

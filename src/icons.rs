@@ -23,7 +23,7 @@ use ratatui_image::Resize;
 use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::Protocol;
 
-pub const ALLOWED_ICON_HOSTS: &[&str] = &["web.poecdn.com", "cdn.poedb.tw"];
+pub const ALLOWED_ICON_HOSTS: &[&str] = &["web.poecdn.com"];
 pub const ICON_CONCURRENCY: usize = 4;
 pub const MAX_IN_FLIGHT: usize = 8;
 pub const MAX_ICON_BYTES: u64 = 2 * 1024 * 1024;
@@ -739,7 +739,7 @@ mod tests {
             "https://web.poecdn.com/gen/image/x.png"
         ));
         assert!(is_allowed_icon_url(
-            "https://cdn.poedb.tw/image/Art/2DItems/Gems/Cleave.webp"
+            "https://web.poecdn.com/image/Art/2DItems/Gems/Cleave.png"
         ));
         assert!(!is_allowed_icon_url("http://web.poecdn.com/x.png"));
         assert!(!is_allowed_icon_url("https://example.com/x.png"));
@@ -749,17 +749,17 @@ mod tests {
 
     #[test]
     #[ignore = "live network; run with make live-smoke"]
-    fn real_poedb_gem_icon_downloads() {
+    fn real_official_gem_icon_downloads() {
         let client = reqwest::blocking::Client::builder()
             .timeout(TOTAL_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
             .user_agent(USER_AGENT)
             .build()
             .unwrap();
-        let url = "https://cdn.poedb.tw/image/Art/2DItems/Gems/Cleave.webp";
+        let url = "https://web.poecdn.com/image/Art/2DItems/Gems/Cleave.png";
         let bytes = fetch_bytes(&client, url, None).unwrap();
         assert!(bytes.len() > 100);
-        assert!(bytes.starts_with(b"RIFF"), "expected a WebP image");
+        assert!(bytes.starts_with(b"\x89PNG"), "expected a PNG image");
     }
 
     #[test]
