@@ -45,13 +45,13 @@ expression: screen
 │[│                                               │c│
 │[│                                               │c│
 │[│ Search gems… (/)                              │c│
-│[│ Gems · 6 shown · 2 selected                   │c│
+│[│ Gems · 5 shown · 2 selected                   │c│
 │[│ [x] ● Divine Sentinel Support                 │c│
 │[│ [ ] ● Fireball                                │c│
 │[│ [ ] ● Awakened Added Lightning Damage Support │c│
 │[│ [ ] ● Firestorm                               │c│
 │[│ [x] ● Sacrifice Support                       │c│
-│[│ [ ] ● Wand Mastery                            │c│
+│[│                                               │c│
 │[│                                               │c│
 │ │                                               │ │
 │ │                                               │ │
@@ -86,7 +86,7 @@ expression: screen
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
-│ │ 6 visible · 2 selected · wheel scroll [Close] │ │
+│ │ 5 visible · 2 selected · wheel scroll [Close] │ │
 │ ╰ Click a gem to select it · / search · wheel sc╯ │
 │                                                   │
 │                                                   │

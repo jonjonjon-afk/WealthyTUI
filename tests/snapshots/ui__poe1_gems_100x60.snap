@@ -15,10 +15,10 @@ expression: screen
 │ │ [Skills] [Supports]   [All]  Awakened                                                        │ │
 │1│                                                                                              │ │
 │ │ Search gems… (/)                                                                             │ │
-└─│ Gems · 6 shown · 2 selected                                                                  │─┘
+└─│ Gems · 5 shown · 2 selected                                                                  │─┘
 ▸A│ [x] ● Divine Sentinel Support                  [ ] ● Fireball                                │  
  G│ [ ] ● Awakened Added Lightning Damage Support  [ ] ● Firestorm                               │  
-[T│ [x] ● Sacrifice Support                        [ ] ● Wand Mastery                            │  
+[T│ [x] ● Sacrifice Support                                                                      │  
 [ │                                                                                              │c]
 ┌ │                                                                                              │─┐
 │[│                                                                                              │ │
@@ -58,7 +58,7 @@ expression: screen
 │ │                                                                                              │ │
 │ │                                                                                              │ │
 │ │                                                                                              │ │
-│ │ 6 visible · 2 selected · wheel scrolls the list                                      [Close] │ │
+│ │ 5 visible · 2 selected · wheel scrolls the list                                      [Close] │ │
 │ ╰ Click a gem to select it · / search · wheel scrolls the list ────────────────────────────────╯ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 WealthyTUI · source=poe1 · game=poe1 · league=Standard · db /tmp/wealthytui-evidence/poe1.sqlite3

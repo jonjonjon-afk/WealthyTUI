@@ -1088,12 +1088,18 @@ impl AppState {
     /// PoE 1 gem rows after the search and type filters.
     pub fn visible_poe1_gems(&self) -> Vec<&crate::poe1_gems::GemToken> {
         match &self.poe1_gems_catalog {
-            Some(catalog) => catalog.visible(
-                &self.poe1_gems_search,
-                self.poe1_gems_builder.show_skills,
-                self.poe1_gems_builder.show_supports,
-                self.poe1_gems_builder.support_type == GemsSupportType::Awakened,
-            ),
+            Some(catalog) => catalog
+                .visible(
+                    &self.poe1_gems_search,
+                    self.poe1_gems_builder.show_skills,
+                    self.poe1_gems_builder.show_supports,
+                    self.poe1_gems_builder.support_type == GemsSupportType::Awakened,
+                )
+                .into_iter()
+                // poe.re still carries old/internal gem entries that are not real current gems.
+                // They have no poedb icon, so hide them rather than showing a placeholder row.
+                .filter(|token| crate::poe1_gem_icons::icon_url(&token.raw_text).is_some())
+                .collect(),
             None => Vec::new(),
         }
     }
@@ -4277,5 +4283,25 @@ mod tests {
         );
         assert!(state.poe1_gems_search.is_empty());
         assert!(state.poe1_maps_search.is_empty());
+    }
+    #[test]
+    fn gem_tokens_without_icons_are_hidden() {
+        let mut state = poe1_state();
+        state.poe1_gems_catalog = Some(
+            crate::poe1_gems::GemsCatalog::from_json(
+                "test",
+                "test",
+                r#"{"tokens":[
+                    {"id":1,"regex":"cle","rawText":"Cleave","generalizedText":"^cleave$","options":{"c":"r"}},
+                    {"id":2,"regex":"wa","rawText":"Wand Mastery","generalizedText":"^wand mastery$","options":{"c":"w"}}
+                ]}"#,
+            )
+            .unwrap(),
+        );
+        state.regex_mode = RegexMode::Poe1Gems;
+        let visible = state.visible_poe1_gems();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].raw_text, "Cleave");
+        assert!(!visible.iter().any(|token| token.raw_text == "Wand Mastery"));
     }
 }
