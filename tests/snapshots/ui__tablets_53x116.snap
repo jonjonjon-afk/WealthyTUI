@@ -32,16 +32,11 @@ expression: screen
  Fragment Stash     Map Stash     Gem Stash          
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
-[ / Search… ] [Filters] [Threshold] [Track 0/10]     
-[Regex*]                                     [⟳ Sync]
-┌ Items 28 ─────────────────────────────────────────┐
-│[x]   Name            Tab    Qty    Price   Total▼ │
-│───────────────────────────────────────────────────│
-│[╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ────╮d│
-│[│ [Tablets]  Waystones   Vendor       [Refresh] │d│
-│[│ Regex 52/250                           [Copy] │d│
-│[│ "y: r" "(tual)" "(1[0-8]) us"                 │d│
-│[│ "(1[5-9]|20)\(.*rity$"                        │d│
+[ ╭ Tablets · 0.5.5.10 ───────────────────────────╮  
+[R│ [Tablets]  Waystones   Vendor       [Refresh] │c]
+┌ │ Regex 52/250                           [Copy] │─┐
+│[│ "y: r" "(tual)" "(1[0-8]) us"                 │ │
+│─│ "(1[5-9]|20)\(.*rity$"                        │─│
 │[│                                               │d│
 │[│ Rarity [Rare]  Magic   Normal                 │d│
 │[│ Type  Irr  [Ritual]  Delir   Breach           │d│
@@ -55,7 +50,11 @@ expression: screen
 │[│    P Modifier                                 │d│
 │[│ [ ] P Gener… Map has #% increased Monster Ef… │d│
 │[│ [x] P Gener… Map has #% increased Mo… [ 15 ]  │d│
-│[│ [ ]   Ritual Ritual Favours in Map have #% i… │c│
+│[│ [ ]   Ritual Ritual Favours in Map have #% i… │d│
+│[│                                               │d│
+│[│                                               │d│
+│[│                                               │d│
+│[│                                               │d│
 │[│                                               │c│
 │[│                                               │c│
 │[│                                               │c│
@@ -65,6 +64,12 @@ expression: screen
 │[│                                               │c│
 │[│                                               │c│
 │[│                                               │c│
+│[│                                               │c│
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
@@ -83,11 +88,6 @@ expression: screen
 │ │                                               │ │
 │ │ 3 mods · 1 selected                   [Close] │ │
 │ ╰ Click the regex to copy · Refresh updates data╯ │
-│                                                   │
-│                                                   │
-│                                                   │
-│                                                   │
-│                                                   │
 │                                                   │
 │                                                   │
 │                                                   │

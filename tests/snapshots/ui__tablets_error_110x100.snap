@@ -24,13 +24,13 @@ expression: screen
  Delirium Stash     Essence Stash                                                                             
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
-┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│[x]   Name                                                            Tab        Qty     Price     Total▼   │
-│────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│[x]  ▸Breach Splinter                                                 Fragment …   3,557      1.2c     10.4d│
-│[x]   Divine Orb                                                      Currency …       7      394c        7d│
-│[╭ Tablet regex · poe2.re ────────────────────────────────────────────────────────────────────────────────╮d│
-│[│ Could not load tablet data: poe2.re timed out                                                          │d│
+┌ ╭ Tablets ───────────────────────────────────────────────────────────────────────────────────────────────╮─┐
+│[│ Could not load tablet data: poe2.re timed out                                                          │ │
+│─│                                                                                                        │─│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │d│
@@ -55,6 +55,11 @@ expression: screen
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
@@ -75,11 +80,6 @@ expression: screen
 │ │ [Retry]                                                                                                │ │
 │ │                                                                                                [Close] │ │
 │ ╰ Click the regex to copy · Refresh updates data ────────────────────────────────────────────────────────╯ │
-│                                                                                                            │
-│                                                                                                            │
-│                                                                                                            │
-│                                                                                                            │
-│                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

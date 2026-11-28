@@ -25,7 +25,7 @@ use crate::regex::RegexMode;
 use crate::tablets::{KNOWN_TAGS, MAX_REGEX_LEN, TabletRarity, TabletType, tag_label};
 use crate::text::{display_width, pad_display, pad_display_right, truncate_display};
 use crate::timefmt;
-use crate::vendor::{VENDOR_SECTIONS, VendorCondition, VendorToggle};
+use crate::vendor::{VENDOR_SECTIONS, VendorCondition, VendorSection, VendorToggle};
 
 /// Minimum supported terminal. The user's real terminal is 53×116 and must render.
 pub const MIN_WIDTH: u16 = 50;
@@ -201,14 +201,13 @@ fn league_picker_popup_rect(area: Rect, leagues: usize) -> Rect {
     centered_popup(area, width, height)
 }
 
-/// The regex popup: tablets need less room than the waystone/vendor forms.
-fn tablets_popup_rect(area: Rect, mode: RegexMode) -> Rect {
+/// The regex popup has one size for all three modes so switching tabs never resizes it.
+fn tablets_popup_rect(area: Rect) -> Rect {
     let width = area.width.saturating_sub(4).clamp(48, 118);
-    let max_height = if mode == RegexMode::Tablets { 46 } else { 56 };
     let height = area
         .height
         .saturating_sub(4)
-        .clamp(28, max_height)
+        .clamp(28, 56)
         .min(area.height.saturating_sub(2));
     centered_popup(area, width, height)
 }
@@ -229,7 +228,7 @@ fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
         rects.push(league_picker_popup_rect(area, state.leagues.len()));
     }
     if state.regex_open {
-        rects.push(tablets_popup_rect(area, state.regex_mode));
+        rects.push(tablets_popup_rect(area));
     }
     rects
 }
@@ -2527,10 +2526,10 @@ fn render_regex_tabs(
         }
         let style = if state.regex_mode == mode {
             Style::default()
-                .fg(crate::theme::ACCENT)
+                .fg(Color::LightCyan)
                 .add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(crate::theme::MUTED)
+            Style::default().fg(Color::Gray)
         };
         frame.render_widget(
             Paragraph::new(label).style(style),
@@ -2566,14 +2565,12 @@ fn render_waystones(
     area: Rect,
 ) {
     hits.push(area, Action::RegexClose);
-    let rect = tablets_popup_rect(area, RegexMode::Waystones);
+    let rect = tablets_popup_rect(area);
     hits.push(rect, Action::RegexNoop);
     let title = match &state.waystone_catalog {
-        Some(catalog) => format!(
-            "Waystone regex · poe2.re {} · {}",
-            catalog.patch, catalog.commit
-        ),
-        None => "Waystone regex · poe2.re".to_owned(),
+        Some(catalog) if catalog.patch == "local" => "Waystones · local data".to_owned(),
+        Some(catalog) => format!("Waystones · {}", catalog.patch),
+        None => "Waystones".to_owned(),
     };
     let hint = if state.tablet_local {
         "Local data folder · Refresh re-reads it"
@@ -2649,7 +2646,9 @@ fn render_waystones(
             .fg(crate::theme::DANGER)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(crate::theme::MUTED)
+        Style::default()
+            .fg(Color::LightGreen)
+            .add_modifier(Modifier::BOLD)
     };
     frame.render_widget(
         Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
@@ -2671,9 +2670,13 @@ fn render_waystones(
     );
     let regex_style = if regex.is_empty() {
         Style::default().fg(crate::theme::MUTED)
+    } else if length > MAX_REGEX_LEN {
+        Style::default()
+            .fg(crate::theme::DANGER)
+            .add_modifier(Modifier::BOLD)
     } else {
         Style::default()
-            .fg(crate::theme::ACCENT)
+            .fg(Color::LightGreen)
             .add_modifier(Modifier::BOLD)
     };
     frame.render_widget(
@@ -2992,15 +2995,12 @@ fn render_waystones(
                 Rect::new(body.x + 4, row_y, 1, 1),
             );
             let tag_width = if wide { 10 } else { 6 };
-            let tag = token
-                .tags
-                .first()
-                .map(|tag| waystone_tag_label(tag))
-                .unwrap_or("");
+            let raw_tag = token.tags.first().map(String::as_str).unwrap_or("");
+            let tag = waystone_tag_label(raw_tag);
             frame.render_widget(
                 Paragraph::new(truncate_display(tag, tag_width as usize)).style(
                     Style::default()
-                        .fg(crate::theme::MUTED)
+                        .fg(waystone_tag_colour(raw_tag))
                         .add_modifier(Modifier::BOLD),
                 ),
                 Rect::new(body.x + 6, row_y, tag_width, 1),
@@ -3070,6 +3070,43 @@ fn render_waystones(
         Paragraph::new(footer_text).style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(footer.x, footer.y, footer.width.saturating_sub(8), 1),
     );
+}
+
+fn tag_colour(tag: &str) -> Color {
+    match tag {
+        "expedition" => Color::LightYellow,
+        "ritual" => Color::LightGreen,
+        "abyss" => Color::Magenta,
+        "delirium" => Color::LightMagenta,
+        "map_boss" => Color::LightRed,
+        "incursion" => Color::LightBlue,
+        "breach" => Color::Red,
+        "default" => Color::Gray,
+        _ => Color::Gray,
+    }
+}
+
+fn waystone_tag_colour(tag: &str) -> Color {
+    match tag {
+        "map_key_low" => Color::LightGreen,
+        "map_key_medium" => Color::LightCyan,
+        "map_key_high" => Color::LightYellow,
+        "map_key_highest" => Color::LightMagenta,
+        _ => Color::Gray,
+    }
+}
+
+fn vendor_section_colour(section: VendorSection) -> Color {
+    match section {
+        VendorSection::Properties => Color::LightCyan,
+        VendorSection::Movement => Color::LightGreen,
+        VendorSection::Resistances => Color::LightBlue,
+        VendorSection::Modifiers => Color::LightYellow,
+        VendorSection::SkillLevels => Color::LightMagenta,
+        VendorSection::Attributes => Color::Cyan,
+        VendorSection::Rarity => Color::Yellow,
+        VendorSection::ItemClass => Color::Gray,
+    }
 }
 
 fn waystone_tag_label(tag: &str) -> &'static str {
@@ -3177,9 +3214,9 @@ fn render_vendor(
     area: Rect,
 ) {
     hits.push(area, Action::RegexClose);
-    let rect = tablets_popup_rect(area, RegexMode::Vendor);
+    let rect = tablets_popup_rect(area);
     hits.push(rect, Action::RegexNoop);
-    let inner = crate::theme::Popup::new("Vendor regex · poe2.re")
+    let inner = crate::theme::Popup::new("Vendor")
         .with_hint("Click the regex to copy · Esc closes")
         .draw(frame, rect);
     if inner.width < 20 || inner.height < 8 {
@@ -3220,7 +3257,9 @@ fn render_vendor(
             .fg(crate::theme::DANGER)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(crate::theme::MUTED)
+        Style::default()
+            .fg(Color::LightGreen)
+            .add_modifier(Modifier::BOLD)
     };
     frame.render_widget(
         Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
@@ -3242,9 +3281,13 @@ fn render_vendor(
     );
     let regex_style = if regex.is_empty() {
         Style::default().fg(crate::theme::MUTED)
+    } else if length > MAX_REGEX_LEN {
+        Style::default()
+            .fg(crate::theme::DANGER)
+            .add_modifier(Modifier::BOLD)
     } else {
         Style::default()
-            .fg(crate::theme::ACCENT)
+            .fg(Color::LightGreen)
             .add_modifier(Modifier::BOLD)
     };
     frame.render_widget(
@@ -3380,7 +3423,14 @@ fn render_vendor(
         list_area.height.saturating_sub(1),
     );
     hits.push(body, Action::VendorScrollTarget);
-    let rows = vendor_rows();
+    let columns = if body.width >= 96 {
+        3
+    } else if body.width >= 64 {
+        2
+    } else {
+        1
+    };
+    let rows = vendor_rows(columns);
     let body_height = body.height as usize;
     let scroll = state
         .vendor_scroll
@@ -3388,36 +3438,46 @@ fn render_vendor(
     for (offset, row) in rows.iter().skip(scroll).take(body_height).enumerate() {
         let row_y = body.y + offset as u16;
         match row {
-            VendorRow::Section(label) => {
-                let text = format!("─ {label} ─");
+            VendorRow::Section(section) => {
+                let text = format!("─ {} ─", section.label());
                 frame.render_widget(
                     Paragraph::new(truncate_display(&text, body.width as usize)).style(
                         Style::default()
-                            .fg(crate::theme::TITLE)
+                            .fg(vendor_section_colour(*section))
                             .add_modifier(Modifier::BOLD),
                     ),
                     Rect::new(body.x, row_y, body.width, 1),
                 );
             }
-            VendorRow::Toggle(toggle) => {
-                let selected = toggle.is_set(state.vendor_builder.selected_group());
-                let style = if selected {
-                    Style::default()
-                        .fg(crate::theme::ACCENT)
-                        .add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default()
-                };
-                let marker = if selected { "[x]" } else { "[ ]" };
-                let text = format!("{marker} {}", toggle.label());
-                frame.render_widget(
-                    Paragraph::new(truncate_display(&text, body.width as usize)).style(style),
-                    Rect::new(body.x, row_y, body.width, 1),
-                );
-                hits.push(
-                    Rect::new(body.x, row_y, body.width, 1),
-                    Action::VendorToggle(*toggle),
-                );
+            VendorRow::Toggles(toggles) => {
+                let column_width = body.width / columns as u16;
+                for (index, toggle) in toggles.iter().enumerate() {
+                    let column_x = body.x + index as u16 * column_width;
+                    let column_end = if index + 1 == toggles.len() {
+                        body.x + body.width
+                    } else {
+                        column_x + column_width.saturating_sub(1)
+                    };
+                    let column_w = column_end.saturating_sub(column_x);
+                    let selected = toggle.is_set(state.vendor_builder.selected_group());
+                    let style = if selected {
+                        Style::default()
+                            .fg(Color::LightGreen)
+                            .add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Gray)
+                    };
+                    let marker = if selected { "[x]" } else { "[ ]" };
+                    let text = format!("{marker} {}", toggle.label());
+                    frame.render_widget(
+                        Paragraph::new(truncate_display(&text, column_w as usize)).style(style),
+                        Rect::new(column_x, row_y, column_w, 1),
+                    );
+                    hits.push(
+                        Rect::new(column_x, row_y, column_w, 1),
+                        Action::VendorToggle(*toggle),
+                    );
+                }
             }
         }
     }
@@ -3483,21 +3543,23 @@ fn draw_vendor_level(
     label_width + 5
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum VendorRow {
-    Section(&'static str),
-    Toggle(VendorToggle),
+    Section(VendorSection),
+    Toggles(Vec<VendorToggle>),
 }
 
-fn vendor_rows() -> Vec<VendorRow> {
+fn vendor_rows(columns: usize) -> Vec<VendorRow> {
     let mut rows = Vec::new();
     for section in VENDOR_SECTIONS {
-        rows.push(VendorRow::Section(section.label()));
-        for toggle in VendorToggle::ALL
+        rows.push(VendorRow::Section(section));
+        let toggles: Vec<VendorToggle> = VendorToggle::ALL
             .iter()
             .filter(|toggle| toggle.section() == section)
-        {
-            rows.push(VendorRow::Toggle(*toggle));
+            .copied()
+            .collect();
+        for chunk in toggles.chunks(columns.max(1)) {
+            rows.push(VendorRow::Toggles(chunk.to_vec()));
         }
     }
     rows
@@ -3511,14 +3573,12 @@ fn render_tablets(
 ) {
     // Clicking outside closes; the popup absorbs clicks and wheel events.
     hits.push(area, Action::RegexClose);
-    let rect = tablets_popup_rect(area, RegexMode::Tablets);
+    let rect = tablets_popup_rect(area);
     hits.push(rect, Action::RegexNoop);
     let title = match &state.tablet_catalog {
-        Some(catalog) => format!(
-            "Tablet regex · poe2.re {} · {}",
-            catalog.patch, catalog.commit
-        ),
-        None => "Tablet regex · poe2.re".to_owned(),
+        Some(catalog) if catalog.patch == "local" => "Tablets · local data".to_owned(),
+        Some(catalog) => format!("Tablets · {}", catalog.patch),
+        None => "Tablets".to_owned(),
     };
     let hint = if state.tablet_local {
         "Local data folder · Refresh re-reads it"
@@ -3595,7 +3655,9 @@ fn render_tablets(
             .fg(crate::theme::DANGER)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(crate::theme::MUTED)
+        Style::default()
+            .fg(Color::LightGreen)
+            .add_modifier(Modifier::BOLD)
     };
     frame.render_widget(
         Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
@@ -3622,9 +3684,13 @@ fn render_tablets(
     };
     let regex_style = if length == 0 {
         Style::default().fg(crate::theme::MUTED)
+    } else if length > MAX_REGEX_LEN {
+        Style::default()
+            .fg(crate::theme::DANGER)
+            .add_modifier(Modifier::BOLD)
     } else {
         Style::default()
-            .fg(crate::theme::ACCENT)
+            .fg(Color::LightGreen)
             .add_modifier(Modifier::BOLD)
     };
     frame.render_widget(
@@ -3912,11 +3978,12 @@ fn render_tablets(
                 Rect::new(body.x + 4, row_y, 1, 1),
             );
             let tag_width = if wide { 10 } else { 6 };
-            let tag = token.tags.first().map(|tag| tag_label(tag)).unwrap_or("");
+            let raw_tag = token.tags.first().map(String::as_str).unwrap_or("");
+            let tag = tag_label(raw_tag);
             frame.render_widget(
                 Paragraph::new(truncate_display(tag, tag_width as usize)).style(
                     Style::default()
-                        .fg(crate::theme::MUTED)
+                        .fg(tag_colour(raw_tag))
                         .add_modifier(Modifier::BOLD),
                 ),
                 Rect::new(body.x + 6, row_y, tag_width, 1),
@@ -4095,7 +4162,9 @@ fn render_toggle_row(
             break;
         }
         let style = if *selected {
-            Style::default().add_modifier(Modifier::BOLD)
+            Style::default()
+                .fg(Color::LightGreen)
+                .add_modifier(Modifier::BOLD)
         } else {
             Style::default()
                 .fg(Color::Gray)

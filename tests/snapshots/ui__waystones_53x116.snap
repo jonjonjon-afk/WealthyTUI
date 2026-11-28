@@ -32,7 +32,7 @@ expression: screen
  Fragment Stash     Map Stash     Gem Stash          
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
-[ ╭ Waystone regex · poe2.re 0.5.5.10 · cd8569b ──╮  
+[ ╭ Waystones · 0.5.5.10 ─────────────────────────╮  
 [R│  Tablets  [Waystones]  Vendor       [Refresh] │c]
 ┌ │ Regex 73/250                           [Copy] │─┐
 │[│ "y: r" "er r [5-9]\)|10\)" "le: [12]" "tak"   │ │

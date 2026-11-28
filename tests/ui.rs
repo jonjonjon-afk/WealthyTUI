@@ -2090,7 +2090,7 @@ fn tablet_builder_snapshots() {
     for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
         let (screen, _) = render(&state, width, height);
         assert!(
-            screen.contains("Tablet regex"),
+            screen.contains("Tablets · "),
             "tablet popup missing at {width}x{height}: {screen}"
         );
         insta::assert_snapshot!(format!("tablets_{width}x{height}"), screen);
@@ -2150,7 +2150,7 @@ fn waystone_builder_snapshots() {
     for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
         let (screen, _) = render(&state, width, height);
         assert!(
-            screen.contains("Waystone regex"),
+            screen.contains("Waystones · "),
             "waystone popup missing at {width}x{height}: {screen}"
         );
         insta::assert_snapshot!(format!("waystones_{width}x{height}"), screen);
@@ -2194,7 +2194,7 @@ fn vendor_builder_snapshots() {
     for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
         let (screen, _) = render(&state, width, height);
         assert!(
-            screen.contains("Vendor regex"),
+            screen.contains("Vendor"),
             "vendor popup missing at {width}x{height}: {screen}"
         );
         insta::assert_snapshot!(format!("vendor_{width}x{height}"), screen);
