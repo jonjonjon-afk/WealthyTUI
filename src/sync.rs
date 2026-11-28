@@ -178,6 +178,7 @@ impl SyncThrottle {
             | SyncError::Empty
             | SyncError::PartialTabs { .. }
             | SyncError::Unavailable
+            | SyncError::UnavailableDetail(_)
             | SyncError::ThrottledLocal { .. }
             | SyncError::Suspicious => {}
         }
@@ -596,9 +597,8 @@ impl From<crate::providers::ProviderError> for SyncError {
     fn from(error: crate::providers::ProviderError) -> Self {
         use crate::providers::ProviderError;
         match error {
-            ProviderError::NotImplemented { .. } | ProviderError::Unavailable { .. } => {
-                SyncError::Unavailable
-            }
+            ProviderError::NotImplemented { .. } => SyncError::Unavailable,
+            ProviderError::Unavailable { detail, .. } => SyncError::UnavailableDetail(detail),
             ProviderError::Malformed { detail, .. } => SyncError::Malformed(detail),
             ProviderError::Empty { .. } => SyncError::Empty,
             ProviderError::NoHistory { .. } => SyncError::Unavailable,

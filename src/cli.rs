@@ -15,7 +15,7 @@ pub struct Cli {
     pub command: Option<Command>,
 
     /// Game whose stash and prices to use.
-    #[arg(long, value_enum, default_value = "poe1")]
+    #[arg(long, global = true, value_enum, default_value = "poe1")]
     pub game: GameArg,
 
     /// Where the data comes from.
@@ -406,6 +406,12 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(cli.oauth_redirect, "http://localhost:9090");
+
+        // `--game` is global too, so the readiness check works in the natural order:
+        // `auth oauth check --game poe2`.
+        let cli = Cli::try_parse_from(["wealthytui", "auth", "oauth", "check", "--game", "poe2"])
+            .unwrap();
+        assert_eq!(cli.game, GameArg::Poe2);
 
         assert!(
             Cli::try_parse_from(["wealthytui", "--login-timeout", "1", "auth", "login"]).is_err()

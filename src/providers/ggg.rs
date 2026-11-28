@@ -1,9 +1,14 @@
-//! Official Path of Exile stash reader (GGG OAuth, PoE1 only).
+//! Official Path of Exile stash reader (GGG OAuth).
 //!
 //! Endpoints (verified against <https://www.pathofexile.com/developer/docs/reference#stashes>):
-//! - `GET /account/leagues` with `account:leagues`
-//! - `GET /stash/<league>` for the tab list
-//! - `GET /stash/<league>/<stash_id>[/<substash_id>]` for a tab's items
+//! - `GET /account/leagues[/<realm>]` with `account:leagues`
+//! - `GET /stash[/<realm>]/<league>` for the tab list
+//! - `GET /stash[/<realm>]/<league>/<stash_id>[/<substash_id>]` for a tab's items
+//!
+//! PoE1 PC is the implicit realm and sends no segment. Path of Exile 2 uses the `poe2` realm, the
+//! same name the docs use for `/account/leagues/<realm>` and for each PoE2 item's `realm` field.
+//! As of 2026-11-28 the live API answers `/account/leagues/poe2` and `/stash/poe2/<league>` with
+//! HTTP 404, so the PoE2 path is wired and tested but cannot be verified live until GGG exposes it.
 //!
 //! The official item model has no poe.ninja category or unit price. Categories are derived from the
 //! stash tab type and `frameType`; prices are applied later by the ordinary poe.ninja step. Unknown
@@ -32,6 +37,19 @@ pub const DEFAULT_BASE_URL: &str = "https://api.pathofexile.com";
 pub const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
 /// A small pause between per-tab reads. Rate-limit headers are still the authority.
 pub const TAB_READ_DELAY: Duration = Duration::from_millis(100);
+
+/// Realm segment for Path of Exile 2 in the official API. PoE1 PC is the implicit default and sends
+/// no segment. The stash realm is not documented yet, but the same `poe2` name is used by
+/// `/account/leagues/<realm>` and by every PoE2 item's `realm` field.
+pub const POE2_REALM: &str = "poe2";
+
+/// The realm path segment for a game, or `None` for the implicit PoE1 PC realm.
+fn realm_of(game: Game) -> Option<&'static str> {
+    match game {
+        Game::Poe1 => None,
+        Game::Poe2 => Some(POE2_REALM),
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct GggConfig {
@@ -175,6 +193,7 @@ impl GggProvider {
         &self,
         tokens: &StoredTokens,
         url: &str,
+        game: Game,
     ) -> Result<T, ProviderError> {
         self.wait_for_rate_limit()?;
         let response = self
@@ -234,6 +253,28 @@ impl GggProvider {
             return Err(error);
         }
         let body = read_body(response)?;
+        if !(200..300).contains(&status) {
+            let message = api_error_message(&body);
+            // 404 is what the live API answers for the not-yet-enabled PoE2 realm. Point at the
+            // game so the status bar does not blame the network for a documented absence.
+            if status == 404 {
+                return Err(ProviderError::Unavailable {
+                    provider: PROVIDER_NAME,
+                    detail: if game == Game::Poe2 {
+                        format!(
+                            "Path of Exile 2 is not available on the official API yet \
+                             (HTTP 404: {message})"
+                        )
+                    } else {
+                        format!("{message} (HTTP 404)")
+                    },
+                });
+            }
+            return Err(ProviderError::Malformed {
+                provider: PROVIDER_NAME,
+                detail: format!("{message} (HTTP {status})"),
+            });
+        }
         serde_json::from_slice(&body).map_err(|error| ProviderError::Malformed {
             provider: PROVIDER_NAME,
             detail: format!("{} returned unreadable JSON: {error}", self.config.base_url),
@@ -246,19 +287,12 @@ impl GggProvider {
         league: Option<&str>,
         now: Timestamp,
     ) -> Result<TabList, ProviderError> {
-        if game != Game::Poe1 {
-            return Err(ProviderError::Malformed {
-                provider: PROVIDER_NAME,
-                detail: "the official GGG stash API exposes Path of Exile 1 stashes only"
-                    .to_owned(),
-            });
-        }
         let tokens = self.tokens(now)?;
         let league = match league {
             Some(league) => league.to_owned(),
-            None => self.account_league(&tokens)?,
+            None => self.account_league(&tokens, game)?,
         };
-        let summaries = self.stash_list(&tokens, &league)?;
+        let summaries = self.stash_list(&tokens, game, &league)?;
         Ok(TabList {
             league,
             tabs: flatten(&summaries)
@@ -277,13 +311,14 @@ impl GggProvider {
     /// Pass `league` to test a specific league (for example `Standard`) instead of the current one.
     pub fn check(
         &self,
+        game: Game,
         now: Timestamp,
         league: Option<&str>,
     ) -> Result<CheckResult, ProviderError> {
         let tokens = self.tokens(now)?;
-        let account_league = self.account_league(&tokens)?;
+        let account_league = self.account_league(&tokens, game)?;
         let league = league.unwrap_or(&account_league).to_owned();
-        let stashes = self.stash_list(&tokens, &league)?;
+        let stashes = self.stash_list(&tokens, game, &league)?;
         let rate_limits = self
             .last_rules
             .lock()
@@ -323,11 +358,15 @@ impl GggProvider {
         Ok(())
     }
 
-    /// The account's Path of Exile 1 leagues, with the ones marked current first reported.
-    pub fn leagues(&self, now: Timestamp) -> Result<(Vec<LeagueOption>, String), ProviderError> {
+    /// The account's leagues for one game, with the one marked current first reported.
+    pub fn leagues(
+        &self,
+        game: Game,
+        now: Timestamp,
+    ) -> Result<(Vec<LeagueOption>, String), ProviderError> {
         let tokens = self.tokens(now)?;
-        let leagues = self.account_leagues(&tokens)?;
-        let current = pick_current(&leagues)?;
+        let leagues = self.account_leagues(&tokens, game)?;
+        let current = pick_current(game, &leagues)?;
         Ok((
             leagues
                 .into_iter()
@@ -348,57 +387,68 @@ impl GggProvider {
         ))
     }
 
-    fn account_leagues(&self, tokens: &StoredTokens) -> Result<Vec<League>, ProviderError> {
-        let url = format!(
-            "{}/account/leagues",
-            self.config.base_url.trim_end_matches('/')
-        );
-        let response: LeagueList = self.get_json(tokens, &url)?;
+    fn account_leagues(
+        &self,
+        tokens: &StoredTokens,
+        game: Game,
+    ) -> Result<Vec<League>, ProviderError> {
+        let base = self.config.base_url.trim_end_matches('/');
+        let url = match realm_of(game) {
+            Some(realm) => format!("{base}/account/leagues/{realm}"),
+            None => format!("{base}/account/leagues"),
+        };
+        let response: LeagueList = self.get_json(tokens, &url, game)?;
         Ok(response.leagues)
     }
 
-    fn account_league(&self, tokens: &StoredTokens) -> Result<String, ProviderError> {
-        let leagues = self.account_leagues(tokens)?;
+    fn account_league(&self, tokens: &StoredTokens, game: Game) -> Result<String, ProviderError> {
+        let leagues = self.account_leagues(tokens, game)?;
         if leagues.is_empty() {
             return Err(ProviderError::Malformed {
                 provider: PROVIDER_NAME,
-                detail: "the account has no Path of Exile 1 leagues".to_owned(),
+                detail: "the account has no leagues for this game".to_owned(),
             });
         }
-        pick_current(&leagues)
+        pick_current(game, &leagues)
+    }
+
+    /// `.../stash/<league>` for PoE1, `.../stash/poe2/<league>` for PoE2.
+    fn stash_base(&self, game: Game, league: &str) -> String {
+        let base = self.config.base_url.trim_end_matches('/');
+        let league = oauth::percent_encode(league);
+        match realm_of(game) {
+            Some(realm) => format!("{base}/stash/{realm}/{league}"),
+            None => format!("{base}/stash/{league}"),
+        }
     }
 
     fn stash_list(
         &self,
         tokens: &StoredTokens,
+        game: Game,
         league: &str,
     ) -> Result<Vec<StashSummary>, ProviderError> {
-        let url = format!(
-            "{}/stash/{}",
-            self.config.base_url.trim_end_matches('/'),
-            oauth::percent_encode(league)
-        );
-        let response: StashList = self.get_json(tokens, &url).map_err(|error| match error {
-            ProviderError::Forbidden { .. } => ProviderError::Forbidden {
-                provider: PROVIDER_NAME,
-                detail: "the token was not granted account:stashes (HTTP 403)".to_owned(),
-            },
-            other => other,
-        })?;
+        let url = self.stash_base(game, league);
+        let response: StashList =
+            self.get_json(tokens, &url, game)
+                .map_err(|error| match error {
+                    ProviderError::Forbidden { .. } => ProviderError::Forbidden {
+                        provider: PROVIDER_NAME,
+                        detail: "the token was not granted account:stashes (HTTP 403)".to_owned(),
+                    },
+                    other => other,
+                })?;
         Ok(response.stashes)
     }
 
     fn stash_items(
         &self,
         tokens: &StoredTokens,
+        game: Game,
         league: &str,
         leaf: &Leaf,
     ) -> Result<Vec<ItemJson>, ProviderError> {
-        let base = format!(
-            "{}/stash/{}",
-            self.config.base_url.trim_end_matches('/'),
-            oauth::percent_encode(league)
-        );
+        let base = self.stash_base(game, league);
         let url = match &leaf.parent {
             Some(parent) => format!(
                 "{base}/{}/{}",
@@ -407,7 +457,7 @@ impl GggProvider {
             ),
             None => format!("{base}/{}", oauth::percent_encode(&leaf.id)),
         };
-        let response: StashDetail = self.get_json(tokens, &url)?;
+        let response: StashDetail = self.get_json(tokens, &url, game)?;
         let Some(stash) = response.stash else {
             return Ok(Vec::new());
         };
@@ -445,29 +495,23 @@ impl StashProvider for GggProvider {
         request: &LoadRequest,
         clock: &dyn Clock,
     ) -> Result<StashData, ProviderError> {
-        if request.game != Game::Poe1 {
-            return Err(ProviderError::Malformed {
-                provider: PROVIDER_NAME,
-                detail: "the official GGG stash API exposes Path of Exile 1 stashes only"
-                    .to_owned(),
-            });
-        }
         self.set_warning(None);
         let now = clock.now();
         let tokens = self.tokens(now)?;
         let league = match request.league.clone() {
             Some(league) => league,
-            None => self.account_league(&tokens).map_err(|error| match error {
-                ProviderError::Forbidden { .. } => ProviderError::Forbidden {
-                    provider: PROVIDER_NAME,
-                    detail:
-                        "the token was not granted account:leagues; pass --league <name> or log in again"
+            None => self
+                .account_league(&tokens, request.game)
+                .map_err(|error| match error {
+                    ProviderError::Forbidden { .. } => ProviderError::Forbidden {
+                        provider: PROVIDER_NAME,
+                        detail: "the token was not granted account:leagues; pass --league <name> or log in again"
                             .to_owned(),
-                },
-                other => other,
-            })?,
+                    },
+                    other => other,
+                })?,
         };
-        let summaries = self.stash_list(&tokens, &league)?;
+        let summaries = self.stash_list(&tokens, request.game, &league)?;
         let leaves = flatten(&summaries);
         if leaves.is_empty() {
             return Err(ProviderError::Empty {
@@ -533,7 +577,7 @@ impl StashProvider for GggProvider {
             // non-empty list; otherwise read the tab explicitly so a real tab is never skipped.
             let raw_items = match leaf.items.clone() {
                 Some(items) if !items.is_empty() => items,
-                _ => self.stash_items(&tokens, &league, &leaf)?,
+                _ => self.stash_items(&tokens, request.game, &league, &leaf)?,
             };
             let mut tab_items: Vec<StashItem> = raw_items
                 .into_iter()
@@ -631,8 +675,44 @@ fn read_body(response: Response) -> Result<Vec<u8>, ProviderError> {
     Ok(body)
 }
 
+#[derive(Debug, Deserialize)]
+struct ApiError {
+    #[serde(default)]
+    error: ApiErrorBody,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ApiErrorBody {
+    #[serde(default)]
+    message: String,
+}
+
+/// The documented `{"error":{"message":…}}` text, reduced to one safe line.
+fn api_error_message(body: &[u8]) -> String {
+    serde_json::from_slice::<ApiError>(body)
+        .ok()
+        .map(|error| error.error.message)
+        .filter(|message| !message.trim().is_empty())
+        .map(|message| {
+            message
+                .chars()
+                .map(|character| {
+                    if character.is_control() {
+                        ' '
+                    } else {
+                        character
+                    }
+                })
+                .take(200)
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
+        .unwrap_or_else(|| "the API returned an error without a message".to_owned())
+}
+
 /// The current league: the one the API marks current, else the first reported.
-fn pick_current(leagues: &[League]) -> Result<String, ProviderError> {
+fn pick_current(game: Game, leagues: &[League]) -> Result<String, ProviderError> {
     leagues
         .iter()
         .find(|league| {
@@ -646,7 +726,7 @@ fn pick_current(leagues: &[League]) -> Result<String, ProviderError> {
         .map(|league| league.id.clone())
         .ok_or_else(|| ProviderError::Malformed {
             provider: PROVIDER_NAME,
-            detail: "the account has no Path of Exile 1 leagues".to_owned(),
+            detail: format!("the account has no {} leagues", game.as_str()),
         })
 }
 
@@ -1115,16 +1195,117 @@ mod tests {
     }
 
     #[test]
-    fn poe2_is_rejected_before_any_request() {
+    fn poe2_stash_reads_use_the_poe2_realm() {
         let dir = TempDir::new().unwrap();
-        let provider =
-            GggProvider::new(config("http://127.0.0.1:9", dir.path().join("token.json"))).unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/stash/poe2/Standard",
+            r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
+        );
+        server.mount_json(
+            "GET",
+            "/stash/poe2/Standard/aaa111",
+            r#"{"stash":{"items":[{"typeLine":"Exalted Orb","frameType":5,"stackSize":3,"realm":"poe2"}]}}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
         let mut request = request();
         request.game = Game::Poe2;
+        request.league = Some("Standard".to_owned());
+        let data = provider.load_stash(&request, &FakeClock::new(NOW)).unwrap();
+        assert_eq!(data.league.as_deref(), Some("Standard"));
+        assert_eq!(data.items[0].name, "Exalted Orb");
+        assert_eq!(data.items[0].quantity, 3);
+        assert_eq!(data.items[0].category, "Currency");
+    }
+
+    #[test]
+    fn poe2_league_discovery_uses_the_realm_segment() {
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/account/leagues/poe2",
+            r#"{"leagues":[{"id":"Standard","name":"Standard","realm":"poe2","category":{"current":false}},{"id":"Forbidden Rites","name":"Forbidden Rites","realm":"poe2","category":{"current":true}}]}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let (leagues, current) = provider.leagues(Game::Poe2, NOW).unwrap();
+        assert_eq!(current, "Forbidden Rites");
+        assert_eq!(leagues.len(), 2);
+        assert!(leagues.iter().any(|league| league.current));
+    }
+
+    #[test]
+    fn the_readiness_check_can_target_the_poe2_realm() {
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_json(
+            "GET",
+            "/account/leagues/poe2",
+            r#"{"leagues":[{"id":"Standard","name":"Standard","realm":"poe2","category":{"current":true}}]}"#,
+        );
+        server.mount_json(
+            "GET",
+            "/stash/poe2/Standard",
+            r#"{"stashes":[{"id":"aaa111","name":"Currency","type":"CurrencyStash"}]}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let check = provider.check(Game::Poe2, NOW, None).unwrap();
+        assert_eq!(check.league, "Standard");
+        assert_eq!(check.tabs, 1);
+        assert_eq!(check.username.as_deref(), Some("Tester"));
+    }
+
+    #[test]
+    fn an_unreleased_poe2_realm_is_reported_with_its_http_404() {
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_status(
+            404,
+            "/stash/poe2/Standard",
+            r#"{"error":{"code":1,"message":"Resource not found"}}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let mut request = request();
+        request.game = Game::Poe2;
+        request.league = Some("Standard".to_owned());
         let error = provider
             .load_stash(&request, &FakeClock::new(NOW))
             .unwrap_err();
-        assert!(error.to_string().contains("Path of Exile 1"));
+        let text = error.to_string();
+        assert!(text.contains("Path of Exile 2"), "{text}");
+        assert!(text.contains("HTTP 404"), "{text}");
+        assert!(text.contains("Resource not found"), "{text}");
+    }
+
+    #[test]
+    fn a_rejected_league_reports_the_api_message() {
+        let dir = TempDir::new().unwrap();
+        let server = Server::start();
+        server.mount_status(
+            400,
+            "/stash/Standard",
+            r#"{"error":{"code":2,"message":"Invalid query; League not found"}}"#,
+        );
+        let path = dir.path().join("ggg-oauth.json");
+        oauth::save_tokens(&path, &tokens()).unwrap();
+        let provider = GggProvider::new(config(&server.uri, path)).unwrap();
+        let mut request = request();
+        request.league = Some("Standard".to_owned());
+        let error = provider
+            .load_stash(&request, &FakeClock::new(NOW))
+            .unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains("League not found"), "{text}");
+        assert!(text.contains("HTTP 400"), "{text}");
     }
 
     fn error_for(
@@ -1697,7 +1878,7 @@ mod league_tests {
             cancel: None,
         })
         .unwrap();
-        let (leagues, current) = provider.leagues(now).unwrap();
+        let (leagues, current) = provider.leagues(Game::Poe1, now).unwrap();
         assert_eq!(current, "Covens");
         assert_eq!(
             leagues.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),

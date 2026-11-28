@@ -30,6 +30,9 @@ pub enum SyncError {
         failed: Vec<String>,
     },
     Unavailable,
+    /// The source refused or does not expose the requested resource, with the provider's detail
+    /// (for example the official API's 404 for the not-yet-enabled PoE2 realm).
+    UnavailableDetail(String),
     ThrottledLocal {
         wait: u64,
     },
@@ -67,6 +70,9 @@ impl SyncError {
                 failed: vec!["Gem Stash".to_owned()],
             },
             SyncError::Unavailable,
+            SyncError::UnavailableDetail(
+                "Path of Exile 2 is not available on the official API yet (HTTP 404)".to_owned(),
+            ),
             SyncError::ThrottledLocal { wait: 42 },
             SyncError::Suspicious,
         ]
@@ -86,6 +92,7 @@ impl SyncError {
             Self::NoTrackedTabs => "NoTrackedTabs",
             Self::PartialTabs { .. } => "PartialTabs",
             Self::Unavailable => "Unavailable",
+            Self::UnavailableDetail(_) => "UnavailableDetail",
             Self::ThrottledLocal { .. } => "ThrottledLocal",
             Self::Suspicious => "Suspicious",
         }
@@ -122,6 +129,9 @@ impl SyncError {
                 format!("{ok}/{total} tabs synced ({} stale)", failed.join(", "))
             }
             Self::Unavailable => "Wealthy Exile is unavailable — check your connection".to_owned(),
+            Self::UnavailableDetail(detail) => {
+                format!("Source unavailable — {}", sanitize_detail(detail))
+            }
             Self::ThrottledLocal { wait } => format!("Next sync in {wait}s"),
             Self::Suspicious => {
                 "Suspicious sync result ignored — keeping the last good snapshot".to_owned()
@@ -158,6 +168,9 @@ impl SyncError {
                 "The stale tabs kept their previous items; sync again later."
             }
             Self::Unavailable => "Start the source or check the network; no snapshot was written.",
+            Self::UnavailableDetail(_) => {
+                "Read the detail; check the network, the league, or whether the API exposes this game yet. No snapshot was written."
+            }
             Self::ThrottledLocal { .. } => "Wait for the countdown shown in the status bar.",
             Self::Suspicious => "No snapshot was written; verify the source and sync again.",
         }

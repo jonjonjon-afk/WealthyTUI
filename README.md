@@ -32,7 +32,9 @@ SQLite, so your progress stays on your machine.
 - A terminal with graphics-protocol support for item icons — Kitty, WezTerm, Ghostty, iTerm2, or a
   terminal that advertises Sixel support. Without one the app still works and shows coloured glyphs
   instead; see [Terminal images and icons](#terminal-images-and-icons).
-- PoE2 has no live stash API. Use the offline mock source to explore the UI.
+- PoE2 stashes are not exposed by the official API yet (HTTP 404 as of 2026-11-28). The client is
+  wired for the `poe2` realm and will use it automatically when GGG enables it; until then use the
+  offline mock source (`--source mock --game poe2`) to explore the UI.
 
 ## Terminal images and icons
 
@@ -90,6 +92,7 @@ sign in again later:
 ```bash
 ./target/release/wealthytui auth oauth login --oauth-contact you@example.com
 ./target/release/wealthytui auth oauth check
+./target/release/wealthytui auth oauth check --game poe2   # PoE2 realm probe; 404 until GGG enables it
 ./target/release/wealthytui auth oauth logout
 ```
 
@@ -183,7 +186,7 @@ Text fields accept normal typing and backspace; `Ctrl+C` also quits. Everything 
 | `n/a` for a range | You need at least two snapshots, at least 15 minutes apart. |
 | `No poe.ninja price history for …` | poe.ninja has no detail line for that item/league. The table and snapshot are unaffected. |
 | Price history says rate-limited | Wait for the countdown, then click `[Retry]` in the popup. |
-| PoE2 is unavailable | There is no live PoE2 stash API. Use `--source mock`. |
+| PoE2 is unavailable | GGG has not exposed the `poe2` stash realm yet (HTTP 404). The client will use it when it appears; use `--source mock --game poe2` meanwhile. |
 | No item icons | Icons need terminal image support (Kitty, WezTerm, Ghostty, iTerm2, or a Sixel terminal). Run outside `tmux` and make sure `--no-icons` is not set. Without image support, the table omits the icon column and the breakdown shows coloured glyphs. |
 | "Terminal too small" | Make the window bigger. 110×100 is the comfortable size; the minimum is 50×30. |
 
@@ -206,9 +209,11 @@ not published.
 
 ## PoE2 and the legacy integration
 
-The official stash API is **PoE1 only**. For PoE2, use `--source mock`. The price-history popup is
-ready for PoE2 wherever poe.ninja exposes it (currency exchange details and item history), but the
-app cannot read a live PoE2 stash until GGG releases that API. The old Wealthy Exile / Zen Browser
+PoE2 is expected to use the same official API with a `poe2` realm. The client already builds
+`/account/leagues/poe2` and `/stash/poe2/<league>`, so no code change is needed when GGG enables it.
+On 2026-11-28 those paths answer HTTP 404, and `wealthytui auth oauth check --game poe2` reports that
+plainly. PoE2 pricing and the price-history popup already work against poe.ninja, and
+`--source mock --game poe2` exercises the whole UI offline. The old Wealthy Exile / Zen Browser
 cookie integration is no longer shipped; `--source live` and the legacy
 `auth check|login|logout` commands report that they are archived.
 

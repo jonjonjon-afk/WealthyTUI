@@ -89,9 +89,6 @@ fn unsupported_game_note(source: &str, game: Game) -> Option<&'static str> {
             Some("Wealthy Exile's live provider does not expose PoE2 stashes yet")
         }
         ("poe1", Game::Poe2) => Some("The poe1 fixture is PoE1-only; use --source mock for PoE2"),
-        ("ggg", Game::Poe2) => {
-            Some("The official GGG stash API is PoE1-only; --source mock has offline PoE2 data")
-        }
         _ => None,
     }
 }
@@ -294,7 +291,7 @@ pub fn run(
                 let result = (|| {
                     let provider = crate::providers::GggProvider::new(ggg)?;
                     let now = crate::SystemClock.now();
-                    let (leagues, current) = provider.leagues(now)?;
+                    let (leagues, current) = provider.leagues(game, now)?;
                     let list = provider.tab_list(game, league.as_deref(), now)?;
                     Ok(ProviderList {
                         leagues,
@@ -737,6 +734,10 @@ mod tests {
         assert!(unsupported_game_note("poe1", Game::Poe2).is_some());
         assert!(unsupported_game_note("mock", Game::Poe2).is_none());
         assert!(unsupported_game_note("live", Game::Poe1).is_none());
+        assert!(
+            unsupported_game_note("ggg", Game::Poe2).is_none(),
+            "the official source must attempt the PoE2 realm instead of refusing locally"
+        );
     }
 
     #[test]

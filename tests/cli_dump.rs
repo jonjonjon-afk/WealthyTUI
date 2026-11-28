@@ -143,7 +143,9 @@ fn oauth_login_requires_a_contact_before_it_opens_a_browser() {
 }
 
 #[test]
-fn the_ggg_source_is_poe1_only() {
+fn poe2_with_the_official_source_attempts_the_realm_instead_of_refusing_locally() {
+    // No token: the request must fail at the login gate, not at a hard-coded "PoE1 only" check.
+    // The provider tests assert the `/stash/poe2/...` paths; this proves the CLI no longer blocks.
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("must-not-exist.sqlite3");
     let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
@@ -156,7 +158,8 @@ fn the_ggg_source_is_poe1_only() {
         .expect("run binary");
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("Path of Exile 1 only"), "{stderr}");
+    assert!(stderr.contains("official GGG login required"), "{stderr}");
+    assert!(!stderr.contains("Path of Exile 1 only"), "{stderr}");
     assert!(!db.exists());
 }
 

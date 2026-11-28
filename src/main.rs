@@ -290,6 +290,7 @@ fn run_auth_oauth_login(
 fn run_auth_oauth_check(
     contact: Option<String>,
     client_id: &str,
+    game: Game,
     league: Option<&str>,
 ) -> Result<ExitCode> {
     let mut config = wealthytui::oauth::OAuthConfig::new(contact.unwrap_or_default());
@@ -308,10 +309,11 @@ fn run_auth_oauth_check(
         }
     }
     let provider = GggProvider::new(ggg)?;
-    match provider.check(SystemClock.now(), league) {
+    match provider.check(game, SystemClock.now(), league) {
         Ok(check) => {
             println!(
-                "OK user={} league={} tabs={} scopes={}",
+                "OK game={} user={} league={} tabs={} scopes={}",
+                game.as_str(),
                 check.username.as_deref().unwrap_or("-"),
                 check.league,
                 check.tabs,
@@ -429,9 +431,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     &cli.oauth_redirect,
                     cli.login_timeout,
                 ),
-                OauthCommand::Check => {
-                    run_auth_oauth_check(contact, &cli.oauth_client_id, cli.league.as_deref())
-                }
+                OauthCommand::Check => run_auth_oauth_check(
+                    contact,
+                    &cli.oauth_client_id,
+                    Game::from(cli.game),
+                    cli.league.as_deref(),
+                ),
                 OauthCommand::Logout => run_auth_oauth_logout(),
             };
         }
@@ -439,11 +444,6 @@ fn run(cli: Cli) -> Result<ExitCode> {
             action: DbCommand::Compact { apply },
         }) => return run_db_compact(cli.db.as_deref(), apply),
         Some(Command::Tabs) => {
-            if Game::from(cli.game) != Game::Poe1 {
-                bail!(
-                    "`wealthytui tabs` is Path of Exile 1 only (the official stash API is PoE1-only)"
-                );
-            }
             let mut oauth_config = wealthytui::oauth::OAuthConfig::new(
                 oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
             );
@@ -485,12 +485,6 @@ fn run(cli: Cli) -> Result<ExitCode> {
     }
     if cli.mock_items != wealthytui::providers::mock::DEFAULT_MOCK_ITEMS && source != Source::Mock {
         bail!("--mock-items only works with --source mock");
-    }
-    if source == Source::Ggg && game != Game::Poe1 {
-        bail!(
-            "the official GGG stash API is Path of Exile 1 only; \
-             use --source mock for offline PoE2 data"
-        );
     }
     // The site-sync flag only ever applied to Wealthy Exile.
     if cli.no_site_sync && source != Source::Live {
