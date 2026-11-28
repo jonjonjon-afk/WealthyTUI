@@ -32,15 +32,15 @@ expression: screen
 │[x]  │ IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                                           │ 4.4d│
 │[x]  │ Mods [Wanted]  Unwanted Match [Any]  All                                                                   [Clear] │ 3.5d│
 │[x]  │ [Search: … ]                                                                                                       │   3d│
-│[x]  │     Modifier                                      Wanted                                                           │ 2.8d│
-│[x]  │ [ ] Low        Area has patches of Ignited Ground                                                                  │ 2.8d│
-│[x]  │ [ ] Med        Monsters have #% increased Effectiveness                                                            │ 2.7d│
-│[x]  │ [ ] Low        Monsters have #% increased Pack Size                                                                │ 2.1d│
-│[x]  │ [ ] Low        Monsters have #% increased Rarity of Items found                                                    │ 1.9d│
-│[x]  │ [x] Low        Monsters take #% reduced Extra Damage from Critical Hits                                    [15-30] │ 1.9d│
-│[x]  │ [ ] High       Players have #% less Recovery Rate of Life and Energy Shield                                        │ 1.8d│
-│[x]  │ [ ] Max        Players in Area are #% Delirious                                                                    │ 1.8d│
-│[x]  │ [ ] High       Waystones dropped in Area have #% increased quantity                                                │ 1.4d│
+│[x]  │     Value   Modifier                                      Wanted                                                   │ 2.8d│
+│[x]  │ [ ]         Area has patches of Ignited Ground                                                                     │ 2.8d│
+│[x]  │ [ ]         Monsters have #% increased Effectiveness                                                               │ 2.7d│
+│[x]  │ [ ]         Monsters have #% increased Pack Size                                                                   │ 2.1d│
+│[x]  │ [ ]         Monsters have #% increased Rarity of Items found                                                       │ 1.9d│
+│[x]  │ [x] [15-30] Monsters take #% reduced Extra Damage from Critical Hits                                               │ 1.9d│
+│[x]  │ [ ]         Players have #% less Recovery Rate of Life and Energy Shield                                           │ 1.8d│
+│[x]  │ [ ]         Players in Area are #% Delirious                                                                       │ 1.8d│
+│[x]  │ [ ]         Waystones dropped in Area have #% increased quantity                                                   │ 1.4d│
 │[x]  │                                                                                                                    │ 1.4d│
 │[x]  │                                                                                                                    │ 1.2d│
 │[x]  │                                                                                                                    │ 1.2d│

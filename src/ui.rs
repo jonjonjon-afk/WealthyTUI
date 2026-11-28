@@ -3043,7 +3043,7 @@ fn render_waystones(
     let list_area = chunks[3];
     let rows = catalog.visible(&state.waystone_search, None);
     let header = format!(
-        "    Modifier                                      {}",
+        "    Value   Modifier                                      {}",
         state.waystone_target.label()
     );
     frame.render_widget(
@@ -3084,39 +3084,31 @@ fn render_waystones(
             } else {
                 "[ ]"
             };
+            let tier_colour = waystone_tier_colour(&token.tags);
             let style = if selected_in_target {
                 Style::default()
                     .fg(crate::theme::ACCENT)
                     .add_modifier(Modifier::BOLD)
-            } else {
+            } else if wanted || unwanted {
                 Style::default()
+                    .fg(tier_colour)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(tier_colour)
             };
             let row_rect = Rect::new(body.x, row_y, body.width, 1);
             frame.render_widget(Paragraph::new(marker).style(style), row_rect);
-            let tag_width = if wide { 10 } else { 6 };
-            let raw_tag = token.tags.first().map(String::as_str).unwrap_or("");
-            let tag = waystone_tag_label(raw_tag);
-            frame.render_widget(
-                Paragraph::new(truncate_display(tag, tag_width as usize)).style(
-                    Style::default()
-                        .fg(waystone_tag_colour(raw_tag))
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Rect::new(body.x + 4, row_y, tag_width, 1),
-            );
             let show_value = selected_in_target && !token.ranges.is_empty();
-            let value_width = if show_value { 7 } else { 0 };
-            let text_x = body.x + 4 + tag_width + 1;
-            let text_width = body.width.saturating_sub(
-                text_x.saturating_sub(body.x) + value_width + u16::from(show_value),
-            );
+            let value_width = 7;
+            let text_x = body.x + 4 + value_width + 1;
+            let text_width = body.width.saturating_sub(text_x.saturating_sub(body.x));
             frame.render_widget(
                 Paragraph::new(truncate_display(&token.display_text(), text_width as usize))
                     .style(style),
                 Rect::new(text_x, row_y, text_width, 1),
             );
             if show_value {
-                let box_x = body.x + body.width - value_width;
+                let box_x = body.x + 4;
                 let focus = state.waystone_value_focus == Some((state.waystone_target, token.id));
                 let current = match state.waystone_target {
                     WaystoneTarget::Wanted => state.waystone_builder.wanted_value(token.id),
@@ -3182,13 +3174,18 @@ fn tag_colour(tag: &str) -> Color {
     }
 }
 
-fn waystone_tag_colour(tag: &str) -> Color {
-    match tag {
-        "map_key_low" => Color::LightGreen,
-        "map_key_medium" => Color::LightCyan,
-        "map_key_high" => Color::LightYellow,
-        "map_key_highest" => Color::LightMagenta,
-        _ => Color::Gray,
+/// Colour a waystone modifier by the lowest tier band it can appear in. A mod available at every
+/// tier is white; a medium-only mod is yellow; high and highest are red.
+fn waystone_tier_colour(tags: &[String]) -> Color {
+    let has = |tag: &str| tags.iter().any(|value| value == tag);
+    if has("map_key_low") {
+        Color::White
+    } else if has("map_key_medium") {
+        Color::Yellow
+    } else if has("map_key_high") || has("map_key_highest") {
+        crate::theme::DANGER
+    } else {
+        crate::theme::MUTED
     }
 }
 
@@ -3202,17 +3199,6 @@ fn vendor_section_colour(section: VendorSection) -> Color {
         VendorSection::Attributes => Color::Cyan,
         VendorSection::Rarity => Color::Yellow,
         VendorSection::ItemClass => Color::Gray,
-    }
-}
-
-fn waystone_tag_label(tag: &str) -> &'static str {
-    match tag {
-        "map_key_low" => "Low",
-        "map_key_medium" => "Med",
-        "map_key_high" => "High",
-        "map_key_highest" => "Max",
-        "default" => "Gen",
-        _ => "?",
     }
 }
 
@@ -5611,6 +5597,37 @@ fn contrast_colour(colour: Color) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waystone_tier_colours_use_the_lowest_available_band() {
+        let tags = |values: &[&str]| {
+            values
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(waystone_tier_colour(&tags(&["map_key_low"])), Color::White);
+        assert_eq!(
+            waystone_tier_colour(&tags(&["map_key_low", "map_key_high"])),
+            Color::White
+        );
+        assert_eq!(
+            waystone_tier_colour(&tags(&["map_key_medium"])),
+            Color::Yellow
+        );
+        assert_eq!(
+            waystone_tier_colour(&tags(&["map_key_high"])),
+            crate::theme::DANGER
+        );
+        assert_eq!(
+            waystone_tier_colour(&tags(&["map_key_highest"])),
+            crate::theme::DANGER
+        );
+        assert_eq!(
+            waystone_tier_colour(&tags(&["default"])),
+            crate::theme::MUTED
+        );
+    }
 
     #[test]
     fn percent_formatting_has_no_colour_dependency() {
