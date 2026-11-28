@@ -43,6 +43,22 @@ impl HistoryHandle {
     }
 }
 
+type UpdateResult = Result<Option<crate::update::LatestRelease>, crate::update::UpdateError>;
+
+struct UpdateHandle {
+    receiver: std::sync::mpsc::Receiver<UpdateResult>,
+}
+
+impl UpdateHandle {
+    fn try_recv(&self) -> Option<UpdateResult> {
+        match self.receiver.try_recv() {
+            Ok(result) => Some(result),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+            | Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        }
+    }
+}
+
 type TabletResult = Result<crate::providers::tablets::RegexLoad, crate::providers::ProviderError>;
 
 struct TabletHandle {
@@ -268,6 +284,7 @@ pub fn run(
     let mut handle: Option<SyncHandle> = None;
     let mut history_handle: Option<HistoryHandle> = None;
     let mut tablet_handle: Option<TabletHandle> = None;
+    let mut update_handle: Option<UpdateHandle> = None;
     let (tracker_tx, tracker_rx) = tracker_channel();
     let mut pending_refresh_league: Option<String> = None;
     loop {
@@ -460,7 +477,11 @@ pub fn run(
             let new_state = state_for_game(&*store, state, game, now);
             let has_snapshot = new_state.snapshot_id != 0 || !new_state.data.items.is_empty();
             let league = new_state.league.clone();
+            let update_available = state.update_available.clone();
+            let pending_update_check = state.pending_update_check;
             *state = new_state;
+            state.update_available = update_available;
+            state.pending_update_check = pending_update_check;
             config.request.game = game;
             config.request.league = None;
             config.league = league.clone();
@@ -534,6 +555,28 @@ pub fn run(
         if let Some(result) = tablet_handle.as_ref().and_then(TabletHandle::try_recv) {
             tablet_handle = None;
             state.apply_regex_result(result);
+        }
+
+        if update_handle.is_none() && state.pending_update_check {
+            state.pending_update_check = false;
+            let (sender, receiver) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(crate::update::check_for_update());
+            });
+            update_handle = Some(UpdateHandle { receiver });
+        }
+        if let Some(result) = update_handle.as_ref().and_then(UpdateHandle::try_recv) {
+            update_handle = None;
+            state.apply_update_result(result);
+        }
+        if let Some(url) = state.pending_update_open.take() {
+            let now = crate::SystemClock.now();
+            match crate::oauth::open_in_browser(&url) {
+                Ok(()) => state.set_message("Opened the latest release in your browser", now),
+                Err(error) => {
+                    state.status_error = Some(format!("Could not open the release page: {error}"));
+                }
+            }
         }
 
         // Saved regexes live in the same SQLite database; these operations are tiny, so they run

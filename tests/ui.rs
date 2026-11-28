@@ -2090,6 +2090,46 @@ fn tablets_state() -> AppState {
 }
 
 #[test]
+fn update_available_button_opens_the_release_page() {
+    let mut state = tablets_state();
+    state.regex_open = false;
+    state.update_available = Some(wealthytui::update::LatestRelease {
+        tag_name: "v9.9.9".to_owned(),
+        html_url: "https://example.test/release".to_owned(),
+    });
+    for (width, height) in [(110, 100), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("[Update Available]"),
+            "update button missing at {width}x{height}: {screen}"
+        );
+        insta::assert_snapshot!(format!("update_available_{width}x{height}"), screen);
+    }
+
+    let (_, hits) = render(&state, 110, 100);
+    let (rect, _) = hits
+        .iter()
+        .find_map(|(rect, action)| match action {
+            Action::OpenUpdatePage => Some((*rect, ())),
+            _ => None,
+        })
+        .expect("update button");
+    let click = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: rect.x + 1,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, click, &hits);
+    assert_eq!(
+        state.pending_update_open.as_deref(),
+        Some("https://example.test/release")
+    );
+}
+
+#[test]
 fn tablet_builder_snapshots() {
     let state = tablets_state();
     for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
@@ -2097,6 +2137,10 @@ fn tablet_builder_snapshots() {
         assert!(
             screen.contains("Tablets · "),
             "tablet popup missing at {width}x{height}: {screen}"
+        );
+        assert!(
+            !screen.contains("[Update Available]"),
+            "up-to-date builds must not show the update button"
         );
         insta::assert_snapshot!(format!("tablets_{width}x{height}"), screen);
     }

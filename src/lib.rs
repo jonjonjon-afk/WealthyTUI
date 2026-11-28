@@ -40,6 +40,7 @@ pub mod theme;
 pub mod timefmt;
 pub mod tui;
 pub mod ui;
+pub mod update;
 pub mod vendor;
 pub mod waystones;
 

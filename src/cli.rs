@@ -104,6 +104,10 @@ pub struct Cli {
     /// Disable item icons and use coloured glyphs.
     #[arg(long)]
     pub no_icons: bool,
+
+    /// Skip the GitHub release check at launch.
+    #[arg(long)]
+    pub no_update_check: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
@@ -295,6 +299,7 @@ mod tests {
         assert_eq!(cli.mock_items, 28);
         assert!(!cli.dump);
         assert!(!cli.no_site_sync);
+        assert!(!cli.no_update_check);
         assert_eq!(cli.oauth_client_id, crate::oauth::DEFAULT_CLIENT_ID);
         assert_eq!(cli.oauth_redirect, crate::oauth::DEFAULT_REDIRECT_URI);
         assert_eq!(cli.oauth_contact, None);
@@ -303,6 +308,11 @@ mod tests {
             Cli::try_parse_from(["wealthytui", "--no-site-sync"])
                 .unwrap()
                 .no_site_sync
+        );
+        assert!(
+            Cli::try_parse_from(["wealthytui", "--no-update-check"])
+                .unwrap()
+                .no_update_check
         );
     }
 

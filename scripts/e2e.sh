@@ -9,6 +9,7 @@ set -euo pipefail
 export XDG_CONFIG_HOME="$(mktemp -d)"
 export XDG_DATA_HOME="$(mktemp -d)"
 export HOME="$(mktemp -d)"
+export WEALTHYTUI_NO_UPDATE_CHECK=1
 trap 'rm -rf "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$HOME"' EXIT
 cd "$(dirname "$0")/.."
 

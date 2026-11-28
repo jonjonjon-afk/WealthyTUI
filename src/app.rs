@@ -383,6 +383,8 @@ pub enum Action {
     ToggleTabTracker,
     /// Open/close the PoE 2 tablet regex builder.
     ToggleRegex,
+    /// Open the detected newer GitHub release in the browser.
+    OpenUpdatePage,
     RegexClose,
     /// Retry a failed regex-data load.
     RegexRetry,
@@ -669,6 +671,10 @@ pub struct AppState {
     pub saved_regex_pending_load: bool,
     pub saved_regex_pending_save: Option<(String, String)>,
     pub saved_regex_pending_delete: Option<i64>,
+    /// A newer GitHub release, when the launch check found one.
+    pub update_available: Option<crate::update::LatestRelease>,
+    pub pending_update_check: bool,
+    pub pending_update_open: Option<String>,
     /// The PoE 2 waystone builder and its cached catalog.
     pub waystone_builder: WaystoneBuilder,
     pub waystone_search: String,
@@ -849,6 +855,9 @@ impl AppState {
             saved_regex_pending_load: false,
             saved_regex_pending_save: None,
             saved_regex_pending_delete: None,
+            update_available: None,
+            pending_update_check: false,
+            pending_update_open: None,
             waystone_builder: WaystoneBuilder::default(),
             waystone_search: String::new(),
             waystone_search_focused: false,
@@ -1283,6 +1292,22 @@ impl AppState {
             }
         }
         clamp_saved_regex(self);
+    }
+
+    /// Apply the background release check. A failure only logs; the UI simply has no button.
+    pub fn apply_update_result(
+        &mut self,
+        result: Result<Option<crate::update::LatestRelease>, crate::update::UpdateError>,
+    ) {
+        self.pending_update_check = false;
+        match result {
+            Ok(Some(release)) => self.update_available = Some(release),
+            Ok(None) => self.update_available = None,
+            Err(error) => {
+                tracing::warn!(%error, "GitHub release check failed");
+                self.update_available = None;
+            }
+        }
     }
 
     pub fn categories(&self) -> Vec<String> {
@@ -2879,6 +2904,12 @@ pub fn update(state: &mut AppState, action: Action) {
                 .saturating_sub(SAVED_REGEX_VISIBLE_ROWS.max(1));
             state.saved_regex_scroll =
                 (state.saved_regex_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
+        Action::OpenUpdatePage => {
+            if let Some(release) = &state.update_available {
+                state.pending_update_open = Some(release.url().to_owned());
+                state.set_message("Opening the latest release…", state.now);
+            }
         }
         Action::RegexCopy => {
             commit_regex_editors(state);
@@ -4594,5 +4625,33 @@ mod tests {
         assert!(!state.saved_regex_naming);
         assert!(state.saved_regex_name_input.is_empty());
         assert!(state.saved_regex_draft.is_none());
+    }
+    #[test]
+    fn opening_the_update_button_requests_the_release_url() {
+        let mut state = state();
+        state.update_available = Some(crate::update::LatestRelease {
+            tag_name: "v9.9.9".to_owned(),
+            html_url: "https://example.test/release".to_owned(),
+        });
+        update(&mut state, Action::OpenUpdatePage);
+        assert_eq!(
+            state.pending_update_open.as_deref(),
+            Some("https://example.test/release")
+        );
+    }
+
+    #[test]
+    fn applying_an_update_check_sets_or_clears_the_button() {
+        let mut state = state();
+        state.pending_update_check = true;
+        state.apply_update_result(Ok(Some(crate::update::LatestRelease {
+            tag_name: "v9.9.9".to_owned(),
+            html_url: "https://example.test/release".to_owned(),
+        })));
+        assert!(state.update_available.is_some());
+        assert!(!state.pending_update_check);
+
+        state.apply_update_result(Ok(None));
+        assert!(state.update_available.is_none());
     }
 }

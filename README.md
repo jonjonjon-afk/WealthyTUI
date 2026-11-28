@@ -24,6 +24,7 @@ SQLite, so your progress stays on your machine.
 - **Price-history popup** — right-click an item for its poe.ninja daily price chart and volume bars.
 - **Regex builder for PoE 1 and PoE 2** — PoE 2 has Tablets, Waystones and Vendor; PoE 1 has Vendor, Gems and Map mods. Cached data with a manual `[Refresh]`, gem icons, and no trade/price/league clutter.
 - **Named saved regexes** — save the current regex under a name, then copy or delete it from the `[Saved]` list. Lists are separate for PoE 1 and PoE 2 and persist in SQLite.
+- **Release check** — at launch WealthyTUI asks GitHub for the latest release. If it is newer, a red `[Update Available]` button appears next to `[Regex]`; clicking opens the release page. Up-to-date builds show nothing. Use `--no-update-check` or `WEALTHYTUI_NO_UPDATE_CHECK=1` to skip the check.
 - **Local history** — every sync is stored in SQLite with the item quantities and prices at that time.
 - **Hourly progress** — quantity-based gains, so market moves do not look like farming.
 

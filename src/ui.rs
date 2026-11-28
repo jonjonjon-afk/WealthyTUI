@@ -1592,6 +1592,8 @@ fn render_toolbar(
 
     // Regex builder for the active game. It follows Track and wraps to the second toolbar row
     // when needed.
+    let mut next_x = track_x + track_width + 1;
+    let mut next_y = track_y;
     {
         let label = if state.regex_open {
             "[Regex*]"
@@ -1599,20 +1601,47 @@ fn render_toolbar(
             "[Regex]"
         };
         let width = display_width(label) as u16;
-        let (tablet_x, tablet_y) = if track_x + track_width + 1 + width <= area.x + area.width {
-            (track_x + track_width + 1, track_y)
-        } else if track_y == area.y && area.height > 1 {
+        let (regex_x, regex_y) = if next_x + width <= area.x + area.width {
+            (next_x, next_y)
+        } else if next_y == area.y && area.height > 1 {
             (area.x, area.y + 1)
         } else {
-            (area.x, track_y)
+            (area.x, next_y)
         };
-        if tablet_y < area.y + area.height && tablet_x + width <= area.x + area.width {
-            let rect = Rect::new(tablet_x, tablet_y, width, 1);
+        if regex_y < area.y + area.height && regex_x + width <= area.x + area.width {
+            let rect = Rect::new(regex_x, regex_y, width, 1);
             frame.render_widget(
                 Paragraph::new(label).style(crate::theme::button_style(false)),
                 rect,
             );
             hits.push(rect, Action::ToggleRegex);
+            next_x = regex_x + width + 1;
+            next_y = regex_y;
+        }
+    }
+    if state.update_available.is_some() {
+        let label = "[Update Available]";
+        let width = display_width(label) as u16;
+        let (update_x, update_y) = if next_x + width <= area.x + area.width {
+            (next_x, next_y)
+        } else if next_y == area.y && area.height > 1 {
+            (area.x, area.y + 1)
+        } else if next_y + 1 < area.y + area.height {
+            (area.x, next_y + 1)
+        } else {
+            (area.x, next_y)
+        };
+        if update_y < area.y + area.height && update_x + width <= area.x + area.width {
+            let rect = Rect::new(update_x, update_y, width, 1);
+            frame.render_widget(
+                Paragraph::new(label).style(
+                    Style::default()
+                        .fg(crate::theme::DANGER)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                rect,
+            );
+            hits.push(rect, Action::OpenUpdatePage);
         }
     }
 

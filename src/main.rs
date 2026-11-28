@@ -920,6 +920,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
     }
 
+    state.pending_update_check =
+        !cli.no_update_check && std::env::var_os("WEALTHYTUI_NO_UPDATE_CHECK").is_none();
+
     let mut hits: HitRegistry<Action> = HitRegistry::new();
     // Query the graphics protocol before the alternate screen is entered.
     let mut icons = if cli.no_icons {
