@@ -27,7 +27,7 @@ expression: screen
 ┌ ╭ Gems · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────╮─┐
 │[│  Vendor  [Gems]  Map mods  [Saved]                                                           [Refresh] │ │
 │─│ Regex 57/250                                                                                    [Copy] │─│
-│[│ "nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                              │d│
+│[│ "nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                      [Clear] │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │c│
 │[│ [Level] min [5]  max [10]                                                                              │c│

@@ -22,7 +22,7 @@ expression: screen
 └─────╭ Vendor ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
 ▸All  │ [Vendor]  Gems   Map mods  [Saved]                                                                                 │      
  Delir│ Regex 54/250                                                                                                [Copy] │      
-[Tabs]│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                                             │PoE2  
+[Tabs]│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                                     [Clear] │PoE2  
 [ / Se│                                                                                                                    │ Sync]
 ┌ Item│                                                                                                                    │─────┐
 │[x]  │ ≡ 3-link colours                      ≡ Any coloured links                  Weapon bases                           │l▼   │
@@ -72,7 +72,7 @@ expression: screen
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
-│     │ [Clear] Enable 'Specific socket colours' to set r/g/b counts                                                       │     │
+│     │ Enable 'Specific socket colours' to set r/g/b counts                                                               │     │
 │     │ 6 conditions selected · wheel scrolls the columns                                                          [Close] │     │
 │     ╰ Click a condition to toggle it · wheel scrolls the columns ────────────────────────────────────────────────────────╯     │
 │                                                                                                                                │

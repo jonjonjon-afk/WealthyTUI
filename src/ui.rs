@@ -2941,62 +2941,15 @@ fn render_waystones(
     render_regex_tabs(state, hits, frame, chunks[0]);
 
     // Output.
-    let output = chunks[1];
     let regex = state.waystone_builder.build_regex(catalog);
-    let length = regex.chars().count();
-    frame.render_widget(
-        Paragraph::new("Regex").style(crate::theme::panel_title("Regex")),
-        Rect::new(output.x, output.y, 5, 1),
-    );
-    let length_style = if length > MAX_REGEX_LEN {
-        Style::default()
-            .fg(crate::theme::DANGER)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
-    };
-    frame.render_widget(
-        Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
-        Rect::new(output.x + 6, output.y, 10, 1),
-    );
-    let copy = crate::theme::button(
+    render_regex_output(
+        hits,
         frame,
-        output,
-        output.x + output.width.saturating_sub(6),
-        output.y,
-        "[Copy]",
+        chunks[1],
+        &regex,
+        "Choose a rarity, tier, state, yield value or modifier.",
+        Action::WaystoneClear,
     );
-    hits.push(copy, Action::RegexCopy);
-    let regex_area = Rect::new(
-        output.x,
-        output.y + 1,
-        output.width,
-        output.height.saturating_sub(1),
-    );
-    let regex_style = if regex.is_empty() {
-        Style::default().fg(crate::theme::MUTED)
-    } else if length > MAX_REGEX_LEN {
-        Style::default()
-            .fg(crate::theme::DANGER)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
-    };
-    frame.render_widget(
-        Paragraph::new(if regex.is_empty() {
-            "Choose a rarity, tier, state, yield value or modifier."
-        } else {
-            regex.as_str()
-        })
-        .wrap(Wrap { trim: false })
-        .style(regex_style),
-        regex_area,
-    );
-    hits.push(regex_area, Action::RegexCopy);
 
     // Controls.
     let controls = chunks[2];
@@ -3193,9 +3146,6 @@ fn render_waystones(
             width.saturating_sub(30),
             &match_items,
         );
-        let clear =
-            crate::theme::button(frame, controls, x + width.saturating_sub(7), y, "[Clear]");
-        hits.push(clear, Action::WaystoneClear);
     } else {
         y += 1;
         let match_items = vec![
@@ -3215,9 +3165,6 @@ fn render_waystones(
             Rect::new(x, y, 5, 1),
         );
         render_toggle_row(frame, hits, x + 6, y, 14, &match_items);
-        let clear =
-            crate::theme::button(frame, controls, x + width.saturating_sub(7), y, "[Clear]");
-        hits.push(clear, Action::WaystoneClear);
     }
     y += 1;
 
@@ -3531,62 +3478,15 @@ fn render_vendor(
     render_regex_tabs(state, hits, frame, chunks[0]);
 
     // Output.
-    let output = chunks[1];
     let regex = state.vendor_builder.build_regex();
-    let length = regex.chars().count();
-    frame.render_widget(
-        Paragraph::new("Regex").style(crate::theme::panel_title("Regex")),
-        Rect::new(output.x, output.y, 5, 1),
-    );
-    let length_style = if length > MAX_REGEX_LEN {
-        Style::default()
-            .fg(crate::theme::DANGER)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
-    };
-    frame.render_widget(
-        Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
-        Rect::new(output.x + 6, output.y, 10, 1),
-    );
-    let copy = crate::theme::button(
+    render_regex_output(
+        hits,
         frame,
-        output,
-        output.x + output.width.saturating_sub(6),
-        output.y,
-        "[Copy]",
+        chunks[1],
+        &regex,
+        "Choose at least one vendor condition.",
+        Action::VendorClear,
     );
-    hits.push(copy, Action::RegexCopy);
-    let regex_area = Rect::new(
-        output.x,
-        output.y + 1,
-        output.width,
-        output.height.saturating_sub(1),
-    );
-    let regex_style = if regex.is_empty() {
-        Style::default().fg(crate::theme::MUTED)
-    } else if length > MAX_REGEX_LEN {
-        Style::default()
-            .fg(crate::theme::DANGER)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
-    };
-    frame.render_widget(
-        Paragraph::new(if regex.is_empty() {
-            "Choose at least one vendor condition."
-        } else {
-            regex.as_str()
-        })
-        .wrap(Wrap { trim: false })
-        .style(regex_style),
-        regex_area,
-    );
-    hits.push(regex_area, Action::RegexCopy);
 
     // Group selector and condition.
     let controls = chunks[2];
@@ -3654,8 +3554,6 @@ fn render_vendor(
         width.saturating_sub(7),
         &condition_items,
     );
-    let clear = crate::theme::button(frame, controls, x + width.saturating_sub(7), y, "[Clear]");
-    hits.push(clear, Action::VendorClear);
     y += 1;
 
     if wide {
@@ -3951,64 +3849,15 @@ fn render_tablets(
     ])
     .split(inner);
     render_regex_tabs(state, hits, frame, chunks[0]);
-    let output = chunks[1];
     let regex = state.tablet_builder.build_regex(catalog);
-    let length = regex.chars().count();
-    frame.render_widget(
-        Paragraph::new("Regex").style(crate::theme::panel_title("Regex")),
-        Rect::new(output.x, output.y, 5, 1),
-    );
-    let length_style = if length > MAX_REGEX_LEN {
-        Style::default()
-            .fg(crate::theme::DANGER)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
-    };
-    frame.render_widget(
-        Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
-        Rect::new(output.x + 6, output.y, 10, 1),
-    );
-    let copy = crate::theme::button(
+    render_regex_output(
+        hits,
         frame,
-        output,
-        output.x + output.width.saturating_sub(6),
-        output.y,
-        "[Copy]",
+        chunks[1],
+        &regex,
+        "Choose a rarity, type, uses or modifier to build a regex.",
+        Action::TabletClear,
     );
-    hits.push(copy, Action::RegexCopy);
-    let regex_area = Rect::new(
-        output.x,
-        output.y + 1,
-        output.width,
-        output.height.saturating_sub(1),
-    );
-    let regex_text = if regex.is_empty() {
-        "Choose a rarity, type, uses or modifier to build a regex.".to_owned()
-    } else {
-        regex
-    };
-    let regex_style = if length == 0 {
-        Style::default().fg(crate::theme::MUTED)
-    } else if length > MAX_REGEX_LEN {
-        Style::default()
-            .fg(crate::theme::DANGER)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
-    };
-    frame.render_widget(
-        Paragraph::new(regex_text)
-            .wrap(Wrap { trim: false })
-            .style(regex_style),
-        regex_area,
-    );
-    // Clicking the generated string copies it, matching the "click result" habit from the site.
-    hits.push(regex_area, Action::RegexCopy);
 
     // Controls: rarity, tablet type, uses, match mode and clear.
     let controls = chunks[2];
@@ -4160,15 +4009,6 @@ fn render_tablets(
         width.saturating_sub(24),
         &match_items,
     );
-    if wide {
-        let clear =
-            crate::theme::button(frame, controls, x + width.saturating_sub(7), y, "[Clear]");
-        hits.push(clear, Action::TabletClear);
-    } else {
-        y += 1;
-        let clear = crate::theme::button(frame, controls, x, y, "[Clear]");
-        hits.push(clear, Action::TabletClear);
-    }
 
     // Search and tag chips.
     let search_row = chunks[3];
@@ -4462,12 +4302,12 @@ fn regex_popup_shell(
 
 /// The output row shared by the PoE 1 pages.
 fn render_regex_output(
-    _state: &AppState,
     hits: &mut HitRegistry<Action>,
     frame: &mut Frame<'_>,
     area: Rect,
     regex: &str,
     empty_hint: &str,
+    clear: Action,
 ) {
     let length = regex.chars().count();
     frame.render_widget(
@@ -4495,10 +4335,11 @@ fn render_regex_output(
         "[Copy]",
     );
     hits.push(copy, Action::RegexCopy);
+    // Reserve the right eight columns for the Clear button below Copy.
     let regex_area = Rect::new(
         area.x,
         area.y + 1,
-        area.width,
+        area.width.saturating_sub(8),
         area.height.saturating_sub(1),
     );
     let regex_style = if regex.is_empty() {
@@ -4519,6 +4360,16 @@ fn render_regex_output(
         regex_area,
     );
     hits.push(regex_area, Action::RegexCopy);
+    if area.width >= 8 && area.height >= 2 {
+        let clear_rect = crate::theme::button(
+            frame,
+            area,
+            area.x + area.width.saturating_sub(7),
+            area.y + 1,
+            "[Clear]",
+        );
+        hits.push(clear_rect, clear);
+    }
 }
 
 /// Draw a clickable `Label [value]` numeric field. Returns the width used.
@@ -4750,12 +4601,12 @@ fn render_poe1_vendor(
     render_regex_tabs(state, hits, frame, chunks[0]);
     let regex = state.poe1_vendor_builder.build_regex();
     render_regex_output(
-        state,
         hits,
         frame,
         chunks[1],
         &regex,
         "Choose at least one vendor condition.",
+        Action::Poe1Clear,
     );
 
     let body = chunks[2];
@@ -4820,10 +4671,7 @@ fn render_poe1_vendor(
 
     // Bottom controls: Clear and the specific-link colour counts.
     let controls = chunks[3];
-    let clear_x = controls.x;
-    let clear = crate::theme::button(frame, controls, clear_x, controls.y, "[Clear]");
-    hits.push(clear, Action::Poe1Clear);
-    let fields_x = clear_x + 8;
+    let fields_x = controls.x;
     if state.poe1_vendor_builder.colors.spec_link {
         render_fields_row(
             state,
@@ -4920,12 +4768,12 @@ fn render_poe1_gems(
     render_regex_tabs(state, hits, frame, chunks[0]);
     let regex = state.poe1_gems_builder.build_regex(catalog);
     render_regex_output(
-        state,
         hits,
         frame,
         chunks[1],
         &regex,
         "Select at least one gem, level or quality filter.",
+        Action::Poe1Clear,
     );
 
     let controls = chunks[2];
@@ -5229,12 +5077,12 @@ fn render_poe1_maps(
     render_regex_tabs(state, hits, frame, chunks[0]);
     let regex = state.poe1_map_builder.build_regex(catalog);
     render_regex_output(
-        state,
         hits,
         frame,
         chunks[1],
         &regex,
         "Choose a yield, quality, state or modifier.",
+        Action::Poe1Clear,
     );
 
     let controls = chunks[2];

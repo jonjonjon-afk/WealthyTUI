@@ -35,9 +35,9 @@ expression: screen
 [T╭ Map mods · 3.30.0.4.3 ────────────────────────╮  
 [ │  Vendor   Gems  [Map mods] [Saved]        [⟳] │  
 [R│ Regex 79/250                           [Copy] │c]
-┌ │ "!urie" "ied p" "as d.*([89].|\d..)%" "ty     │─┐
-│[│ \(Quantity\):.*([5-9].|\d..)%" "y: m"         │ │
-│─│                                               │─│
+┌ │ "!urie" "ied p" "as d.*([89].|\d..)%" [Clear] │─┐
+│[│ "ty \(Quantity\):.*([5-9].|\d..)%"            │ │
+│─│ "y: m"                                        │─│
 │[│ Quantity [80]  Pack size [ ]                  │d│
 │[│ Maps [ ]  Rarity [ ]                          │d│
 │[│ Currency [ ]  Threads [ ]                     │c│

@@ -22,7 +22,7 @@ expression: screen
 └─────╭ Gems · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
 ▸All  │  Vendor  [Gems]  Map mods  [Saved]                                                                       [Refresh] │      
  Delir│ Regex 57/250                                                                                                [Copy] │      
-[Tabs]│ "nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                                          │PoE2  
+[Tabs]│ "nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                                  [Clear] │PoE2  
 [ / Se│                                                                                                                    │ Sync]
 ┌ Item│                                                                                                                    │─────┐
 │[x]  │ [Level] min [5]  max [10]                                                                                          │l▼   │

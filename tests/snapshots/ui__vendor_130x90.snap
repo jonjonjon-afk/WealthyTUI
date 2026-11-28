@@ -22,11 +22,11 @@ expression: screen
 └─────╭ Vendor ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
 ▸All  │  Tablets   Waystones  [Vendor] [Saved]                                                                             │      
  Essen│ Regex 111/250                                                                                               [Copy] │      
-[Tabs]│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s: (am|ri)" "y: \+|s: ri"    │PoE2] 
-[ / Se│                                                                                                                    │ Sync]
+[Tabs]│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s: (am|ri)" "y:      [Clear] │PoE2] 
+[ / Se│ \+|s: ri"                                                                                                          │ Sync]
 ┌ Item│                                                                                                                    │─────┐
 │[x]  │ Group [1]  2  [+ Add] [- Rm]                                                                                       │l▼   │
-│─────│ Within  OR  [AND]                                                                                          [Clear] │─────│
+│─────│ Within  OR  [AND]                                                                                                  │─────│
 │[x]  │ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                                          │10.4d│
 │[x]  │ [Search: … ]                                                                                                       │   7d│
 │[x]  │  Conditions                                                                                                        │ 4.4d│

@@ -35,14 +35,14 @@ expression: screen
 [ ╭ Tablets · 0.5.5.10 ───────────────────────────╮  
 [R│ [Tablets]  Waystones   Vendor  [Saved*]   [⟳] │c]
 ┌ │ Regex 52/250                           [Copy] │─┐
-│[│ "y: r" "(tual)" "(1[0-8]) us"                 │ │
+│[│ "y: r" "(tual)" "(1[0-8]) us"         [Clear] │ │
 │─│ "(1[5-9]|20)\(.*rity$"                        │─│
 │[│                                               │d│
 │[│ Rarity [Rare]  Magic   Normal                 │d│
 │[│ Type  Irr  [Ritual]  Delir   Breach           │d│
 │[│  Abyss   Temple   Overseer   Exp              │d│
 │[│ Uses [-]  10 [+]  Match [Any]  All   R10      │d│
-│[│ [Clear]                                       │d│
+│[│                                               │d│
 │[│                                               │d│
 │[│ [Search: … ]                                  │d│
 │[│ [All]  Gen   Exp   Ritual   Abyss             │d│

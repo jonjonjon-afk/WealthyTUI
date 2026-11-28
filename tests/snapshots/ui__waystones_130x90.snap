@@ -22,7 +22,7 @@ expression: screen
 └─────╭ Waystones · 0.5.5.10 ──────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
 ▸All  │  Tablets  [Waystones]  Vendor  [Saved]                                                                   [Refresh] │      
  Essen│ Regex 73/250                                                                                                [Copy] │      
-[Tabs]│ "y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                                          │PoE2] 
+[Tabs]│ "y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                                  [Clear] │PoE2] 
 [ / Se│                                                                                                                    │ Sync]
 ┌ Item│                                                                                                                    │─────┐
 │[x]  │ Rarity [Rare]  Magic   Normal                                                                                      │l▼   │
@@ -30,7 +30,7 @@ expression: screen
 │[x]  │ Tier [-] 5  [+] to [-] 10 [+]                                                                                      │10.4d│
 │[x]  │ Revives [-] 1  [+] to [-] 2  [+]                                                                                   │   7d│
 │[x]  │ IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                                           │ 4.4d│
-│[x]  │ Mods [Wanted]  Unwanted Match [Any]  All                                                                   [Clear] │ 3.5d│
+│[x]  │ Mods [Wanted]  Unwanted Match [Any]  All                                                                           │ 3.5d│
 │[x]  │ [Search: … ]                                                                                                       │   3d│
 │[x]  │     Value     Modifier                                      Wanted                                                 │ 2.8d│
 │[x]  │ [ ]           Area has patches of Ignited Ground                                                                   │ 2.8d│

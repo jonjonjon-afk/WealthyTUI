@@ -35,9 +35,9 @@ expression: screen
 [T╭ Vendor ───────────────────────────────────────╮  
 [ │ [Vendor]  Gems   Map mods  [Saved]            │  
 [R│ Regex 54/250                           [Copy] │c]
-┌ │ "(\w[                                         │─┐
-│[│ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ │ │
-│─│ ax"                                           │─│
+┌ │ "(\w[                                 [Clear] │─┐
+│[│ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|de         │ │
+│─│ rha|s:.+ax"                                   │─│
 │[│ ≡ 3-link colours                              │d│
 │[│ [x] ●─●─● r-r-r                               │d│
 │[│ [ ] ●─●─● g-g-g                               │c│
@@ -85,7 +85,7 @@ expression: screen
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
-│ │ [Clear] Enable 'Specific socket colours' to   │ │
+│ │ Enable 'Specific socket colours' to           │ │
 │ │ 6 conditions selected · wheel scrolls [Close] │ │
 │ ╰ Click a condition to toggle it · wheel scrolls╯ │
 │                                                   │

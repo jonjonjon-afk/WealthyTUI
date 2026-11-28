@@ -2744,17 +2744,28 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::Poe1Clear => {
             commit_poe1_number(state);
-            state.poe1_vendor_builder.reset();
-            state.poe1_gems_builder.reset();
-            state.poe1_map_builder.reset();
-            state.poe1_gems_search.clear();
-            state.poe1_maps_search.clear();
-            state.poe1_gems_search_focused = false;
-            state.poe1_maps_search_focused = false;
-            state.poe1_gems_scroll = 0;
-            state.poe1_maps_bad_scroll = 0;
-            state.poe1_maps_good_scroll = 0;
-            state.poe1_vendor_scroll = 0;
+            match state.regex_mode {
+                RegexMode::Poe1Vendor => {
+                    state.poe1_vendor_builder.reset();
+                    state.poe1_vendor_scroll = 0;
+                    state.poe1_number_focus = None;
+                    state.poe1_number_input.clear();
+                }
+                RegexMode::Poe1Gems => {
+                    state.poe1_gems_builder.reset();
+                    state.poe1_gems_search.clear();
+                    state.poe1_gems_search_focused = false;
+                    state.poe1_gems_scroll = 0;
+                }
+                RegexMode::Poe1MapMods => {
+                    state.poe1_map_builder.reset();
+                    state.poe1_maps_search.clear();
+                    state.poe1_maps_search_focused = false;
+                    state.poe1_maps_bad_scroll = 0;
+                    state.poe1_maps_good_scroll = 0;
+                }
+                _ => {}
+            }
         }
         Action::ToggleSavedRegex => {
             if state.saved_regex_open {
@@ -4475,7 +4486,7 @@ mod tests {
     }
 
     #[test]
-    fn poe1_clear_resets_all_three_pages() {
+    fn poe1_clear_resets_only_the_active_page() {
         let mut state = poe1_state();
         update(&mut state, Action::Poe1ToggleGem(1));
         update(&mut state, Action::Poe1ToggleGemsLevel);
@@ -4484,21 +4495,23 @@ mod tests {
             &mut state,
             Action::Poe1ToggleVendor(crate::poe1_vendor::Poe1VendorToggle::Rrr),
         );
+        state.regex_mode = RegexMode::Poe1Gems;
         update(&mut state, Action::Poe1Clear);
-        assert_eq!(
-            state.poe1_vendor_builder,
-            crate::poe1_vendor::Poe1VendorBuilder::default()
-        );
         assert_eq!(
             state.poe1_gems_builder,
             crate::poe1_gems::Poe1GemsBuilder::default()
         );
-        assert_eq!(
-            state.poe1_map_builder,
-            crate::poe1_maps::Poe1MapBuilder::default()
-        );
         assert!(state.poe1_gems_search.is_empty());
-        assert!(state.poe1_maps_search.is_empty());
+        assert!(
+            state
+                .poe1_vendor_builder
+                .is_set(crate::poe1_vendor::Poe1VendorToggle::Rrr),
+            "vendor page must be untouched"
+        );
+        assert!(
+            state.poe1_map_builder.is_bad(1),
+            "map page must be untouched"
+        );
     }
     #[test]
     fn gem_tokens_without_icons_are_hidden() {

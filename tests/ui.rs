@@ -2207,6 +2207,32 @@ fn vendor_builder_snapshots() {
 }
 
 #[test]
+fn every_regex_page_shows_clear_under_copy() {
+    for state in [
+        tablets_state(),
+        waystones_state(),
+        vendor_state(),
+        poe1_vendor_state(),
+        poe1_gems_state(),
+        poe1_maps_state(),
+    ] {
+        let (screen, hits) = render(&state, 110, 100);
+        assert!(screen.contains("[Clear]"), "Clear missing: {screen}");
+        assert!(
+            hits.iter().any(|(_, action)| matches!(
+                action,
+                Action::TabletClear
+                    | Action::WaystoneClear
+                    | Action::VendorClear
+                    | Action::Poe1Clear
+            )),
+            "Clear action missing for {:?}",
+            state.regex_mode
+        );
+    }
+}
+
+#[test]
 fn regex_footer_shows_the_copy_confirmation() {
     let mut state = tablets_state();
     let length = state

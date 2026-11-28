@@ -7,11 +7,11 @@ expression: screen
 │ ╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────╮ │
 │5│  Tablets   Waystones  [Vendor] [Saved]                                                       │ │
 │S│ Regex 111/250                                                                         [Copy] │ │
-│5│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s:     │ │
-│ │ (am|ri)" "y: \+|s: ri"                                                                       │ │
+│5│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" [Clear] │ │
+│ │ "s: (am|ri)" "y: \+|s: ri"                                                                   │ │
 │ │                                                                                              │ │
 │ │ Group [1]  2  [+ Add] [- Rm]                                                                 │ │
-│ │ Within  OR  [AND]                                                                    [Clear] │ │
+│ │ Within  OR  [AND]                                                                            │ │
 │ │ iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                    │ │
 │5│ [Search: … ]                                                                                 │ │
 │ │  Conditions                                                                                  │ │

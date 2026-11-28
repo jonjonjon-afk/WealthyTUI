@@ -7,7 +7,7 @@ expression: screen
 │ ╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────╮ │
 │1│ [Vendor]  Gems   Map mods  [Saved]                                                           │ │
 │S│ Regex 54/250                                                                          [Copy] │ │
-│1│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                       │ │
+│1│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                               [Clear] │ │
 │ │                                                                                              │ │
 │ │                                                                                              │ │
 │ │ ≡ 3-link colours               ≡ Any coloured links           Weapon bases                   │ │
@@ -57,7 +57,7 @@ expression: screen
 │ │                                                                                              │ │
 │ │                                                                                              │ │
 │ │                                                                                              │ │
-│ │ [Clear] Enable 'Specific socket colours' to set r/g/b counts                                 │ │
+│ │ Enable 'Specific socket colours' to set r/g/b counts                                         │ │
 │ │ 6 conditions selected · wheel scrolls the columns                                    [Close] │ │
 │ ╰ Click a condition to toggle it · wheel scrolls the columns ──────────────────────────────────╯ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘

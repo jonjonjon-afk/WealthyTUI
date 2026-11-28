@@ -22,12 +22,12 @@ expression: screen
 └─────╭ Tablets · 0.5.5.10 ────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
 ▸All  │ [Tablets]  Waystones   Vendor  [Saved]                                                                   [Refresh] │      
  Essen│ Regex 52/250                                                                                                [Copy] │      
-[Tabs]│ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                               │PoE2] 
+[Tabs]│ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                       [Clear] │PoE2] 
 [ / Se│                                                                                                                    │ Sync]
 ┌ Item│                                                                                                                    │─────┐
 │[x]  │ Rarity [Rare]  Magic   Normal                                                                                      │l▼   │
 │─────│ Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                                              │─────│
-│[x]  │ Uses [-]  10 [+]  Match [Any]  All   R10                                                                   [Clear] │10.4d│
+│[x]  │ Uses [-]  10 [+]  Match [Any]  All   R10                                                                           │10.4d│
 │[x]  │                                                                                                                    │   7d│
 │[x]  │ [Search: … ]                                                                                                       │ 4.4d│
 │[x]  │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                                  │ 3.5d│

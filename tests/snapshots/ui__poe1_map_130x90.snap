@@ -22,7 +22,7 @@ expression: screen
 └─────╭ Map mods · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
 ▸All  │  Vendor   Gems  [Map mods] [Saved]                                                                       [Refresh] │      
  Delir│ Regex 79/250                                                                                                [Copy] │      
-[Tabs]│ "!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                                    │PoE2  
+[Tabs]│ "!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                            [Clear] │PoE2  
 [ / Se│                                                                                                                    │ Sync]
 ┌ Item│                                                                                                                    │─────┐
 │[x]  │ Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ ]                                                                 │l▼   │
