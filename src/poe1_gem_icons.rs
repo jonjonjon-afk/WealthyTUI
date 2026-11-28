@@ -1,7 +1,8 @@
-//! Gem name → poedb icon URL lookup.
+//! Gem name → official PoE CDN icon URL lookup.
 //!
-//! The map is generated from the public poedb Skill Gems and Support Gems pages. Images are fetched
-//! and cached by `icons::IconRuntime`; this module only holds the URLs.
+//! The name → art-path map is generated from the public poedb Skill Gems and Support Gems pages,
+//! then pointed at `web.poecdn.com`. Images are fetched and cached by `icons::IconRuntime`; this
+//! module only holds the URLs.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -14,7 +15,7 @@ fn icons() -> &'static HashMap<String, String> {
     })
 }
 
-/// Icon URL for a gem's display name, if poedb has one.
+/// Official CDN icon URL for a gem's display name, if the mapping has one.
 pub fn icon_url(name: &str) -> Option<&'static str> {
     icons().get(name).map(String::as_str)
 }
