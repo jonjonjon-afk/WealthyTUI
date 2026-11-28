@@ -26,6 +26,7 @@ pub mod private_file;
 pub mod providers;
 pub mod store;
 pub mod sync;
+pub mod tablets;
 pub mod tabs;
 pub mod terminal;
 pub mod text;

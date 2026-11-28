@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Drive the PoE 2 tablet regex builder in a running tmux session.
+
+Used by `make e2e` against the bundled synthetic catalog (no network). Saves captures under
+`docs/evidence/`.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import time
+
+SESSION = sys.argv[1] if len(sys.argv) > 1 else "stash-e2e-tablets"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "docs/evidence"
+PREFIX = "M28-tablets-e2e"
+
+
+def tmux(*args: str) -> str:
+    return subprocess.check_output(["tmux", *args], text=True)
+
+
+def capture() -> list[str]:
+    return tmux("capture-pane", "-p", "-t", SESSION).splitlines()
+
+
+def send(sequence: str) -> None:
+    subprocess.run(["tmux", "send-keys", "-l", "-t", SESSION, sequence], check=True)
+
+
+def press(key: str) -> None:
+    subprocess.run(["tmux", "send-keys", "-t", SESSION, key], check=True)
+    time.sleep(0.25)
+
+
+def click(x: int, y: int) -> None:
+    send(f"\x1b[<0;{x + 1};{y + 1}M")
+    time.sleep(0.05)
+    send(f"\x1b[<0;{x + 1};{y + 1}m")
+    time.sleep(0.4)
+
+
+def find_line(lines: list[str], text: str) -> tuple[int, str]:
+    for index, line in enumerate(lines):
+        if text in line:
+            return index, line
+    raise AssertionError(f"{text!r} not found in capture:\n" + "\n".join(lines))
+
+
+def save(name: str, lines: list[str]) -> None:
+    path = f"{OUT}/{PREFIX}-{name}.txt"
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+    print(f"M28 capture: {path}")
+
+
+def wait_for(text: str, timeout: float = 10.0) -> list[str]:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        lines = capture()
+        if any(text in line for line in lines):
+            return lines
+        time.sleep(0.2)
+    raise AssertionError(f"timed out waiting for {text!r}")
+
+
+def main() -> int:
+    initial = wait_for("Wealth")
+    assert any("[Tablets]" in line for line in initial), "Tablets button missing"
+
+    y, line = find_line(initial, "[Tablets]")
+    click(line.index("[Tablets]") + 2, y)
+    opened = wait_for("Tablet regex")
+    assert any("10 mods" in line for line in opened), "synthetic catalog not listed"
+    save("open", opened)
+    print("M28 open: ok")
+
+    y, line = find_line(opened, "Rarity")
+    click(line.index("Rare") + 1, y)
+    rare = capture()
+    assert '"y: r"' in "\n".join(rare), "rarity filter missing from the regex"
+    save("rare", rare)
+    print("M28 rarity: ok")
+
+    y, line = find_line(rare, "Monster Rarity")
+    click(line.index("Monster Rarity") + 2, y)
+    selected = capture()
+    assert '"rity$"' in "\n".join(selected), "modifier fragment missing from the regex"
+    assert any("1 selected" in line for line in selected), "selection counter missing"
+    save("selected", selected)
+    print("M28 modifier: ok")
+
+    y, line = find_line(selected, "[Copy]")
+    click(line.index("[Copy]") + 2, y)
+    copied = capture()
+    assert any("Copied tablet regex" in line for line in copied), "copy status missing"
+    save("copied", copied)
+    print("M28 copy: ok")
+
+    y, line = find_line(copied, "[Search")
+    click(line.index("[Search") + 2, y)
+    send("ritual")
+    time.sleep(0.3)
+    filtered = capture()
+    assert any("1 mods" in line or "1 mod" in line for line in filtered), "search count missing"
+    assert not any("Monster Rarity" in line for line in filtered), "search did not filter"
+    save("search", filtered)
+    print("M28 search: ok")
+
+    press("Escape")  # blur the search field
+    press("Escape")  # close the builder
+    closed = wait_for("Items")
+    assert not any("Tablet regex" in line for line in closed), "popup did not close"
+    save("closed", closed)
+    print("M28 close: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except AssertionError as error:
+        print(f"M28 e2e failed: {error}", file=sys.stderr)
+        raise SystemExit(1)

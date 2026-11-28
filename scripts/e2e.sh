@@ -111,6 +111,17 @@ if command -v tmux >/dev/null 2>&1; then
     fi
     tmux kill-session -t stash-e2e-history 2>/dev/null || true
 
+    # M28: the PoE 2 tablet regex builder against the bundled synthetic catalog.
+    tmux kill-session -t stash-e2e-tablets 2>/dev/null || true
+    tmux new-session -d -s stash-e2e-tablets -x 110 -y 100 \
+        "exec $PWD/target/debug/wealthytui --no-icons --source mock --game poe2 --db $PWD/target/e2e/tmux-tablets.sqlite3 --demo-history 30d"
+    tmux set-option -t stash-e2e-tablets status off
+    if ! python3 scripts/tmux_tablets.py stash-e2e-tablets docs/evidence; then
+        tmux kill-session -t stash-e2e-tablets 2>/dev/null || true
+        exit 1
+    fi
+    tmux kill-session -t stash-e2e-tablets 2>/dev/null || true
+
     # M5: every injected fault shows a readable error while keeping the last good data.
     if ! python3 scripts/tmux_faults.py docs/evidence "$PWD/target/debug/wealthytui"; then
         exit 1

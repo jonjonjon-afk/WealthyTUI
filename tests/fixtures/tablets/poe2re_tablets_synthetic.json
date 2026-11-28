@@ -1,0 +1,76 @@
+{
+  "note": "Synthetic fixture for wealthytui tests. The shape follows data.poe.re but the ids, modifiers and regexes are fabricated and are not poe.re data.",
+  "tokens": [
+    {
+      "id": -2044629037,
+      "regex": "rity$",
+      "rawText": "Map has (15-20)% increased Monster Rarity",
+      "generalizedText": "^map has #% increased monster rarity$",
+      "options": {"prefix": true, "tags": ["default"]}
+    },
+    {
+      "id": -2026817376,
+      "regex": "cs",
+      "rawText": "Expeditions contain (1-2) Vaal Relics in Map",
+      "generalizedText": "^expeditions contain # vaal relics in map$",
+      "options": {"prefix": false, "tags": ["expedition"]}
+    },
+    {
+      "id": -2005637209,
+      "regex": "l fa",
+      "rawText": "Ritual Favours in Map have (35-70)% increased chance to be Omens",
+      "generalizedText": "^ritual favours in map have #% increased chance to be omens$",
+      "options": {"prefix": false, "tags": ["ritual"]}
+    },
+    {
+      "id": -1784287093,
+      "regex": "^breache",
+      "rawText": "Breaches in Map have (5-15)% increased Pack Size",
+      "generalizedText": "^breaches in map have #% increased pack size$",
+      "options": {"prefix": false, "tags": ["breach"]}
+    },
+    {
+      "id": -1617113142,
+      "regex": "n additional a",
+      "rawText": "Map contains an additional Abyss",
+      "generalizedText": "^map contains an additional abyss$",
+      "options": {"prefix": false, "tags": ["abyss"]}
+    },
+    {
+      "id": -1500000001,
+      "regex": "ier$",
+      "rawText": "Map Bosses grant (10-20)% increased Experience",
+      "generalizedText": "^map bosses grant #% increased experience$",
+      "options": {"prefix": false, "tags": ["map_boss"]}
+    },
+    {
+      "id": -1500000002,
+      "regex": "ns s",
+      "rawText": "(25-50)% increased chance Vaal Beacons summon additional Monsters in Map",
+      "generalizedText": "^#% increased chance vaal beacons summon additional monsters in map$",
+      "options": {"prefix": false, "tags": ["incursion"]}
+    },
+    {
+      "id": -1500000003,
+      "regex": "liri",
+      "rawText": "Delirium Fog in Map lasts (5-10) additional seconds before dissipating",
+      "generalizedText": "^delirium fog in map lasts # additional seconds before dissipating$",
+      "options": {"prefix": false, "tags": ["delirium"]}
+    },
+    {
+      "id": -1500000004,
+      "regex": "sed m",
+      "rawText": "Map has (20-30)% increased Monster Effectiveness",
+      "generalizedText": "^map has #% increased monster effectiveness$",
+      "options": {"prefix": true, "tags": ["default", "map_boss"]}
+    },
+    {
+      "id": -1500000005,
+      "regex": "xped",
+      "rawText": "Expeditions have (10-20)% Surpassing chance to contain an additional Verisium Remnant",
+      "generalizedText": "^expeditions have #% surpassing chance to contain an additional verisium remnant$",
+      "options": {"prefix": false, "tags": ["expedition"]}
+    }
+  ],
+  "optimizationTable": {}
+}

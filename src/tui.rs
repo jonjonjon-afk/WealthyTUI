@@ -43,6 +43,22 @@ impl HistoryHandle {
     }
 }
 
+type TabletResult = Result<crate::providers::tablets::TabletLoad, crate::providers::ProviderError>;
+
+struct TabletHandle {
+    receiver: std::sync::mpsc::Receiver<TabletResult>,
+}
+
+impl TabletHandle {
+    fn try_recv(&self) -> Option<TabletResult> {
+        match self.receiver.try_recv() {
+            Ok(result) => Some(result),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+            | Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        }
+    }
+}
+
 fn tracker_channel() -> (
     std::sync::mpsc::Sender<TrackerResult>,
     std::sync::mpsc::Receiver<TrackerResult>,
@@ -251,6 +267,7 @@ pub fn run(
     let mut config = config;
     let mut handle: Option<SyncHandle> = None;
     let mut history_handle: Option<HistoryHandle> = None;
+    let mut tablet_handle: Option<TabletHandle> = None;
     let (tracker_tx, tracker_rx) = tracker_channel();
     let mut pending_refresh_league: Option<String> = None;
     loop {
@@ -473,6 +490,24 @@ pub fn run(
         if let Some(completed) = history_handle.as_ref().and_then(HistoryHandle::try_recv) {
             history_handle = None;
             state.apply_history_result(completed.generation, completed.result);
+        }
+
+        // One tablet-catalog request at a time. The provider caches aggressively, so opening the
+        // popup again after a success does not hit the network.
+        if tablet_handle.is_none() && state.tablet_pending_load {
+            state.tablet_pending_load = false;
+            let source = config.source;
+            let (sender, receiver) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let result = crate::providers::tablets::for_source(source)
+                    .and_then(|source| source.load(crate::SystemClock.now()));
+                let _ = sender.send(result);
+            });
+            tablet_handle = Some(TabletHandle { receiver });
+        }
+        if let Some(result) = tablet_handle.as_ref().and_then(TabletHandle::try_recv) {
+            tablet_handle = None;
+            state.apply_tablet_result(result);
         }
 
         if state.pending_sync && handle.is_none() {

@@ -9,10 +9,12 @@ pub mod ggg;
 pub mod mock;
 pub mod poeninja;
 pub mod ratelimit;
+pub mod tablets;
 
 pub use fixture::Poe1FixtureProvider;
 pub use ggg::{GggConfig, GggProvider};
 pub use mock::MockProvider;
+pub use tablets::{LiveTabletSource, SyntheticTabletSource, TabletLoad, TabletSource};
 
 use crate::clock::Clock;
 use crate::model::{Game, PriceData, StashData};

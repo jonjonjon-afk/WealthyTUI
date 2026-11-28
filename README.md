@@ -22,6 +22,7 @@ SQLite, so your progress stays on your machine.
 - **Loot breakdown** — category tiles with images (or coloured glyphs), hover labels and a divines/percentage toggle.
 - **Sortable item table** — search, filter, exclude rows, copy item names and see tab colours.
 - **Price-history popup** — right-click an item for its poe.ninja daily price chart and volume bars.
+- **PoE 2 tablet regex builder** — build the same tablet search regex as poe2.re (rarity, type, uses, affixes and roll values), with the data cached for 24 hours. No trade or price clutter.
 - **Local history** — every sync is stored in SQLite with the item quantities and prices at that time.
 - **Hourly progress** — quantity-based gains, so market moves do not look like farming.
 

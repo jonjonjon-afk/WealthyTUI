@@ -1,0 +1,94 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ──────────────────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D               ││[Divines]  Percentage                                               │
+│56.4d  0.024d/h  ·  all tabs                              ││╭────╮       ╭────╮       ╭────╮       ╭────╮       ╭────╮          │
+│Stash synced 2 min ago · read 1 min ago                   │││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d  │ ◆  │ 5.3d     │
+│57.5d                                                     ││╰────╯       ╰────╯       ╰────╯       ╰────╯       ╰────╯          │
+│                                                          ││╭────╮       ╭────╮       ╭────╮       ╭────╮       ╭────╮          │
+│                                                    ⢀⣀⣤⣤⣶⣾│││ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c  │ ▭  │ 221c  │ ▣  │ 217c     │
+│                                             ⢀⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿││╰────╯       ╰────╯       ╰────╯       ╰────╯       ╰────╯          │
+│                                       ⣀⣠⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││╭────╮                                                              │
+│                                ⣀⣠⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│││ ⚔  │ 2.4c                                                         │
+│                         ⣀⣀⣤⣴⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││╰────╯                                                              │
+│                  ⢀⣀⣤⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│           ⢀⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      ⣠⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
+│      Jan 08                                        Jan 15││                                                                    │
+└──────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash     Delirium Stash          
+ Essence Stash                                                                                                                    
+[Tabs]  Snapshots                                                                                                    PoE1  [PoE2] 
+[ / Search… ] [Filters] [Threshold] [Track 0/10] [Tablets*]                                                               [⟳ Sync]
+┌ Item╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ─────────────────────────────────────────────────────────────────────────╮─────┐
+│[x]  │ Regex 52/250                                                                                                [Copy] │l▼   │
+│─────│ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                               │─────│
+│[x]  │                                                                                                                    │10.4d│
+│[x]  │ Rarity [Rare]  Magic   Normal                                                                                      │   7d│
+│[x]  │ Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                                              │ 4.4d│
+│[x]  │ Uses [-]  10 [+]  Match [Any]  All   R10                                                                   [Clear] │ 3.5d│
+│[x]  │                                                                                                                    │   3d│
+│[x]  │ [Search: … ]                                                                                                       │ 2.8d│
+│[x]  │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                                  │ 2.8d│
+│[x]  │    P Modifier                                                                                                      │ 2.7d│
+│[x]  │ [ ]   Incursion  #% increased chance Vaal Beacons summon additional Monsters in Map                                │ 2.1d│
+│[x]  │ [ ]   Breach     Breaches in Map have #% increased Pack Size                                                       │ 1.9d│
+│[x]  │ [ ]   Delirium   Delirium Fog in Map lasts # additional seconds before dissipating                                 │ 1.9d│
+│[x]  │ [ ]   Expedition Expeditions contain # Vaal Relics in Map                                                          │ 1.8d│
+│[x]  │ [ ]   Expedition Expeditions have #% Surpassing chance to contain an additional Verisium Remnant                   │ 1.8d│
+│[x]  │ [ ]   Map boss   Map Bosses grant #% increased Experience                                                          │ 1.4d│
+│[x]  │ [ ]   Abyss      Map contains an additional Abyss                                                                  │ 1.4d│
+│[x]  │ [ ] P General    Map has #% increased Monster Effectiveness                                                        │ 1.2d│
+│[x]  │ [x] P General    Map has #% increased Monster Rarity                                                       [ 15 ]  │ 1.2d│
+│[x]  │ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                                        │   1d│
+│[x]  │                                                                                                                    │ 357c│
+│[x]  │                                                                                                                    │ 242c│
+│[x]  │                                                                                                                    │ 221c│
+│[x]  │                                                                                                                    │ 201c│
+│[x]  │                                                                                                                    │ 163c│
+│[x]  │                                                                                                                    │ 140c│
+│[x]  │                                                                                                                    │ 139c│
+│[x]  │                                                                                                                    │  81c│
+│[x]  │                                                                                                                    │  16c│
+│[x]  │                                                                                                                    │ 2.4c│
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │ 10 mods · 1 selected                                                                                       [Close] │     │
+│     ╰ Click a modifier to include it · Esc closes ───────────────────────────────────────────────────────────────────────╯     │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+│                                                                                                                                │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sqlite3

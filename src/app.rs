@@ -268,6 +268,37 @@ pub enum Action {
     ToggleFilters,
     /// Open/close the tab tracker popup.
     ToggleTabTracker,
+    /// Open/close the PoE 2 tablet regex builder.
+    ToggleTablets,
+    TabletClose,
+    /// Retry a failed tablet-data load.
+    TabletRetry,
+    TabletFocusSearch,
+    TabletBlurSearch,
+    TabletSearchInput(char),
+    TabletSearchBackspace,
+    /// Filter the list by a data tag; `None` shows every tag.
+    TabletSetTag(Option<String>),
+    TabletToggleRarity(crate::tablets::TabletRarity),
+    TabletToggleType(crate::tablets::TabletType),
+    TabletToggleAffix(i64),
+    TabletSetMatchAll(bool),
+    TabletToggleRound10,
+    /// Move the minimum-uses stepper (`-1` down, `+1` up); `None` means off.
+    TabletUsesStep(i32),
+    /// Focus an affix's roll-value input.
+    TabletFocusValue(i64),
+    TabletValueInput(char),
+    TabletValueBackspace,
+    TabletValueCommit,
+    TabletValueCancel,
+    TabletClear,
+    TabletCopy,
+    /// Mouse wheel over the tablet list.
+    TabletScrollTarget,
+    TabletScroll(i32),
+    /// Absorbs clicks on the popup surface so they do not close it.
+    TabletNoop,
     /// Move the tab tracker cursor or scroll it.
     TrackerMove(i32),
     TrackerToggleCursor,
@@ -339,6 +370,8 @@ pub struct PendingSuspicion {
 
 /// Rows the tracker list shows at once (the popup scrolls beyond this).
 pub const TRACKER_VISIBLE_ROWS: usize = 12;
+/// Tablet rows the popup scrolls by (the renderer clamps to its real height).
+pub const TABLET_VISIBLE_ROWS: usize = 18;
 /// Leagues the picker shows at once (the popup scrolls beyond this).
 pub const LEAGUE_PICKER_VISIBLE_ROWS: usize = 12;
 /// Status text when the user tries to track an eleventh tab.
@@ -357,6 +390,21 @@ pub struct AppState {
     pub history_cache: BTreeMap<String, (Timestamp, crate::history::PriceHistory)>,
     /// Strictly increasing, so a late worker reply cannot replace a newer popup.
     pub history_generation: u64,
+    /// The PoE 2 tablet builder popup and its cached catalog.
+    pub tablets_open: bool,
+    pub tablet_catalog: Option<crate::tablets::TabletCatalog>,
+    pub tablet_builder: crate::tablets::TabletBuilder,
+    pub tablet_loading: bool,
+    pub tablet_error: Option<String>,
+    pub tablet_stale: bool,
+    /// Set by the UI; the I/O loop performs the load and clears it.
+    pub tablet_pending_load: bool,
+    pub tablet_search: String,
+    pub tablet_search_focused: bool,
+    pub tablet_tag: Option<String>,
+    pub tablet_scroll: usize,
+    pub tablet_value_focus: Option<i64>,
+    pub tablet_value_input: String,
     pub summaries: Vec<RangeSummary>,
     pub tab_summaries: BTreeMap<String, Vec<RangeSummary>>,
     pub chart_mode: ChartMode,
@@ -466,6 +514,19 @@ impl AppState {
             pending_history: None,
             history_cache: BTreeMap::new(),
             history_generation: 0,
+            tablets_open: false,
+            tablet_catalog: None,
+            tablet_builder: crate::tablets::TabletBuilder::default(),
+            tablet_loading: false,
+            tablet_error: None,
+            tablet_stale: false,
+            tablet_pending_load: false,
+            tablet_search: String::new(),
+            tablet_search_focused: false,
+            tablet_tag: None,
+            tablet_scroll: 0,
+            tablet_value_focus: None,
+            tablet_value_input: String::new(),
             summaries,
             tab_summaries,
             chart_mode: ChartMode::Total,
@@ -690,6 +751,32 @@ impl AppState {
 
     pub fn tabs(&self) -> &[StashTab] {
         self.view_tabs()
+    }
+
+    /// Tablet rows after the search and tag filter, sorted by display text.
+    pub fn visible_tablet_tokens(&self) -> Vec<&crate::tablets::TabletToken> {
+        match &self.tablet_catalog {
+            Some(catalog) => catalog.visible(&self.tablet_search, self.tablet_tag.as_deref()),
+            None => Vec::new(),
+        }
+    }
+
+    /// Apply a finished tablet-data load. This is called from the I/O loop only.
+    pub fn apply_tablet_result(
+        &mut self,
+        result: Result<crate::providers::tablets::TabletLoad, crate::providers::ProviderError>,
+    ) {
+        self.tablet_loading = false;
+        match result {
+            Ok(load) => {
+                self.tablet_catalog = Some(load.catalog);
+                self.tablet_stale = load.stale;
+                self.tablet_error = None;
+            }
+            Err(error) => {
+                self.tablet_error = Some(format!("Could not load tablet data: {error}"));
+            }
+        }
     }
 
     pub fn categories(&self) -> Vec<String> {
@@ -954,6 +1041,30 @@ fn next_choice<T: Clone + PartialEq>(
 }
 
 /// Pure state transition. No I/O, no time reads.
+/// Commit the inline roll-value editor, if one is open.
+fn commit_tablet_value(state: &mut AppState) {
+    let Some(id) = state.tablet_value_focus.take() else {
+        return;
+    };
+    let input = state.tablet_value_input.trim().to_owned();
+    state.tablet_value_input.clear();
+    if input.is_empty() {
+        if let Some(selection) = state.tablet_builder.selection_mut(id) {
+            selection.value = None;
+        }
+        return;
+    }
+    match input.parse::<u32>() {
+        Ok(value) if value <= 999 => {
+            if let Some(selection) = state.tablet_builder.selection_mut(id) {
+                selection.value = Some(value);
+            }
+        }
+        Ok(_) => state.set_message("Tablet roll values must be 0-999", state.now),
+        Err(_) => state.set_message("Tablet roll values must be numbers", state.now),
+    }
+}
+
 pub fn update(state: &mut AppState, action: Action) {
     match action {
         Action::Quit | Action::ScrollTarget => {}
@@ -1203,6 +1314,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.settings_open = false;
                 state.tracker_open = false;
                 state.league_picker_open = false;
+                state.tablets_open = false;
                 state.filters.min_input = if state.filters.min_total_chaos > 0.0 {
                     format!("{}", state.filters.min_total_chaos)
                 } else {
@@ -1219,6 +1331,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 if state.tracker_open {
                     state.filters_open = false;
                     state.settings_open = false;
+                    state.tablets_open = false;
                     state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
                     // A tracker built from a synced snapshot only knows the tracked tabs. Fetch
                     // the league's full list when this session has not read it yet; after a fetch
@@ -1231,6 +1344,163 @@ pub fn update(state: &mut AppState, action: Action) {
                 }
             }
         }
+        Action::ToggleTablets => {
+            if state.tablets_open {
+                commit_tablet_value(state);
+                state.tablets_open = false;
+                state.tablet_value_focus = None;
+                state.tablet_value_input.clear();
+            } else {
+                state.tablets_open = true;
+                state.search_focused = false;
+                state.filters_open = false;
+                state.settings_open = false;
+                state.tracker_open = false;
+                state.league_picker_open = false;
+                if state.tablet_catalog.is_none() && !state.tablet_loading {
+                    state.tablet_pending_load = true;
+                    state.tablet_loading = true;
+                    state.tablet_error = None;
+                    state.set_message("Loading tablet data from poe2.re…", state.now);
+                }
+            }
+        }
+        Action::TabletClose => {
+            commit_tablet_value(state);
+            state.tablets_open = false;
+            state.tablet_value_focus = None;
+            state.tablet_value_input.clear();
+        }
+        Action::TabletRetry => {
+            if state.tablet_loading {
+                return;
+            }
+            state.tablet_error = None;
+            state.tablet_pending_load = true;
+            state.tablet_loading = true;
+            state.set_message("Loading tablet data from poe2.re…", state.now);
+        }
+        Action::TabletFocusSearch => {
+            commit_tablet_value(state);
+            state.tablet_search_focused = true;
+        }
+        Action::TabletBlurSearch => state.tablet_search_focused = false,
+        Action::TabletSearchInput(character) => {
+            state.tablet_search.push(character);
+            state.tablet_scroll = 0;
+        }
+        Action::TabletSearchBackspace => {
+            state.tablet_search.pop();
+            state.tablet_scroll = 0;
+        }
+        Action::TabletSetTag(tag) => {
+            state.tablet_tag = tag;
+            state.tablet_scroll = 0;
+        }
+        Action::TabletToggleRarity(rarity) => state.tablet_builder.rarities.toggle(rarity),
+        Action::TabletToggleType(kind) => state.tablet_builder.types.toggle(kind),
+        Action::TabletToggleAffix(id) => {
+            commit_tablet_value(state);
+            state.tablet_builder.toggle_affix(id);
+            if !state.tablet_builder.is_selected(id) && state.tablet_value_focus == Some(id) {
+                state.tablet_value_focus = None;
+                state.tablet_value_input.clear();
+            }
+        }
+        Action::TabletSetMatchAll(all) => state.tablet_builder.match_all = all,
+        Action::TabletToggleRound10 => state.tablet_builder.round10 = !state.tablet_builder.round10,
+        Action::TabletUsesStep(delta) => {
+            state.tablet_builder.min_uses = match (state.tablet_builder.min_uses, delta.signum()) {
+                (None, 1) => Some(1),
+                (None, _) => Some(18),
+                (Some(1), -1) => None,
+                (Some(18), 1) => None,
+                (Some(value), 1) => Some((value + 1).min(18)),
+                (Some(value), -1) => Some(value.saturating_sub(1).max(1)),
+                (Some(value), _) => Some(value),
+            };
+        }
+        Action::TabletFocusValue(id) => {
+            commit_tablet_value(state);
+            let has_range = state
+                .tablet_catalog
+                .as_ref()
+                .and_then(|catalog| catalog.token(id))
+                .is_some_and(|token| !token.ranges.is_empty());
+            if has_range && state.tablet_builder.is_selected(id) {
+                state.tablet_search_focused = false;
+                state.tablet_value_input = state
+                    .tablet_builder
+                    .selection_mut(id)
+                    .and_then(|selection| selection.value)
+                    .map(|value| value.to_string())
+                    .unwrap_or_default();
+                state.tablet_value_focus = Some(id);
+            }
+        }
+        Action::TabletValueInput(character) => {
+            if state.tablet_value_focus.is_some()
+                && character.is_ascii_digit()
+                && state.tablet_value_input.len() < 3
+            {
+                state.tablet_value_input.push(character);
+            }
+        }
+        Action::TabletValueBackspace => {
+            if state.tablet_value_focus.is_some() {
+                state.tablet_value_input.pop();
+            }
+        }
+        Action::TabletValueCommit => commit_tablet_value(state),
+        Action::TabletValueCancel => {
+            state.tablet_value_focus = None;
+            state.tablet_value_input.clear();
+        }
+        Action::TabletClear => {
+            commit_tablet_value(state);
+            state.tablet_builder.reset();
+            state.tablet_search.clear();
+            state.tablet_search_focused = false;
+            state.tablet_tag = None;
+            state.tablet_scroll = 0;
+        }
+        Action::TabletCopy => {
+            commit_tablet_value(state);
+            if let Some(catalog) = &state.tablet_catalog {
+                let regex = state.tablet_builder.build_regex(catalog);
+                if regex.is_empty() {
+                    state.set_message(
+                        "Choose at least one tablet filter or modifier first",
+                        state.now,
+                    );
+                } else {
+                    let length = regex.chars().count();
+                    state.pending_clipboard = Some(regex);
+                    if length > crate::tablets::MAX_REGEX_LEN {
+                        state.set_message(
+                            format!(
+                                "Copied {length} chars — over the {} limit",
+                                crate::tablets::MAX_REGEX_LEN
+                            ),
+                            state.now,
+                        );
+                    } else {
+                        state.set_message(
+                            format!("Copied tablet regex ({length} chars)"),
+                            state.now,
+                        );
+                    }
+                }
+            }
+        }
+        Action::TabletScrollTarget => {}
+        Action::TabletScroll(delta) => {
+            let rows = state.visible_tablet_tokens().len();
+            let max = rows.saturating_sub(TABLET_VISIBLE_ROWS);
+            state.tablet_scroll =
+                (state.tablet_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
+        Action::TabletNoop => {}
         Action::TrackerMove(delta) => {
             state.tracker.move_cursor(delta);
             // The popup clamps to its real list height when it draws; this keeps the cursor sane
@@ -1337,6 +1607,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.filters_open = false;
                 state.tracker_open = false;
                 state.league_picker_open = false;
+                state.tablets_open = false;
                 state.settings_input = state
                     .price_threshold
                     .map(|value| format!("{value}"))
@@ -2167,5 +2438,148 @@ mod tests {
                 .iter()
                 .all(|item| state.is_excluded(&item.name, &item.tab))
         );
+    }
+
+    fn tablet_catalog() -> crate::tablets::TabletCatalog {
+        crate::tablets::TabletCatalog::from_json(
+            "0.5.5.10",
+            "cd8569b",
+            include_str!("../tests/fixtures/tablets/poe2re_tablets_synthetic.json"),
+        )
+        .unwrap()
+    }
+
+    fn tablet_state() -> AppState {
+        let mut state = state();
+        state.game = Game::Poe2;
+        state.tablet_catalog = Some(tablet_catalog());
+        state
+    }
+
+    #[test]
+    fn opening_the_tablet_builder_starts_one_load_and_closes_other_popups() {
+        let mut state = state();
+        state.filters_open = true;
+        update(&mut state, Action::ToggleTablets);
+        assert!(state.tablets_open);
+        assert!(!state.filters_open);
+        assert!(state.tablet_pending_load);
+        assert!(state.tablet_loading);
+        update(&mut state, Action::ToggleTablets);
+        assert!(!state.tablets_open);
+    }
+
+    #[test]
+    fn tablet_controls_build_the_expected_regex() {
+        let mut state = tablet_state();
+        update(
+            &mut state,
+            Action::TabletToggleRarity(crate::tablets::TabletRarity::Rare),
+        );
+        update(
+            &mut state,
+            Action::TabletToggleType(crate::tablets::TabletType::Ritual),
+        );
+        update(&mut state, Action::TabletUsesStep(1)); // off -> 1
+        for _ in 0..8 {
+            update(&mut state, Action::TabletUsesStep(1)); // -> 9
+        }
+        update(&mut state, Action::TabletUsesStep(1)); // -> 10
+        update(&mut state, Action::TabletToggleAffix(-2044629037));
+        let regex = state
+            .tablet_builder
+            .build_regex(state.tablet_catalog.as_ref().unwrap());
+        assert_eq!(regex, "\"y: r\" \"(tual)\" \"(1[0-8]) us\" \"rity$\"");
+        update(&mut state, Action::TabletSetMatchAll(true));
+        update(&mut state, Action::TabletClear);
+        assert!(state.tablet_builder == crate::tablets::TabletBuilder::default());
+        assert!(state.tablet_search.is_empty());
+        assert!(state.tablet_tag.is_none());
+    }
+
+    #[test]
+    fn tablet_search_and_tag_filter_narrow_the_list() {
+        let mut state = tablet_state();
+        assert_eq!(state.visible_tablet_tokens().len(), 10);
+        update(&mut state, Action::TabletSearchInput('r'));
+        update(&mut state, Action::TabletSearchInput('i'));
+        update(&mut state, Action::TabletSearchInput('t'));
+        update(&mut state, Action::TabletSearchInput('u'));
+        update(&mut state, Action::TabletSearchInput('a'));
+        update(&mut state, Action::TabletSearchInput('l'));
+        assert_eq!(state.visible_tablet_tokens().len(), 1);
+        update(&mut state, Action::TabletSearchBackspace);
+        update(&mut state, Action::TabletBlurSearch);
+        while !state.tablet_search.is_empty() {
+            update(&mut state, Action::TabletSearchBackspace);
+        }
+        update(&mut state, Action::TabletSetTag(Some("abyss".to_owned())));
+        assert_eq!(state.visible_tablet_tokens().len(), 1);
+        update(&mut state, Action::TabletSetTag(None));
+        assert_eq!(state.visible_tablet_tokens().len(), 10);
+    }
+
+    #[test]
+    fn tablet_value_editor_commits_and_clears() {
+        let mut state = tablet_state();
+        update(&mut state, Action::TabletToggleAffix(-2044629037));
+        update(&mut state, Action::TabletFocusValue(-2044629037));
+        assert_eq!(state.tablet_value_focus, Some(-2044629037));
+        update(&mut state, Action::TabletValueInput('1'));
+        update(&mut state, Action::TabletValueInput('5'));
+        update(&mut state, Action::TabletValueCommit);
+        assert_eq!(state.tablet_builder.value(-2044629037), Some(15));
+        assert!(state.tablet_value_focus.is_none());
+        let regex = state
+            .tablet_builder
+            .build_regex(state.tablet_catalog.as_ref().unwrap());
+        assert_eq!(regex, "\"(1[5-9]|20)\\(.*rity$\"");
+
+        update(&mut state, Action::TabletFocusValue(-2044629037));
+        update(&mut state, Action::TabletValueBackspace);
+        update(&mut state, Action::TabletValueBackspace);
+        update(&mut state, Action::TabletValueCommit);
+        assert_eq!(state.tablet_builder.value(-2044629037), None);
+    }
+
+    #[test]
+    fn tablet_copy_requests_the_clipboard_and_reports_the_length() {
+        let mut state = tablet_state();
+        update(&mut state, Action::TabletToggleAffix(-2044629037));
+        update(&mut state, Action::TabletCopy);
+        assert_eq!(state.pending_clipboard.as_deref(), Some("\"rity$\""));
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Copied tablet regex"))
+        );
+        update(&mut state, Action::TabletClear);
+        update(&mut state, Action::TabletCopy);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Choose at least one"))
+        );
+    }
+
+    #[test]
+    fn tablet_scroll_clamps_to_the_filtered_list() {
+        let mut state = tablet_state();
+        let mut catalog = tablet_catalog();
+        let base = catalog.tokens[0].clone();
+        catalog.tokens.clear();
+        for id in 0..40 {
+            let mut token = base.clone();
+            token.id = id;
+            token.name = format!("Modifier|{id:02}");
+            catalog.tokens.push(token);
+        }
+        state.tablet_catalog = Some(catalog);
+        update(&mut state, Action::TabletScroll(-3));
+        assert_eq!(state.tablet_scroll, 0);
+        update(&mut state, Action::TabletScroll(1000));
+        assert_eq!(state.tablet_scroll, 40 - super::TABLET_VISIBLE_ROWS);
     }
 }

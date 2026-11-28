@@ -2054,3 +2054,60 @@ fn hovering_the_history_chart_shows_a_tooltip_instead_of_static_labels() {
     wealthytui::input::handle_mouse(&mut state, moved_off, &hits);
     assert!(state.hovered_history.is_none());
 }
+
+fn tablets_state() -> AppState {
+    let mut state = state_for(Source::Mock);
+    let catalog = wealthytui::tablets::TabletCatalog::from_json(
+        "0.5.5.10",
+        "cd8569b",
+        include_str!("fixtures/tablets/poe2re_tablets_synthetic.json"),
+    )
+    .expect("tablet fixture");
+    state.tablet_catalog = Some(catalog);
+    state.tablets_open = true;
+    state
+        .tablet_builder
+        .rarities
+        .toggle(wealthytui::tablets::TabletRarity::Rare);
+    state
+        .tablet_builder
+        .types
+        .toggle(wealthytui::tablets::TabletType::Ritual);
+    state.tablet_builder.min_uses = Some(10);
+    state.tablet_builder.toggle_affix(-2044629037);
+    state
+        .tablet_builder
+        .selection_mut(-2044629037)
+        .unwrap()
+        .value = Some(15);
+    state
+}
+
+#[test]
+fn tablet_builder_snapshots() {
+    let state = tablets_state();
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("Tablet regex"),
+            "tablet popup missing at {width}x{height}: {screen}"
+        );
+        insta::assert_snapshot!(format!("tablets_{width}x{height}"), screen);
+    }
+}
+
+#[test]
+fn tablet_loading_and_error_states_render() {
+    let mut loading = state_for(Source::Mock);
+    loading.tablets_open = true;
+    let (screen, _) = render(&loading, 110, 100);
+    assert!(screen.contains("Loading tablet data"));
+    insta::assert_snapshot!("tablets_loading_110x100", screen);
+
+    let mut error = loading.clone();
+    error.tablet_error = Some("Could not load tablet data: poe2.re timed out".to_owned());
+    let (screen, _) = render(&error, 110, 100);
+    assert!(screen.contains("Could not load tablet data"));
+    assert!(screen.contains("[Retry]"));
+    insta::assert_snapshot!("tablets_error_110x100", screen);
+}
