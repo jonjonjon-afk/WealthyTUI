@@ -2470,3 +2470,78 @@ fn clicking_a_poe1_vendor_toggle_changes_it() {
     wealthytui::input::handle_mouse(&mut state, click, &hits);
     assert_eq!(state.poe1_vendor_builder.is_set(toggle), !before);
 }
+
+fn saved_regex_state() -> AppState {
+    let mut state = tablets_state();
+    state.saved_regex_open = true;
+    state.saved_regexes = vec![
+        wealthytui::store::SavedRegex {
+            id: 1,
+            game: Game::Poe2,
+            name: "Juiced maps".to_owned(),
+            regex: r#""y: r" "(tual)" "rity$""#.to_owned(),
+            created_at: 2,
+        },
+        wealthytui::store::SavedRegex {
+            id: 2,
+            game: Game::Poe2,
+            name: "Cheap vendor roll".to_owned(),
+            regex: r#""y: \+""#.to_owned(),
+            created_at: 1,
+        },
+    ];
+    state.saved_regex_cursor = 0;
+    state
+}
+
+#[test]
+fn saved_regex_popup_snapshot() {
+    let state = saved_regex_state();
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+        let (screen, _) = render(&state, width, height);
+        assert!(
+            screen.contains("Saved regexes · PoE 2"),
+            "saved popup missing at {width}x{height}: {screen}"
+        );
+        assert!(screen.contains("Juiced maps"));
+        assert!(screen.contains("[Save current]"), "{screen}");
+        insta::assert_snapshot!(format!("saved_regex_{width}x{height}"), screen);
+    }
+}
+
+#[test]
+fn saved_regex_button_opens_the_popup() {
+    let state = tablets_state();
+    let (_, hits) = render(&state, 110, 100);
+    let (rect, _) = hits
+        .iter()
+        .find_map(|(rect, action)| match action {
+            Action::ToggleSavedRegex => Some((*rect, ())),
+            _ => None,
+        })
+        .expect("Saved button");
+    let mut state = state;
+    let click = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: rect.x + 1,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, click, &hits);
+    assert!(state.saved_regex_open);
+    assert!(state.saved_regex_pending_load);
+}
+
+#[test]
+fn saved_regex_popup_renders_the_name_input() {
+    let mut state = saved_regex_state();
+    state.saved_regex_naming = true;
+    state.saved_regex_name_input = "Farm".to_owned();
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains("Name: [Farm]"), "{screen}");
+    assert!(screen.contains("[Save]"));
+    assert!(screen.contains("[Cancel]"));
+    insta::assert_snapshot!("saved_regex_naming_110x100", screen);
+}

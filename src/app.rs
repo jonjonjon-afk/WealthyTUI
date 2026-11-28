@@ -508,6 +508,23 @@ pub enum Action {
     Poe1VendorScrollTarget,
     Poe1VendorScroll(i32),
     Poe1Clear,
+    /// The named-regex list attached to the current game.
+    ToggleSavedRegex,
+    SavedRegexClose,
+    SavedRegexRetry,
+    SavedRegexBeginSave,
+    SavedRegexNameInput(char),
+    SavedRegexNameBackspace,
+    SavedRegexNameCommit,
+    SavedRegexNameCancel,
+    SavedRegexMove(i32),
+    SavedRegexSelect(usize),
+    SavedRegexDeleteCursor,
+    SavedRegexDeleteRow(i64),
+    SavedRegexCopyCursor,
+    SavedRegexCopyRow(i64),
+    SavedRegexScrollTarget,
+    SavedRegexScroll(i32),
     /// Absorbs clicks on the popup surface so they do not close it.
     RegexNoop,
     /// Move the tab tracker cursor or scroll it.
@@ -589,6 +606,8 @@ pub const WAYSTONE_VISIBLE_ROWS: usize = 14;
 pub const VENDOR_VISIBLE_ROWS: usize = 18;
 /// How long the regex popup footer shows its copy confirmation.
 pub const REGEX_COPY_FLASH_MS: i64 = 2_500;
+/// Saved-regex rows shown at once in the saved list popup.
+pub const SAVED_REGEX_VISIBLE_ROWS: usize = 8;
 /// Leagues the picker shows at once (the popup scrolls beyond this).
 pub const LEAGUE_PICKER_VISIBLE_ROWS: usize = 12;
 /// Status text when the user tries to track an eleventh tab.
@@ -637,6 +656,19 @@ pub struct AppState {
     pub vendor_total_lines: usize,
     /// Which regex mode the popup is showing.
     pub regex_mode: RegexMode,
+    /// Named regexes for the current game, and the save/delete state.
+    pub saved_regex_open: bool,
+    pub saved_regexes: Vec<crate::store::SavedRegex>,
+    pub saved_regex_loading: bool,
+    pub saved_regex_error: Option<String>,
+    pub saved_regex_cursor: usize,
+    pub saved_regex_scroll: usize,
+    pub saved_regex_naming: bool,
+    pub saved_regex_name_input: String,
+    pub saved_regex_draft: Option<String>,
+    pub saved_regex_pending_load: bool,
+    pub saved_regex_pending_save: Option<(String, String)>,
+    pub saved_regex_pending_delete: Option<i64>,
     /// The PoE 2 waystone builder and its cached catalog.
     pub waystone_builder: WaystoneBuilder,
     pub waystone_search: String,
@@ -805,6 +837,18 @@ impl AppState {
             vendor_list_rows: VENDOR_VISIBLE_ROWS,
             vendor_total_lines: 0,
             regex_mode: RegexMode::default_for_game(meta.game),
+            saved_regex_open: false,
+            saved_regexes: Vec::new(),
+            saved_regex_loading: false,
+            saved_regex_error: None,
+            saved_regex_cursor: 0,
+            saved_regex_scroll: 0,
+            saved_regex_naming: false,
+            saved_regex_name_input: String::new(),
+            saved_regex_draft: None,
+            saved_regex_pending_load: false,
+            saved_regex_pending_save: None,
+            saved_regex_pending_delete: None,
             waystone_builder: WaystoneBuilder::default(),
             waystone_search: String::new(),
             waystone_search_focused: false,
@@ -1133,6 +1177,30 @@ impl AppState {
         poe1_number_value(self, field)
     }
 
+    /// The regex for the page that is currently open, plus the label used in status messages.
+    pub fn current_regex(&self) -> Option<(String, &'static str)> {
+        match self.regex_mode {
+            RegexMode::Tablets => self
+                .tablet_catalog
+                .as_ref()
+                .map(|catalog| (self.tablet_builder.build_regex(catalog), "tablet")),
+            RegexMode::Waystones => self
+                .waystone_catalog
+                .as_ref()
+                .map(|catalog| (self.waystone_builder.build_regex(catalog), "waystone")),
+            RegexMode::Vendor => Some((self.vendor_builder.build_regex(), "vendor")),
+            RegexMode::Poe1Vendor => Some((self.poe1_vendor_builder.build_regex(), "vendor")),
+            RegexMode::Poe1Gems => self
+                .poe1_gems_catalog
+                .as_ref()
+                .map(|catalog| (self.poe1_gems_builder.build_regex(catalog), "gem")),
+            RegexMode::Poe1MapMods => self
+                .poe1_map_catalog
+                .as_ref()
+                .map(|catalog| (self.poe1_map_builder.build_regex(catalog), "map mod")),
+        }
+    }
+
     /// The number of characters to show in the footer copy confirmation, if it has not expired.
     pub fn regex_copy_flash(&self) -> Option<usize> {
         let until = self.regex_copy_until?;
@@ -1197,6 +1265,24 @@ impl AppState {
                 self.tablet_error = Some(format!("Could not load regex data: {error}"));
             }
         }
+    }
+
+    /// Apply a finished saved-regex list load.
+    pub fn apply_saved_regexes(
+        &mut self,
+        result: Result<Vec<crate::store::SavedRegex>, crate::store::StoreError>,
+    ) {
+        self.saved_regex_loading = false;
+        match result {
+            Ok(list) => {
+                self.saved_regexes = list;
+                self.saved_regex_error = None;
+            }
+            Err(error) => {
+                self.saved_regex_error = Some(format!("Could not load saved regexes: {error}"));
+            }
+        }
+        clamp_saved_regex(self);
     }
 
     pub fn categories(&self) -> Vec<String> {
@@ -1592,6 +1678,57 @@ fn commit_vendor_level(state: &mut AppState) {
         Ok(value) if value <= 99 => set_vendor_level(&mut state.vendor_builder, field, value),
         Ok(_) => state.set_message("Vendor levels must be 0-99", state.now),
         Err(_) => state.set_message("Vendor levels must be numbers", state.now),
+    }
+}
+
+fn close_saved_regex(state: &mut AppState) {
+    state.saved_regex_open = false;
+    state.saved_regex_naming = false;
+    state.saved_regex_name_input.clear();
+    state.saved_regex_draft = None;
+}
+
+fn clamp_saved_regex(state: &mut AppState) {
+    let last = state.saved_regexes.len().saturating_sub(1);
+    state.saved_regex_cursor = state.saved_regex_cursor.min(last);
+    let rows = SAVED_REGEX_VISIBLE_ROWS.max(1);
+    let max = state.saved_regexes.len().saturating_sub(rows);
+    state.saved_regex_scroll = state.saved_regex_scroll.min(max);
+    if state.saved_regex_cursor < state.saved_regex_scroll {
+        state.saved_regex_scroll = state.saved_regex_cursor;
+    } else if state.saved_regex_cursor >= state.saved_regex_scroll + rows {
+        state.saved_regex_scroll = state.saved_regex_cursor + 1 - rows;
+    }
+}
+
+fn copy_saved_regex(state: &mut AppState, id: i64) {
+    let Some(regex) = state
+        .saved_regexes
+        .iter()
+        .find(|saved| saved.id == id)
+        .map(|saved| saved.regex.clone())
+    else {
+        state.set_message("That saved regex is no longer in the list", state.now);
+        return;
+    };
+    copy_regex_text(state, &regex, "saved");
+}
+
+fn copy_regex_text(state: &mut AppState, regex: &str, label: &str) {
+    let length = regex.chars().count();
+    state.pending_clipboard = Some(regex.to_owned());
+    state.regex_copy_until = Some(state.now.saturating_add(REGEX_COPY_FLASH_MS));
+    state.regex_copy_chars = Some(length);
+    if length > crate::tablets::MAX_REGEX_LEN {
+        state.set_message(
+            format!(
+                "Copied {length} chars — over the {} limit",
+                crate::tablets::MAX_REGEX_LEN
+            ),
+            state.now,
+        );
+    } else {
+        state.set_message(format!("Copied {label} regex ({length} chars)"), state.now);
     }
 }
 
@@ -2030,6 +2167,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::ToggleRegex => {
             if state.regex_open {
                 commit_regex_editors(state);
+                close_saved_regex(state);
                 state.regex_open = false;
             } else {
                 state.regex_open = true;
@@ -2048,6 +2186,7 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::RegexClose => {
             commit_regex_editors(state);
+            close_saved_regex(state);
             state.regex_open = false;
         }
         Action::RegexRetry => {
@@ -2153,6 +2292,7 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::SetRegexMode(mode) => {
             commit_regex_editors(state);
+            close_saved_regex(state);
             if !RegexMode::for_game(state.game).contains(&mode) {
                 return;
             }
@@ -2616,48 +2756,124 @@ pub fn update(state: &mut AppState, action: Action) {
             state.poe1_maps_good_scroll = 0;
             state.poe1_vendor_scroll = 0;
         }
+        Action::ToggleSavedRegex => {
+            if state.saved_regex_open {
+                close_saved_regex(state);
+            } else {
+                state.saved_regex_open = true;
+                state.saved_regex_naming = false;
+                state.saved_regex_name_input.clear();
+                state.saved_regex_draft = None;
+                state.saved_regex_error = None;
+                state.saved_regex_cursor = 0;
+                state.saved_regex_scroll = 0;
+                state.saved_regex_pending_load = true;
+                state.saved_regex_loading = true;
+            }
+        }
+        Action::SavedRegexClose => close_saved_regex(state),
+        Action::SavedRegexRetry => {
+            state.saved_regex_error = None;
+            state.saved_regex_pending_load = true;
+            state.saved_regex_loading = true;
+        }
+        Action::SavedRegexBeginSave => {
+            let Some((regex, _)) = state.current_regex() else {
+                state.set_message("Regex data is still loading", state.now);
+                return;
+            };
+            if regex.is_empty() {
+                state.set_message("Build a regex before saving it", state.now);
+                return;
+            }
+            state.saved_regex_draft = Some(regex);
+            state.saved_regex_naming = true;
+            state.saved_regex_name_input.clear();
+        }
+        Action::SavedRegexNameInput(character) => {
+            if state.saved_regex_naming && state.saved_regex_name_input.chars().count() < 40 {
+                state.saved_regex_name_input.push(character);
+            }
+        }
+        Action::SavedRegexNameBackspace => {
+            if state.saved_regex_naming {
+                state.saved_regex_name_input.pop();
+            }
+        }
+        Action::SavedRegexNameCommit => {
+            if !state.saved_regex_naming {
+                return;
+            }
+            let name = state.saved_regex_name_input.trim().to_owned();
+            if name.is_empty() {
+                state.set_message("Give the saved regex a name", state.now);
+                return;
+            }
+            if let Some(regex) = state.saved_regex_draft.take() {
+                state.saved_regex_pending_save = Some((name.clone(), regex));
+                state.saved_regex_naming = false;
+                state.saved_regex_name_input.clear();
+                state.saved_regex_loading = true;
+                state.set_message(format!("Saving '{name}'…"), state.now);
+            }
+        }
+        Action::SavedRegexNameCancel => {
+            state.saved_regex_naming = false;
+            state.saved_regex_name_input.clear();
+            state.saved_regex_draft = None;
+        }
+        Action::SavedRegexMove(delta) => {
+            if state.saved_regexes.is_empty() {
+                return;
+            }
+            let last = state.saved_regexes.len() - 1;
+            state.saved_regex_cursor =
+                (state.saved_regex_cursor as i32 + delta).clamp(0, last as i32) as usize;
+            clamp_saved_regex(state);
+        }
+        Action::SavedRegexSelect(index) => {
+            if index < state.saved_regexes.len() {
+                state.saved_regex_cursor = index;
+                clamp_saved_regex(state);
+            }
+        }
+        Action::SavedRegexDeleteCursor => {
+            if let Some(saved) = state.saved_regexes.get(state.saved_regex_cursor) {
+                let id = saved.id;
+                state.saved_regex_pending_delete = Some(id);
+                state.saved_regex_loading = true;
+                state.set_message("Deleting saved regex…", state.now);
+            }
+        }
+        Action::SavedRegexDeleteRow(id) => {
+            state.saved_regex_pending_delete = Some(id);
+            state.saved_regex_loading = true;
+            state.set_message("Deleting saved regex…", state.now);
+        }
+        Action::SavedRegexCopyCursor => {
+            let id = state
+                .saved_regexes
+                .get(state.saved_regex_cursor)
+                .map(|saved| saved.id);
+            if let Some(id) = id {
+                copy_saved_regex(state, id);
+            }
+        }
+        Action::SavedRegexCopyRow(id) => copy_saved_regex(state, id),
+        Action::SavedRegexScrollTarget => {}
+        Action::SavedRegexScroll(delta) => {
+            let max = state
+                .saved_regexes
+                .len()
+                .saturating_sub(SAVED_REGEX_VISIBLE_ROWS.max(1));
+            state.saved_regex_scroll =
+                (state.saved_regex_scroll as i32 + delta).clamp(0, max as i32) as usize;
+        }
         Action::RegexCopy => {
             commit_regex_editors(state);
-            let built = match state.regex_mode {
-                RegexMode::Tablets => state
-                    .tablet_catalog
-                    .as_ref()
-                    .map(|catalog| (state.tablet_builder.build_regex(catalog), "tablet")),
-                RegexMode::Waystones => state
-                    .waystone_catalog
-                    .as_ref()
-                    .map(|catalog| (state.waystone_builder.build_regex(catalog), "waystone")),
-                RegexMode::Vendor => Some((state.vendor_builder.build_regex(), "vendor")),
-                RegexMode::Poe1Vendor => Some((state.poe1_vendor_builder.build_regex(), "vendor")),
-                RegexMode::Poe1Gems => state
-                    .poe1_gems_catalog
-                    .as_ref()
-                    .map(|catalog| (state.poe1_gems_builder.build_regex(catalog), "gem")),
-                RegexMode::Poe1MapMods => state
-                    .poe1_map_catalog
-                    .as_ref()
-                    .map(|catalog| (state.poe1_map_builder.build_regex(catalog), "map mod")),
-            };
-            match built {
+            match state.current_regex() {
                 Some((regex, label)) if !regex.is_empty() => {
-                    let length = regex.chars().count();
-                    state.pending_clipboard = Some(regex);
-                    state.regex_copy_until = Some(state.now.saturating_add(REGEX_COPY_FLASH_MS));
-                    state.regex_copy_chars = Some(length);
-                    if length > crate::tablets::MAX_REGEX_LEN {
-                        state.set_message(
-                            format!(
-                                "Copied {length} chars — over the {} limit",
-                                crate::tablets::MAX_REGEX_LEN
-                            ),
-                            state.now,
-                        );
-                    } else {
-                        state.set_message(
-                            format!("Copied {label} regex ({length} chars)"),
-                            state.now,
-                        );
-                    }
+                    copy_regex_text(state, &regex, label);
                 }
                 Some((_, label)) => {
                     state.regex_copy_until = None;
@@ -4303,5 +4519,67 @@ mod tests {
         assert_eq!(visible.len(), 1);
         assert_eq!(visible[0].raw_text, "Cleave");
         assert!(!visible.iter().any(|token| token.raw_text == "Wand Mastery"));
+    }
+    #[test]
+    fn saved_regex_requires_a_non_empty_regex() {
+        let mut state = state();
+        update(&mut state, Action::ToggleSavedRegex);
+        update(&mut state, Action::SavedRegexBeginSave);
+        assert!(!state.saved_regex_naming);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Build a regex")),
+            "status: {:?}",
+            state.status_message
+        );
+    }
+
+    #[test]
+    fn saving_a_regex_records_a_pending_save_and_delete() {
+        let mut state = tablet_state();
+        update(&mut state, Action::TabletToggleAffix(-2044629037));
+        update(&mut state, Action::ToggleSavedRegex);
+        assert!(state.saved_regex_open);
+        assert!(state.saved_regex_pending_load);
+        update(&mut state, Action::SavedRegexBeginSave);
+        assert!(state.saved_regex_naming);
+        for character in "Farm".chars() {
+            update(&mut state, Action::SavedRegexNameInput(character));
+        }
+        update(&mut state, Action::SavedRegexNameCommit);
+        assert_eq!(
+            state.saved_regex_pending_save,
+            Some(("Farm".to_owned(), "\"rity$\"".to_owned()))
+        );
+        assert!(!state.saved_regex_naming);
+
+        let saved = crate::store::SavedRegex {
+            id: 7,
+            game: Game::Poe2,
+            name: "Farm".to_owned(),
+            regex: "\"rity$\"".to_owned(),
+            created_at: 1,
+        };
+        state.apply_saved_regexes(Ok(vec![saved]));
+        assert_eq!(state.saved_regexes.len(), 1);
+        update(&mut state, Action::SavedRegexCopyRow(7));
+        assert_eq!(state.pending_clipboard.as_deref(), Some("\"rity$\""));
+        update(&mut state, Action::SavedRegexDeleteRow(7));
+        assert_eq!(state.saved_regex_pending_delete, Some(7));
+    }
+
+    #[test]
+    fn saved_regex_naming_can_be_cancelled() {
+        let mut state = tablet_state();
+        update(&mut state, Action::TabletToggleAffix(-2044629037));
+        update(&mut state, Action::ToggleSavedRegex);
+        update(&mut state, Action::SavedRegexBeginSave);
+        update(&mut state, Action::SavedRegexNameInput('x'));
+        update(&mut state, Action::SavedRegexNameCancel);
+        assert!(!state.saved_regex_naming);
+        assert!(state.saved_regex_name_input.is_empty());
+        assert!(state.saved_regex_draft.is_none());
     }
 }

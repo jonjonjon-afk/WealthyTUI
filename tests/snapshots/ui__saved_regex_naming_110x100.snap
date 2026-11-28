@@ -1,0 +1,104 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ─────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D      ││[Divines]  Percentage                                    │
+│56.4d  0.024d/h  ·  all tabs                     ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│Stash synced 2 min ago · read 1 min ago          │││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d       │
+│57.5d                                            ││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│                                                 ││╭────╮       ╭────╮       ╭────╮       ╭────╮            │
+│                                            ⢀⣠⣤⣶⣾│││ ◆  │ 5.3d  │ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c       │
+│                                      ⢀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿││╰────╯       ╰────╯       ╰────╯       ╰────╯            │
+│                                 ⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││╭────╮       ╭────╮       ╭────╮                         │
+│                           ⢀⣀⣤⣴⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿│││ ▭  │ 221c  │ ▣  │ 217c  │ ⚔  │ 2.4c                    │
+│                      ⣀⣠⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││╰────╯       ╰────╯       ╰────╯                         │
+│                ⢀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│          ⢀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      ⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                         │
+│      Jan 08                               Jan 15││                                                         │
+└─────────────────────────────────────────────────┘└─────────────────────────────────────────────────────────┘
+▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
+ Delirium Stash     Essence Stash                                                                             
+[Tabs]  Snapshots                                                                                PoE1  [PoE2] 
+[ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
+┌ ╭ Tablets · 0.5.5.10 ────────────────────────────────────────────────────────────────────────────────────╮─┐
+│[│ [Tablets]  Waystones   Vendor  [Saved*]                                                      [Refresh] │ │
+│─│ Regex 52/250                                                                                    [Copy] │─│
+│[│ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                   │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│ Rarity [Rare]  Magic   Normal                                                                          │d│
+│[│ Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                                  │d│
+│[│ Uses [-]  10 [+]  Match [Any]  All   R10                                                       [Clear] │d│
+│[│                                                                                                        │d│
+│[│ [Search: … ]                                                                                           │d│
+│[│ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                      │d│
+│[│     Modifier                                                                                           │d│
+│[│ [ ] General    Map has #% increased Monster Effectiveness                                              │d│
+│[│ [x] General    Map has #% increased Monster Rarity                                             [ 15 ]  │d│
+│[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                              │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│             ╭ Saved regexes · PoE 2 ─────────────────────────────────────────────────────╮             │c│
+│[│             │ ▸ Juiced maps                                                 [Copy] [Del] │             │c│
+│[│             │   Cheap vendor roll                                           [Copy] [Del] │             │c│
+│[│             │                                                                            │             │c│
+│[│             │                                                                            │             │c│
+│[│             │                                                                            │             │c│
+│[│             │ Name: [Farm]                                               [Save] [Cancel] │             │c│
+│ │             ╰ Enter copies · Delete removes · Esc closes ────────────────────────────────╯             │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │ 3 mods · 1 selected                                                                            [Close] │ │
+│ ╰ Click the regex to copy · / search · Refresh updates data ─────────────────────────────────────────────╯ │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sqlite3

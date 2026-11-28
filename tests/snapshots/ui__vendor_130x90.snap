@@ -20,7 +20,7 @@ expression: screen
 │51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
 │      Jan 08                                        Jan 15││                                                                    │
 └─────╭ Vendor ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
-▸All  │  Tablets   Waystones  [Vendor]                                                                                     │      
+▸All  │  Tablets   Waystones  [Vendor] [Saved]                                                                             │      
  Essen│ Regex 111/250                                                                                               [Copy] │      
 [Tabs]│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s: (am|ri)" "y: \+|s: ri"    │PoE2] 
 [ / Se│                                                                                                                    │ Sync]

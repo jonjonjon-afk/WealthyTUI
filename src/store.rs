@@ -26,6 +26,16 @@ pub enum StoreError {
     HistoryRef(String),
 }
 
+/// A named regex the user saved from the `[Regex]` popup. Lists are scoped by game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedRegex {
+    pub id: i64,
+    pub game: Game,
+    pub name: String,
+    pub regex: String,
+    pub created_at: Timestamp,
+}
+
 /// Quantity-based hourly gains, keyed by the end snapshot's timestamp.
 ///
 /// Each value is the chaos value of the item quantities gained since the previous snapshot, priced
@@ -220,6 +230,18 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (game, league, name)
     );
     "#,
+    // v9 — named regexes saved from the regex popup, separate per game.
+    r#"
+    CREATE TABLE saved_regexes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        game TEXT NOT NULL,
+        name TEXT NOT NULL,
+        regex TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(game, name)
+    );
+    CREATE INDEX idx_saved_regexes_lookup ON saved_regexes(game, created_at DESC, name);
+    "#,
 ];
 
 /// The most tabs a user can track. Ten tab reads is at most a few seconds of traffic and keeps a
@@ -309,6 +331,56 @@ impl Store {
                     .execute("DELETE FROM settings WHERE key = ?1", [key])?;
             }
         }
+        Ok(())
+    }
+
+    /// Saved regexes for one game, newest first.
+    pub fn saved_regexes(&self, game: Game) -> Result<Vec<SavedRegex>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT id, name, regex, created_at FROM saved_regexes
+             WHERE game = ?1 ORDER BY created_at DESC, name ASC",
+        )?;
+        let rows = statement.query_map([game.as_str()], |row| {
+            Ok(SavedRegex {
+                id: row.get(0)?,
+                game,
+                name: row.get(1)?,
+                regex: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Save or overwrite a named regex for a game. Returns the row id.
+    pub fn save_regex(
+        &mut self,
+        game: Game,
+        name: &str,
+        regex: &str,
+        now: Timestamp,
+    ) -> Result<i64, StoreError> {
+        let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "INSERT INTO saved_regexes (game, name, regex, created_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(game, name) DO UPDATE SET
+                 regex = excluded.regex,
+                 created_at = excluded.created_at",
+            params![game.as_str(), name, regex, now],
+        )?;
+        let id = transaction.query_row(
+            "SELECT id FROM saved_regexes WHERE game = ?1 AND name = ?2",
+            params![game.as_str(), name],
+            |row| row.get(0),
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn delete_saved_regex(&self, id: i64) -> Result<(), StoreError> {
+        self.conn
+            .execute("DELETE FROM saved_regexes WHERE id = ?1", [id])?;
         Ok(())
     }
 
@@ -1468,5 +1540,46 @@ mod tests {
             store.points(Game::Poe2, "Forbidden Rites").unwrap().len(),
             5
         );
+    }
+    #[test]
+    fn saved_regexes_are_scoped_by_game_and_upserted() {
+        let (_dir, mut store) = store();
+        let now: Timestamp = 1_700_000_000_000;
+        let first = store
+            .save_regex(Game::Poe1, "farm", r#""y: r""#, now)
+            .unwrap();
+        store
+            .save_regex(Game::Poe2, "farm", r#""tual""#, now + 1)
+            .unwrap();
+        let poe1 = store.saved_regexes(Game::Poe1).unwrap();
+        assert_eq!(poe1.len(), 1);
+        assert_eq!(poe1[0].name, "farm");
+        assert_eq!(poe1[0].regex, r#""y: r""#);
+        let poe2 = store.saved_regexes(Game::Poe2).unwrap();
+        assert_eq!(poe2.len(), 1);
+        assert_eq!(poe2[0].regex, r#""tual""#);
+
+        let updated = store
+            .save_regex(Game::Poe1, "farm", r#""y: m""#, now + 2)
+            .unwrap();
+        assert_eq!(updated, first);
+        let poe1 = store.saved_regexes(Game::Poe1).unwrap();
+        assert_eq!(poe1.len(), 1);
+        assert_eq!(poe1[0].regex, r#""y: m""#);
+
+        store
+            .save_regex(Game::Poe1, "boss", r#""cco""#, now + 3)
+            .unwrap();
+        let poe1 = store.saved_regexes(Game::Poe1).unwrap();
+        assert_eq!(
+            poe1.iter()
+                .map(|saved| saved.name.as_str())
+                .collect::<Vec<_>>(),
+            ["boss", "farm"]
+        );
+        store.delete_saved_regex(updated).unwrap();
+        let poe1 = store.saved_regexes(Game::Poe1).unwrap();
+        assert_eq!(poe1.len(), 1);
+        assert_eq!(poe1[0].name, "boss");
     }
 }

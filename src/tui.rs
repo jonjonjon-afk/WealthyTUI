@@ -536,6 +536,43 @@ pub fn run(
             state.apply_regex_result(result);
         }
 
+        // Saved regexes live in the same SQLite database; these operations are tiny, so they run
+        // on the UI thread after the user commits a name or presses Delete.
+        if state.saved_regex_pending_load {
+            state.saved_regex_pending_load = false;
+            state.saved_regex_loading = true;
+            let result = store.saved_regexes(state.game);
+            state.apply_saved_regexes(result);
+        }
+        if let Some((name, regex)) = state.saved_regex_pending_save.take() {
+            let now = crate::SystemClock.now();
+            match store.save_regex(state.game, &name, &regex, now) {
+                Ok(_) => {
+                    let result = store.saved_regexes(state.game);
+                    state.apply_saved_regexes(result);
+                    state.set_message(format!("Saved '{name}'"), now);
+                }
+                Err(error) => {
+                    state.saved_regex_loading = false;
+                    state.saved_regex_error = Some(format!("Could not save regex: {error}"));
+                }
+            }
+        }
+        if let Some(id) = state.saved_regex_pending_delete.take() {
+            let now = crate::SystemClock.now();
+            match store.delete_saved_regex(id) {
+                Ok(()) => {
+                    let result = store.saved_regexes(state.game);
+                    state.apply_saved_regexes(result);
+                    state.set_message("Deleted saved regex", now);
+                }
+                Err(error) => {
+                    state.saved_regex_loading = false;
+                    state.saved_regex_error = Some(format!("Could not delete regex: {error}"));
+                }
+            }
+        }
+
         if state.pending_sync && handle.is_none() {
             state.pending_sync = false;
             let mut next = sync_config_for_state(&config, state);

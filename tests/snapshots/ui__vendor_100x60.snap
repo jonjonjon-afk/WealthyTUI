@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
 │[Total]  Hourly                             ││[Divines]  Percentage                               │
 │ ╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────╮ │
-│5│  Tablets   Waystones  [Vendor]                                                               │ │
+│5│  Tablets   Waystones  [Vendor] [Saved]                                                       │ │
 │S│ Regex 111/250                                                                         [Copy] │ │
 │5│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s:     │ │
 │ │ (am|ri)" "y: \+|s: ri"                                                                       │ │

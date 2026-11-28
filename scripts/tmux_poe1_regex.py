@@ -141,6 +141,43 @@ def main() -> int:
     assert any("Copied map mod regex" in line for line in copied), "map copy missing"
     save("maps-copied", copied)
 
+    # Saved regex list: save the current map regex, copy it, then delete it.
+    y, line = find_line(copied, "[Saved]")
+    click(line.index("[Saved]") + 2, y)
+    saved_popup = wait_for("Saved regexes · PoE 1")
+    assert any("[Save current]" in line for line in saved_popup), "save button missing"
+    save("saved-open", saved_popup)
+
+    y, line = find_line(saved_popup, "[Save current]")
+    click(line.index("[Save current]") + 2, y)
+    wait_for("Name: [")
+    send("e2e-farm")
+    time.sleep(0.3)
+    press("Enter")
+    saved = wait_for("e2e-farm")
+    assert any("[Copy]" in line for line in saved), "saved row copy button missing"
+    save("saved-saved", saved)
+
+    for y, line in enumerate(saved):
+        if "e2e-farm" in line and "[Copy]" in line:
+            click(line.index("[Copy]") + 2, y)
+            break
+    else:
+        raise AssertionError("saved row Copy button not found")
+    saved_copied = capture()
+    assert any("Copied saved regex" in line for line in saved_copied), "saved copy missing"
+    save("saved-copied", saved_copied)
+
+    for y, line in enumerate(saved_copied):
+        if "e2e-farm" in line and "[Del]" in line:
+            click(line.index("[Del]") + 1, y)
+            break
+    else:
+        raise AssertionError("saved row Delete button not found")
+    empty = wait_for("No saved regexes for this game yet.")
+    save("saved-deleted", empty)
+
+    press("Escape")
     press("Escape")
     closed = wait_for("Items")
     assert not any("Map mods ·" in line for line in closed), "popup did not close"

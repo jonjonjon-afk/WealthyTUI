@@ -33,7 +33,7 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
 [ ╭ Vendor ───────────────────────────────────────╮  
-[R│  Tablets   Waystones  [Vendor]                │c]
+[R│  Tablets   Waystones  [Vendor] [Saved]        │c]
 ┌ │ Regex 111/250                          [Copy] │─┐
 │[│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) │ │
 │─│ res" "(30|25)% i.+mov" "ph.*da" "o sp" "s:    │─│

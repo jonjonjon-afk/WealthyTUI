@@ -144,6 +144,9 @@ pub fn render(
     if state.regex_open {
         render_regex(state, hits, icons, frame, area);
     }
+    if state.saved_regex_open {
+        render_saved_regex(state, hits, frame, area);
+    }
     if state.price_history.is_some() {
         render_price_history(state, hits, icons, frame, area);
     }
@@ -215,7 +218,15 @@ fn tablets_popup_rect(area: Rect) -> Rect {
     centered_popup(area, width, height)
 }
 
-/// Visible regex-list heights for the current terminal size.
+/// The saved-regex list sits above the regex popup and follows the item count.
+fn saved_regex_popup_rect(area: Rect, count: usize) -> Rect {
+    let width = area.width.saturating_sub(12).clamp(46, 78);
+    let rows = count.clamp(1, crate::app::SAVED_REGEX_VISIBLE_ROWS) as u16;
+    let height = (rows + 6).min(area.height.saturating_sub(4)).max(8);
+    centered_popup(area, width, height)
+}
+
+/// Visible regex-list heights for the current terminal size./// Visible regex-list heights for the current terminal size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RegexScrollBounds {
     pub tablet_rows: usize,
@@ -302,6 +313,9 @@ fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     }
     if state.regex_open {
         rects.push(tablets_popup_rect(area));
+    }
+    if state.saved_regex_open {
+        rects.push(saved_regex_popup_rect(area, state.saved_regexes.len()));
     }
     rects
 }
@@ -2618,12 +2632,48 @@ fn render_regex_tabs(
         hits.push(Rect::new(x, area.y, width, 1), Action::SetRegexMode(mode));
         x += width + 1;
     }
-    if state.regex_mode.needs_data() {
-        let label = if state.tablet_loading {
+    let narrow = area.width < 60;
+    let refresh_label = if state.regex_mode.needs_data() {
+        Some(if narrow {
+            "[⟳]"
+        } else if state.tablet_loading {
             "[Refreshing]"
         } else {
             "[Refresh]"
+        })
+    } else {
+        None
+    };
+    let refresh_width = refresh_label
+        .map(|label| display_width(label) as u16)
+        .unwrap_or(0);
+    let saved_label = if state.saved_regex_open {
+        "[Saved*]"
+    } else {
+        "[Saved]"
+    };
+    let saved_width = display_width(saved_label) as u16;
+    let saved_limit = area
+        .x
+        .saturating_add(area.width.saturating_sub(refresh_width + 1));
+    if x + saved_width <= saved_limit {
+        let style = if state.saved_regex_open {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::Gray)
         };
+        frame.render_widget(
+            Paragraph::new(saved_label).style(style),
+            Rect::new(x, area.y, saved_width, 1),
+        );
+        hits.push(
+            Rect::new(x, area.y, saved_width, 1),
+            Action::ToggleSavedRegex,
+        );
+    }
+    if let Some(label) = refresh_label {
         let width = display_width(label) as u16;
         if area.width > width {
             let rect = crate::theme::button(
@@ -2660,6 +2710,159 @@ fn render_regex_footer(state: &AppState, frame: &mut Frame<'_>, area: Rect, coun
         Paragraph::new(Line::from(spans)),
         Rect::new(area.x, area.y, area.width.saturating_sub(8), 1),
     );
+}
+
+fn render_saved_regex(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    // Clicking outside closes the saved list without closing the regex builder.
+    hits.push(area, Action::SavedRegexClose);
+    let rect = saved_regex_popup_rect(area, state.saved_regexes.len());
+    hits.push(rect, Action::RegexNoop);
+    let game = if state.game == Game::Poe1 {
+        "PoE 1"
+    } else {
+        "PoE 2"
+    };
+    let title = format!("Saved regexes · {game}");
+    let inner = crate::theme::Popup::new(title)
+        .with_hint("Enter copies · Delete removes · Esc closes")
+        .draw(frame, rect);
+    if inner.width < 20 || inner.height < 5 {
+        return;
+    }
+    let bottom_y = inner.y + inner.height - 1;
+
+    if let Some(error) = &state.saved_regex_error {
+        frame.render_widget(
+            Paragraph::new(error.as_str())
+                .wrap(Wrap { trim: true })
+                .style(Style::default().fg(crate::theme::DANGER)),
+            Rect::new(
+                inner.x,
+                inner.y,
+                inner.width,
+                inner.height.saturating_sub(1),
+            ),
+        );
+        let retry = crate::theme::button(frame, inner, inner.x, bottom_y, "[Retry]");
+        hits.push(retry, Action::SavedRegexRetry);
+        let close = crate::theme::button(
+            frame,
+            inner,
+            inner.x + inner.width.saturating_sub(7),
+            bottom_y,
+            "[Close]",
+        );
+        hits.push(close, Action::SavedRegexClose);
+        return;
+    }
+
+    let list_height = inner
+        .height
+        .saturating_sub(1)
+        .min(crate::app::SAVED_REGEX_VISIBLE_ROWS as u16);
+    let list = Rect::new(inner.x, inner.y, inner.width, list_height);
+    hits.push(list, Action::SavedRegexScrollTarget);
+    if state.saved_regexes.is_empty() {
+        let message = if state.saved_regex_loading {
+            "Loading saved regexes…"
+        } else {
+            "No saved regexes for this game yet."
+        };
+        frame.render_widget(
+            Paragraph::new(message).style(Style::default().fg(crate::theme::MUTED)),
+            list,
+        );
+    } else {
+        let rows = usize::from(list_height);
+        for (offset, saved) in state
+            .saved_regexes
+            .iter()
+            .skip(state.saved_regex_scroll)
+            .take(rows)
+            .enumerate()
+        {
+            let index = state.saved_regex_scroll + offset;
+            let y = list.y + offset as u16;
+            let selected = index == state.saved_regex_cursor;
+            let marker = if selected { "▸ " } else { "  " };
+            let copy_label = "[Copy]";
+            let delete_label = "[Del]";
+            let buttons_width = 6 + 1 + 5;
+            let name_width = inner.width.saturating_sub(2 + buttons_width + 1) as usize;
+            let name = truncate_display(&saved.name, name_width);
+            let style = if selected {
+                Style::default()
+                    .fg(crate::theme::ACCENT)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+            };
+            let row = Rect::new(inner.x, y, inner.width, 1);
+            frame.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::styled(marker, style),
+                    Span::styled(name, style),
+                ])),
+                row,
+            );
+            hits.push(row, Action::SavedRegexSelect(index));
+
+            let copy_x = inner.x + inner.width.saturating_sub(12);
+            let copy = crate::theme::button(frame, inner, copy_x, y, copy_label);
+            hits.push(copy, Action::SavedRegexCopyRow(saved.id));
+            let delete_x = inner.x + inner.width.saturating_sub(5);
+            let delete = crate::theme::button(frame, inner, delete_x, y, delete_label);
+            hits.push(delete, Action::SavedRegexDeleteRow(saved.id));
+        }
+    }
+
+    if state.saved_regex_naming {
+        let input_width = inner.width.saturating_sub(20).max(4);
+        frame.render_widget(
+            Paragraph::new(format!(
+                "Name: [{}]",
+                truncate_display(&state.saved_regex_name_input, input_width as usize)
+            ))
+            .style(
+                Style::default()
+                    .fg(crate::theme::ACCENT)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Rect::new(inner.x, bottom_y, input_width.saturating_add(7), 1),
+        );
+        let save = crate::theme::button(
+            frame,
+            inner,
+            inner.x + inner.width.saturating_sub(15),
+            bottom_y,
+            "[Save]",
+        );
+        hits.push(save, Action::SavedRegexNameCommit);
+        let cancel = crate::theme::button(
+            frame,
+            inner,
+            inner.x + inner.width.saturating_sub(8),
+            bottom_y,
+            "[Cancel]",
+        );
+        hits.push(cancel, Action::SavedRegexNameCancel);
+    } else {
+        let save = crate::theme::button(frame, inner, inner.x, bottom_y, "[Save current]");
+        hits.push(save, Action::SavedRegexBeginSave);
+        let close = crate::theme::button(
+            frame,
+            inner,
+            inner.x + inner.width.saturating_sub(7),
+            bottom_y,
+            "[Close]",
+        );
+        hits.push(close, Action::SavedRegexClose);
+    }
 }
 
 fn render_waystones(

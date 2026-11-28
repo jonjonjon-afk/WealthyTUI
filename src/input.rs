@@ -30,6 +30,38 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
+    // The saved-regex popup sits above the regex builder. Its name field takes text; otherwise
+    // arrows move, Enter copies and Delete removes the selected saved regex.
+    if state.saved_regex_open {
+        if state.saved_regex_naming {
+            let action = match key.code {
+                KeyCode::Esc => Some(Action::SavedRegexNameCancel),
+                KeyCode::Enter => Some(Action::SavedRegexNameCommit),
+                KeyCode::Backspace => Some(Action::SavedRegexNameBackspace),
+                KeyCode::Char(character) if !control => {
+                    Some(Action::SavedRegexNameInput(character))
+                }
+                _ => None,
+            };
+            if let Some(action) = action {
+                crate::app::update(state, action);
+            }
+            return false;
+        }
+        let action = match key.code {
+            KeyCode::Esc => Some(Action::SavedRegexClose),
+            KeyCode::Up => Some(Action::SavedRegexMove(-1)),
+            KeyCode::Down => Some(Action::SavedRegexMove(1)),
+            KeyCode::Enter => Some(Action::SavedRegexCopyCursor),
+            KeyCode::Delete => Some(Action::SavedRegexDeleteCursor),
+            _ => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
     // The regex builder is modal. Its text fields take keys; Esc leaves the field first and
     // closes the popup on the next press. `q` and `s` never leak through.
     if state.regex_open {
@@ -1220,5 +1252,51 @@ mod tests {
         state.poe1_maps_list_rows = 2;
         handle_mouse(&mut state, wheel, &hits);
         assert_eq!(state.poe1_maps_good_scroll, 3);
+    }
+    #[test]
+    fn saved_regex_naming_takes_text_and_escape_cancels() {
+        let mut state = state();
+        state.saved_regex_open = true;
+        state.saved_regex_naming = true;
+        for character in "Farm".chars() {
+            assert!(!handle_key(&mut state, key(KeyCode::Char(character))));
+        }
+        assert_eq!(state.saved_regex_name_input, "Farm");
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.saved_regex_naming);
+        assert!(state.saved_regex_open);
+        assert!(!handle_key(&mut state, key(KeyCode::Esc)));
+        assert!(!state.saved_regex_open);
+    }
+
+    #[test]
+    fn saved_regex_list_keys_copy_delete_and_move() {
+        let mut state = state();
+        state.saved_regex_open = true;
+        state.saved_regexes = vec![
+            crate::store::SavedRegex {
+                id: 1,
+                game: Game::Poe1,
+                name: "Farm".to_owned(),
+                regex: r#""y: r""#.to_owned(),
+                created_at: 1,
+            },
+            crate::store::SavedRegex {
+                id: 2,
+                game: Game::Poe1,
+                name: "Boss".to_owned(),
+                regex: "cco".to_owned(),
+                created_at: 2,
+            },
+        ];
+        assert!(!handle_key(&mut state, key(KeyCode::Enter)));
+        assert_eq!(state.pending_clipboard.as_deref(), Some(r#""y: r""#));
+        assert!(!handle_key(&mut state, key(KeyCode::Down)));
+        assert_eq!(state.saved_regex_cursor, 1);
+        assert!(!handle_key(&mut state, key(KeyCode::Delete)));
+        assert_eq!(state.saved_regex_pending_delete, Some(2));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
+        assert!(!handle_key(&mut state, key(KeyCode::Char('s'))));
+        assert!(state.saved_regex_open);
     }
 }

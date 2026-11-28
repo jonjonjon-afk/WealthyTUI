@@ -25,7 +25,7 @@ expression: screen
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Vendor ────────────────────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│  Tablets   Waystones  [Vendor]                                                                         │ │
+│[│  Tablets   Waystones  [Vendor] [Saved]                                                                 │ │
 │─│ Regex 111/250                                                                                   [Copy] │─│
 │[│ "y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s: (am|ri)" "y:  │d│
 │[│ \+|s: ri"                                                                                              │d│

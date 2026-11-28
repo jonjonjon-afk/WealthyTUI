@@ -25,7 +25,7 @@ expression: screen
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Tablets · 0.5.5.10 ────────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│ [Tablets]  Waystones   Vendor                                                                [Refresh] │ │
+│[│ [Tablets]  Waystones   Vendor  [Saved]                                                       [Refresh] │ │
 │─│ Regex 52/250                                                                                    [Copy] │─│
 │[│ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                   │d│
 │[│                                                                                                        │d│

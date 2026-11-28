@@ -33,7 +33,7 @@ expression: screen
  Gem Stash     Unique Stash     Delirium Stash       
  Essence Stash                                       
 [T╭ Vendor ───────────────────────────────────────╮  
-[ │ [Vendor]  Gems   Map mods                     │  
+[ │ [Vendor]  Gems   Map mods  [Saved]            │  
 [R│ Regex 54/250                           [Copy] │c]
 ┌ │ "(\w[                                         │─┐
 │[│ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ │ │

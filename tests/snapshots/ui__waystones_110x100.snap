@@ -25,7 +25,7 @@ expression: screen
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Waystones · 0.5.5.10 ──────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│  Tablets  [Waystones]  Vendor                                                                [Refresh] │ │
+│[│  Tablets  [Waystones]  Vendor  [Saved]                                                       [Refresh] │ │
 │─│ Regex 73/250                                                                                    [Copy] │─│
 │[│ "y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                              │d│
 │[│                                                                                                        │d│

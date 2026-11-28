@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
 │[Total]  Hourly                             ││[Divines]  Percentage                               │
 │ ╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────╮ │
-│1│ [Vendor]  Gems   Map mods                                                                    │ │
+│1│ [Vendor]  Gems   Map mods  [Saved]                                                           │ │
 │S│ Regex 54/250                                                                          [Copy] │ │
 │1│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                       │ │
 │ │                                                                                              │ │

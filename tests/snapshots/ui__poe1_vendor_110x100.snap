@@ -25,7 +25,7 @@ expression: screen
 [Tabs]  Snapshots                                                                               [PoE1]  PoE2  
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Vendor ────────────────────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│ [Vendor]  Gems   Map mods                                                                              │ │
+│[│ [Vendor]  Gems   Map mods  [Saved]                                                                     │ │
 │─│ Regex 54/250                                                                                    [Copy] │─│
 │[│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                                 │d│
 │[│                                                                                                        │d│
