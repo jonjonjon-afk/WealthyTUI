@@ -248,7 +248,7 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
     let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();
     let poe1_gems_controls = if wide { 4 } else { 6 };
     let poe1_gems_rows = list_body_rows(inner, 1 + 4 + poe1_gems_controls + 1 + 1);
-    let poe1_maps_controls = if wide { 10 } else { 15 };
+    let poe1_maps_controls = if wide { 10 } else { 22 };
     let poe1_maps_rows = list_body_rows(inner, 1 + 4 + poe1_maps_controls + 1 + 1);
     let poe1_vendor_rows = inner.height.saturating_sub(7) as usize;
     RegexScrollBounds {
@@ -4836,7 +4836,7 @@ fn render_poe1_maps(
         return;
     };
     let wide = inner.width >= 80;
-    let controls_height = if wide { 10 } else { 15 };
+    let controls_height = if wide { 10 } else { 22 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(4),
@@ -4860,201 +4860,352 @@ fn render_poe1_maps(
     let controls = chunks[2];
     let builder = &state.poe1_map_builder;
     let mut y = controls.y;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            ("Quantity", Poe1NumberField::MapQuantity),
-            ("Pack size", Poe1NumberField::MapPackSize),
-            ("Maps", Poe1NumberField::MapDropChance),
-            ("Rarity", Poe1NumberField::MapItemRarity),
-        ],
-    );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            ("Currency", Poe1NumberField::MapCurrency),
-            ("Threads", Poe1NumberField::MapScarab),
-            ("Divination", Poe1NumberField::MapDivination),
-        ],
-    );
-    y += 1;
-    render_toggle_row(
-        frame,
-        hits,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            (
+    if wide {
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                ("Quantity", Poe1NumberField::MapQuantity),
+                ("Pack size", Poe1NumberField::MapPackSize),
+                ("Maps", Poe1NumberField::MapDropChance),
+                ("Rarity", Poe1NumberField::MapItemRarity),
+            ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                ("Currency", Poe1NumberField::MapCurrency),
+                ("Threads", Poe1NumberField::MapScarab),
+                ("Divination", Poe1NumberField::MapDivination),
+            ],
+        );
+        y += 1;
+        render_toggle_row(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                (
+                    "Optimize quantity".to_owned(),
+                    builder.optimize_quantity,
+                    Action::Poe1ToggleMapOptimizeQuantity,
+                ),
+                (
+                    "Optimize pack size".to_owned(),
+                    builder.optimize_pack_size,
+                    Action::Poe1ToggleMapOptimizePackSize,
+                ),
+                (
+                    "Any yield".to_owned(),
+                    builder.any_yield,
+                    Action::Poe1ToggleMapAnyYield,
+                ),
+            ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                ("Quality", Poe1NumberField::MapQualityRegular),
+                ("Pack size", Poe1NumberField::MapQualityPackSize),
+                ("Rarity", Poe1NumberField::MapQualityRarity),
+            ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                ("Currency", Poe1NumberField::MapQualityCurrency),
+                ("Divination", Poe1NumberField::MapQualityDivination),
+                ("Threads", Poe1NumberField::MapQualityScarab),
+            ],
+        );
+        y += 1;
+        render_toggle_row(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                (
+                    "Optimize quality".to_owned(),
+                    builder.optimize_quality,
+                    Action::Poe1ToggleMapOptimizeQuality,
+                ),
+                (
+                    "Any quality".to_owned(),
+                    builder.any_quality,
+                    Action::Poe1ToggleMapAnyQuality,
+                ),
+            ],
+        );
+        y += 1;
+        render_toggle_row(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                (
+                    "Normal".to_owned(),
+                    builder.rarity.normal,
+                    Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
+                ),
+                (
+                    "Magic".to_owned(),
+                    builder.rarity.magic,
+                    Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
+                ),
+                (
+                    "Rare".to_owned(),
+                    builder.rarity.rare,
+                    Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
+                ),
+                (
+                    "Rarity include".to_owned(),
+                    builder.rarity.include,
+                    Action::Poe1ToggleMapRarityInclude,
+                ),
+                (
+                    "Corrupted".to_owned(),
+                    builder.corrupted.enabled,
+                    Action::Poe1ToggleMapCorrupted,
+                ),
+                (
+                    "Corrupted include".to_owned(),
+                    builder.corrupted.include,
+                    Action::Poe1ToggleMapCorruptedInclude,
+                ),
+                (
+                    "Unidentified".to_owned(),
+                    builder.unidentified.enabled,
+                    Action::Poe1ToggleMapUnidentified,
+                ),
+                (
+                    "Unidentified include".to_owned(),
+                    builder.unidentified.include,
+                    Action::Poe1ToggleMapUnidentifiedInclude,
+                ),
+            ],
+        );
+        y += 1;
+        render_toggle_row(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            &[
+                (
+                    "Filter map types".to_owned(),
+                    builder.map_types_in_regex,
+                    Action::Poe1ToggleMapTypesInRegex,
+                ),
+                (
+                    "Nightmare mods".to_owned(),
+                    builder.display_nightmare_mods,
+                    Action::Poe1ToggleMapNightmare,
+                ),
+            ],
+        );
+        y += 1;
+        let type_items: Vec<(String, bool, Action)> = MapType::ALL
+            .iter()
+            .map(|kind| {
+                (
+                    kind.label().to_owned(),
+                    builder.map_types.state(*kind).enabled,
+                    Action::Poe1ToggleMapType(*kind),
+                )
+            })
+            .collect();
+        render_toggle_row(frame, hits, controls.x, y, controls.width, &type_items);
+        y += 1;
+        let include_items: Vec<(String, bool, Action)> = MapType::ALL
+            .iter()
+            .map(|kind| {
+                (
+                    format!("{} inc", kind.label()),
+                    builder.map_types.state(*kind).include,
+                    Action::Poe1ToggleMapTypeInclude(*kind),
+                )
+            })
+            .collect();
+        render_toggle_row(frame, hits, controls.x, y, controls.width, &include_items);
+    } else {
+        let field_rows: &[&[(&str, Poe1NumberField)]] = &[
+            &[
+                ("Quantity", Poe1NumberField::MapQuantity),
+                ("Pack size", Poe1NumberField::MapPackSize),
+            ],
+            &[
+                ("Maps", Poe1NumberField::MapDropChance),
+                ("Rarity", Poe1NumberField::MapItemRarity),
+            ],
+            &[
+                ("Currency", Poe1NumberField::MapCurrency),
+                ("Threads", Poe1NumberField::MapScarab),
+            ],
+            &[("Divination", Poe1NumberField::MapDivination)],
+            &[
+                ("Quality", Poe1NumberField::MapQualityRegular),
+                ("Pack size", Poe1NumberField::MapQualityPackSize),
+            ],
+            &[
+                ("Rarity", Poe1NumberField::MapQualityRarity),
+                ("Currency", Poe1NumberField::MapQualityCurrency),
+            ],
+            &[
+                ("Divination", Poe1NumberField::MapQualityDivination),
+                ("Threads", Poe1NumberField::MapQualityScarab),
+            ],
+        ];
+        for row in field_rows {
+            render_fields_row(state, hits, frame, controls.x, y, controls.width, row);
+            y += 1;
+        }
+        let toggle_rows: Vec<Vec<(String, bool, Action)>> = vec![
+            vec![(
                 "Optimize quantity".to_owned(),
                 builder.optimize_quantity,
                 Action::Poe1ToggleMapOptimizeQuantity,
-            ),
-            (
+            )],
+            vec![(
                 "Optimize pack size".to_owned(),
                 builder.optimize_pack_size,
                 Action::Poe1ToggleMapOptimizePackSize,
-            ),
-            (
+            )],
+            vec![(
                 "Any yield".to_owned(),
                 builder.any_yield,
                 Action::Poe1ToggleMapAnyYield,
-            ),
-        ],
-    );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            ("Quality", Poe1NumberField::MapQualityRegular),
-            ("Pack size", Poe1NumberField::MapQualityPackSize),
-            ("Rarity", Poe1NumberField::MapQualityRarity),
-        ],
-    );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            ("Currency", Poe1NumberField::MapQualityCurrency),
-            ("Divination", Poe1NumberField::MapQualityDivination),
-            ("Threads", Poe1NumberField::MapQualityScarab),
-        ],
-    );
-    y += 1;
-    render_toggle_row(
-        frame,
-        hits,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            (
+            )],
+            vec![(
                 "Optimize quality".to_owned(),
                 builder.optimize_quality,
                 Action::Poe1ToggleMapOptimizeQuality,
-            ),
-            (
+            )],
+            vec![(
                 "Any quality".to_owned(),
                 builder.any_quality,
                 Action::Poe1ToggleMapAnyQuality,
-            ),
-        ],
-    );
-    y += 1;
-    render_toggle_row(
-        frame,
-        hits,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            (
-                "Normal".to_owned(),
-                builder.rarity.normal,
-                Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
-            ),
-            (
-                "Magic".to_owned(),
-                builder.rarity.magic,
-                Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
-            ),
-            (
-                "Rare".to_owned(),
-                builder.rarity.rare,
-                Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
-            ),
-            (
-                "Rarity include".to_owned(),
-                builder.rarity.include,
-                Action::Poe1ToggleMapRarityInclude,
-            ),
-            (
-                "Corrupted".to_owned(),
-                builder.corrupted.enabled,
-                Action::Poe1ToggleMapCorrupted,
-            ),
-            (
-                "Corrupted include".to_owned(),
-                builder.corrupted.include,
-                Action::Poe1ToggleMapCorruptedInclude,
-            ),
-            (
-                "Unidentified".to_owned(),
-                builder.unidentified.enabled,
-                Action::Poe1ToggleMapUnidentified,
-            ),
-            (
+            )],
+            vec![
+                (
+                    "Normal".to_owned(),
+                    builder.rarity.normal,
+                    Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
+                ),
+                (
+                    "Magic".to_owned(),
+                    builder.rarity.magic,
+                    Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
+                ),
+                (
+                    "Rare".to_owned(),
+                    builder.rarity.rare,
+                    Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
+                ),
+            ],
+            vec![
+                (
+                    "Rarity include".to_owned(),
+                    builder.rarity.include,
+                    Action::Poe1ToggleMapRarityInclude,
+                ),
+                (
+                    "Corrupted".to_owned(),
+                    builder.corrupted.enabled,
+                    Action::Poe1ToggleMapCorrupted,
+                ),
+            ],
+            vec![
+                (
+                    "Corrupted include".to_owned(),
+                    builder.corrupted.include,
+                    Action::Poe1ToggleMapCorruptedInclude,
+                ),
+                (
+                    "Unidentified".to_owned(),
+                    builder.unidentified.enabled,
+                    Action::Poe1ToggleMapUnidentified,
+                ),
+            ],
+            vec![(
                 "Unidentified include".to_owned(),
                 builder.unidentified.include,
                 Action::Poe1ToggleMapUnidentifiedInclude,
-            ),
-        ],
-    );
-    y += 1;
-    render_toggle_row(
-        frame,
-        hits,
-        controls.x,
-        y,
-        controls.width,
-        &[
-            (
-                "Filter map types".to_owned(),
-                builder.map_types_in_regex,
-                Action::Poe1ToggleMapTypesInRegex,
-            ),
-            (
-                "Nightmare mods".to_owned(),
-                builder.display_nightmare_mods,
-                Action::Poe1ToggleMapNightmare,
-            ),
-        ],
-    );
-    y += 1;
-    let type_items: Vec<(String, bool, Action)> = MapType::ALL
-        .iter()
-        .map(|kind| {
-            (
-                kind.label().to_owned(),
-                builder.map_types.state(*kind).enabled,
-                Action::Poe1ToggleMapType(*kind),
-            )
-        })
-        .collect();
-    render_toggle_row(frame, hits, controls.x, y, controls.width, &type_items);
-    y += 1;
-    let include_items: Vec<(String, bool, Action)> = MapType::ALL
-        .iter()
-        .map(|kind| {
-            (
-                format!("{} inc", kind.label()),
-                builder.map_types.state(*kind).include,
-                Action::Poe1ToggleMapTypeInclude(*kind),
-            )
-        })
-        .collect();
-    render_toggle_row(frame, hits, controls.x, y, controls.width, &include_items);
+            )],
+            vec![
+                (
+                    "Filter map types".to_owned(),
+                    builder.map_types_in_regex,
+                    Action::Poe1ToggleMapTypesInRegex,
+                ),
+                (
+                    "Nightmare mods".to_owned(),
+                    builder.display_nightmare_mods,
+                    Action::Poe1ToggleMapNightmare,
+                ),
+            ],
+        ];
+        for row in &toggle_rows {
+            render_toggle_row(frame, hits, controls.x, y, controls.width, row);
+            y += 1;
+        }
+        let types: Vec<(String, bool, Action)> = MapType::ALL
+            .iter()
+            .map(|kind| {
+                (
+                    kind.label().to_owned(),
+                    builder.map_types.state(*kind).enabled,
+                    Action::Poe1ToggleMapType(*kind),
+                )
+            })
+            .collect();
+        for row in types.chunks(3) {
+            render_toggle_row(frame, hits, controls.x, y, controls.width, row);
+            y += 1;
+        }
+        let includes: Vec<(String, bool, Action)> = MapType::ALL
+            .iter()
+            .map(|kind| {
+                (
+                    format!("{} inc", kind.label()),
+                    builder.map_types.state(*kind).include,
+                    Action::Poe1ToggleMapTypeInclude(*kind),
+                )
+            })
+            .collect();
+        for row in includes.chunks(2) {
+            render_toggle_row(frame, hits, controls.x, y, controls.width, row);
+            y += 1;
+        }
+    }
 
     // Search.
     let search = chunks[3];

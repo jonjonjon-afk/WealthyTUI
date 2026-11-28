@@ -38,21 +38,28 @@ expression: screen
 ┌ │ "!urie" "ied p" "as d.*([89].|\d..)%" "ty     │─┐
 │[│ \(Quantity\):.*([5-9].|\d..)%" "y: m"         │ │
 │─│                                               │─│
-│[│ Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ 
-│[│ Currency [ ]  Threads [ ]  Divination [ ]     │d│
-│[│  Optimize quantity   Optimize pack size       │c│
-│[│ Quality [50]  Pack size [ ]  Rarity [ ]       │c│
-│[│ Currency [ ]  Divination [ ]  Threads [ ]     │c│
-│[│  Optimize quality  [Any quality]              │c│
-│[│  Normal  [Magic]  Rare  [Rarity include]      │c│
-│[│  Filter map types  [Nightmare mods]           │c│
-│[│ [Shaper] [Elder] [Conqueror] [Originator]     │c│
-│[│  Shaper inc   Elder inc   Conqueror inc       │c│
-│[│                                               │c│
-│[│                                               │c│
-│[│                                               │c│
-│[│                                               │c│
-│[│                                               │c│
+│[│ Quantity [80]  Pack size [ ]                  │d│
+│[│ Maps [ ]  Rarity [ ]                          │d│
+│[│ Currency [ ]  Threads [ ]                     │c│
+│[│ Divination [ ]                                │c│
+│[│ Quality [50]  Pack size [ ]                   │c│
+│[│ Rarity [ ]  Currency [ ]                      │c│
+│[│ Divination [ ]  Threads [ ]                   │c│
+│[│  Optimize quantity                            │c│
+│[│  Optimize pack size                           │c│
+│[│  Any yield                                    │c│
+│[│  Optimize quality                             │c│
+│[│ [Any quality]                                 │c│
+│[│  Normal  [Magic]  Rare                        │c│
+│[│ [Rarity include]  Corrupted                   │c│
+│[│ [Corrupted include]  Unidentified             │c│
+│ │  Unidentified include                         │ │
+│ │  Filter map types  [Nightmare mods]           │ │
+│ │ [Shaper] [Elder] [Conqueror]                  │ │
+│ │ [Originator] [Blighted] [Blight-ravaged]      │ │
+│ │  Shaper inc   Elder inc                       │ │
+│ │  Conqueror inc   Originator inc               │ │
+│ │  Blighted inc   Blight-ravaged inc            │ │
 │ │ Search map mods… (/)                          │ │
 │ │ I don't want these ·…  I want these · 5       │ │
 │ │ [ ]P Map Boss is acc…  [x]Area contains a b…  │ │
@@ -60,13 +67,6 @@ expression: screen
 │ │ [ ]P Monsters deal e…  [ ]P Monsters deal e…  │ │
 │ │ [x]Area contains man…  [ ]Monsters in a pack  │ │
 │ │ [ ]Area contains a b…  [ ]P Map Boss is acc…  │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
