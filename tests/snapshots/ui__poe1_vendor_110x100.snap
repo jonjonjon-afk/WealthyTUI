@@ -30,7 +30,7 @@ expression: screen
 │[│ "(\w[ -]){5}\w|r-r-g|r-[rg]-r|g-r-r|Runn|derha|s:.+ax"                                                 │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │c│
-│[│ ≡ 3-link colours                  ≡ Any coloured links              † Weapon bases                     │c│
+│[│ ≡ 3-link colours                  ≡ Any coloured links              Weapon bases                       │c│
 │[│ [x] ●─●─● r-r-r                   [ ] ●─● 2C                        [ ] Sceptre                        │c│
 │[│ [ ] ●─●─● g-g-g                   [ ] ●─●─● 3C                      [ ] Mace                           │c│
 │[│ [ ] ●─●─● b-b-b                   [ ] ●─●─●─● 4C                    [x] Axe                            │c│
@@ -41,20 +41,20 @@ expression: screen
 │[│ [ ] ●─●─● r-r-b                   [ ] ●─●─● 3L                      [ ] Staff                          │c│
 │[│ [ ] ●─●─● g-g-r                   [ ] ●─●─●─● 4L                    [ ] Wand                           │c│
 │[│ [ ] ●─●─● g-g-b                   [ ] ●─●─●─●─● 5L                  [ ] Shield                         │c│
-│[│ [ ] ●─●─● b-b-r                   [ ] ●─●─●─●─●─● 6L                ✦ Damage                           │c│
-│ │ [ ] ●─●─● b-b-g                   [x] ● ● ● ● ● ● Any 6 sockets     [ ] ✦ Physical damage              │ │
-│ │ [ ] ●─●─● r-g-b                   ◉ Specific colours                [ ] ✦ Fire damage over time        │ │
-│ │ [ ] ●─○─○ r-*-*                   [ ] ◉ Specific socket colours     [ ] ✦ Cold damage over time        │ │
-│ │ [ ] ●─○─○ g-*-*                   » Movement speed                  [ ] ✦ Chaos damage over time       │ │
-│ │ [ ] ●─○─○ b-*-*                   [x] » Movement speed 10%                                             │ │
-│ │ ≡ 2-link colours                  [ ] » Movement speed 15%                                             │ │
-│ │ [ ] ●─● r-r                       ◆ Gem levels                                                         │ │
-│ │ [ ] ●─● g-g                       [x] ◆ +1 lightning gems                                              │ │
-│ │ [ ] ●─● b-b                       [ ] ◆ +1 fire gems                                                   │ │
-│ │ [ ] ●─● r-b                       [ ] ◆ +1 cold gems                                                   │ │
-│ │ [ ] ●─● g-r                       [ ] ◆ +1 physical gems                                               │ │
-│ │ [ ] ●─● b-g                       [ ] ◆ +1 chaos gems                                                  │ │
-│ │                                   [ ] ◆ +1 any gems                                                    │ │
+│[│ [ ] ●─●─● b-b-r                   [ ] ●─●─●─●─●─● 6L                Damage                             │c│
+│ │ [ ] ●─●─● b-b-g                   [x] ● ● ● ● ● ● Any 6 sockets     [ ] Physical damage                │ │
+│ │ [ ] ●─●─● r-g-b                   ◉ Specific colours                [ ] Fire damage over time          │ │
+│ │ [ ] ●─○─○ r-*-*                   [ ] ◉ Specific socket colours     [ ] Cold damage over time          │ │
+│ │ [ ] ●─○─○ g-*-*                   Movement speed                    [ ] Chaos damage over time         │ │
+│ │ [ ] ●─○─○ b-*-*                   [x] Movement speed 10%                                               │ │
+│ │ ≡ 2-link colours                  [ ] Movement speed 15%                                               │ │
+│ │ [ ] ●─● r-r                       Gem levels                                                           │ │
+│ │ [ ] ●─● g-g                       [x] +1 lightning gems                                                │ │
+│ │ [ ] ●─● b-b                       [ ] +1 fire gems                                                     │ │
+│ │ [ ] ●─● r-b                       [ ] +1 cold gems                                                     │ │
+│ │ [ ] ●─● g-r                       [ ] +1 physical gems                                                 │ │
+│ │ [ ] ●─● b-g                       [ ] +1 chaos gems                                                    │ │
+│ │                                   [ ] +1 any gems                                                      │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │

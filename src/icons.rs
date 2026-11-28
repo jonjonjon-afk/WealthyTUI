@@ -6,7 +6,7 @@
 //! four worker threads; the UI thread only sends URLs for visible rows and renders finished
 //! protocols. Failures fall back to a coloured glyph for that row.
 
-use std::collections::{HashMap, HashSet, hash_map::DefaultHasher};
+use std::collections::{HashMap, HashSet, VecDeque, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -116,6 +116,11 @@ pub struct IconRuntime {
     /// Popups covering part of the screen. Icons under them fall back to glyphs so an image is
     /// never painted over a popup's text.
     blocked: Vec<Rect>,
+    /// Raw-byte cache location, used to decide whether a start-up prefetch still has work.
+    cache_dir: Option<PathBuf>,
+    /// URLs waiting for a worker. Visible icons jump the queue via `ensure_visible_sized`.
+    prefetch_queue: VecDeque<IconKey>,
+    prefetch_queued: HashSet<IconKey>,
 }
 
 impl std::fmt::Debug for IconRuntime {
@@ -153,6 +158,9 @@ impl IconRuntime {
             result_rx: None,
             drawn: Vec::new(),
             blocked: Vec::new(),
+            cache_dir: None,
+            prefetch_queue: VecDeque::new(),
+            prefetch_queued: HashSet::new(),
         }
     }
 
@@ -219,6 +227,9 @@ impl IconRuntime {
             result_rx: Some(result_rx),
             drawn: Vec::new(),
             blocked: Vec::new(),
+            cache_dir,
+            prefetch_queue: VecDeque::new(),
+            prefetch_queued: HashSet::new(),
         }
     }
 
@@ -306,6 +317,7 @@ impl IconRuntime {
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
             }
         }
+        self.pump_prefetch();
     }
 
     /// Ask the workers for one-row icons for the rows currently on screen.
@@ -335,6 +347,70 @@ impl IconRuntime {
                 break;
             }
             if !is_allowed_icon_url(url) {
+                self.failed.insert(key);
+                continue;
+            }
+            let worker = self.next_worker % self.job_txs.len();
+            self.next_worker = self.next_worker.wrapping_add(1);
+            if self.job_txs[worker]
+                .send(IconJob { key: key.clone() })
+                .is_ok()
+            {
+                self.loading.insert(key);
+            } else {
+                self.failed.insert(key);
+            }
+        }
+    }
+
+    /// Queue icons that are not in the raw-byte cache yet. Used at start-up to fill the cache
+    /// before the regex popup opens; already-cached URLs are skipped, so later launches do no
+    /// background work.
+    pub fn prefetch<'a>(&mut self, urls: impl Iterator<Item = &'a str>, size: IconSize) {
+        let Some(cache_dir) = self.cache_dir.clone() else {
+            return;
+        };
+        if !self.show_column || self.job_txs.is_empty() {
+            return;
+        }
+        for url in urls {
+            if !is_allowed_icon_url(url) {
+                continue;
+            }
+            if cache_path(&cache_dir, url).exists() {
+                continue;
+            }
+            let key = IconKey::new(url, size);
+            if self.protocols.contains_key(&key)
+                || self.failed.contains(&key)
+                || self.loading.contains(&key)
+                || self.prefetch_queued.contains(&key)
+            {
+                continue;
+            }
+            self.prefetch_queued.insert(key.clone());
+            self.prefetch_queue.push_back(key);
+        }
+        self.pump_prefetch();
+    }
+
+    fn pump_prefetch(&mut self) {
+        const PREFETCH_IN_FLIGHT: usize = 4;
+        if !self.show_column || self.job_txs.is_empty() {
+            return;
+        }
+        while self.loading.len() < PREFETCH_IN_FLIGHT {
+            let Some(key) = self.prefetch_queue.pop_front() else {
+                break;
+            };
+            self.prefetch_queued.remove(&key);
+            if self.protocols.contains_key(&key)
+                || self.failed.contains(&key)
+                || self.loading.contains(&key)
+            {
+                continue;
+            }
+            if !is_allowed_icon_url(&key.url) {
                 self.failed.insert(key);
                 continue;
             }
@@ -606,6 +682,7 @@ fn worker_loop(
         let result = fetch_bytes(&client, &job.key.url, cache_dir.as_deref()).and_then(|bytes| {
             let image = image::load_from_memory(&bytes)
                 .map_err(|error| IconError::Decode(error.to_string()))?;
+            let image = crop_gem_icon(&job.key.url, image);
             let protocol = picker
                 .new_protocol(
                     image,
@@ -627,6 +704,20 @@ fn worker_loop(
         };
         let _ = results.send(message);
     }
+}
+
+/// Active skill-gem art on the official CDN is a 3:1 composite: the skill effect on the left and
+/// the gem orb on the right. Support-gem art is already square. Keep only the right square so the
+/// 2x1 row icon shows one gem, not two tiny pieces of art.
+fn crop_gem_icon(url: &str, image: image::DynamicImage) -> image::DynamicImage {
+    if !url.contains("/2DItems/Gems/") {
+        return image;
+    }
+    let (width, height) = (image.width(), image.height());
+    if height > 0 && width == height.saturating_mul(3) {
+        return image.crop_imm(height * 2, 0, height, height);
+    }
+    image
 }
 
 fn fetch_bytes(
@@ -760,6 +851,40 @@ mod tests {
         let bytes = fetch_bytes(&client, url, None).unwrap();
         assert!(bytes.len() > 100);
         assert!(bytes.starts_with(b"\x89PNG"), "expected a PNG image");
+        let image = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((image.width(), image.height()), (234, 78));
+        let cropped = crop_gem_icon(url, image);
+        assert_eq!((cropped.width(), cropped.height()), (78, 78));
+    }
+
+    #[test]
+    fn active_gem_composites_are_cropped_to_the_right_square() {
+        let wide = image::DynamicImage::ImageRgba8(image::RgbaImage::new(234, 78));
+        let cropped = crop_gem_icon(
+            "https://web.poecdn.com/image/Art/2DItems/Gems/Cleave.png",
+            wide,
+        );
+        assert_eq!((cropped.width(), cropped.height()), (78, 78));
+
+        let square = image::DynamicImage::ImageRgba8(image::RgbaImage::new(78, 78));
+        let same = crop_gem_icon(
+            "https://web.poecdn.com/image/Art/2DItems/Gems/Support/DivineSentinelSupport.png",
+            square,
+        );
+        assert_eq!((same.width(), same.height()), (78, 78));
+    }
+
+    #[test]
+    fn prefetch_skips_urls_already_in_the_byte_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = "https://web.poecdn.com/image/Art/2DItems/Gems/Cleave.png";
+        std::fs::create_dir_all(dir.path()).unwrap();
+        std::fs::write(cache_path(dir.path(), url), b"cached").unwrap();
+        let mut runtime =
+            IconRuntime::with_picker(Picker::halfblocks(), Some(dir.path().to_path_buf()));
+        runtime.prefetch(std::iter::once(url), IconSize::row());
+        assert!(runtime.prefetch_queue.is_empty());
+        assert!(runtime.loading.is_empty());
     }
 
     #[test]

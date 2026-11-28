@@ -20,6 +20,11 @@ pub fn icon_url(name: &str) -> Option<&'static str> {
     icons().get(name).map(String::as_str)
 }
 
+/// Every mapped URL, used for the start-up prefetch. Duplicates are removed by the icon runtime.
+pub fn all_urls() -> impl Iterator<Item = &'static str> {
+    icons().values().map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -37,5 +42,11 @@ mod tests {
     #[test]
     fn unknown_names_are_none() {
         assert!(icon_url("Not a real gem").is_none());
+    }
+
+    #[test]
+    fn all_urls_covers_the_mapping() {
+        assert!(all_urls().count() > 600);
+        assert!(all_urls().all(|url| url.starts_with("https://web.poecdn.com/")));
     }
 }

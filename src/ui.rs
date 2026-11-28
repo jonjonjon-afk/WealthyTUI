@@ -4405,11 +4405,7 @@ fn vendor_section_glyph(section: &str) -> &'static str {
     match section {
         "3-link colours" | "2-link colours" | "Any coloured links" | "Any links" => "≡",
         "Specific colours" => "◉",
-        "Movement speed" => "»",
-        "Gem levels" => "◆",
-        "Damage" => "✦",
-        "Weapon bases" => "†",
-        _ => "·",
+        _ => "",
     }
 }
 
@@ -4516,39 +4512,6 @@ fn vendor_icon_spans(toggle: Poe1VendorToggle) -> Vec<Span<'static>> {
         Poe1VendorToggle::AnySixLink => vendor_socket_chain(6, false, false),
         Poe1VendorToggle::AnySixSocket => vendor_socket_chain(6, false, true),
         Poe1VendorToggle::SpecLink => vec![socket_span("◉", Color::Magenta, false), Span::raw(" ")],
-        Poe1VendorToggle::MovementTen | Poe1VendorToggle::MovementFifteen => {
-            vec![socket_span("»", Color::Yellow, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::PlusLightning => {
-            vec![socket_span("◆", Color::Yellow, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::PlusFire => {
-            vec![socket_span("◆", Color::LightRed, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::PlusCold => {
-            vec![socket_span("◆", Color::LightCyan, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::PlusPhys => {
-            vec![socket_span("◆", Color::Gray, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::PlusChaos => {
-            vec![socket_span("◆", Color::Magenta, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::PlusAny => {
-            vec![socket_span("◆", Color::White, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::DamagePhys => {
-            vec![socket_span("✦", Color::Gray, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::DamageFire => {
-            vec![socket_span("✦", Color::LightRed, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::DamageCold => {
-            vec![socket_span("✦", Color::LightCyan, false), Span::raw(" ")]
-        }
-        Poe1VendorToggle::DamageChaos => {
-            vec![socket_span("✦", Color::Magenta, false), Span::raw(" ")]
-        }
         _ => Vec::new(),
     }
 }
@@ -4638,22 +4601,27 @@ fn render_poe1_vendor(
             let y = body.y + row as u16;
             match entry {
                 Poe1VendorEntry::Header(label) => {
-                    let line = Line::from(vec![
-                        Span::styled(
-                            vendor_section_glyph(label),
+                    let mut spans = Vec::new();
+                    let glyph = vendor_section_glyph(label);
+                    if !glyph.is_empty() {
+                        spans.push(Span::styled(
+                            glyph,
                             Style::default()
                                 .fg(crate::theme::ACCENT)
                                 .add_modifier(Modifier::BOLD),
-                        ),
-                        Span::raw(" "),
-                        Span::styled(
-                            label.to_owned(),
-                            Style::default()
-                                .fg(crate::theme::MUTED)
-                                .add_modifier(Modifier::BOLD),
-                        ),
-                    ]);
-                    frame.render_widget(Paragraph::new(line), Rect::new(x, y, col_width, 1));
+                        ));
+                        spans.push(Span::raw(" "));
+                    }
+                    spans.push(Span::styled(
+                        label.to_owned(),
+                        Style::default()
+                            .fg(crate::theme::MUTED)
+                            .add_modifier(Modifier::BOLD),
+                    ));
+                    frame.render_widget(
+                        Paragraph::new(Line::from(spans)),
+                        Rect::new(x, y, col_width, 1),
+                    );
                 }
                 Poe1VendorEntry::Toggle(toggle) => {
                     render_vendor_toggle(

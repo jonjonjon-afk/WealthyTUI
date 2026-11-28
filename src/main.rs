@@ -927,6 +927,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
     } else {
         IconRuntime::detect(paths::data_dir().map(|dir| dir.join("cache").join("icons")))
     };
+    if state.game == Game::Poe1 {
+        icons.prefetch(
+            wealthytui::poe1_gem_icons::all_urls(),
+            wealthytui::icons::IconSize::row(),
+        );
+    }
     let mut session = terminal::Session::init().context("could not initialise the terminal")?;
     let result = tui::run(
         &mut session.terminal,
