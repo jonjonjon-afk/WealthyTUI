@@ -169,6 +169,11 @@ fn oauth_token_path() -> Result<PathBuf> {
         .context("could not determine the config directory for the GGG OAuth token")
 }
 
+fn oauth_contact_path() -> Result<PathBuf> {
+    wealthytui::oauth::default_contact_path()
+        .context("could not determine the config directory for the GGG OAuth contact")
+}
+
 /// Ask for the GGG User-Agent contact when the first login has none from flags or env.
 fn prompt_oauth_contact() -> Result<String> {
     if !std::io::stdin().is_terminal() {
@@ -191,12 +196,14 @@ fn prompt_oauth_contact() -> Result<String> {
 /// Open the GGG browser login when the saved token is missing, expired or lacks the stash scope.
 ///
 /// This is the normal first-run path, so users do not need to know the `auth oauth login`
-/// subcommand. A valid token makes this a no-op.
+/// subcommand. A valid token makes this a no-op. The User-Agent contact is reused from the flag,
+/// the environment, the token file or the saved contact file; it is asked for at most once.
 fn ensure_tui_login(
     source: Source,
     config: &mut wealthytui::oauth::OAuthConfig,
     contact: Option<String>,
     token_path: &std::path::Path,
+    contact_path: &std::path::Path,
     timeout_secs: u64,
 ) -> Result<()> {
     if source != Source::Ggg {
@@ -230,10 +237,14 @@ fn ensure_tui_login(
         return Ok(());
     }
 
-    let contact = contact
-        .or_else(|| tokens.as_ref().map(|tokens| tokens.contact.clone()))
-        .filter(|contact| !contact.trim().is_empty())
-        .map_or_else(prompt_oauth_contact, Ok)?;
+    let contact = match wealthytui::oauth::resolve_contact(contact, token_path, contact_path)? {
+        Some(contact) => contact,
+        None => {
+            let contact = prompt_oauth_contact()?;
+            wealthytui::oauth::save_contact(contact_path, &contact)?;
+            contact
+        }
+    };
     config.contact = contact;
     println!("WealthyTUI needs to connect to Path of Exile.");
     println!("Opening your browser for the GGG login…");
@@ -262,14 +273,19 @@ fn run_auth_oauth_login(
     redirect_uri: &str,
     timeout_secs: u64,
 ) -> Result<ExitCode> {
-    let contact = contact.context(
-        "a contact is required for the GGG API User-Agent; pass --oauth-contact <email> \
-         or set GGG_API_CONTACT",
-    )?;
+    let token_path = oauth_token_path()?;
+    let contact_path = oauth_contact_path()?;
+    let contact = match wealthytui::oauth::resolve_contact(contact, &token_path, &contact_path)? {
+        Some(contact) => contact,
+        None => {
+            let contact = prompt_oauth_contact()?;
+            wealthytui::oauth::save_contact(&contact_path, &contact)?;
+            contact
+        }
+    };
     let mut config = wealthytui::oauth::OAuthConfig::new(contact);
     config.client_id = client_id.to_owned();
     config.redirect_uri = redirect_uri.to_owned();
-    let token_path = oauth_token_path()?;
     let result = wealthytui::oauth::login(
         &config,
         &token_path,
@@ -684,11 +700,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
     // asking the user to know the `auth oauth login` subcommand.
     let mut login_config = ggg.oauth.clone();
     let token_path = oauth_token_path()?;
+    let contact_path = oauth_contact_path()?;
     ensure_tui_login(
         source,
         &mut login_config,
         oauth_contact(cli.oauth_contact.clone()),
         &token_path,
+        &contact_path,
         cli.login_timeout,
     )?;
 
@@ -936,16 +954,30 @@ mod tests {
             token_type: Some("bearer".to_owned()),
         };
         wealthytui::oauth::save_tokens(&path, &tokens).unwrap();
-        ensure_tui_login(Source::Ggg, &mut config(), None, &path, 1)
-            .expect("a valid token should not open a browser");
+        ensure_tui_login(
+            Source::Ggg,
+            &mut config(),
+            None,
+            &path,
+            &dir.path().join("oauth-contact"),
+            1,
+        )
+        .expect("a valid token should not open a browser");
     }
 
     #[test]
     fn a_missing_token_asks_for_login_instead_of_starting_the_tui() {
         let dir = tempfile::TempDir::new().unwrap();
         let path = dir.path().join("ggg-oauth.json");
-        let error = ensure_tui_login(Source::Ggg, &mut config(), None, &path, 1)
-            .expect_err("a missing token must not start the app silently");
+        let error = ensure_tui_login(
+            Source::Ggg,
+            &mut config(),
+            None,
+            &path,
+            &dir.path().join("oauth-contact"),
+            1,
+        )
+        .expect_err("a missing token must not start the app silently");
         assert!(
             error.to_string().contains("contact") || error.to_string().contains("login"),
             "{error}"
@@ -956,8 +988,15 @@ mod tests {
     fn non_official_sources_do_not_touch_the_token() {
         let dir = tempfile::TempDir::new().unwrap();
         let path = dir.path().join("ggg-oauth.json");
-        ensure_tui_login(Source::Mock, &mut config(), None, &path, 1)
-            .expect("mock does not need a login");
+        ensure_tui_login(
+            Source::Mock,
+            &mut config(),
+            None,
+            &path,
+            &dir.path().join("oauth-contact"),
+            1,
+        )
+        .expect("mock does not need a login");
         assert!(!path.exists());
     }
 }

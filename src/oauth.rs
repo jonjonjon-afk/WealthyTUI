@@ -259,6 +259,62 @@ pub fn default_token_path() -> Option<PathBuf> {
         .map(|dirs| dirs.config_dir().join("ggg-oauth.json"))
 }
 
+/// The platform file that remembers the GGG User-Agent contact between logins.
+pub fn default_contact_path() -> Option<PathBuf> {
+    directories::ProjectDirs::from("", "", "wealthytui")
+        .map(|dirs| dirs.config_dir().join("oauth-contact"))
+}
+
+pub fn load_contact(path: &Path) -> Result<Option<String>, OAuthError> {
+    Ok(private_file::read_private_file(path)?
+        .map(|text| text.trim().to_owned())
+        .filter(|contact| !contact.is_empty()))
+}
+
+/// Save the User-Agent contact as a private (`0600`) file, validating it the same way as
+/// [`OAuthConfig::validate`].
+pub fn save_contact(path: &Path, contact: &str) -> Result<(), OAuthError> {
+    let contact = contact.trim();
+    if contact.is_empty() {
+        return Err(OAuthError::Config(
+            "a contact is required; pass --oauth-contact <email>".to_owned(),
+        ));
+    }
+    if contact.len() > 200 || contact.chars().any(char::is_control) {
+        return Err(OAuthError::Config(
+            "the OAuth contact must be one printable line, at most 200 characters".to_owned(),
+        ));
+    }
+    private_file::save_private_file(path, contact)?;
+    Ok(())
+}
+
+/// Pick the User-Agent contact for a login without prompting.
+///
+/// Order: an explicit `--oauth-contact`/`GGG_API_CONTACT`, the contact stored with an existing
+/// token (even one that has expired), then the saved contact file. A found contact is written to
+/// the contact file so it survives `auth oauth logout` and refresh-token expiry.
+pub fn resolve_contact(
+    explicit: Option<String>,
+    token_path: &Path,
+    contact_path: &Path,
+) -> Result<Option<String>, OAuthError> {
+    if let Some(contact) = explicit.filter(|contact| !contact.trim().is_empty()) {
+        save_contact(contact_path, &contact)?;
+        return Ok(Some(contact.trim().to_owned()));
+    }
+    // A malformed or insecure token file is not fatal here: the caller already handles that
+    // error, and its contact may still be reusable when only the refresh token is dead.
+    if let Ok(Some(tokens)) = load_tokens(token_path) {
+        let contact = tokens.contact.trim().to_owned();
+        if !contact.is_empty() {
+            save_contact(contact_path, &contact)?;
+            return Ok(Some(contact));
+        }
+    }
+    load_contact(contact_path)
+}
+
 pub fn new_code_verifier() -> Result<String, OAuthError> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|error| OAuthError::Random(error.to_string()))?;
@@ -1173,6 +1229,131 @@ mod tests {
             load_tokens(&path),
             Err(OAuthError::InsecurePermissions { .. })
         ));
+    }
+
+    #[test]
+    fn the_saved_contact_is_reused_when_the_token_file_is_gone() {
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let contact_path = dir.path().join("oauth-contact");
+        save_contact(&contact_path, "me@example.invalid").unwrap();
+        assert_eq!(
+            resolve_contact(None, &token_path, &contact_path)
+                .unwrap()
+                .as_deref(),
+            Some("me@example.invalid")
+        );
+    }
+
+    #[test]
+    fn an_existing_token_contact_is_migrated_to_the_contact_file() {
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let contact_path = dir.path().join("oauth-contact");
+        save_tokens(&token_path, &tokens()).unwrap();
+        assert_eq!(
+            resolve_contact(None, &token_path, &contact_path)
+                .unwrap()
+                .as_deref(),
+            Some("someone@example.invalid")
+        );
+        assert_eq!(
+            load_contact(&contact_path).unwrap().as_deref(),
+            Some("someone@example.invalid")
+        );
+        // Logging out deletes the token, but not the remembered contact.
+        std::fs::remove_file(&token_path).unwrap();
+        assert_eq!(
+            resolve_contact(None, &token_path, &contact_path)
+                .unwrap()
+                .as_deref(),
+            Some("someone@example.invalid")
+        );
+    }
+
+    #[test]
+    fn an_expired_token_still_supplies_its_contact() {
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let contact_path = dir.path().join("oauth-contact");
+        let mut tokens = tokens();
+        tokens.expires_at = 1;
+        tokens.refresh_token = None;
+        save_tokens(&token_path, &tokens).unwrap();
+        assert_eq!(
+            resolve_contact(None, &token_path, &contact_path)
+                .unwrap()
+                .as_deref(),
+            Some("someone@example.invalid")
+        );
+    }
+
+    #[test]
+    fn an_explicit_contact_wins_and_is_saved() {
+        let dir = TempDir::new().unwrap();
+        let token_path = dir.path().join("ggg-oauth.json");
+        let contact_path = dir.path().join("oauth-contact");
+        save_contact(&contact_path, "old@example.invalid").unwrap();
+        assert_eq!(
+            resolve_contact(
+                Some("new@example.invalid".to_owned()),
+                &token_path,
+                &contact_path
+            )
+            .unwrap()
+            .as_deref(),
+            Some("new@example.invalid")
+        );
+        assert_eq!(
+            load_contact(&contact_path).unwrap().as_deref(),
+            Some("new@example.invalid")
+        );
+    }
+
+    #[test]
+    fn no_contact_anywhere_returns_none_so_the_caller_can_prompt() {
+        let dir = TempDir::new().unwrap();
+        assert_eq!(
+            resolve_contact(
+                None,
+                &dir.path().join("ggg-oauth.json"),
+                &dir.path().join("oauth-contact"),
+            )
+            .unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn a_bad_contact_is_rejected_before_it_is_saved() {
+        let dir = TempDir::new().unwrap();
+        let contact_path = dir.path().join("oauth-contact");
+        assert!(matches!(
+            save_contact(&contact_path, "  "),
+            Err(OAuthError::Config(_))
+        ));
+        assert!(matches!(
+            save_contact(&contact_path, "a\nb"),
+            Err(OAuthError::Config(_))
+        ));
+        assert!(!contact_path.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_contact_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        let contact_path = dir.path().join("nested/oauth-contact");
+        save_contact(&contact_path, "me@example.invalid").unwrap();
+        assert_eq!(
+            std::fs::metadata(&contact_path)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
     }
 
     #[test]
