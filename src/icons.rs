@@ -682,7 +682,7 @@ fn worker_loop(
         let result = fetch_bytes(&client, &job.key.url, cache_dir.as_deref()).and_then(|bytes| {
             let image = image::load_from_memory(&bytes)
                 .map_err(|error| IconError::Decode(error.to_string()))?;
-            let image = crop_gem_icon(&job.key.url, image);
+            let image = merge_gem_icon(&job.key.url, image);
             let protocol = picker
                 .new_protocol(
                     image,
@@ -706,18 +706,23 @@ fn worker_loop(
     }
 }
 
-/// Active skill-gem art on the official CDN is a 3:1 composite: the skill effect on the left and
-/// the gem orb on the right. Support-gem art is already square. Keep only the right square so the
-/// 2x1 row icon shows one gem, not two tiny pieces of art.
-fn crop_gem_icon(url: &str, image: image::DynamicImage) -> image::DynamicImage {
+/// Active skill-gem art on the official CDN is a 3:1 composite: the skill art on the left and the
+/// gem orb on the right. The in-game icon is the skill art layered over the orb. Support-gem art is
+/// already square. Merge the two outer tiles so each gem gets its own icon instead of the generic
+/// red/blue/green orb.
+fn merge_gem_icon(url: &str, image: image::DynamicImage) -> image::DynamicImage {
     if !url.contains("/2DItems/Gems/") {
         return image;
     }
     let (width, height) = (image.width(), image.height());
-    if height > 0 && width == height.saturating_mul(3) {
-        return image.crop_imm(height * 2, 0, height, height);
+    if height == 0 || width != height.saturating_mul(3) {
+        return image;
     }
-    image
+    let skill = image.crop_imm(0, 0, height, height).to_rgba8();
+    let orb = image.crop_imm(height * 2, 0, height, height).to_rgba8();
+    let mut merged = orb;
+    image::imageops::overlay(&mut merged, &skill, 0, 0);
+    image::DynamicImage::ImageRgba8(merged)
 }
 
 fn fetch_bytes(
@@ -853,21 +858,26 @@ mod tests {
         assert!(bytes.starts_with(b"\x89PNG"), "expected a PNG image");
         let image = image::load_from_memory(&bytes).unwrap();
         assert_eq!((image.width(), image.height()), (234, 78));
-        let cropped = crop_gem_icon(url, image);
-        assert_eq!((cropped.width(), cropped.height()), (78, 78));
+        let merged = merge_gem_icon(url, image);
+        assert_eq!((merged.width(), merged.height()), (78, 78));
     }
 
     #[test]
-    fn active_gem_composites_are_cropped_to_the_right_square() {
-        let wide = image::DynamicImage::ImageRgba8(image::RgbaImage::new(234, 78));
-        let cropped = crop_gem_icon(
+    fn active_gem_composites_merge_skill_art_over_the_orb() {
+        let mut wide = image::RgbaImage::new(234, 78);
+        wide.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
+        wide.put_pixel(233, 0, image::Rgba([0, 0, 255, 255]));
+        let merged = merge_gem_icon(
             "https://web.poecdn.com/image/Art/2DItems/Gems/Cleave.png",
-            wide,
+            image::DynamicImage::ImageRgba8(wide),
         );
-        assert_eq!((cropped.width(), cropped.height()), (78, 78));
+        assert_eq!((merged.width(), merged.height()), (78, 78));
+        let pixels = merged.to_rgba8();
+        assert_eq!(pixels.get_pixel(0, 0), &image::Rgba([255, 0, 0, 255]));
+        assert_eq!(pixels.get_pixel(77, 0), &image::Rgba([0, 0, 255, 255]));
 
         let square = image::DynamicImage::ImageRgba8(image::RgbaImage::new(78, 78));
-        let same = crop_gem_icon(
+        let same = merge_gem_icon(
             "https://web.poecdn.com/image/Art/2DItems/Gems/Support/DivineSentinelSupport.png",
             square,
         );
