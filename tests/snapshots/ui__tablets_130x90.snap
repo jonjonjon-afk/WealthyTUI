@@ -23,7 +23,7 @@ expression: screen
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash     Delirium Stash          
  Essence Stash                                                                                                                    
 [Tabs]  Snapshots                                                                                                    PoE1  [PoE2] 
-[ / Search… ] [Filters] [Threshold] [Track 0/10] [Tablets*]                                                               [⟳ Sync]
+[ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                                                 [⟳ Sync]
 ┌ Item╭ Tablet regex · poe2.re 0.5.5.10 · cd8569b ─────────────────────────────────────────────────────────────────────────╮─────┐
 │[x]  │ Regex 52/250                                                                                                [Copy] │l▼   │
 │─────│ "y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                               │─────│
@@ -35,16 +35,16 @@ expression: screen
 │[x]  │ [Search: … ]                                                                                                       │ 2.8d│
 │[x]  │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                                  │ 2.8d│
 │[x]  │    P Modifier                                                                                                      │ 2.7d│
-│[x]  │ [ ]   Incursion  #% increased chance Vaal Beacons summon additional Monsters in Map                                │ 2.1d│
-│[x]  │ [ ]   Breach     Breaches in Map have #% increased Pack Size                                                       │ 1.9d│
-│[x]  │ [ ]   Delirium   Delirium Fog in Map lasts # additional seconds before dissipating                                 │ 1.9d│
-│[x]  │ [ ]   Expedition Expeditions contain # Vaal Relics in Map                                                          │ 1.8d│
-│[x]  │ [ ]   Expedition Expeditions have #% Surpassing chance to contain an additional Verisium Remnant                   │ 1.8d│
-│[x]  │ [ ]   Map boss   Map Bosses grant #% increased Experience                                                          │ 1.4d│
-│[x]  │ [ ]   Abyss      Map contains an additional Abyss                                                                  │ 1.4d│
-│[x]  │ [ ] P General    Map has #% increased Monster Effectiveness                                                        │ 1.2d│
-│[x]  │ [x] P General    Map has #% increased Monster Rarity                                                       [ 15 ]  │ 1.2d│
-│[x]  │ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                                        │   1d│
+│[x]  │ [ ] P General    Map has #% increased Monster Effectiveness                                                        │ 2.1d│
+│[x]  │ [x] P General    Map has #% increased Monster Rarity                                                       [ 15 ]  │ 1.9d│
+│[x]  │ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                                        │ 1.9d│
+│[x]  │                                                                                                                    │ 1.8d│
+│[x]  │                                                                                                                    │ 1.8d│
+│[x]  │                                                                                                                    │ 1.4d│
+│[x]  │                                                                                                                    │ 1.4d│
+│[x]  │                                                                                                                    │ 1.2d│
+│[x]  │                                                                                                                    │ 1.2d│
+│[x]  │                                                                                                                    │   1d│
 │[x]  │                                                                                                                    │ 357c│
 │[x]  │                                                                                                                    │ 242c│
 │[x]  │                                                                                                                    │ 221c│
@@ -68,8 +68,8 @@ expression: screen
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
-│     │ 10 mods · 1 selected                                                                                       [Close] │     │
-│     ╰ Click a modifier to include it · Esc closes ───────────────────────────────────────────────────────────────────────╯     │
+│     │ 3 mods · 1 selected                                                                                        [Close] │     │
+│     ╰ Click the regex to copy · Click a modifier to include it · Esc closes ─────────────────────────────────────────────╯     │
 │                                                                                                                                │
 │                                                                                                                                │
 │                                                                                                                                │

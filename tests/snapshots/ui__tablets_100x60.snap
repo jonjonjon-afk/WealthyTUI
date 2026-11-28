@@ -20,16 +20,16 @@ expression: screen
  U│ [Search: … ]                                                                                 │  
 [T│ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                            │] 
 [ │    P Modifier                                                                                │c]
-┌ │ [ ]   Incursion  #% increased chance Vaal Beacons summon additional Monsters in Map          │─┐
-│[│ [ ]   Breach     Breaches in Map have #% increased Pack Size                                 │ │
-│─│ [ ]   Delirium   Delirium Fog in Map lasts # additional seconds before dissipating           │─│
-│[│ [ ]   Expedition Expeditions contain # Vaal Relics in Map                                    │d│
-│[│ [ ]   Expedition Expeditions have #% Surpassing chance to contain an additional Verisium Re… │d│
-│[│ [ ]   Map boss   Map Bosses grant #% increased Experience                                    │d│
-│[│ [ ]   Abyss      Map contains an additional Abyss                                            │d│
-│[│ [ ] P General    Map has #% increased Monster Effectiveness                                  │d│
-│[│ [x] P General    Map has #% increased Monster Rarity                                 [ 15 ]  │d│
-│[│ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                  │d│
+┌ │ [ ] P General    Map has #% increased Monster Effectiveness                                  │─┐
+│[│ [x] P General    Map has #% increased Monster Rarity                                 [ 15 ]  │ │
+│─│ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                  │─│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
@@ -53,8 +53,8 @@ expression: screen
 │[│                                                                                              │c│
 │ │                                                                                              │ │
 │ │                                                                                              │ │
-│ │ 10 mods · 1 selected                                                                 [Close] │ │
-│ ╰ Click a modifier to include it · Esc closes ─────────────────────────────────────────────────╯ │
+│ │ 3 mods · 1 selected                                                                  [Close] │ │
+│ ╰ Click the regex to copy · Click a modifier to include it · Esc closes ───────────────────────╯ │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │

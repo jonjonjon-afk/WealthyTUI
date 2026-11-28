@@ -33,7 +33,7 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10]     
-[Tablets*]                                   [⟳ Sync]
+[Regex*]                                     [⟳ Sync]
 ┌ Items 28 ─────────────────────────────────────────┐
 │[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│
@@ -51,20 +51,20 @@ expression: screen
 │[│ [All]  Gen   Exp   Ritual   Abyss             │d│
 │[│  Delir   Boss   Incur   Breach                │d│
 │[│    P Modifier                                 │d│
-│[│ [ ]   Incur… #% increased chance Vaal Beacon… │d│
-│[│ [ ]   Breach Breaches in Map have #% increas… │d│
-│[│ [ ]   Delir… Delirium Fog in Map lasts # add… │d│
-│[│ [ ]   Exped… Expeditions contain # Vaal Reli… │d│
-│[│ [ ]   Exped… Expeditions have #% Surpassing … │c│
-│[│ [ ]   Map b… Map Bosses grant #% increased E… │c│
-│[│ [ ]   Abyss  Map contains an additional Abyss │c│
-│[│ [ ] P Gener… Map has #% increased Monster Ef… │c│
-│[│ [x] P Gener… Map has #% increased Mon…[ 15 ]  │c│
-│[│ [ ]   Ritual Ritual Favours in Map have #% i… │c│
+│[│ [ ] P Gener… Map has #% increased Monster Ef… │d│
+│[│ [x] P Gener… Map has #% increased Mon…[ 15 ]  │d│
+│[│ [ ]   Ritual Ritual Favours in Map have #% i… │d│
+│[│                                               │d│
 │[│                                               │c│
 │[│                                               │c│
 │[│                                               │c│
 │[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
@@ -81,8 +81,8 @@ expression: screen
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
-│ │ 10 mods · 1 selected                  [Close] │ │
-│ ╰ Click a modifier to include it · Esc closes ──╯ │
+│ │ 3 mods · 1 selected                   [Close] │ │
+│ ╰ Click the regex to copy · Click a modifier to ╯ │
 │                                                   │
 │                                                   │
 │                                                   │

@@ -23,7 +23,7 @@ expression: screen
 ▸All    Misc Stash     Currency Stash     Fragment Stash     Map Stash     Gem Stash     Unique Stash         
  Delirium Stash     Essence Stash                                                                             
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
-[ / Search… ] [Filters] [Threshold] [Track 0/10] [Tablets*]                                           [⟳ Sync]
+[ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ Items 28 ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[x]   Name                                                            Tab        Qty     Price     Total▼   │
 │────────────────────────────────────────────────────────────────────────────────────────────────────────────│
@@ -40,16 +40,16 @@ expression: screen
 │[│ [Search: … ]                                                                                           │d│
 │[│ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                      │d│
 │[│    P Modifier                                                                                          │d│
-│[│ [ ]   Incursion  #% increased chance Vaal Beacons summon additional Monsters in Map                    │d│
-│[│ [ ]   Breach     Breaches in Map have #% increased Pack Size                                           │d│
-│[│ [ ]   Delirium   Delirium Fog in Map lasts # additional seconds before dissipating                     │d│
-│[│ [ ]   Expedition Expeditions contain # Vaal Relics in Map                                              │d│
-│[│ [ ]   Expedition Expeditions have #% Surpassing chance to contain an additional Verisium Remnant       │d│
-│[│ [ ]   Map boss   Map Bosses grant #% increased Experience                                              │c│
-│[│ [ ]   Abyss      Map contains an additional Abyss                                                      │c│
-│[│ [ ] P General    Map has #% increased Monster Effectiveness                                            │c│
-│[│ [x] P General    Map has #% increased Monster Rarity                                           [ 15 ]  │c│
-│[│ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                            │c│
+│[│ [ ] P General    Map has #% increased Monster Effectiveness                                            │d│
+│[│ [x] P General    Map has #% increased Monster Rarity                                           [ 15 ]  │d│
+│[│ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                            │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │d│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
@@ -73,8 +73,8 @@ expression: screen
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
-│ │ 10 mods · 1 selected                                                                           [Close] │ │
-│ ╰ Click a modifier to include it · Esc closes ───────────────────────────────────────────────────────────╯ │
+│ │ 3 mods · 1 selected                                                                            [Close] │ │
+│ ╰ Click the regex to copy · Click a modifier to include it · Esc closes ─────────────────────────────────╯ │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │

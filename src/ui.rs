@@ -1504,9 +1504,9 @@ fn render_toolbar(
     // PoE 2 tablet builder. It follows Track and wraps to the second toolbar row when needed.
     if state.game == Game::Poe2 {
         let label = if state.tablets_open {
-            "[Tablets*]"
+            "[Regex*]"
         } else {
-            "[Tablets]"
+            "[Regex]"
         };
         let width = display_width(label) as u16;
         let (tablet_x, tablet_y) = if track_x + track_width + 1 + width <= area.x + area.width {
@@ -2515,7 +2515,7 @@ fn render_tablets(
     let hint = if state.tablet_stale {
         "Cached data · the live fetch failed"
     } else {
-        "Click a modifier to include it · Esc closes"
+        "Click the regex to copy · Click a modifier to include it · Esc closes"
     };
     let inner = crate::theme::Popup::new(title)
         .with_hint(hint)
@@ -2621,6 +2621,8 @@ fn render_tablets(
             .style(regex_style),
         regex_area,
     );
+    // Clicking the generated string copies it, matching the "click result" habit from the site.
+    hits.push(regex_area, Action::TabletCopy);
 
     // Controls: rarity, tablet type, uses, match mode and clear.
     let controls = chunks[1];
@@ -2852,7 +2854,11 @@ fn render_tablets(
 
     // The modifier list.
     let list_area = chunks[3];
-    let rows = catalog.visible(&state.tablet_search, state.tablet_tag.as_deref());
+    let rows = catalog.visible_for(
+        &state.tablet_search,
+        state.tablet_tag.as_deref(),
+        state.tablet_builder.types,
+    );
     frame.render_widget(
         Paragraph::new("   P Modifier").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(list_area.x, list_area.y, list_area.width, 1),

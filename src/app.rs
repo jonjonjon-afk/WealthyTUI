@@ -753,10 +753,14 @@ impl AppState {
         self.view_tabs()
     }
 
-    /// Tablet rows after the search and tag filter, sorted by display text.
+    /// Tablet rows after the search, tag filter and selected tablet types.
     pub fn visible_tablet_tokens(&self) -> Vec<&crate::tablets::TabletToken> {
         match &self.tablet_catalog {
-            Some(catalog) => catalog.visible(&self.tablet_search, self.tablet_tag.as_deref()),
+            Some(catalog) => catalog.visible_for(
+                &self.tablet_search,
+                self.tablet_tag.as_deref(),
+                self.tablet_builder.types,
+            ),
             None => Vec::new(),
         }
     }
@@ -1398,7 +1402,10 @@ pub fn update(state: &mut AppState, action: Action) {
             state.tablet_scroll = 0;
         }
         Action::TabletToggleRarity(rarity) => state.tablet_builder.rarities.toggle(rarity),
-        Action::TabletToggleType(kind) => state.tablet_builder.types.toggle(kind),
+        Action::TabletToggleType(kind) => {
+            state.tablet_builder.types.toggle(kind);
+            state.tablet_scroll = 0;
+        }
         Action::TabletToggleAffix(id) => {
             commit_tablet_value(state);
             state.tablet_builder.toggle_affix(id);

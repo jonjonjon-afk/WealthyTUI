@@ -66,10 +66,10 @@ def wait_for(text: str, timeout: float = 10.0) -> list[str]:
 
 def main() -> int:
     initial = wait_for("Wealth")
-    assert any("[Tablets]" in line for line in initial), "Tablets button missing"
+    assert any("[Regex]" in line for line in initial), "Regex button missing"
 
-    y, line = find_line(initial, "[Tablets]")
-    click(line.index("[Tablets]") + 2, y)
+    y, line = find_line(initial, "[Regex]")
+    click(line.index("[Regex]") + 2, y)
     opened = wait_for("Tablet regex")
     assert any("10 mods" in line for line in opened), "synthetic catalog not listed"
     save("open", opened)
@@ -90,8 +90,8 @@ def main() -> int:
     save("selected", selected)
     print("M28 modifier: ok")
 
-    y, line = find_line(selected, "[Copy]")
-    click(line.index("[Copy]") + 2, y)
+    y, line = find_line(selected, '"y: r"')
+    click(line.index('"y: r"') + 2, y)
     copied = capture()
     assert any("Copied tablet regex" in line for line in copied), "copy status missing"
     save("copied", copied)

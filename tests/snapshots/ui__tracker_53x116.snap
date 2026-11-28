@@ -33,7 +33,7 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 1/10]     
-[Tablets]                                    [⟳ Sync]
+[Regex]                                      [⟳ Sync]
 ┌ Items 28 ─────────────────────────────────────────┐
 │[x]   Name            Tab    Qty    Price   Total▼ │
 │───────────────────────────────────────────────────│

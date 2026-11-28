@@ -187,11 +187,22 @@ impl TabletCatalog {
 
     /// Tokens matching the text search and optional tag, sorted by display text.
     pub fn visible(&self, search: &str, tag: Option<&str>) -> Vec<&TabletToken> {
+        self.visible_for(search, tag, TypeSet::default())
+    }
+
+    /// Like [`Self::visible`], but also hides modifiers that the selected tablet types cannot roll.
+    pub fn visible_for(
+        &self,
+        search: &str,
+        tag: Option<&str>,
+        types: TypeSet,
+    ) -> Vec<&TabletToken> {
         let needle = search.trim().to_lowercase();
         let mut rows: Vec<&TabletToken> = self
             .tokens
             .iter()
             .filter(|token| tag.is_none_or(|tag| token.has_tag(tag)))
+            .filter(|token| types.allows_token(&token.tags))
             .filter(|token| needle.is_empty() || token.search_text().contains(&needle))
             .collect();
         rows.sort_by(|left, right| {
@@ -283,6 +294,23 @@ pub enum TabletType {
     Expedition,
 }
 
+impl TabletType {
+    /// Which data tag a tablet type contributes. Irradiated tablets only roll the generic
+    /// (`default`) pool, so it contributes no mechanic tag.
+    pub fn mechanic_tag(self) -> Option<&'static str> {
+        match self {
+            TabletType::Irradiated => None,
+            TabletType::Ritual => Some("ritual"),
+            TabletType::Delirium => Some("delirium"),
+            TabletType::Breach => Some("breach"),
+            TabletType::Abyss => Some("abyss"),
+            TabletType::Temple => Some("incursion"),
+            TabletType::Overseer => Some("map_boss"),
+            TabletType::Expedition => Some("expedition"),
+        }
+    }
+}
+
 impl TypeSet {
     pub fn is_selected(self, kind: TabletType) -> bool {
         match kind {
@@ -308,6 +336,63 @@ impl TypeSet {
             TabletType::Overseer => self.overseer = !self.overseer,
             TabletType::Expedition => self.expedition = !self.expedition,
         }
+    }
+
+    fn all(self) -> bool {
+        self.irradiated
+            && self.ritual
+            && self.delirium
+            && self.breach
+            && self.abyss
+            && self.temple
+            && self.overseer
+            && self.expedition
+    }
+
+    fn none(self) -> bool {
+        !self.irradiated
+            && !self.ritual
+            && !self.delirium
+            && !self.breach
+            && !self.abyss
+            && !self.temple
+            && !self.overseer
+            && !self.expedition
+    }
+
+    /// `true` when the selected tablet types can roll a modifier with this tag.
+    ///
+    /// `default` is the generic pool shared by every tablet. With no type selected (or all types)
+    /// every tag is allowed, which is the "show everything" state.
+    pub fn allows_tag(self, tag: &str) -> bool {
+        if self.none() || self.all() {
+            return true;
+        }
+        if tag == "default" {
+            return true;
+        }
+        let selected = [
+            (TabletType::Irradiated, self.irradiated),
+            (TabletType::Ritual, self.ritual),
+            (TabletType::Delirium, self.delirium),
+            (TabletType::Breach, self.breach),
+            (TabletType::Abyss, self.abyss),
+            (TabletType::Temple, self.temple),
+            (TabletType::Overseer, self.overseer),
+            (TabletType::Expedition, self.expedition),
+        ];
+        selected
+            .into_iter()
+            .filter(|(_, enabled)| *enabled)
+            .filter_map(|(kind, _)| kind.mechanic_tag())
+            .any(|mechanic| mechanic == tag)
+    }
+
+    pub fn allows_token(self, tags: &[String]) -> bool {
+        if self.none() || self.all() {
+            return true;
+        }
+        tags.iter().any(|tag| self.allows_tag(tag))
     }
 
     fn regex(self) -> Option<String> {
@@ -1100,6 +1185,54 @@ mod tests {
         builder.toggle_affix(-1617113142);
         builder.selection_mut(-1617113142).unwrap().value = Some(2);
         assert_eq!(builder.build_regex(&catalog), "\"n additional a\"");
+    }
+
+    #[test]
+    fn tablet_types_filter_the_modifier_list() {
+        let catalog = catalog();
+        assert!(TabletType::Expedition.mechanic_tag() == Some("expedition"));
+        assert!(TabletType::Temple.mechanic_tag() == Some("incursion"));
+        assert!(TabletType::Overseer.mechanic_tag() == Some("map_boss"));
+        assert!(TabletType::Irradiated.mechanic_tag().is_none());
+
+        let mut types = TypeSet::default();
+        types.toggle(TabletType::Expedition);
+        assert!(types.allows_tag("default"));
+        assert!(types.allows_tag("expedition"));
+        assert!(!types.allows_tag("ritual"));
+        assert!(!types.allows_tag("delirium"));
+        let rows = catalog.visible_for("", None, types);
+        assert_eq!(rows.len(), 4);
+        assert!(
+            rows.iter()
+                .all(|token| token.has_tag("default") || token.has_tag("expedition"))
+        );
+        assert!(!rows.iter().any(|token| token.has_tag("ritual")));
+
+        // Irradiated adds no mechanic pool: the list stays the generic + expedition pool.
+        types.toggle(TabletType::Irradiated);
+        assert_eq!(catalog.visible_for("", None, types).len(), 4);
+
+        types.toggle(TabletType::Expedition);
+        types.toggle(TabletType::Temple);
+        let rows = catalog.visible_for("", None, types);
+        assert!(rows.iter().any(|token| token.has_tag("incursion")));
+        assert!(!rows.iter().any(|token| token.has_tag("delirium")));
+
+        let mut all = TypeSet::default();
+        for kind in [
+            TabletType::Irradiated,
+            TabletType::Ritual,
+            TabletType::Delirium,
+            TabletType::Breach,
+            TabletType::Abyss,
+            TabletType::Temple,
+            TabletType::Overseer,
+            TabletType::Expedition,
+        ] {
+            all.toggle(kind);
+        }
+        assert_eq!(catalog.visible_for("", None, all).len(), 10);
     }
 
     #[test]
