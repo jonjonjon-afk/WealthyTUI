@@ -3043,7 +3043,7 @@ fn render_waystones(
     let list_area = chunks[3];
     let rows = catalog.visible(&state.waystone_search, None);
     let header = format!(
-        "    Value   Modifier                                      {}",
+        "    Value     Modifier                                      {}",
         state.waystone_target.label()
     );
     frame.render_widget(
@@ -3099,7 +3099,8 @@ fn render_waystones(
             let row_rect = Rect::new(body.x, row_y, body.width, 1);
             frame.render_widget(Paragraph::new(marker).style(style), row_rect);
             let show_value = selected_in_target && !token.ranges.is_empty();
-            let value_width = 7;
+            // Wide enough for three-digit ranges such as [80-300] and [100-300].
+            let value_width = 9;
             let text_x = body.x + 4 + value_width + 1;
             let text_width = body.width.saturating_sub(text_x.saturating_sub(body.x));
             frame.render_widget(

@@ -17,15 +17,15 @@ expression: screen
 │ │ IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                     │ │
 └─│ Mods [Wanted]  Unwanted Match [Any]  All                                             [Clear] │─┘
 ▸A│ [Search: … ]                                                                                 │  
- U│     Value   Modifier                                      Wanted                             │  
-[T│ [ ]         Area has patches of Ignited Ground                                               │] 
-[ │ [ ]         Monsters have #% increased Effectiveness                                         │c]
-┌ │ [ ]         Monsters have #% increased Pack Size                                             │─┐
-│[│ [ ]         Monsters have #% increased Rarity of Items found                                 │ │
-│─│ [x] [15-30] Monsters take #% reduced Extra Damage from Critical Hits                         │─│
-│[│ [ ]         Players have #% less Recovery Rate of Life and Energy Shield                     │d│
-│[│ [ ]         Players in Area are #% Delirious                                                 │d│
-│[│ [ ]         Waystones dropped in Area have #% increased quantity                             │d│
+ U│     Value     Modifier                                      Wanted                           │  
+[T│ [ ]           Area has patches of Ignited Ground                                             │] 
+[ │ [ ]           Monsters have #% increased Effectiveness                                       │c]
+┌ │ [ ]           Monsters have #% increased Pack Size                                           │─┐
+│[│ [ ]           Monsters have #% increased Rarity of Items found                               │ │
+│─│ [x] [15-30]   Monsters take #% reduced Extra Damage from Critical Hits                       │─│
+│[│ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                   │d│
+│[│ [ ]           Players in Area are #% Delirious                                               │d│
+│[│ [ ]           Waystones dropped in Area have #% increased quantity                           │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
