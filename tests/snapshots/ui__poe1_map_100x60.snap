@@ -22,11 +22,11 @@ expression: screen
 [ │  Shaper inc   Elder inc   Conqueror inc   Originator inc   Blighted inc                      │c]
 ┌ │ Search map mods… (/)                                                                         │─┐
 │[│ I don't want these · 5                         I want these · 5                              │ │
-│─│ [ ]P Map Boss is accompanied by a Synthesis …  [x]Area contains a buried Sentinel            │─│
+│─│ [ ]Map Boss is accompanied by a Synthesis Bo…  [x]Area contains a buried Sentinel            │─│
 │[│ [ ]Monsters in a pack                          [ ]Area contains many Rogue Exiles            │d│
-│[│ [ ]P Monsters deal extra damage                [ ]P Monsters deal extra damage               │d│
+│[│ [ ]Monsters deal extra damage                  [ ]Monsters deal extra damage                 │d│
 │[│ [x]Area contains many Rogue Exiles             [ ]Monsters in a pack                         │c│
-│[│ [ ]Area contains a buried Sentinel             [ ]P Map Boss is accompanied by a Synthesis … │c│
+│[│ [ ]Area contains a buried Sentinel             [ ]Map Boss is accompanied by a Synthesis Bo… │c│
 │[│                                                                                              │c│
 │[│                                                                                              │c│
 │[│                                                                                              │c│

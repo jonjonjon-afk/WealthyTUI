@@ -47,15 +47,15 @@ expression: screen
 │[│ Mods [Wanted]  Unwanted                       │d│
 │[│ Match [Any]  All                      [Clear] │d│
 │[│ [Search: … ]                                  │d│
-│[│    P Modifier                               … │d│
-│[│ [ ]   Low    Area has patches of Ignited Gro… │d│
-│[│ [ ] P Med    Monsters have #% increased Effe… │d│
-│[│ [ ] P Low    Monsters have #% increased Pack… │d│
-│[│ [ ] P Low    Monsters have #% increased Rari… │d│
-│[│ [x]   Low    Monsters take #% reduce… [15-30] │d│
-│[│ [ ]   High   Players have #% less Recovery R… │d│
-│[│ [ ]   Max    Players in Area are #% Delirious │d│
-│[│ [ ] P High   Waystones dropped in Area have … │c│
+│[│     Modifier                                … │d│
+│[│ [ ] Low    Area has patches of Ignited Ground │d│
+│[│ [ ] Med    Monsters have #% increased Effect… │d│
+│[│ [ ] Low    Monsters have #% increased Pack S… │d│
+│[│ [ ] Low    Monsters have #% increased Rarity… │d│
+│[│ [x] Low    Monsters take #% reduced … [15-30] │d│
+│[│ [ ] High   Players have #% less Recovery Rat… │d│
+│[│ [ ] Max    Players in Area are #% Delirious   │d│
+│[│ [ ] High   Waystones dropped in Area have #%… │c│
 │[│                                               │c│
 │[│                                               │c│
 │[│                                               │c│

@@ -36,10 +36,10 @@ expression: screen
 │[│                                                                                                        │d│
 │[│ [Search: … ]                                                                                           │d│
 │[│ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                      │d│
-│[│    P Modifier                                                                                          │d│
-│[│ [ ] P General    Map has #% increased Monster Effectiveness                                            │d│
-│[│ [x] P General    Map has #% increased Monster Rarity                                           [ 15 ]  │d│
-│[│ [ ]   Ritual     Ritual Favours in Map have #% increased chance to be Omens                            │d│
+│[│     Modifier                                                                                           │d│
+│[│ [ ] General    Map has #% increased Monster Effectiveness                                              │d│
+│[│ [x] General    Map has #% increased Monster Rarity                                             [ 15 ]  │d│
+│[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                              │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │d│

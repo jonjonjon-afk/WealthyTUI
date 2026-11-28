@@ -3043,7 +3043,7 @@ fn render_waystones(
     let list_area = chunks[3];
     let rows = catalog.visible(&state.waystone_search, None);
     let header = format!(
-        "   P Modifier                                      {}",
+        "    Modifier                                      {}",
         state.waystone_target.label()
     );
     frame.render_widget(
@@ -3093,11 +3093,6 @@ fn render_waystones(
             };
             let row_rect = Rect::new(body.x, row_y, body.width, 1);
             frame.render_widget(Paragraph::new(marker).style(style), row_rect);
-            let prefix = if token.prefix { "P" } else { " " };
-            frame.render_widget(
-                Paragraph::new(prefix).style(Style::default().fg(crate::theme::WARN)),
-                Rect::new(body.x + 4, row_y, 1, 1),
-            );
             let tag_width = if wide { 10 } else { 6 };
             let raw_tag = token.tags.first().map(String::as_str).unwrap_or("");
             let tag = waystone_tag_label(raw_tag);
@@ -3107,11 +3102,11 @@ fn render_waystones(
                         .fg(waystone_tag_colour(raw_tag))
                         .add_modifier(Modifier::BOLD),
                 ),
-                Rect::new(body.x + 6, row_y, tag_width, 1),
+                Rect::new(body.x + 4, row_y, tag_width, 1),
             );
             let show_value = selected_in_target && !token.ranges.is_empty();
             let value_width = if show_value { 7 } else { 0 };
-            let text_x = body.x + 6 + tag_width + 1;
+            let text_x = body.x + 4 + tag_width + 1;
             let text_width = body.width.saturating_sub(
                 text_x.saturating_sub(body.x) + value_width + u16::from(show_value),
             );
@@ -4061,7 +4056,7 @@ fn render_tablets(
         state.tablet_builder.types,
     );
     frame.render_widget(
-        Paragraph::new("   P Modifier").style(Style::default().fg(crate::theme::MUTED)),
+        Paragraph::new("    Modifier").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(list_area.x, list_area.y, list_area.width, 1),
     );
     let body = Rect::new(
@@ -4095,11 +4090,6 @@ fn render_tablets(
             };
             let checkbox = if selected { "[x]" } else { "[ ]" };
             frame.render_widget(Paragraph::new(checkbox).style(style), row_rect);
-            let prefix = if token.prefix { "P" } else { " " };
-            frame.render_widget(
-                Paragraph::new(prefix).style(Style::default().fg(crate::theme::WARN)),
-                Rect::new(body.x + 4, row_y, 1, 1),
-            );
             let tag_width = if wide { 10 } else { 6 };
             let raw_tag = token.tags.first().map(String::as_str).unwrap_or("");
             let tag = tag_label(raw_tag);
@@ -4109,11 +4099,11 @@ fn render_tablets(
                         .fg(tag_colour(raw_tag))
                         .add_modifier(Modifier::BOLD),
                 ),
-                Rect::new(body.x + 6, row_y, tag_width, 1),
+                Rect::new(body.x + 4, row_y, tag_width, 1),
             );
             let show_value = selected && !token.ranges.is_empty();
             let value_width = if show_value { 7 } else { 0 };
-            let text_x = body.x + 6 + tag_width + 1;
+            let text_x = body.x + 4 + tag_width + 1;
             let text_width = body.width.saturating_sub(
                 text_x.saturating_sub(body.x) + value_width + u16::from(show_value),
             );
@@ -5511,9 +5501,8 @@ fn render_map_column(
             state.poe1_map_builder.is_good(token.id)
         };
         let marker = if selected { "[x]" } else { "[ ]" };
-        let prefix = if token.prefix { "P " } else { "" };
         let text = truncate_display(
-            &format!("{marker}{prefix}{}", token.display_text()),
+            &format!("{marker}{}", token.display_text()),
             area.width as usize,
         );
         let style = if selected {

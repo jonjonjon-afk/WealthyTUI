@@ -47,10 +47,10 @@ expression: screen
 │[│ [Search: … ]                                  │d│
 │[│ [All]  Gen   Exp   Ritual   Abyss             │d│
 │[│  Delir   Boss   Incur   Breach                │d│
-│[│    P Modifier                                 │d│
-│[│ [ ] P Gener… Map has #% increased Monster Ef… │d│
-│[│ [x] P Gener… Map has #% increased Mo… [ 15 ]  │d│
-│[│ [ ]   Ritual Ritual Favours in Map have #% i… │d│
+│[│     Modifier                                  │d│
+│[│ [ ] Gener… Map has #% increased Monster Effe… │d│
+│[│ [x] Gener… Map has #% increased Mons… [ 15 ]  │d│
+│[│ [ ] Ritual Ritual Favours in Map have #% inc… │d│
 │[│                                               │d│
 │[│                                               │d│
 │[│                                               │d│

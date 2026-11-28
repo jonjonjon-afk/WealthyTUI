@@ -37,15 +37,15 @@ expression: screen
 │[│ IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                               │d│
 │[│ Mods [Wanted]  Unwanted Match [Any]  All                                                       [Clear] │d│
 │[│ [Search: … ]                                                                                           │d│
-│[│    P Modifier                                      Wanted                                              │d│
-│[│ [ ]   Low        Area has patches of Ignited Ground                                                    │d│
-│[│ [ ] P Med        Monsters have #% increased Effectiveness                                              │d│
-│[│ [ ] P Low        Monsters have #% increased Pack Size                                                  │d│
-│[│ [ ] P Low        Monsters have #% increased Rarity of Items found                                      │d│
-│[│ [x]   Low        Monsters take #% reduced Extra Damage from Critical Hits                      [15-30] │d│
-│[│ [ ]   High       Players have #% less Recovery Rate of Life and Energy Shield                          │d│
-│[│ [ ]   Max        Players in Area are #% Delirious                                                      │d│
-│[│ [ ] P High       Waystones dropped in Area have #% increased quantity                                  │c│
+│[│     Modifier                                      Wanted                                               │d│
+│[│ [ ] Low        Area has patches of Ignited Ground                                                      │d│
+│[│ [ ] Med        Monsters have #% increased Effectiveness                                                │d│
+│[│ [ ] Low        Monsters have #% increased Pack Size                                                    │d│
+│[│ [ ] Low        Monsters have #% increased Rarity of Items found                                        │d│
+│[│ [x] Low        Monsters take #% reduced Extra Damage from Critical Hits                        [15-30] │d│
+│[│ [ ] High       Players have #% less Recovery Rate of Life and Energy Shield                            │d│
+│[│ [ ] Max        Players in Area are #% Delirious                                                        │d│
+│[│ [ ] High       Waystones dropped in Area have #% increased quantity                                    │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
