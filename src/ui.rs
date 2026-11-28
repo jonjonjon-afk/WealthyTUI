@@ -142,7 +142,7 @@ pub fn render(
         render_league_picker(state, hits, frame, area);
     }
     if state.regex_open {
-        render_regex(state, hits, frame, area);
+        render_regex(state, hits, icons, frame, area);
     }
     if state.price_history.is_some() {
         render_price_history(state, hits, icons, frame, area);
@@ -2577,6 +2577,7 @@ fn render_tracker(
 fn render_regex(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
@@ -2585,7 +2586,7 @@ fn render_regex(
         RegexMode::Waystones => render_waystones(state, hits, frame, area),
         RegexMode::Vendor => render_vendor(state, hits, frame, area),
         RegexMode::Poe1Vendor => render_poe1_vendor(state, hits, frame, area),
-        RegexMode::Poe1Gems => render_poe1_gems(state, hits, frame, area),
+        RegexMode::Poe1Gems => render_poe1_gems(state, hits, icons, frame, area),
         RegexMode::Poe1MapMods => render_poe1_maps(state, hits, frame, area),
     }
 }
@@ -4712,6 +4713,7 @@ fn render_poe1_vendor(
 fn render_poe1_gems(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
@@ -4937,6 +4939,14 @@ fn render_poe1_gems(
     let gap = 2;
     let col_width = list.width.saturating_sub(gap * (columns - 1) as u16) / columns as u16;
     let rows = list.height.saturating_sub(1) as usize;
+    let icons_shown = icons.show_column();
+    let icon_size = IconSize::row();
+    if icons_shown {
+        let urls = (0..rows * columns)
+            .filter_map(|offset| visible.get(state.poe1_gems_scroll + offset))
+            .filter_map(|token| crate::poe1_gem_icons::icon_url(&token.raw_text));
+        icons.ensure_visible_sized(urls, icon_size);
+    }
     for row in 0..rows {
         for column in 0..columns {
             let index = state.poe1_gems_scroll + row * columns + column;
@@ -4962,14 +4972,39 @@ fn render_poe1_gems(
                 Style::default().fg(colour)
             };
             let marker = if selected { "[x] " } else { "[ ] " };
-            let name_width = col_width.saturating_sub(6) as usize;
-            let line = Line::from(vec![
-                Span::styled(marker, style),
-                Span::styled("● ", style),
-                Span::styled(truncate_display(&token.display_text(), name_width), style),
-            ]);
+            if icons_shown {
+                frame.render_widget(
+                    Paragraph::new(Span::styled(marker, style)),
+                    Rect::new(x, y, 4, 1),
+                );
+                let url = crate::poe1_gem_icons::icon_url(&token.raw_text);
+                icons.draw_sized_forced(
+                    frame,
+                    Rect::new(x.saturating_add(4), y, icon_size.width, 1),
+                    url,
+                    colour,
+                    "◆",
+                    icon_size,
+                );
+                let name_x = x.saturating_add(7);
+                let name_width = col_width.saturating_sub(7);
+                frame.render_widget(
+                    Paragraph::new(Span::styled(
+                        truncate_display(&token.display_text(), name_width as usize),
+                        style,
+                    )),
+                    Rect::new(name_x, y, name_width, 1),
+                );
+            } else {
+                let name_width = col_width.saturating_sub(6) as usize;
+                let line = Line::from(vec![
+                    Span::styled(marker, style),
+                    Span::styled("● ", style),
+                    Span::styled(truncate_display(&token.display_text(), name_width), style),
+                ]);
+                frame.render_widget(Paragraph::new(line), Rect::new(x, y, col_width, 1));
+            }
             let rect = Rect::new(x, y, col_width, 1);
-            frame.render_widget(Paragraph::new(line), rect);
             hits.push(rect, Action::Poe1ToggleGem(token.id));
         }
     }

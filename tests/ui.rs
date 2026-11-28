@@ -2361,6 +2361,18 @@ fn poe1_scroll_bounds_are_computed_for_every_page() {
 }
 
 #[test]
+fn gem_icons_fall_back_to_a_glyph_when_images_are_unavailable() {
+    let state = poe1_gems_state();
+    let mut icons = IconRuntime::glyph_column();
+    let (screen, _) = render_with_icons(&state, 110, 100, &mut icons);
+    assert!(screen.contains("Divine Sentinel Support"));
+    assert!(
+        screen.contains("◆"),
+        "expected a glyph in the gem icon column: {screen}"
+    );
+}
+
+#[test]
 fn the_poe1_gem_list_uses_two_columns_when_it_fits() {
     let state = poe1_gems_state();
     let (screen, _) = render(&state, 110, 100);

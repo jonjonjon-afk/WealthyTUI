@@ -23,7 +23,7 @@ use ratatui_image::Resize;
 use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::Protocol;
 
-pub const ALLOWED_ICON_HOSTS: &[&str] = &["web.poecdn.com"];
+pub const ALLOWED_ICON_HOSTS: &[&str] = &["web.poecdn.com", "cdn.poedb.tw"];
 pub const ICON_CONCURRENCY: usize = 4;
 pub const MAX_IN_FLIGHT: usize = 8;
 pub const MAX_ICON_BYTES: u64 = 2 * 1024 * 1024;
@@ -382,6 +382,51 @@ impl IconRuntime {
         fallback: &str,
         size: IconSize,
     ) {
+        self.draw_sized_inner(
+            frame,
+            rect,
+            IconPaint {
+                url,
+                colour,
+                fallback,
+                size,
+                force: false,
+            },
+        );
+    }
+
+    /// Draw inside a popup: the regex builder is itself an image host, so its own icons must
+    /// ignore the popup block that keeps table images behind popup text.
+    pub fn draw_sized_forced(
+        &mut self,
+        frame: &mut Frame<'_>,
+        rect: Rect,
+        url: Option<&str>,
+        colour: Color,
+        fallback: &str,
+        size: IconSize,
+    ) {
+        self.draw_sized_inner(
+            frame,
+            rect,
+            IconPaint {
+                url,
+                colour,
+                fallback,
+                size,
+                force: true,
+            },
+        );
+    }
+
+    fn draw_sized_inner(&mut self, frame: &mut Frame<'_>, rect: Rect, paint: IconPaint<'_>) {
+        let IconPaint {
+            url,
+            colour,
+            fallback,
+            size,
+            force,
+        } = paint;
         if size.width == 0
             || size.height == 0
             || rect.width < size.width
@@ -392,7 +437,7 @@ impl IconRuntime {
         let rect = Rect::new(rect.x, rect.y, size.width, size.height);
         let blocked = self.blocked.iter().any(|popup| overlaps(*popup, rect));
         if self.allow_images
-            && !blocked
+            && (force || !blocked)
             && let Some(url) = url
             && let Some(protocol) = self.protocols.get(&IconKey::new(url, size))
         {
@@ -405,6 +450,14 @@ impl IconRuntime {
             rect,
         );
     }
+}
+
+struct IconPaint<'a> {
+    url: Option<&'a str>,
+    colour: Color,
+    fallback: &'a str,
+    size: IconSize,
+    force: bool,
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {
@@ -685,10 +738,28 @@ mod tests {
         assert!(is_allowed_icon_url(
             "https://web.poecdn.com/gen/image/x.png"
         ));
+        assert!(is_allowed_icon_url(
+            "https://cdn.poedb.tw/image/Art/2DItems/Gems/Cleave.webp"
+        ));
         assert!(!is_allowed_icon_url("http://web.poecdn.com/x.png"));
         assert!(!is_allowed_icon_url("https://example.com/x.png"));
         assert!(!is_allowed_icon_url("https://web.poecdn.com.evil/x.png"));
         assert!(!is_allowed_icon_url("not a url"));
+    }
+
+    #[test]
+    #[ignore = "live network; run with make live-smoke"]
+    fn real_poedb_gem_icon_downloads() {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(TOTAL_TIMEOUT)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .user_agent(USER_AGENT)
+            .build()
+            .unwrap();
+        let url = "https://cdn.poedb.tw/image/Art/2DItems/Gems/Cleave.webp";
+        let bytes = fetch_bytes(&client, url, None).unwrap();
+        assert!(bytes.len() > 100);
+        assert!(bytes.starts_with(b"RIFF"), "expected a WebP image");
     }
 
     #[test]

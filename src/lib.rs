@@ -22,6 +22,7 @@ pub mod model;
 pub mod money;
 pub mod oauth;
 pub mod paths;
+pub mod poe1_gem_icons;
 pub mod poe1_gems;
 pub mod poe1_maps;
 pub mod poe1_number;
