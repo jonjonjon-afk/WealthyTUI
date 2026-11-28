@@ -16,12 +16,12 @@ expression: screen
 │1│                                                                                              │ │
 │ │ Search gems… (/)                                                                             │ │
 └─│ Gems · 6 shown · 2 selected                                                                  │─┘
-▸A│ [x] Divine Sentinel Support                                                                  │  
- G│ [ ] Fireball                                                                                 │  
-[T│ [ ] Awakened Added Lightning Damage Support                                                  │  
-[ │ [ ] Firestorm                                                                                │c]
-┌ │ [x] Sacrifice Support                                                                        │─┐
-│[│ [ ] Wand Mastery                                                                             │ │
+▸A│ [x] ● Divine Sentinel Support                  [ ] ● Fireball                                │  
+ G│ [ ] ● Awakened Added Lightning Damage Support  [ ] ● Firestorm                               │  
+[T│ [x] ● Sacrifice Support                        [ ] ● Wand Mastery                            │  
+[ │                                                                                              │c]
+┌ │                                                                                              │─┐
+│[│                                                                                              │ │
 │─│                                                                                              │─│
 │[│                                                                                              │d│
 │[│                                                                                              │d│

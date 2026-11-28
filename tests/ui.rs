@@ -2284,6 +2284,8 @@ fn poe1_vendor_builder_snapshots() {
             "poe1 vendor controls missing at {width}x{height}: {screen}"
         );
         assert!(screen.contains("Vendor"));
+        assert!(screen.contains("[x]"), "vendor rows must use checkboxes");
+        assert!(screen.contains("●"), "vendor socket icons missing");
         insta::assert_snapshot!(format!("poe1_vendor_{width}x{height}"), screen);
     }
 }
@@ -2350,8 +2352,36 @@ fn poe1_scroll_bounds_are_computed_for_every_page() {
     let state = poe1_gems_state();
     let bounds = wealthytui::ui::regex_scroll_bounds(&state, 110, 100);
     assert!(bounds.poe1_gems_rows > 0);
+    assert_eq!(bounds.poe1_gems_columns, 2);
     assert!(bounds.poe1_maps_rows > 0);
     assert!(bounds.poe1_vendor_rows > 0);
+
+    let narrow = wealthytui::ui::regex_scroll_bounds(&state, 53, 116);
+    assert_eq!(narrow.poe1_gems_columns, 1);
+}
+
+#[test]
+fn the_poe1_gem_list_uses_two_columns_when_it_fits() {
+    let state = poe1_gems_state();
+    let (screen, _) = render(&state, 110, 100);
+    let row = screen
+        .lines()
+        .find(|line| line.contains("Divine Sentinel Support"))
+        .expect("first gem row");
+    assert!(
+        row.contains("Fireball"),
+        "expected two gem columns on one row: {row}"
+    );
+
+    let (narrow, _) = render(&state, 53, 116);
+    let row = narrow
+        .lines()
+        .find(|line| line.contains("Divine Sentinel Support"))
+        .expect("narrow first gem row");
+    assert!(
+        !row.contains("Fireball"),
+        "narrow layout should use one column: {row}"
+    );
 }
 
 #[test]

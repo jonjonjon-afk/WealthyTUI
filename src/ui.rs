@@ -223,8 +223,14 @@ pub struct RegexScrollBounds {
     pub vendor_rows: usize,
     pub vendor_total: usize,
     pub poe1_gems_rows: usize,
+    pub poe1_gems_columns: usize,
     pub poe1_maps_rows: usize,
     pub poe1_vendor_rows: usize,
+}
+
+/// The gem list uses two columns when the popup has room for full gem names.
+fn poe1_gem_columns(width: u16) -> usize {
+    if width >= 72 { 2 } else { 1 }
 }
 
 /// Pure layout calculation used by the TUI loop to keep scroll positions inside the real lists.
@@ -248,6 +254,7 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
     let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();
     let poe1_gems_controls = if wide { 4 } else { 6 };
     let poe1_gems_rows = list_body_rows(inner, 1 + 4 + poe1_gems_controls + 1 + 1);
+    let poe1_gems_columns = poe1_gem_columns(inner.width);
     let poe1_maps_controls = if wide { 10 } else { 22 };
     let poe1_maps_rows = list_body_rows(inner, 1 + 4 + poe1_maps_controls + 1 + 1);
     let poe1_vendor_rows = inner.height.saturating_sub(7) as usize;
@@ -257,6 +264,7 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
         vendor_rows,
         vendor_total,
         poe1_gems_rows,
+        poe1_gems_columns,
         poe1_maps_rows,
         poe1_vendor_rows,
     }
@@ -4392,6 +4400,186 @@ fn render_fields_row(
     cursor
 }
 
+fn vendor_section_glyph(section: &str) -> &'static str {
+    match section {
+        "3-link colours" | "2-link colours" | "Any coloured links" | "Any links" => "≡",
+        "Specific colours" => "◉",
+        "Movement speed" => "»",
+        "Gem levels" => "◆",
+        "Damage" => "✦",
+        "Weapon bases" => "†",
+        _ => "·",
+    }
+}
+
+/// Any-link toggles are clearer as a socket chain than as a long label.
+fn vendor_icon_replaces_label(toggle: Poe1VendorToggle) -> bool {
+    matches!(
+        toggle,
+        Poe1VendorToggle::AnyTwoColorLink
+            | Poe1VendorToggle::AnyThreeColorLink
+            | Poe1VendorToggle::AnyFourColorLink
+            | Poe1VendorToggle::AnyFiveColorLink
+            | Poe1VendorToggle::AnySixColorLink
+            | Poe1VendorToggle::AnyTwoLink
+            | Poe1VendorToggle::AnyThreeLink
+            | Poe1VendorToggle::AnyFourLink
+            | Poe1VendorToggle::AnyFiveLink
+            | Poe1VendorToggle::AnySixLink
+    )
+}
+
+fn vendor_short_label(toggle: Poe1VendorToggle) -> Option<&'static str> {
+    match toggle {
+        Poe1VendorToggle::AnyTwoColorLink => Some("2C"),
+        Poe1VendorToggle::AnyThreeColorLink => Some("3C"),
+        Poe1VendorToggle::AnyFourColorLink => Some("4C"),
+        Poe1VendorToggle::AnyFiveColorLink => Some("5C"),
+        Poe1VendorToggle::AnySixColorLink => Some("6C"),
+        Poe1VendorToggle::AnyTwoLink => Some("2L"),
+        Poe1VendorToggle::AnyThreeLink => Some("3L"),
+        Poe1VendorToggle::AnyFourLink => Some("4L"),
+        Poe1VendorToggle::AnyFiveLink => Some("5L"),
+        Poe1VendorToggle::AnySixLink => Some("6L"),
+        _ => None,
+    }
+}
+
+fn socket_span(glyph: &'static str, colour: Color, bold: bool) -> Span<'static> {
+    let style = if bold {
+        Style::default().fg(colour).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(colour)
+    };
+    Span::styled(glyph, style)
+}
+
+fn link_span() -> Span<'static> {
+    Span::styled("─", Style::default().fg(Color::DarkGray))
+}
+
+fn vendor_socket_chain(count: usize, coloured: bool, sockets_only: bool) -> Vec<Span<'static>> {
+    const COLOURS: [Color; 3] = [Color::LightRed, Color::LightGreen, Color::LightBlue];
+    let mut spans = Vec::new();
+    for index in 0..count {
+        if index > 0 {
+            if sockets_only {
+                spans.push(Span::raw(" "));
+            } else {
+                spans.push(link_span());
+            }
+        }
+        let colour = if coloured {
+            COLOURS[index % COLOURS.len()]
+        } else {
+            Color::Gray
+        };
+        spans.push(socket_span("●", colour, false));
+    }
+    spans.push(Span::raw(" "));
+    spans
+}
+
+/// A compact coloured socket chain for the vendor controls. The site uses PNG sockets; the TUI
+/// keeps the same information in text so it works with `--no-icons` and without vendoring assets.
+fn vendor_icon_spans(toggle: Poe1VendorToggle) -> Vec<Span<'static>> {
+    let label = toggle.label();
+    let is_pattern = label
+        .chars()
+        .all(|character| matches!(character, 'r' | 'g' | 'b' | '-' | '*'));
+    if is_pattern {
+        let mut spans = Vec::new();
+        for character in label.chars() {
+            match character {
+                'r' => spans.push(socket_span("●", Color::LightRed, false)),
+                'g' => spans.push(socket_span("●", Color::LightGreen, false)),
+                'b' => spans.push(socket_span("●", Color::LightBlue, false)),
+                '*' => spans.push(socket_span("○", Color::Gray, false)),
+                '-' => spans.push(link_span()),
+                _ => {}
+            }
+        }
+        spans.push(Span::raw(" "));
+        return spans;
+    }
+    match toggle {
+        Poe1VendorToggle::AnyTwoColorLink => vendor_socket_chain(2, true, false),
+        Poe1VendorToggle::AnyThreeColorLink => vendor_socket_chain(3, true, false),
+        Poe1VendorToggle::AnyFourColorLink => vendor_socket_chain(4, true, false),
+        Poe1VendorToggle::AnyFiveColorLink => vendor_socket_chain(5, true, false),
+        Poe1VendorToggle::AnySixColorLink => vendor_socket_chain(6, true, false),
+        Poe1VendorToggle::AnyTwoLink => vendor_socket_chain(2, false, false),
+        Poe1VendorToggle::AnyThreeLink => vendor_socket_chain(3, false, false),
+        Poe1VendorToggle::AnyFourLink => vendor_socket_chain(4, false, false),
+        Poe1VendorToggle::AnyFiveLink => vendor_socket_chain(5, false, false),
+        Poe1VendorToggle::AnySixLink => vendor_socket_chain(6, false, false),
+        Poe1VendorToggle::AnySixSocket => vendor_socket_chain(6, false, true),
+        Poe1VendorToggle::SpecLink => vec![socket_span("◉", Color::Magenta, false), Span::raw(" ")],
+        Poe1VendorToggle::MovementTen | Poe1VendorToggle::MovementFifteen => {
+            vec![socket_span("»", Color::Yellow, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::PlusLightning => {
+            vec![socket_span("◆", Color::Yellow, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::PlusFire => {
+            vec![socket_span("◆", Color::LightRed, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::PlusCold => {
+            vec![socket_span("◆", Color::LightCyan, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::PlusPhys => {
+            vec![socket_span("◆", Color::Gray, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::PlusChaos => {
+            vec![socket_span("◆", Color::Magenta, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::PlusAny => {
+            vec![socket_span("◆", Color::White, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::DamagePhys => {
+            vec![socket_span("✦", Color::Gray, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::DamageFire => {
+            vec![socket_span("✦", Color::LightRed, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::DamageCold => {
+            vec![socket_span("✦", Color::LightCyan, false), Span::raw(" ")]
+        }
+        Poe1VendorToggle::DamageChaos => {
+            vec![socket_span("✦", Color::Magenta, false), Span::raw(" ")]
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn render_vendor_toggle(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    x: u16,
+    y: u16,
+    width: u16,
+    toggle: Poe1VendorToggle,
+    selected: bool,
+) {
+    let base = if selected {
+        Style::default()
+            .fg(Color::LightGreen)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(Color::Gray)
+    };
+    let mut spans = vec![Span::styled(if selected { "[x] " } else { "[ ] " }, base)];
+    spans.extend(vendor_icon_spans(toggle));
+    if let Some(short) = vendor_short_label(toggle) {
+        spans.push(Span::styled(short, base));
+    } else if !vendor_icon_replaces_label(toggle) {
+        spans.push(Span::styled(toggle.label(), base));
+    }
+    let rect = Rect::new(x, y, width, 1);
+    frame.render_widget(Paragraph::new(Line::from(spans)), rect);
+    hits.push(rect, Action::Poe1ToggleVendor(toggle));
+}
+
 fn render_poe1_vendor(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
@@ -4449,29 +4637,32 @@ fn render_poe1_vendor(
             let y = body.y + row as u16;
             match entry {
                 Poe1VendorEntry::Header(label) => {
-                    frame.render_widget(
-                        Paragraph::new(Span::styled(
-                            truncate_display(label, col_width as usize),
+                    let line = Line::from(vec![
+                        Span::styled(
+                            vendor_section_glyph(label),
+                            Style::default()
+                                .fg(crate::theme::ACCENT)
+                                .add_modifier(Modifier::BOLD),
+                        ),
+                        Span::raw(" "),
+                        Span::styled(
+                            label.to_owned(),
                             Style::default()
                                 .fg(crate::theme::MUTED)
                                 .add_modifier(Modifier::BOLD),
-                        )),
-                        Rect::new(x, y, col_width, 1),
-                    );
+                        ),
+                    ]);
+                    frame.render_widget(Paragraph::new(line), Rect::new(x, y, col_width, 1));
                 }
                 Poe1VendorEntry::Toggle(toggle) => {
-                    let selected = state.poe1_vendor_builder.is_set(*toggle);
-                    render_toggle_row(
+                    render_vendor_toggle(
                         frame,
                         hits,
                         x,
                         y,
                         col_width,
-                        &[(
-                            toggle.label().to_owned(),
-                            selected,
-                            Action::Poe1ToggleVendor(*toggle),
-                        )],
+                        *toggle,
+                        state.poe1_vendor_builder.is_set(*toggle),
                     );
                 }
             }
@@ -4741,40 +4932,46 @@ fn render_poe1_gems(
         )),
         Rect::new(list.x, list.y, list.width, 1),
     );
-    let rows = usize::from(list.height.saturating_sub(1));
+    // Two columns use the popup's empty horizontal space; narrow terminals fall back to one.
+    let columns = poe1_gem_columns(list.width);
+    let gap = 2;
+    let col_width = list.width.saturating_sub(gap * (columns - 1) as u16) / columns as u16;
+    let rows = list.height.saturating_sub(1) as usize;
     for row in 0..rows {
-        let index = state.poe1_gems_scroll + row;
-        let Some(token) = visible.get(index) else {
-            break;
-        };
-        let y = list.y + 1 + row as u16;
-        if y >= list.y + list.height {
-            break;
+        for column in 0..columns {
+            let index = state.poe1_gems_scroll + row * columns + column;
+            let Some(token) = visible.get(index) else {
+                break;
+            };
+            let x = list.x + column as u16 * (col_width + gap);
+            let y = list.y + 1 + row as u16;
+            if y >= list.y + list.height {
+                break;
+            }
+            let selected = state.poe1_gems_builder.is_selected(token.id);
+            let colour = match token.colour.as_str() {
+                "r" => Color::LightRed,
+                "g" => Color::LightGreen,
+                "b" => Color::LightBlue,
+                "w" => Color::White,
+                _ => Color::Gray,
+            };
+            let style = if selected {
+                Style::default().fg(colour).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(colour)
+            };
+            let marker = if selected { "[x] " } else { "[ ] " };
+            let name_width = col_width.saturating_sub(6) as usize;
+            let line = Line::from(vec![
+                Span::styled(marker, style),
+                Span::styled("● ", style),
+                Span::styled(truncate_display(&token.display_text(), name_width), style),
+            ]);
+            let rect = Rect::new(x, y, col_width, 1);
+            frame.render_widget(Paragraph::new(line), rect);
+            hits.push(rect, Action::Poe1ToggleGem(token.id));
         }
-        let marker = if state.poe1_gems_builder.is_selected(token.id) {
-            "[x]"
-        } else {
-            "[ ]"
-        };
-        let text = truncate_display(
-            &format!("{marker} {}", token.display_text()),
-            list.width as usize,
-        );
-        let colour = match token.colour.as_str() {
-            "r" => Color::LightRed,
-            "g" => Color::LightGreen,
-            "b" => Color::LightBlue,
-            "w" => Color::White,
-            _ => Color::Gray,
-        };
-        let style = if state.poe1_gems_builder.is_selected(token.id) {
-            Style::default().fg(colour).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(colour)
-        };
-        let rect = Rect::new(list.x, y, list.width, 1);
-        frame.render_widget(Paragraph::new(Span::styled(text, style)), rect);
-        hits.push(rect, Action::Poe1ToggleGem(token.id));
     }
     render_regex_footer(
         state,

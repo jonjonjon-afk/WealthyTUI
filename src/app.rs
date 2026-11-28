@@ -670,6 +670,7 @@ pub struct AppState {
     pub poe1_number_focus: Option<Poe1NumberField>,
     pub poe1_number_input: String,
     pub poe1_gems_list_rows: usize,
+    pub poe1_gems_columns: usize,
     pub poe1_maps_list_rows: usize,
     pub poe1_vendor_list_rows: usize,
     pub summaries: Vec<RangeSummary>,
@@ -835,6 +836,7 @@ impl AppState {
             poe1_number_focus: None,
             poe1_number_input: String::new(),
             poe1_gems_list_rows: 12,
+            poe1_gems_columns: 1,
             poe1_maps_list_rows: 12,
             poe1_vendor_list_rows: 12,
             summaries,
@@ -1148,9 +1150,8 @@ impl AppState {
                 .saturating_sub(self.vendor_list_rows.max(1)),
         );
         let gems = self.visible_poe1_gems().len();
-        self.poe1_gems_scroll = self
-            .poe1_gems_scroll
-            .min(gems.saturating_sub(self.poe1_gems_list_rows.max(1)));
+        let gem_slots = self.poe1_gems_list_rows.max(1) * self.poe1_gems_columns.max(1);
+        self.poe1_gems_scroll = self.poe1_gems_scroll.min(gems.saturating_sub(gem_slots));
         let bad = self.visible_poe1_map_bad().len();
         self.poe1_maps_bad_scroll = self
             .poe1_maps_bad_scroll
@@ -2558,12 +2559,13 @@ pub fn update(state: &mut AppState, action: Action) {
         }
         Action::Poe1GemsScrollTarget => {}
         Action::Poe1GemsScroll(delta) => {
+            let columns = state.poe1_gems_columns.max(1);
             let max = state
                 .visible_poe1_gems()
                 .len()
-                .saturating_sub(state.poe1_gems_list_rows.max(1));
-            state.poe1_gems_scroll =
-                (state.poe1_gems_scroll as i32 + delta).clamp(0, max as i32) as usize;
+                .saturating_sub(state.poe1_gems_list_rows.max(1) * columns);
+            state.poe1_gems_scroll = (state.poe1_gems_scroll as i32 + delta * columns as i32)
+                .clamp(0, max as i32) as usize;
         }
         Action::Poe1MapsBadScrollTarget => {}
         Action::Poe1MapsBadScroll(delta) => {

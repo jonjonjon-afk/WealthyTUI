@@ -279,6 +279,7 @@ pub fn run(
             state.vendor_list_rows = bounds.vendor_rows.max(1);
             state.vendor_total_lines = bounds.vendor_total.max(1);
             state.poe1_gems_list_rows = bounds.poe1_gems_rows.max(1);
+            state.poe1_gems_columns = bounds.poe1_gems_columns.max(1);
             state.poe1_maps_list_rows = bounds.poe1_maps_rows.max(1);
             state.poe1_vendor_list_rows = bounds.poe1_vendor_rows.max(1);
             state.clamp_regex_scroll();
