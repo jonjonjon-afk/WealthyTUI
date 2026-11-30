@@ -573,6 +573,40 @@ pub enum Action {
 }
 
 /// Static metadata that comes from the sync/store rather than from the stash itself.
+/// The stash/price view built from one persisted snapshot. Shared by startup and by the game
+/// switcher so both paths unpack the same fields in the same order.
+pub struct SnapshotState {
+    pub data: StashData,
+    pub prices: PriceData,
+    pub snapshot_id: Option<i64>,
+    pub synced_at: Timestamp,
+    pub read_at: Timestamp,
+    pub league: String,
+}
+
+pub fn snapshot_state(snapshot: Snapshot) -> SnapshotState {
+    let data = StashData {
+        items: snapshot.items,
+        tabs: snapshot.tabs,
+        synced_at: snapshot.taken_at,
+        read_at: snapshot.taken_at,
+        league: Some(snapshot.league.clone()),
+    };
+    let prices = PriceData {
+        chaos_per_divine: snapshot.divine_rate_chaos,
+        prices: Default::default(),
+        history: Default::default(),
+    };
+    SnapshotState {
+        data,
+        prices,
+        snapshot_id: snapshot.id,
+        synced_at: snapshot.taken_at,
+        read_at: snapshot.taken_at,
+        league: snapshot.league,
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct StateMeta {
     pub source: String,
@@ -3215,6 +3249,37 @@ mod tests {
             unit_price_chaos: price,
             icon_url: None,
         }
+    }
+
+    #[test]
+    fn snapshot_state_unpacks_the_header_items_and_league() {
+        let view = snapshot_state(Snapshot {
+            id: Some(7),
+            taken_at: 1_234,
+            game: Game::Poe2,
+            league: "Forbidden Rites".to_owned(),
+            divine_rate_chaos: 400.0,
+            items: vec![item("Chaos Orb", "Currency Stash", 10, 1.0)],
+            tabs: vec![StashTab {
+                id: "currency-stash".to_owned(),
+                name: "Currency Stash".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 1,
+                total_chaos: 10.0,
+                stale: false,
+                kind: None,
+            }],
+            partial: false,
+        });
+        assert_eq!(view.snapshot_id, Some(7));
+        assert_eq!(view.synced_at, 1_234);
+        assert_eq!(view.read_at, 1_234);
+        assert_eq!(view.league, "Forbidden Rites");
+        assert_eq!(view.data.league.as_deref(), Some("Forbidden Rites"));
+        assert_eq!(view.data.items.len(), 1);
+        assert_eq!(view.data.tabs.len(), 1);
+        assert_eq!(view.prices.chaos_per_divine, 400.0);
     }
 
     fn state() -> AppState {

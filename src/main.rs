@@ -753,25 +753,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
     let latest = store.latest_snapshot(game, &league)?;
     let (data, mut prices, synced_at, read_at, snapshot_id, league, initial_error) = match latest {
         Some(snapshot) => {
-            let data = StashData {
-                items: snapshot.items,
-                tabs: snapshot.tabs,
-                synced_at: snapshot.taken_at,
-                read_at: snapshot.taken_at,
-                league: Some(snapshot.league.clone()),
-            };
-            let prices = PriceData {
-                chaos_per_divine: snapshot.divine_rate_chaos,
-                prices: Default::default(),
-                history: Default::default(),
-            };
+            let view = wealthytui::app::snapshot_state(snapshot);
             (
-                data,
-                prices,
-                snapshot.taken_at,
-                snapshot.taken_at,
-                snapshot.id,
-                snapshot.league,
+                view.data,
+                view.prices,
+                view.synced_at,
+                view.read_at,
+                view.snapshot_id,
+                view.league,
                 None,
             )
         }

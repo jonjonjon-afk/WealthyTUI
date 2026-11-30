@@ -165,25 +165,14 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
     };
     let (data, mut prices, snapshot_id, synced_at, read_at, league) = match latest {
         Some(snapshot) => {
-            let data = StashData {
-                items: snapshot.items,
-                tabs: snapshot.tabs,
-                synced_at: snapshot.taken_at,
-                read_at: snapshot.taken_at,
-                league: Some(snapshot.league.clone()),
-            };
-            let prices = PriceData {
-                chaos_per_divine: snapshot.divine_rate_chaos,
-                prices: Default::default(),
-                history: Default::default(),
-            };
+            let view = crate::app::snapshot_state(snapshot);
             (
-                data,
-                prices,
-                snapshot.id,
-                snapshot.taken_at,
-                snapshot.taken_at,
-                snapshot.league,
+                view.data,
+                view.prices,
+                view.snapshot_id,
+                view.synced_at,
+                view.read_at,
+                view.league,
             )
         }
         None => (
