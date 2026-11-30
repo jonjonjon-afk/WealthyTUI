@@ -10,9 +10,12 @@ fn require_temp(name: &str) -> PathBuf {
     let value = std::env::var_os(name)
         .unwrap_or_else(|| panic!("{name} must be set to a temp directory before running tests"));
     let path = PathBuf::from(value);
-    let temp = std::env::temp_dir();
+    // Windows may report the temp directory with a short (8.3) name in one API and a long name in
+    // another; canonicalise both sides so the comparison is about the same directory.
+    let temp = std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+    let comparable = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
     assert!(
-        path.starts_with(&temp),
+        comparable.starts_with(&temp),
         "{name} is not under the temp directory"
     );
     path
