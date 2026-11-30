@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
 │[Total]  Hourly                             ││[Divines]  Percentage                               │
 │ ╭ Map mods · 3.30.0.4.3 ───────────────────────────────────────────────────────────────────────╮ │
-│1│   Vendor   Gems ▸ Map mods [Saved]                                                 [Refresh] │ │
+│1│  Vendor   Gems  [Map mods] [Saved]                                                 [Refresh] │ │
 │S│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────┐ │ │
 │1│ │79/250                                                                      [Copy] [Clear]│ │ │
 │ │ │"!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"           │ │ │
@@ -13,31 +13,31 @@ expression: screen
 │ │ │                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Map filters ──────────────────────────────────────────────────────────────────────────────── │ │
-│1│ Yield   Quantity [80]  Pack size [ ]           State   Normal  ▸Magic  Rare  ▸Rarity include │ │
-│ │         Maps [ ]  Rarity [ ]                           Corrupted  ▸Corrupted include         │ │
-└─│         Currency [ ]  Threads [ ]                      Unidentified  Unidentified include    │─┘
-▸A│         Divination [ ]                         Types   Filter map types  ▸Nightmare mods     │  
- G│ Optimize quantity  Optimize pack size                  ▸Shaper  ▸Elder  ▸Conqueror           │  
-[T│ Any yield                                              ▸Blighted  ▸Blight-ravaged            │  
-[ │ Quality Item quality [50]  Pack size [ ]               Shaper inc  Elder inc                 │c]
-┌ │         Rarity [ ]  Currency [ ]                       Conqueror inc  Originator inc         │─┐
-│[│         Divination [ ]  Threads [ ]                    Blighted inc  Blight-ravaged inc      │ │
-│─│ Optimize quality  ▸Any quality                                                               │─│
-│[│ [Search: … ]                                                                                 │d│
-│[│ Map modifiers ────────────────────────────────────────────────────────────────────────────── │d│
+│1│ Yield ──────────────────────────────────────   State ─────────────────────────────────────── │ │
+│ │ Quantity [80]  Pack size [ ]                   [ ] Normal                                    │ │
+└─│ Maps [ ]  Rarity [ ]                           [x] Magic                                     │─┘
+▸A│ Currency [ ]  Threads [ ]                      [ ] Rare                                      │  
+ G│ Divination [ ]                                 [x] Rarity include                            │  
+[T│ [ ] Optimize quantity                          [ ] Corrupted                                 │  
+[ │ [ ] Optimize pack size                         [x] Corrupted include                         │c]
+┌ │ [ ] Any yield                                  [ ] Unidentified                              │─┐
+│[│ Quality ────────────────────────────────────   [ ] Unidentified include                      │ │
+│─│ Item quality [50]  Pack size [ ]               Types ─────────────────────────────────────── │─│
+│[│ Rarity [ ]  Currency [ ]                       [ ] Filter map types [x] Nightmare mods       │d│
+│[│ Divination [ ]  Threads [ ]                    [x] Shaper         [x] Elder                  │d│
+│[│ [ ] Optimize quality [x] Any quality           [x] Conqueror      [x] Originator             │c│
+│[│                                                [x] Blighted       [x] Blight-ravaged         │c│
+│[│                                                [ ] Shaper inc         [ ] Elder inc          │c│
+│[│                                                [ ] Conqueror inc      [ ] Originator inc     │c│
+│[│                                                [ ] Blighted inc       [ ] Blight-ravaged inc │c│
+│[│ [Search: … ]                                                                                 │c│
+│[│ Map modifiers ────────────────────────────────────────────────────────────────────────────── │c│
 │[│ I don't want these · 5                         I want these · 5                              │c│
 │[│ [ ]Map Boss is accompanied by a Synthesis Bo…  [x]Area contains a buried Sentinel            │c│
 │[│ [ ]Monsters in a pack                          [ ]Area contains many Rogue Exiles            │c│
 │[│ [ ]Monsters deal extra damage                  [ ]Monsters deal extra damage                 │c│
 │[│ [x]Area contains many Rogue Exiles             [ ]Monsters in a pack                         │c│
 │[│ [ ]Area contains a buried Sentinel             [ ]Map Boss is accompanied by a Synthesis Bo… │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
-│[│                                                                                              │c│
 │ │                                                                                              │ │
 │ │                                                                                              │ │
 │ │                                                                                              │ │

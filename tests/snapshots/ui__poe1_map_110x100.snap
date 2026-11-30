@@ -25,7 +25,7 @@ expression: screen
 [Tabs]  Snapshots                                                                               [PoE1]  PoE2  
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Map mods · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│   Vendor   Gems ▸ Map mods [Saved]                                                           [Refresh] │ │
+│[│  Vendor   Gems  [Map mods] [Saved]                                                           [Refresh] │ │
 │─│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────┐ │─│
 │[│ │79/250                                                                                [Copy] [Clear]│ │d│
 │[│ │"!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                     │ │d│
@@ -33,16 +33,19 @@ expression: screen
 │[│ │                                                                                                    │ │c│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │c│
 │[│ Map filters ────────────────────────────────────────────────────────────────────────────────────────── │c│
-│[│ Yield   Quantity [80]  Pack size [ ]                State   Normal  ▸Magic  Rare  ▸Rarity include      │c│
-│[│         Maps [ ]  Rarity [ ]                                Corrupted  ▸Corrupted include              │c│
-│[│         Currency [ ]  Threads [ ]                           Unidentified  Unidentified include         │c│
-│[│         Divination [ ]                              Types   Filter map types  ▸Nightmare mods          │c│
-│[│ Optimize quantity  Optimize pack size                       ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator   │c│
-│[│ Any yield                                                   ▸Blighted  ▸Blight-ravaged                 │c│
-│[│ Quality Item quality [50]  Pack size [ ]                    Shaper inc  Elder inc                      │c│
-│[│         Rarity [ ]  Currency [ ]                            Conqueror inc  Originator inc              │c│
-│[│         Divination [ ]  Threads [ ]                         Blighted inc  Blight-ravaged inc           │c│
-│ │ Optimize quality  ▸Any quality                                                                         │ │
+│[│ Yield ───────────────────────────────────────────   State ──────────────────────────────────────────── │c│
+│[│ Quantity [80]  Pack size [ ]                        [ ] Normal               [x] Magic                 │c│
+│[│ Maps [ ]  Rarity [ ]                                [ ] Rare                 [x] Rarity include        │c│
+│[│ Currency [ ]  Threads [ ]                           [ ] Corrupted            [x] Corrupted include     │c│
+│[│ Divination [ ]                                      [ ] Unidentified         [ ] Unidentified include  │c│
+│[│ [ ] Optimize quantity  [ ] Optimize pack size       Types ──────────────────────────────────────────── │c│
+│[│ [ ] Any yield                                       [ ] Filter map types [x] Nightmare mods            │c│
+│[│ Quality ─────────────────────────────────────────   [x] Shaper         [x] Elder                       │c│
+│[│ Item quality [50]  Pack size [ ]                    [x] Conqueror      [x] Originator                  │c│
+│ │ Rarity [ ]  Currency [ ]                            [x] Blighted       [x] Blight-ravaged              │ │
+│ │ Divination [ ]  Threads [ ]                         [ ] Shaper inc         [ ] Elder inc               │ │
+│ │ [ ] Optimize quality [x] Any quality                [ ] Conqueror inc      [ ] Originator inc          │ │
+│ │                                                     [ ] Blighted inc       [ ] Blight-ravaged inc      │ │
 │ │ [Search: … ]                                                                                           │ │
 │ │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────── │ │
 │ │ I don't want these · 5                              I want these · 5                                   │ │
@@ -51,9 +54,6 @@ expression: screen
 │ │ [ ]Monsters deal extra damage                       [ ]Monsters deal extra damage                      │ │
 │ │ [x]Area contains many Rogue Exiles                  [ ]Monsters in a pack                              │ │
 │ │ [ ]Area contains a buried Sentinel                  [ ]Map Boss is accompanied by a Synthesis Boss     │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
-│ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │

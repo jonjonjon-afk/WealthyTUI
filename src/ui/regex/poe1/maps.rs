@@ -47,53 +47,173 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         );
         return;
     };
-    let wide = inner.width >= 80;
-    // From 92 inner columns the map filters split into two labelled columns. This is the layout
-    // used by the 116x50 default terminal; 80-91 keeps the single-column wide layout.
-    let two_columns = inner.width >= 92;
-    let controls_height = if two_columns {
-        11
-    } else if wide {
-        13
+    let wide = inner.width >= 88;
+    let gap = 3;
+    let left_width = if wide {
+        inner.width.saturating_sub(gap) / 2
     } else {
-        18
+        inner.width
     };
+    let right_width = if wide {
+        inner.width.saturating_sub(left_width + gap)
+    } else {
+        0
+    };
+    let right_x = inner.x + left_width + gap;
+
+    let builder = &state.poe1_map_builder;
+    let yield_toggles = vec![
+        (
+            "Optimize quantity".to_owned(),
+            builder.optimize_quantity,
+            Action::Poe1ToggleMapOptimizeQuantity,
+        ),
+        (
+            "Optimize pack size".to_owned(),
+            builder.optimize_pack_size,
+            Action::Poe1ToggleMapOptimizePackSize,
+        ),
+    ];
+    let any_yield = vec![(
+        "Any yield".to_owned(),
+        builder.any_yield,
+        Action::Poe1ToggleMapAnyYield,
+    )];
+    let quality_toggles = vec![
+        (
+            "Optimize quality".to_owned(),
+            builder.optimize_quality,
+            Action::Poe1ToggleMapOptimizeQuality,
+        ),
+        (
+            "Any quality".to_owned(),
+            builder.any_quality,
+            Action::Poe1ToggleMapAnyQuality,
+        ),
+    ];
+    let state_items = vec![
+        (
+            "Normal".to_owned(),
+            builder.rarity.normal,
+            Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
+        ),
+        (
+            "Magic".to_owned(),
+            builder.rarity.magic,
+            Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
+        ),
+        (
+            "Rare".to_owned(),
+            builder.rarity.rare,
+            Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
+        ),
+        (
+            "Rarity include".to_owned(),
+            builder.rarity.include,
+            Action::Poe1ToggleMapRarityInclude,
+        ),
+        (
+            "Corrupted".to_owned(),
+            builder.corrupted.enabled,
+            Action::Poe1ToggleMapCorrupted,
+        ),
+        (
+            "Corrupted include".to_owned(),
+            builder.corrupted.include,
+            Action::Poe1ToggleMapCorruptedInclude,
+        ),
+        (
+            "Unidentified".to_owned(),
+            builder.unidentified.enabled,
+            Action::Poe1ToggleMapUnidentified,
+        ),
+        (
+            "Unidentified include".to_owned(),
+            builder.unidentified.include,
+            Action::Poe1ToggleMapUnidentifiedInclude,
+        ),
+    ];
+    let filter_items = vec![
+        (
+            "Filter map types".to_owned(),
+            builder.map_types_in_regex,
+            Action::Poe1ToggleMapTypesInRegex,
+        ),
+        (
+            "Nightmare mods".to_owned(),
+            builder.display_nightmare_mods,
+            Action::Poe1ToggleMapNightmare,
+        ),
+    ];
+    let type_items: Vec<(String, bool, Action)> = MapType::ALL
+        .iter()
+        .map(|kind| {
+            (
+                kind.label().to_owned(),
+                builder.map_types.state(*kind).enabled,
+                Action::Poe1ToggleMapType(*kind),
+            )
+        })
+        .collect();
+    let include_items: Vec<(String, bool, Action)> = MapType::ALL
+        .iter()
+        .map(|kind| {
+            (
+                format!("{} inc", kind.label()),
+                builder.map_types.state(*kind).include,
+                Action::Poe1ToggleMapTypeInclude(*kind),
+            )
+        })
+        .collect();
+
+    let controls_height = if wide {
+        let yield_toggle_rows = regex_toggle_grid_rows(&yield_toggles, left_width);
+        let quality_toggle_rows = regex_toggle_grid_rows(&quality_toggles, left_width);
+        let state_rows = regex_toggle_grid_rows(&state_items, right_width);
+        let filter_rows = regex_toggle_grid_rows(&filter_items, right_width);
+        let type_rows = regex_toggle_grid_rows(&type_items, right_width);
+        let include_rows = regex_toggle_grid_rows(&include_items, right_width);
+        let left_content = 1 + 4 + yield_toggle_rows + 1 + 1 + 3 + quality_toggle_rows;
+        let right_content = 1 + state_rows + 1 + filter_rows + type_rows + include_rows;
+        1 + left_content.max(right_content)
+    } else {
+        let yield_toggle_rows = regex_toggle_row_ranges(&yield_toggles, inner.width).len() as u16;
+        let quality_toggle_rows =
+            regex_toggle_row_ranges(&quality_toggles, inner.width).len() as u16;
+        let state_rows = regex_toggle_row_ranges(&state_items, inner.width).len() as u16;
+        let filter_rows = regex_toggle_row_ranges(&filter_items, inner.width).len() as u16;
+        let type_rows = regex_toggle_row_ranges(&type_items, inner.width).len() as u16;
+        let include_rows = regex_toggle_row_ranges(&include_items, inner.width).len() as u16;
+        let content = 1
+            + 4
+            + yield_toggle_rows
+            + 1
+            + 1
+            + 3
+            + quality_toggle_rows
+            + 1
+            + state_rows
+            + 1
+            + filter_rows
+            + type_rows
+            + include_rows;
+        1 + content
+    };
+
     // tabs + output + filters + search + list heading + footer + the smallest useful list.
     let minimum_height = 1 + 6 + controls_height + 1 + 1 + 1 + 4;
     if inner.height < minimum_height {
-        // Too short for every filter row. Keep the tabs and the generated regex usable (so the
-        // user can still copy it) and explain what is missing instead of overlapping sections.
-        let chunks = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(6),
-            Constraint::Min(1),
-        ])
-        .split(inner);
-        render_regex_tabs(state, hits, frame, chunks[0]);
-        let regex = state.poe1_map_builder.build_regex(catalog);
-        render_regex_output(
+        render_map_resize_hint(
+            state,
             hits,
             frame,
-            chunks[1],
-            &regex,
-            "Choose a yield, quality, state or modifier.",
-            Action::Poe1Clear,
-        );
-        frame.render_widget(
-            Paragraph::new(
-                "The map regex builder needs more vertical space — resize the terminal.",
-            )
-            .wrap(Wrap { trim: true })
-            .style(Style::default().fg(crate::theme::MUTED)),
-            Rect::new(
-                chunks[2].x,
-                chunks[2].y,
-                chunks[2].width,
-                chunks[2].height.saturating_sub(1),
-            ),
+            inner,
+            catalog,
+            "The map regex builder needs more vertical space — resize the terminal.",
         );
         return;
     }
+
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
@@ -115,21 +235,32 @@ pub(in crate::ui::regex) fn render_poe1_maps(
     );
 
     let controls = regex_section(frame, chunks[2], "Map filters");
-    let builder = &state.poe1_map_builder;
-    let mut y = controls.y;
-    if two_columns {
-        render_map_filters_two_columns(state, hits, frame, controls);
-    } else if wide {
+
+    if wide {
+        let mut y = controls.y;
+        map_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Yield");
+        y += 1;
         render_fields_row(
             state,
             hits,
             frame,
             controls.x,
             y,
-            controls.width,
+            left_width,
             &[
                 ("Quantity", Poe1NumberField::MapQuantity),
                 ("Pack size", Poe1NumberField::MapPackSize),
+            ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            left_width,
+            &[
                 ("Maps", Poe1NumberField::MapDropChance),
                 ("Rarity", Poe1NumberField::MapItemRarity),
             ],
@@ -141,36 +272,10 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             frame,
             controls.x,
             y,
-            controls.width,
+            left_width,
             &[
                 ("Currency", Poe1NumberField::MapCurrency),
                 ("Threads", Poe1NumberField::MapScarab),
-                ("Divination", Poe1NumberField::MapDivination),
-            ],
-        );
-        y += 1;
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls.x,
-            y,
-            controls.width,
-            &[
-                (
-                    "Optimize quantity".to_owned(),
-                    builder.optimize_quantity,
-                    Action::Poe1ToggleMapOptimizeQuantity,
-                ),
-                (
-                    "Optimize pack size".to_owned(),
-                    builder.optimize_pack_size,
-                    Action::Poe1ToggleMapOptimizePackSize,
-                ),
-                (
-                    "Any yield".to_owned(),
-                    builder.any_yield,
-                    Action::Poe1ToggleMapAnyYield,
-                ),
             ],
         );
         y += 1;
@@ -180,11 +285,24 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             frame,
             controls.x,
             y,
-            controls.width,
+            left_width,
+            &[("Divination", Poe1NumberField::MapDivination)],
+        );
+        y += 1;
+        y += render_regex_toggle_grid(frame, hits, controls.x, y, left_width, &yield_toggles);
+        y += render_regex_toggle_grid(frame, hits, controls.x, y, left_width, &any_yield);
+        map_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Quality");
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            left_width,
             &[
-                ("Quality", Poe1NumberField::MapQualityRegular),
+                ("Item quality", Poe1NumberField::MapQualityRegular),
                 ("Pack size", Poe1NumberField::MapQualityPackSize),
-                ("Rarity", Poe1NumberField::MapQualityRarity),
             ],
         );
         y += 1;
@@ -194,293 +312,146 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             frame,
             controls.x,
             y,
-            controls.width,
+            left_width,
             &[
+                ("Rarity", Poe1NumberField::MapQualityRarity),
                 ("Currency", Poe1NumberField::MapQualityCurrency),
+            ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            left_width,
+            &[
                 ("Divination", Poe1NumberField::MapQualityDivination),
                 ("Threads", Poe1NumberField::MapQualityScarab),
             ],
         );
         y += 1;
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls.x,
-            y,
-            controls.width,
-            &[
-                (
-                    "Optimize quality".to_owned(),
-                    builder.optimize_quality,
-                    Action::Poe1ToggleMapOptimizeQuality,
-                ),
-                (
-                    "Any quality".to_owned(),
-                    builder.any_quality,
-                    Action::Poe1ToggleMapAnyQuality,
-                ),
-            ],
-        );
+        render_regex_toggle_grid(frame, hits, controls.x, y, left_width, &quality_toggles);
+
+        let mut y = controls.y;
+        map_group_title(frame, Rect::new(right_x, y, right_width, 1), "State");
         y += 1;
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls.x,
-            y,
-            controls.width,
-            &[
-                (
-                    "Normal".to_owned(),
-                    builder.rarity.normal,
-                    Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
-                ),
-                (
-                    "Magic".to_owned(),
-                    builder.rarity.magic,
-                    Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
-                ),
-                (
-                    "Rare".to_owned(),
-                    builder.rarity.rare,
-                    Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
-                ),
-                (
-                    "Rarity include".to_owned(),
-                    builder.rarity.include,
-                    Action::Poe1ToggleMapRarityInclude,
-                ),
-                (
-                    "Corrupted".to_owned(),
-                    builder.corrupted.enabled,
-                    Action::Poe1ToggleMapCorrupted,
-                ),
-            ],
-        );
+        y += render_regex_toggle_grid(frame, hits, right_x, y, right_width, &state_items);
+        map_group_title(frame, Rect::new(right_x, y, right_width, 1), "Types");
         y += 1;
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls.x,
-            y,
-            controls.width,
-            &[
-                (
-                    "Corrupted include".to_owned(),
-                    builder.corrupted.include,
-                    Action::Poe1ToggleMapCorruptedInclude,
-                ),
-                (
-                    "Unidentified".to_owned(),
-                    builder.unidentified.enabled,
-                    Action::Poe1ToggleMapUnidentified,
-                ),
-                (
-                    "Unidentified include".to_owned(),
-                    builder.unidentified.include,
-                    Action::Poe1ToggleMapUnidentifiedInclude,
-                ),
-            ],
-        );
-        y += 1;
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls.x,
-            y,
-            controls.width,
-            &[
-                (
-                    "Filter map types".to_owned(),
-                    builder.map_types_in_regex,
-                    Action::Poe1ToggleMapTypesInRegex,
-                ),
-                (
-                    "Nightmare mods".to_owned(),
-                    builder.display_nightmare_mods,
-                    Action::Poe1ToggleMapNightmare,
-                ),
-            ],
-        );
-        y += 1;
-        let type_items: Vec<(String, bool, Action)> = MapType::ALL
-            .iter()
-            .map(|kind| {
-                (
-                    kind.label().to_owned(),
-                    builder.map_types.state(*kind).enabled,
-                    Action::Poe1ToggleMapType(*kind),
-                )
-            })
-            .collect();
-        render_regex_toggle_row(frame, hits, controls.x, y, controls.width, &type_items);
-        y += 1;
-        let include_items: Vec<(String, bool, Action)> = MapType::ALL
-            .iter()
-            .map(|kind| {
-                (
-                    format!("{} inc", kind.label()),
-                    builder.map_types.state(*kind).include,
-                    Action::Poe1ToggleMapTypeInclude(*kind),
-                )
-            })
-            .collect();
-        // Two rows: six include toggles need ~87 columns, which does not fit the 80-column
-        // wide threshold. Chunking keeps every control visible at every width.
-        for row in include_items.chunks(4) {
-            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
-            y += 1;
-        }
+        y += render_regex_toggle_grid(frame, hits, right_x, y, right_width, &filter_items);
+        y += render_regex_toggle_grid(frame, hits, right_x, y, right_width, &type_items);
+        render_regex_toggle_grid(frame, hits, right_x, y, right_width, &include_items);
     } else {
-        let field_rows: &[&[(&str, Poe1NumberField)]] = &[
+        let mut y = controls.y;
+        map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Yield");
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
             &[
                 ("Quantity", Poe1NumberField::MapQuantity),
                 ("Pack size", Poe1NumberField::MapPackSize),
             ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
             &[
                 ("Maps", Poe1NumberField::MapDropChance),
                 ("Rarity", Poe1NumberField::MapItemRarity),
+            ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
+            &[
                 ("Currency", Poe1NumberField::MapCurrency),
-            ],
-            &[
                 ("Threads", Poe1NumberField::MapScarab),
-                ("Divination", Poe1NumberField::MapDivination),
             ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
+            &[("Divination", Poe1NumberField::MapDivination)],
+        );
+        y += 1;
+        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &yield_toggles);
+        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &any_yield);
+        map_group_title(
+            frame,
+            Rect::new(controls.x, y, controls.width, 1),
+            "Quality",
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
             &[
-                ("Quality", Poe1NumberField::MapQualityRegular),
+                ("Item quality", Poe1NumberField::MapQualityRegular),
                 ("Pack size", Poe1NumberField::MapQualityPackSize),
             ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
             &[
                 ("Rarity", Poe1NumberField::MapQualityRarity),
                 ("Currency", Poe1NumberField::MapQualityCurrency),
             ],
+        );
+        y += 1;
+        render_fields_row(
+            state,
+            hits,
+            frame,
+            controls.x,
+            y,
+            controls.width,
             &[
                 ("Divination", Poe1NumberField::MapQualityDivination),
                 ("Threads", Poe1NumberField::MapQualityScarab),
             ],
-        ];
-        for row in field_rows {
-            render_fields_row(state, hits, frame, controls.x, y, controls.width, row);
-            y += 1;
-        }
-        let toggle_rows: Vec<Vec<(String, bool, Action)>> = vec![
-            vec![
-                (
-                    "Optimize quantity".to_owned(),
-                    builder.optimize_quantity,
-                    Action::Poe1ToggleMapOptimizeQuantity,
-                ),
-                (
-                    "Optimize pack size".to_owned(),
-                    builder.optimize_pack_size,
-                    Action::Poe1ToggleMapOptimizePackSize,
-                ),
-            ],
-            vec![
-                (
-                    "Any yield".to_owned(),
-                    builder.any_yield,
-                    Action::Poe1ToggleMapAnyYield,
-                ),
-                (
-                    "Optimize quality".to_owned(),
-                    builder.optimize_quality,
-                    Action::Poe1ToggleMapOptimizeQuality,
-                ),
-                (
-                    "Any quality".to_owned(),
-                    builder.any_quality,
-                    Action::Poe1ToggleMapAnyQuality,
-                ),
-            ],
-            vec![
-                (
-                    "Normal".to_owned(),
-                    builder.rarity.normal,
-                    Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
-                ),
-                (
-                    "Magic".to_owned(),
-                    builder.rarity.magic,
-                    Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
-                ),
-                (
-                    "Rare".to_owned(),
-                    builder.rarity.rare,
-                    Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
-                ),
-                (
-                    "Rarity include".to_owned(),
-                    builder.rarity.include,
-                    Action::Poe1ToggleMapRarityInclude,
-                ),
-            ],
-            vec![
-                (
-                    "Corrupted".to_owned(),
-                    builder.corrupted.enabled,
-                    Action::Poe1ToggleMapCorrupted,
-                ),
-                (
-                    "Corrupted include".to_owned(),
-                    builder.corrupted.include,
-                    Action::Poe1ToggleMapCorruptedInclude,
-                ),
-                (
-                    "Unidentified".to_owned(),
-                    builder.unidentified.enabled,
-                    Action::Poe1ToggleMapUnidentified,
-                ),
-            ],
-            vec![
-                (
-                    "Unidentified include".to_owned(),
-                    builder.unidentified.include,
-                    Action::Poe1ToggleMapUnidentifiedInclude,
-                ),
-                (
-                    "Filter map types".to_owned(),
-                    builder.map_types_in_regex,
-                    Action::Poe1ToggleMapTypesInRegex,
-                ),
-            ],
-            vec![(
-                "Nightmare mods".to_owned(),
-                builder.display_nightmare_mods,
-                Action::Poe1ToggleMapNightmare,
-            )],
-        ];
-        for row in &toggle_rows {
-            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
-            y += 1;
-        }
-        let types: Vec<(String, bool, Action)> = MapType::ALL
-            .iter()
-            .map(|kind| {
-                (
-                    kind.label().to_owned(),
-                    builder.map_types.state(*kind).enabled,
-                    Action::Poe1ToggleMapType(*kind),
-                )
-            })
-            .collect();
-        for row in types.chunks(3) {
-            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
-            y += 1;
-        }
-        let includes: Vec<(String, bool, Action)> = MapType::ALL
-            .iter()
-            .map(|kind| {
-                (
-                    format!("{} inc", kind.label()),
-                    builder.map_types.state(*kind).include,
-                    Action::Poe1ToggleMapTypeInclude(*kind),
-                )
-            })
-            .collect();
-        for row in includes.chunks(2) {
-            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
-            y += 1;
-        }
+        );
+        y += 1;
+        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &quality_toggles);
+        map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "State");
+        y += 1;
+        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &state_items);
+        map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Types");
+        y += 1;
+        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &filter_items);
+        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &type_items);
+        render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &include_items);
     }
 
     // Search sits directly above the list it filters.
@@ -534,294 +505,51 @@ pub(in crate::ui::regex) fn render_poe1_maps(
     );
 }
 
-/// Two labelled filter columns for wide popups: Yield and Quality on the left, State and map
-/// Types on the right. Used from 100 inner columns upward (the 116x50 default and wider).
-fn render_map_filters_two_columns(
+fn render_map_resize_hint(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
     frame: &mut Frame<'_>,
-    controls: Rect,
+    inner: Rect,
+    catalog: &crate::poe1_maps::MapCatalog,
+    message: &str,
 ) {
-    let builder = &state.poe1_map_builder;
-    let gap = 3;
-    let left_column = controls.width.saturating_sub(gap) / 2;
-    let left_x = controls.x + 8;
-    let left_width = left_column.saturating_sub(8);
-    let right_x = controls.x + left_column + gap;
-    let right_controls_x = right_x + 8;
-    let right_width = (controls.x + controls.width).saturating_sub(right_controls_x);
-
-    let mut y = controls.y;
-    map_group_label(frame, controls.x, y, "Yield");
-    render_fields_row(
-        state,
+    let chunks = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(6),
+        Constraint::Min(1),
+    ])
+    .split(inner);
+    render_regex_tabs(state, hits, frame, chunks[0]);
+    let regex = state.poe1_map_builder.build_regex(catalog);
+    render_regex_output(
         hits,
         frame,
-        left_x,
-        y,
-        left_width,
-        &[
-            ("Quantity", Poe1NumberField::MapQuantity),
-            ("Pack size", Poe1NumberField::MapPackSize),
-        ],
+        chunks[1],
+        &regex,
+        "Choose a yield, quality, state or modifier.",
+        Action::Poe1Clear,
     );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        left_x,
-        y,
-        left_width,
-        &[
-            ("Maps", Poe1NumberField::MapDropChance),
-            ("Rarity", Poe1NumberField::MapItemRarity),
-        ],
+    frame.render_widget(
+        Paragraph::new(message)
+            .wrap(Wrap { trim: true })
+            .style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(
+            chunks[2].x,
+            chunks[2].y,
+            chunks[2].width,
+            chunks[2].height.saturating_sub(1),
+        ),
     );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        left_x,
-        y,
-        left_width,
-        &[
-            ("Currency", Poe1NumberField::MapCurrency),
-            ("Threads", Poe1NumberField::MapScarab),
-        ],
-    );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        left_x,
-        y,
-        left_width,
-        &[("Divination", Poe1NumberField::MapDivination)],
-    );
-    y += 1;
-    render_regex_toggle_row(
-        frame,
-        hits,
-        controls.x,
-        y,
-        left_column,
-        &[
-            (
-                "Optimize quantity".to_owned(),
-                builder.optimize_quantity,
-                Action::Poe1ToggleMapOptimizeQuantity,
-            ),
-            (
-                "Optimize pack size".to_owned(),
-                builder.optimize_pack_size,
-                Action::Poe1ToggleMapOptimizePackSize,
-            ),
-        ],
-    );
-    y += 1;
-    render_regex_toggle_row(
-        frame,
-        hits,
-        controls.x,
-        y,
-        left_column,
-        &[(
-            "Any yield".to_owned(),
-            builder.any_yield,
-            Action::Poe1ToggleMapAnyYield,
-        )],
-    );
-    y += 1;
-    map_group_label(frame, controls.x, y, "Quality");
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        left_x,
-        y,
-        left_width,
-        &[
-            ("Item quality", Poe1NumberField::MapQualityRegular),
-            ("Pack size", Poe1NumberField::MapQualityPackSize),
-        ],
-    );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        left_x,
-        y,
-        left_width,
-        &[
-            ("Rarity", Poe1NumberField::MapQualityRarity),
-            ("Currency", Poe1NumberField::MapQualityCurrency),
-        ],
-    );
-    y += 1;
-    render_fields_row(
-        state,
-        hits,
-        frame,
-        left_x,
-        y,
-        left_width,
-        &[
-            ("Divination", Poe1NumberField::MapQualityDivination),
-            ("Threads", Poe1NumberField::MapQualityScarab),
-        ],
-    );
-    y += 1;
-    render_regex_toggle_row(
-        frame,
-        hits,
-        controls.x,
-        y,
-        left_column,
-        &[
-            (
-                "Optimize quality".to_owned(),
-                builder.optimize_quality,
-                Action::Poe1ToggleMapOptimizeQuality,
-            ),
-            (
-                "Any quality".to_owned(),
-                builder.any_quality,
-                Action::Poe1ToggleMapAnyQuality,
-            ),
-        ],
-    );
-
-    let mut y = controls.y;
-    map_group_label(frame, right_x, y, "State");
-    render_regex_toggle_row(
-        frame,
-        hits,
-        right_controls_x,
-        y,
-        right_width,
-        &[
-            (
-                "Normal".to_owned(),
-                builder.rarity.normal,
-                Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
-            ),
-            (
-                "Magic".to_owned(),
-                builder.rarity.magic,
-                Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
-            ),
-            (
-                "Rare".to_owned(),
-                builder.rarity.rare,
-                Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
-            ),
-            (
-                "Rarity include".to_owned(),
-                builder.rarity.include,
-                Action::Poe1ToggleMapRarityInclude,
-            ),
-        ],
-    );
-    y += 1;
-    render_regex_toggle_row(
-        frame,
-        hits,
-        right_controls_x,
-        y,
-        right_width,
-        &[
-            (
-                "Corrupted".to_owned(),
-                builder.corrupted.enabled,
-                Action::Poe1ToggleMapCorrupted,
-            ),
-            (
-                "Corrupted include".to_owned(),
-                builder.corrupted.include,
-                Action::Poe1ToggleMapCorruptedInclude,
-            ),
-        ],
-    );
-    y += 1;
-    render_regex_toggle_row(
-        frame,
-        hits,
-        right_controls_x,
-        y,
-        right_width,
-        &[
-            (
-                "Unidentified".to_owned(),
-                builder.unidentified.enabled,
-                Action::Poe1ToggleMapUnidentified,
-            ),
-            (
-                "Unidentified include".to_owned(),
-                builder.unidentified.include,
-                Action::Poe1ToggleMapUnidentifiedInclude,
-            ),
-        ],
-    );
-    y += 1;
-    map_group_label(frame, right_x, y, "Types");
-    render_regex_toggle_row(
-        frame,
-        hits,
-        right_controls_x,
-        y,
-        right_width,
-        &[
-            (
-                "Filter map types".to_owned(),
-                builder.map_types_in_regex,
-                Action::Poe1ToggleMapTypesInRegex,
-            ),
-            (
-                "Nightmare mods".to_owned(),
-                builder.display_nightmare_mods,
-                Action::Poe1ToggleMapNightmare,
-            ),
-        ],
-    );
-    y += 1;
-    let type_items: Vec<(String, bool, Action)> = MapType::ALL
-        .iter()
-        .map(|kind| {
-            (
-                kind.label().to_owned(),
-                builder.map_types.state(*kind).enabled,
-                Action::Poe1ToggleMapType(*kind),
-            )
-        })
-        .collect();
-    for row in type_items.chunks(4) {
-        render_regex_toggle_row(frame, hits, right_controls_x, y, right_width, row);
-        y += 1;
-    }
-    let include_items: Vec<(String, bool, Action)> = MapType::ALL
-        .iter()
-        .map(|kind| {
-            (
-                format!("{} inc", kind.label()),
-                builder.map_types.state(*kind).include,
-                Action::Poe1ToggleMapTypeInclude(*kind),
-            )
-        })
-        .collect();
-    for row in include_items.chunks(2) {
-        render_regex_toggle_row(frame, hits, right_controls_x, y, right_width, row);
-        y += 1;
-    }
 }
 
-fn map_group_label(frame: &mut Frame<'_>, x: u16, y: u16, text: &str) {
-    frame.render_widget(
-        Paragraph::new(text).style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 8, 1),
+fn map_group_title(frame: &mut Frame<'_>, area: Rect, text: &str) {
+    regex_heading_line(
+        frame,
+        area,
+        text,
+        Style::default()
+            .fg(crate::theme::TITLE)
+            .add_modifier(Modifier::BOLD),
     );
 }
 

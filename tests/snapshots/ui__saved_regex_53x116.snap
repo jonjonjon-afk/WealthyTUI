@@ -33,7 +33,7 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
 [ ╭ Tablets · 0.5.5.10 ───────────────────────────╮  
-[R│ ▸ Tablets   Waystones   Vendor [Saved*]   [⟳] │c]
+[R│ [Tablets]  Waystones   Vendor  [Saved*]   [⟳] │c]
 ┌ │ ┌ Regex ────────────────────────────────────┐ │─┐
 │[│ │52/250                       [Copy] [Clear]│ │ │
 │─│ │"y: r" "(tual)" "(1[0-8]) us"              │ │─│
@@ -41,20 +41,20 @@ expression: screen
 │[│ │                                           │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
 │[│ Tablet filters ────────────────────────────── │d│
-│[│ Rarity  ▸Rare  Magic  Normal                  │d│
-│[│ Type    Irr  ▸Ritual  Delir  Breach  Abyss    │d│
-│[│ Temple  Overseer  Exp                         │d│
-│[│ Uses    [-]  10 [+]  Match ▸Any  All  R10     │d│
+│[│ Rarity  [x] Rare  [ ] Magic  [ ] Normal       │d│
+│[│ Type    [ ] Irr  [x] Ritual  [ ] Delir        │d│
+│[│         [ ] Breach  [ ] Abyss  [ ] Temple     │d│
+│[│         [ ] Overseer  [ ] Exp                 │d│
+│[│ Uses    [-]  10 [+]                           │d│
+│[│ Match   [x] Any  [ ] All  [ ] R10             │d│
 │[│ Modifiers ─────────────────────────────────── │d│
-│[│ ▸All  Gen  Exp  Ritual  Abyss                 │d│
-│[│ Delir  Boss  Incur  Breach                    │d│
+│[│ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual         │d│
+│[│ [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach    │d│
 │[│ [Search: … ]                                  │d│
 │[│     Tag    Modifier                           │d│
 │[│ [ ] Gener… Map has #% increased Monster Effe… │d│
 │[│ [x] Gener… Map has #% increased Mons… [ 15 ]  │d│
 │[│ [ ] Ritual Ritual Favours in Map have #% inc… │d│
-│[│                                               │d│
-│[│                                               │d│
 │[│                                               │c│
 │[│╭ Saved regexes · PoE 2 ─────────────────────╮ │c│
 │[││ ▸ Juiced maps                 [Copy] [Del] │ │c│

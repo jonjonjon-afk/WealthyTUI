@@ -33,7 +33,7 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
 [ ╭ Vendor ───────────────────────────────────────╮  
-[R│   Tablets   Waystones ▸ Vendor [Saved]        │c]
+[R│  Tablets   Waystones  [Vendor] [Saved]        │c]
 ┌ │ ┌ Regex ────────────────────────────────────┐ │─┐
 │[│ │111/250                      [Copy] [Clear]│ │ │
 │─│ │"y: \+" "y: r" "m level: (1\d|20)\b"       │ │─│
@@ -41,8 +41,8 @@ expression: screen
 │[│ │sp" "s: (am|ri)" "y: \+|s: ri"             │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
 │[│ Vendor groups ─────────────────────────────── │d│
-│[│ Group   ▸1 2 [+ Add] [- Rm]                   │d│
-│[│ Within  OR  ▸AND                              │d│
+│[│ Group   [x] 1 [ ] 2 [+ Add] [- Rm]            │d│
+│[│ Within  [ ] OR  [x] AND                       │d│
 │[│         iLvl min [10] iLvl max [20]           │d│
 │[│         cLvl min [  ] cLvl max [  ]           │d│
 │[│ Conditions ────────────────────────────────── │d│

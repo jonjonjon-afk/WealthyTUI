@@ -25,7 +25,7 @@ expression: screen
 [Tabs]  Snapshots                                                                               [PoE1]  PoE2  
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Gems · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│   Vendor ▸ Gems   Map mods [Saved]                                                           [Refresh] │ │
+│[│  Vendor  [Gems]  Map mods  [Saved]                                                           [Refresh] │ │
 │─│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────┐ │─│
 │[│ │57/250                                                                                [Copy] [Clear]│ │d│
 │[│ │"nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                           │ │d│
@@ -33,15 +33,15 @@ expression: screen
 │[│ │                                                                                                    │ │c│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │c│
 │[│ Gem filters ────────────────────────────────────────────────────────────────────────────────────────── │c│
-│[│ ▸Level    min [5]  max [10]                                                                            │c│
-│[│ ▸Quality  min [20]  max [20]                                                                           │c│
-│[│ ▸Skills  ▸Supports  Match ▸All  Awakened                                                               │c│
+│[│ [x] Level    min [5]  max [10]                                                                         │c│
+│[│ [x] Quality  min [20]  max [20]                                                                        │c│
+│[│ [x] Skills  [x] Supports                                                                               │c│
+│[│ Match   [x] All  [ ] Awakened                                                                          │c│
 │[│ Gems ───────────────────────────────────────────────────────────────────────────────────────────────── │c│
 │[│ [Search: … ]                                                                                           │c│
 │[│ [x] ● Divine Sentinel Support                       [ ] ● Fireball                                     │c│
 │[│ [ ] ● Awakened Added Lightning Damage Support       [ ] ● Firestorm                                    │c│
 │[│ [x] ● Sacrifice Support                                                                                │c│
-│[│                                                                                                        │c│
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │

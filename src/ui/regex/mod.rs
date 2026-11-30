@@ -39,9 +39,9 @@ pub(super) fn render_regex_tabs(
     for mode in RegexMode::for_game(state.game).iter().copied() {
         let selected = state.regex_mode == mode;
         let label = if selected {
-            format!("▸ {}", mode.label())
+            format!("[{}]", mode.label())
         } else {
-            format!("  {}", mode.label())
+            format!(" {} ", mode.label())
         };
         let width = display_width(&label) as u16;
         if x + width > area.x + area.width {
@@ -387,14 +387,121 @@ pub(super) fn regex_section(frame: &mut Frame<'_>, area: Rect, title: &str) -> R
     )
 }
 
-/// A compact regex toggle: a `▸` marker plus the accent for the selected state, plain muted text
-/// otherwise. The marker keeps the state visible without accent colour.
+/// A regex toggle uses the same square checkbox as the Vendor condition list. Both states are the
+/// same width, so rows stay aligned whichever items are selected.
 pub(super) fn regex_toggle_text(label: &str, selected: bool) -> String {
-    if selected {
-        format!("▸{label}")
-    } else {
-        label.to_owned()
+    format!("[{}] {label}", if selected { "x" } else { " " })
+}
+
+/// Split toggle items into rows that fit `width` columns. The checkbox prefix is fixed width, so
+/// the row layout is stable at a given popup width.
+pub(super) fn regex_toggle_row_ranges(
+    items: &[(String, bool, Action)],
+    width: u16,
+) -> Vec<std::ops::Range<usize>> {
+    let mut rows = Vec::new();
+    let mut start = 0;
+    let mut cursor = 0u16;
+    for (index, (label, _, _)) in items.iter().enumerate() {
+        let item_width = display_width(&regex_toggle_text(label, false)) as u16;
+        let needed = if cursor == 0 {
+            item_width
+        } else {
+            cursor.saturating_add(2).saturating_add(item_width)
+        };
+        if cursor > 0 && needed > width {
+            rows.push(start..index);
+            start = index;
+            cursor = item_width;
+        } else {
+            cursor = needed;
+        }
     }
+    if start < items.len() {
+        rows.push(start..items.len());
+    }
+    rows
+}
+
+/// Render toggles as a wrapped checkbox grid; returns the number of rows used.
+pub(super) fn render_regex_toggle_flow(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    x: u16,
+    y: u16,
+    width: u16,
+    items: &[(String, bool, Action)],
+) -> u16 {
+    let rows = regex_toggle_row_ranges(items, width);
+    for (row, range) in rows.iter().enumerate() {
+        render_regex_toggle_row(frame, hits, x, y + row as u16, width, &items[range.clone()]);
+    }
+    rows.len() as u16
+}
+
+/// Fixed-width checkbox columns, like the Vendor condition list. Every `[x]` starts on the same
+/// column from row to row; the cell is wide enough for the group's longest label.
+pub(super) fn regex_toggle_grid_layout(
+    items: &[(String, bool, Action)],
+    width: u16,
+) -> (u16, usize) {
+    if items.is_empty() {
+        return (0, 1);
+    }
+    let cell = items
+        .iter()
+        .map(|(label, _, _)| display_width(&regex_toggle_text(label, false)) as u16)
+        .max()
+        .unwrap_or(0);
+    let stride = cell.saturating_add(1);
+    let columns = ((width.saturating_add(1)) / stride.max(1)).max(1) as usize;
+    (cell, columns)
+}
+
+pub(super) fn regex_toggle_grid_rows(items: &[(String, bool, Action)], width: u16) -> u16 {
+    if items.is_empty() {
+        return 0;
+    }
+    let (_, columns) = regex_toggle_grid_layout(items, width);
+    items.len().div_ceil(columns) as u16
+}
+
+pub(super) fn render_regex_toggle_grid(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    x: u16,
+    y: u16,
+    width: u16,
+    items: &[(String, bool, Action)],
+) -> u16 {
+    if items.is_empty() {
+        return 0;
+    }
+    let (cell, columns) = regex_toggle_grid_layout(items, width);
+    let stride = cell.saturating_add(1);
+    for (index, (label, selected, action)) in items.iter().enumerate() {
+        let column = index % columns;
+        let row = index / columns;
+        let text = regex_toggle_text(label, *selected);
+        let text_width = display_width(&text) as u16;
+        let cell_x = x + column as u16 * stride;
+        let style = if *selected {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(crate::theme::MUTED)
+        };
+        frame.render_widget(
+            Paragraph::new(Span::styled(text, style)),
+            Rect::new(cell_x, y + row as u16, cell, 1),
+        );
+        hits.push(
+            Rect::new(cell_x, y + row as u16, text_width, 1),
+            action.clone(),
+        );
+    }
+    items.len().div_ceil(columns) as u16
 }
 
 /// The regex popup's toggle row. Same actions and hit regions as `render_toggle_row`, with the
@@ -583,7 +690,17 @@ mod tests {
 
     #[test]
     fn regex_toggles_keep_a_non_colour_marker() {
-        assert_eq!(regex_toggle_text("Rare", true), "▸Rare");
-        assert_eq!(regex_toggle_text("Rare", false), "Rare");
+        assert_eq!(regex_toggle_text("Rare", true), "[x] Rare");
+        assert_eq!(regex_toggle_text("Rare", false), "[ ] Rare");
+    }
+
+    #[test]
+    fn checkbox_rows_wrap_without_dropping_items() {
+        let items: Vec<(String, bool, Action)> = (0..5)
+            .map(|_| ("A".to_owned(), false, Action::RegexNoop))
+            .collect();
+        let rows = regex_toggle_row_ranges(&items, 10);
+        assert_eq!(rows.iter().map(|range| range.len()).sum::<usize>(), 5);
+        assert_eq!(rows.len(), 5, "each [ ] A needs its own 7-column row");
     }
 }

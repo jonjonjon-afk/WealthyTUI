@@ -20,7 +20,7 @@ expression: screen
 │14d   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
 │      Jan 08                                        Jan 15││                                                                    │
 └─────╭ Gems · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
-▸All  │   Vendor ▸ Gems   Map mods [Saved]                                                                       [Refresh] │      
+▸All  │  Vendor  [Gems]  Map mods  [Saved]                                                                       [Refresh] │      
  Delir│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────────────────┐ │      
 [Tabs]│ │57/250                                                                                            [Copy] [Clear]│ │PoE2  
 [ / Se│ │"nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                                       │ │ Sync]
@@ -28,15 +28,15 @@ expression: screen
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
 │[x]  │ Gem filters ────────────────────────────────────────────────────────────────────────────────────────────────────── │   8d│
-│[x]  │ ▸Level    min [5]  max [10]                                                                                        │ 1.6d│
-│[x]  │ ▸Quality  min [20]  max [20]                                                                                       │ 394c│
-│[x]  │ ▸Skills  ▸Supports  Match ▸All  Awakened                                                                           │ 394c│
-│[x]  │ Gems ───────────────────────────────────────────────────────────────────────────────────────────────────────────── │ 306c│
-│[x]  │ [Search: … ]                                                                                                       │ 267c│
-│[x]  │ [x] ● Divine Sentinel Support                             [ ] ● Fireball                                           │ 212c│
-│[x]  │ [ ] ● Awakened Added Lightning Damage Support             [ ] ● Firestorm                                          │ 137c│
-│[x]  │ [x] ● Sacrifice Support                                                                                            │ 103c│
-│[x]  │                                                                                                                    │ 100c│
+│[x]  │ [x] Level    min [5]  max [10]                                                                                     │ 1.6d│
+│[x]  │ [x] Quality  min [20]  max [20]                                                                                    │ 394c│
+│[x]  │ [x] Skills  [x] Supports                                                                                           │ 394c│
+│[x]  │ Match   [x] All  [ ] Awakened                                                                                      │ 306c│
+│[x]  │ Gems ───────────────────────────────────────────────────────────────────────────────────────────────────────────── │ 267c│
+│[x]  │ [Search: … ]                                                                                                       │ 212c│
+│[x]  │ [x] ● Divine Sentinel Support                             [ ] ● Fireball                                           │ 137c│
+│[x]  │ [ ] ● Awakened Added Lightning Damage Support             [ ] ● Firestorm                                          │ 103c│
+│[x]  │ [x] ● Sacrifice Support                                                                                            │ 100c│
 │[x]  │                                                                                                                    │ 100c│
 │[x]  │                                                                                                                    │  84c│
 │[x]  │                                                                                                                    │  77c│

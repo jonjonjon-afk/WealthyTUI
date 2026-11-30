@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ───────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        ││[Divines]  Percentage                                        │
 │5╭ Tablets · 0.5.5.10 ──────────────────────────────────────────────────────────────────────────────────────────╮ │
-│S│ ▸ Tablets   Waystones   Vendor [Saved]                                                             [Refresh] │ │
+│S│ [Tablets]  Waystones   Vendor  [Saved]                                                             [Refresh] │ │
 │5│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │
 │ │ │52/250                                                                                      [Copy] [Clear]│ │ │
 │ │ │"y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                      │ │ │
@@ -13,17 +13,17 @@ expression: screen
 │ │ │                                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Tablet filters ───────────────────────────────────────────────────────────────────────────────────────────── │ │
-│5│ Rarity  ▸Rare  Magic  Normal                                                                                 │ │
-│ │ Type    Irr  ▸Ritual  Delir  Breach  Abyss  Temple  Overseer  Exp                                            │ │
-└─│ Uses    [-]  10 [+]  Match ▸Any  All  R10                                                                    │─┘
-▸A│ Modifiers ────────────────────────────────────────────────────────────────────────────────────────────────── │  
- D│ ▸All  Gen  Exp  Ritual  Abyss  Delir  Boss  Incur  Breach                                                    │  
-[T│ [Search: … ]                                                                                                 │] 
-[ │     Tag        Modifier                                                                                      │c]
-┌ │ [ ] General    Map has #% increased Monster Effectiveness                                                    │─┐
-│[│ [x] General    Map has #% increased Monster Rarity                                                   [ 15 ]  │ │
-│─│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                                    │─│
-│[│                                                                                                              │d│
+│5│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                      │ │
+│ │ Type    [ ] Irr  [x] Ritual  [ ] Delir  [ ] Breach  [ ] Abyss  [ ] Temple  [ ] Overseer  [ ] Exp             │ │
+└─│ Uses    [-]  10 [+]                                                                                          │─┘
+▸A│ Match   [x] Any  [ ] All  [ ] R10                                                                            │  
+ D│ Modifiers ────────────────────────────────────────────────────────────────────────────────────────────────── │  
+[T│ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual  [ ] Abyss  [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach                 │] 
+[ │ [Search: … ]                                                                                                 │c]
+┌ │     Tag        Modifier                                                                                      │─┐
+│[│ [ ] General    Map has #% increased Monster Effectiveness                                                    │ │
+│─│ [x] General    Map has #% increased Monster Rarity                                                   [ 15 ]  │─│
+│[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                                    │d│
 │[│                                                                                                              │d│
 │[│                                                                                                              │d│
 │[│                                                                                                              │d│

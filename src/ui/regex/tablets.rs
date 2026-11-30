@@ -80,37 +80,6 @@ pub(super) fn render_tablets(
     };
 
     let wide = inner.width >= 80;
-    // Heading plus three filter rows wide, four when the type chips wrap.
-    let controls_height = if wide { 4 } else { 5 };
-    let chunks = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(6),
-        Constraint::Length(controls_height),
-        Constraint::Min(4),
-        Constraint::Length(1),
-    ])
-    .split(inner);
-    render_regex_tabs(state, hits, frame, chunks[0]);
-    let regex = state.tablet_builder.build_regex(catalog);
-    render_regex_output(
-        hits,
-        frame,
-        chunks[1],
-        &regex,
-        "Choose a rarity, type, uses or modifier to build a regex.",
-        Action::TabletClear,
-    );
-
-    // Controls: rarity, tablet type, uses and match mode.
-    let controls = regex_section(frame, chunks[2], "Tablet filters");
-    let mut y = controls.y;
-    let x = controls.x;
-    let width = controls.width;
-    let controls_x = x + 8;
-    frame.render_widget(
-        Paragraph::new("Rarity").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 6, 1),
-    );
     let rarity_items = vec![
         (
             "Rare".to_owned(),
@@ -128,20 +97,6 @@ pub(super) fn render_tablets(
             Action::TabletToggleRarity(TabletRarity::Normal),
         ),
     ];
-    render_regex_toggle_row(
-        frame,
-        hits,
-        controls_x,
-        y,
-        width.saturating_sub(8),
-        &rarity_items,
-    );
-    y += 1;
-
-    frame.render_widget(
-        Paragraph::new("Type").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 4, 1),
-    );
     let type_items = vec![
         (
             "Irr".to_owned(),
@@ -184,29 +139,64 @@ pub(super) fn render_tablets(
             Action::TabletToggleType(TabletType::Expedition),
         ),
     ];
-    if wide {
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls_x,
-            y,
-            width.saturating_sub(8),
-            &type_items,
-        );
-        y += 1;
-    } else {
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls_x,
-            y,
-            width.saturating_sub(8),
-            &type_items[..5],
-        );
-        y += 1;
-        render_regex_toggle_row(frame, hits, x, y, width, &type_items[5..]);
-        y += 1;
-    }
+    let match_items = vec![
+        (
+            "Any".to_owned(),
+            !state.tablet_builder.match_all,
+            Action::TabletSetMatchAll(false),
+        ),
+        (
+            "All".to_owned(),
+            state.tablet_builder.match_all,
+            Action::TabletSetMatchAll(true),
+        ),
+        (
+            "R10".to_owned(),
+            state.tablet_builder.round10,
+            Action::TabletToggleRound10,
+        ),
+    ];
+    let content_width = inner.width.saturating_sub(8);
+    let rarity_rows = regex_toggle_row_ranges(&rarity_items, content_width).len() as u16;
+    let type_rows = regex_toggle_row_ranges(&type_items, content_width).len() as u16;
+    let match_rows = regex_toggle_row_ranges(&match_items, content_width).len() as u16;
+    // heading + rarity + type + uses + match
+    let controls_height = 1 + rarity_rows + type_rows + 1 + match_rows;
+    let chunks = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(6),
+        Constraint::Length(controls_height),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(inner);
+    render_regex_tabs(state, hits, frame, chunks[0]);
+    let regex = state.tablet_builder.build_regex(catalog);
+    render_regex_output(
+        hits,
+        frame,
+        chunks[1],
+        &regex,
+        "Choose a rarity, type, uses or modifier to build a regex.",
+        Action::TabletClear,
+    );
+
+    // Controls: rarity, tablet type, uses and match mode.
+    let controls = regex_section(frame, chunks[2], "Tablet filters");
+    let mut y = controls.y;
+    let x = controls.x;
+    let controls_x = x + 8;
+    frame.render_widget(
+        Paragraph::new("Rarity").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 6, 1),
+    );
+    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &rarity_items);
+
+    frame.render_widget(
+        Paragraph::new("Type").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 4, 1),
+    );
+    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &type_items);
 
     frame.render_widget(
         Paragraph::new("Uses").style(Style::default().fg(crate::theme::MUTED)),
@@ -229,36 +219,13 @@ pub(super) fn render_tablets(
     );
     let plus = crate::theme::button(frame, controls, controls_x + 8, y, "[+]");
     hits.push(plus, Action::TabletUsesStep(1));
+    y += 1;
 
-    let match_items = vec![
-        (
-            "Any".to_owned(),
-            !state.tablet_builder.match_all,
-            Action::TabletSetMatchAll(false),
-        ),
-        (
-            "All".to_owned(),
-            state.tablet_builder.match_all,
-            Action::TabletSetMatchAll(true),
-        ),
-        (
-            "R10".to_owned(),
-            state.tablet_builder.round10,
-            Action::TabletToggleRound10,
-        ),
-    ];
     frame.render_widget(
         Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x + 21, y, 5, 1),
+        Rect::new(x, y, 5, 1),
     );
-    render_regex_toggle_row(
-        frame,
-        hits,
-        x + 27,
-        y,
-        width.saturating_sub(27),
-        &match_items,
-    );
+    render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &match_items);
 
     // The list section: heading, tag chips, search and a compact column header.
     let list = chunks[3];

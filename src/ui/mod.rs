@@ -296,29 +296,26 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
     }
     let wide = inner.width >= 80;
     let rows_for = |fixed: u16| inner.height.saturating_sub(fixed) as usize;
-    let tablet_controls = if wide { 4 } else { 5 };
+    // Checkbox rows wrap, so these are conservative (worst-case) control heights at the
+    // narrowest width of each branch. A smaller list height only allows extra scroll range;
+    // the renderer clamps the visible rows.
+    let tablet_controls = if wide { 6 } else { 7 };
     let tablet_tags = if wide { 1 } else { 2 };
     // tabs + output + filters + list heading + tag chips + search + column header + footer
     let tablet_rows = rows_for(1 + 6 + tablet_controls + 1 + tablet_tags + 1 + 1 + 1);
-    let waystone_controls = if wide { 7 } else { 9 };
+    let waystone_controls = if wide { 8 } else { 10 };
     // ... + search + list heading + inner column header + footer
     let waystone_rows = rows_for(1 + 6 + waystone_controls + 1 + 1 + 1 + 1);
     let vendor_controls = if wide { 4 } else { 5 };
     // ... + list heading + search + footer
     let vendor_rows = rows_for(1 + 6 + vendor_controls + 1 + 1 + 1);
     let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();
-    let poe1_gems_controls = 4;
+    let poe1_gems_controls = 5;
     // ... + list heading + search + footer
     let poe1_gems_rows = rows_for(1 + 6 + poe1_gems_controls + 1 + 1 + 1);
     let poe1_gems_columns = poe1_gem_columns(inner.width);
-    let poe1_maps_controls = if inner.width >= 92 {
-        11
-    } else if wide {
-        13
-    } else {
-        18
-    };
-    // ... + search + list heading + footer + the per-column title row
+    // The map page uses two columns at 88+ inner width and one labelled column below that.
+    let poe1_maps_controls = if inner.width >= 88 { 26 } else { 28 };
     let poe1_maps_rows = rows_for(1 + 6 + poe1_maps_controls + 1 + 1 + 1).saturating_sub(1);
     // ... + list heading + controls + footer
     let poe1_vendor_rows = rows_for(1 + 6 + 1 + 1 + 1);

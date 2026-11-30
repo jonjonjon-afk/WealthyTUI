@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ───────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        ││[Divines]  Percentage                                        │
 │1╭ Gems · 3.30.0.4.3 ───────────────────────────────────────────────────────────────────────────────────────────╮ │
-│S│   Vendor ▸ Gems   Map mods [Saved]                                                                 [Refresh] │ │
+│S│  Vendor  [Gems]  Map mods  [Saved]                                                                 [Refresh] │ │
 │1│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │
 │ │ │57/250                                                                                      [Copy] [Clear]│ │ │
 │ │ │"nel s|^sacrifice s" "level: ([5-9]|10)" "quality: \+20%"                                                 │ │ │
@@ -13,15 +13,15 @@ expression: screen
 │ │ │                                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Gem filters ──────────────────────────────────────────────────────────────────────────────────────────────── │ │
-│1│ ▸Level    min [5]  max [10]                                                                                  │ │
-│ │ ▸Quality  min [20]  max [20]                                                                                 │ │
-└─│ ▸Skills  ▸Supports  Match ▸All  Awakened                                                                     │─┘
-▸A│ Gems ─────────────────────────────────────────────────────────────────────────────────────────────────────── │  
- U│ [Search: … ]                                                                                                 │  
-[T│ [x] ● Divine Sentinel Support                          [ ] ● Fireball                                        │  
-[ │ [ ] ● Awakened Added Lightning Damage Support          [ ] ● Firestorm                                       │c]
-┌ │ [x] ● Sacrifice Support                                                                                      │─┐
-│[│                                                                                                              │ │
+│1│ [x] Level    min [5]  max [10]                                                                               │ │
+│ │ [x] Quality  min [20]  max [20]                                                                              │ │
+└─│ [x] Skills  [x] Supports                                                                                     │─┘
+▸A│ Match   [x] All  [ ] Awakened                                                                                │  
+ U│ Gems ─────────────────────────────────────────────────────────────────────────────────────────────────────── │  
+[T│ [Search: … ]                                                                                                 │  
+[ │ [x] ● Divine Sentinel Support                          [ ] ● Fireball                                        │c]
+┌ │ [ ] ● Awakened Added Lightning Damage Support          [ ] ● Firestorm                                       │─┐
+│[│ [x] ● Sacrifice Support                                                                                      │ │
 │─│                                                                                                              │─│
 │[│                                                                                                              │d│
 │[│                                                                                                              │d│

@@ -5,7 +5,7 @@ expression: screen
 ┌ Wealth ───────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────────┐
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        ││[Divines]  Percentage                                        │
 │5╭ Waystones · 0.5.5.10 ────────────────────────────────────────────────────────────────────────────────────────╮ │
-│S│   Tablets ▸ Waystones   Vendor [Saved]                                                             [Refresh] │ │
+│S│  Tablets  [Waystones]  Vendor  [Saved]                                                             [Refresh] │ │
 │5│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │
 │ │ │73/250                                                                                      [Copy] [Clear]│ │ │
 │ │ │"y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                                 │ │ │
@@ -13,16 +13,17 @@ expression: screen
 │ │ │                                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Waystone filters ─────────────────────────────────────────────────────────────────────────────────────────── │ │
-│5│ Rarity  ▸Rare  Magic  Normal                                                                                 │ │
-│ │ State   Corr  Uncorr  ▸Delir  R10                                                                            │ │
+│5│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                      │ │
+│ │ State   [ ] Corr  [ ] Uncorr  [x] Delir  [ ] R10                                                             │ │
 └─│ Tier    [-] 5  [+] to [-] 10 [+]                                                                             │─┘
 ▸A│ Revives [-] 1  [+] to [-] 2  [+]                                                                             │  
  D│ Yield   IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                             │  
-[T│ Mods    ▸Wanted  Unwanted   Match ▸Any  All                                                                  │] 
-[ │ [Search: … ]                                                                                                 │c]
-┌ │ Waystone modifiers ───────────────────────────────────────────────────────────────────────────────────────── │─┐
-│[│     Value     Modifier                                                                                Wanted │ │
-│─│ [ ]           Area has patches of Ignited Ground                                                             │─│
+[T│ Mods    [x] Wanted  [ ] Unwanted                                                                             │] 
+[ │ Match   [x] Any  [ ] All                                                                                     │c]
+┌ │ [Search: … ]                                                                                                 │─┐
+│[│ Waystone modifiers ───────────────────────────────────────────────────────────────────────────────────────── │ │
+│─│     Value     Modifier                                                                                Wanted │─│
+│[│ [ ]           Area has patches of Ignited Ground                                                             │d│
 │[│ [ ]           Monsters have #% increased Effectiveness                                                       │d│
 │[│ [ ]           Monsters have #% increased Pack Size                                                           │d│
 │[│ [ ]           Monsters have #% increased Rarity of Items found                                               │d│
@@ -30,7 +31,6 @@ expression: screen
 │[│ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                                   │d│
 │[│ [ ]           Players in Area are #% Delirious                                                               │d│
 │[│ [ ]           Waystones dropped in Area have #% increased quantity                                           │d│
-│[│                                                                                                              │d│
 │[│                                                                                                              │d│
 │[│                                                                                                              │d│
 │[│                                                                                                              │d│

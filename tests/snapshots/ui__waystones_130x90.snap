@@ -20,7 +20,7 @@ expression: screen
 │51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
 │      Jan 08                                        Jan 15││                                                                    │
 └─────╭ Waystones · 0.5.5.10 ──────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
-▸All  │   Tablets ▸ Waystones   Vendor [Saved]                                                                   [Refresh] │      
+▸All  │  Tablets  [Waystones]  Vendor  [Saved]                                                                   [Refresh] │      
  Essen│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────────────────┐ │      
 [Tabs]│ │73/250                                                                                            [Copy] [Clear]│ │PoE2] 
 [ / Se│ │"y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                                       │ │ Sync]
@@ -28,24 +28,24 @@ expression: screen
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
 │[x]  │ Waystone filters ───────────────────────────────────────────────────────────────────────────────────────────────── │10.4d│
-│[x]  │ Rarity  ▸Rare  Magic  Normal                                                                                       │   7d│
-│[x]  │ State   Corr  Uncorr  ▸Delir  R10                                                                                  │ 4.4d│
+│[x]  │ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                            │   7d│
+│[x]  │ State   [ ] Corr  [ ] Uncorr  [x] Delir  [ ] R10                                                                   │ 4.4d│
 │[x]  │ Tier    [-] 5  [+] to [-] 10 [+]                                                                                   │ 3.5d│
 │[x]  │ Revives [-] 1  [+] to [-] 2  [+]                                                                                   │   3d│
 │[x]  │ Yield   IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                                   │ 2.8d│
-│[x]  │ Mods    ▸Wanted  Unwanted   Match ▸Any  All                                                                        │ 2.8d│
-│[x]  │ [Search: … ]                                                                                                       │ 2.7d│
-│[x]  │ Waystone modifiers ─────────────────────────────────────────────────────────────────────────────────────────────── │ 2.1d│
+│[x]  │ Mods    [x] Wanted  [ ] Unwanted                                                                                   │ 2.8d│
+│[x]  │ Match   [x] Any  [ ] All                                                                                           │ 2.7d│
+│[x]  │ [Search: … ]                                                                                                       │ 2.1d│
+│[x]  │ Waystone modifiers ─────────────────────────────────────────────────────────────────────────────────────────────── │ 1.9d│
 │[x]  │     Value     Modifier                                                                                      Wanted │ 1.9d│
-│[x]  │ [ ]           Area has patches of Ignited Ground                                                                   │ 1.9d│
+│[x]  │ [ ]           Area has patches of Ignited Ground                                                                   │ 1.8d│
 │[x]  │ [ ]           Monsters have #% increased Effectiveness                                                             │ 1.8d│
-│[x]  │ [ ]           Monsters have #% increased Pack Size                                                                 │ 1.8d│
+│[x]  │ [ ]           Monsters have #% increased Pack Size                                                                 │ 1.4d│
 │[x]  │ [ ]           Monsters have #% increased Rarity of Items found                                                     │ 1.4d│
-│[x]  │ [x] [15-30]   Monsters take #% reduced Extra Damage from Critical Hits                                             │ 1.4d│
+│[x]  │ [x] [15-30]   Monsters take #% reduced Extra Damage from Critical Hits                                             │ 1.2d│
 │[x]  │ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                                         │ 1.2d│
-│[x]  │ [ ]           Players in Area are #% Delirious                                                                     │ 1.2d│
-│[x]  │ [ ]           Waystones dropped in Area have #% increased quantity                                                 │   1d│
-│[x]  │                                                                                                                    │ 357c│
+│[x]  │ [ ]           Players in Area are #% Delirious                                                                     │   1d│
+│[x]  │ [ ]           Waystones dropped in Area have #% increased quantity                                                 │ 357c│
 │[x]  │                                                                                                                    │ 242c│
 │[x]  │                                                                                                                    │ 221c│
 │[x]  │                                                                                                                    │ 201c│

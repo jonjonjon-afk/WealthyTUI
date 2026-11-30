@@ -51,7 +51,7 @@ pub(in crate::ui::regex) fn render_poe1_gems(
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
-        Constraint::Length(4),
+        Constraint::Length(5),
         Constraint::Min(4),
         Constraint::Length(1),
     ])
@@ -70,8 +70,8 @@ pub(in crate::ui::regex) fn render_poe1_gems(
     let controls = regex_section(frame, chunks[2], "Gem filters");
     let mut y = controls.y;
     let builder = &state.poe1_gems_builder;
-    // Aligns the min/max fields two columns after the widest marker (▸Quality).
-    let controls_x = controls.x + 10;
+    // Aligns the min/max fields after the widest checkbox label ([ ] Quality).
+    let controls_x = controls.x + 13;
     render_regex_toggle_row(
         frame,
         hits,
@@ -157,18 +157,20 @@ pub(in crate::ui::regex) fn render_poe1_gems(
             ),
         ],
     );
-    x = controls.x + 20;
+    y += 1;
     frame.render_widget(
         Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 5, 1),
+        Rect::new(controls.x, y, 5, 1),
     );
-    x += 6;
+    let match_x = controls.x + 8;
     render_regex_toggle_row(
         frame,
         hits,
-        x,
+        match_x,
         y,
-        controls.width.saturating_sub(x.saturating_sub(controls.x)),
+        controls
+            .width
+            .saturating_sub(match_x.saturating_sub(controls.x)),
         &[
             (
                 "All".to_owned(),

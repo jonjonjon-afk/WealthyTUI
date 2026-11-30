@@ -25,7 +25,7 @@ expression: screen
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Tablets · 0.5.5.10 ────────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│ ▸ Tablets   Waystones   Vendor [Saved]                                                       [Refresh] │ │
+│[│ [Tablets]  Waystones   Vendor  [Saved]                                                       [Refresh] │ │
 │─│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────┐ │─│
 │[│ │52/250                                                                                [Copy] [Clear]│ │d│
 │[│ │"y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                │ │d│
@@ -33,17 +33,17 @@ expression: screen
 │[│ │                                                                                                    │ │d│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
 │[│ Tablet filters ─────────────────────────────────────────────────────────────────────────────────────── │d│
-│[│ Rarity  ▸Rare  Magic  Normal                                                                           │d│
-│[│ Type    Irr  ▸Ritual  Delir  Breach  Abyss  Temple  Overseer  Exp                                      │d│
-│[│ Uses    [-]  10 [+]  Match ▸Any  All  R10                                                              │d│
+│[│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                │d│
+│[│ Type    [ ] Irr  [x] Ritual  [ ] Delir  [ ] Breach  [ ] Abyss  [ ] Temple  [ ] Overseer  [ ] Exp       │d│
+│[│ Uses    [-]  10 [+]                                                                                    │d│
+│[│ Match   [x] Any  [ ] All  [ ] R10                                                                      │d│
 │[│ Modifiers ──────────────────────────────────────────────────────────────────────────────────────────── │d│
-│[│ ▸All  Gen  Exp  Ritual  Abyss  Delir  Boss  Incur  Breach                                              │d│
+│[│ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual  [ ] Abyss  [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach           │d│
 │[│ [Search: … ]                                                                                           │d│
 │[│     Tag        Modifier                                                                                │d│
 │[│ [ ] General    Map has #% increased Monster Effectiveness                                              │d│
 │[│ [x] General    Map has #% increased Monster Rarity                                             [ 15 ]  │d│
 │[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                              │d│
-│[│                                                                                                        │d│
 │[│                                                                                                        │d│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│

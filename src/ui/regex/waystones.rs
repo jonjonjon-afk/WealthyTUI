@@ -64,8 +64,78 @@ pub(super) fn render_waystones(
     };
 
     let wide = inner.width >= 80;
-    // Heading plus six compact filter rows wide, eight when the match row wraps.
-    let controls_height = if wide { 7 } else { 9 };
+    let rarity_items = vec![
+        (
+            "Rare".to_owned(),
+            state.waystone_builder.rarities.rare,
+            Action::WaystoneToggleRarity(TabletRarity::Rare),
+        ),
+        (
+            "Magic".to_owned(),
+            state.waystone_builder.rarities.magic,
+            Action::WaystoneToggleRarity(TabletRarity::Magic),
+        ),
+        (
+            "Normal".to_owned(),
+            state.waystone_builder.rarities.normal,
+            Action::WaystoneToggleRarity(TabletRarity::Normal),
+        ),
+    ];
+    let state_items = vec![
+        (
+            "Corr".to_owned(),
+            state.waystone_builder.state.corrupted,
+            Action::WaystoneToggleState(WaystoneState::Corrupted),
+        ),
+        (
+            "Uncorr".to_owned(),
+            state.waystone_builder.state.uncorrupted,
+            Action::WaystoneToggleState(WaystoneState::Uncorrupted),
+        ),
+        (
+            "Delir".to_owned(),
+            state.waystone_builder.state.delirious,
+            Action::WaystoneToggleState(WaystoneState::Delirious),
+        ),
+        (
+            "R10".to_owned(),
+            state.waystone_builder.round10,
+            Action::WaystoneToggleRound10,
+        ),
+    ];
+    let target_items = vec![
+        (
+            "Wanted".to_owned(),
+            state.waystone_target == WaystoneTarget::Wanted,
+            Action::WaystoneSetTarget(WaystoneTarget::Wanted),
+        ),
+        (
+            "Unwanted".to_owned(),
+            state.waystone_target == WaystoneTarget::Unwanted,
+            Action::WaystoneSetTarget(WaystoneTarget::Unwanted),
+        ),
+    ];
+    let match_items = vec![
+        (
+            "Any".to_owned(),
+            state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::Any,
+            Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::Any),
+        ),
+        (
+            "All".to_owned(),
+            state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::All,
+            Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::All),
+        ),
+    ];
+    let content_width = inner.width.saturating_sub(8);
+    let rarity_rows = regex_toggle_row_ranges(&rarity_items, content_width).len() as u16;
+    let state_rows = regex_toggle_row_ranges(&state_items, content_width).len() as u16;
+    let target_rows = regex_toggle_row_ranges(&target_items, content_width).len() as u16;
+    let match_rows = regex_toggle_row_ranges(&match_items, content_width).len() as u16;
+    let yield_rows = if wide { 1 } else { 2 };
+    // heading + rarity + state + tier + revives + yield + mods + match
+    let controls_height =
+        1 + rarity_rows + state_rows + 1 + 1 + yield_rows + target_rows + match_rows;
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
@@ -100,68 +170,13 @@ pub(super) fn render_waystones(
         Paragraph::new("Rarity").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(x, y, 6, 1),
     );
-    let rarity_items = vec![
-        (
-            "Rare".to_owned(),
-            state.waystone_builder.rarities.rare,
-            Action::WaystoneToggleRarity(TabletRarity::Rare),
-        ),
-        (
-            "Magic".to_owned(),
-            state.waystone_builder.rarities.magic,
-            Action::WaystoneToggleRarity(TabletRarity::Magic),
-        ),
-        (
-            "Normal".to_owned(),
-            state.waystone_builder.rarities.normal,
-            Action::WaystoneToggleRarity(TabletRarity::Normal),
-        ),
-    ];
-    render_regex_toggle_row(
-        frame,
-        hits,
-        controls_x,
-        y,
-        width.saturating_sub(8),
-        &rarity_items,
-    );
-    y += 1;
+    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &rarity_items);
 
     frame.render_widget(
         Paragraph::new("State").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(x, y, 5, 1),
     );
-    let state_items = vec![
-        (
-            "Corr".to_owned(),
-            state.waystone_builder.state.corrupted,
-            Action::WaystoneToggleState(WaystoneState::Corrupted),
-        ),
-        (
-            "Uncorr".to_owned(),
-            state.waystone_builder.state.uncorrupted,
-            Action::WaystoneToggleState(WaystoneState::Uncorrupted),
-        ),
-        (
-            "Delir".to_owned(),
-            state.waystone_builder.state.delirious,
-            Action::WaystoneToggleState(WaystoneState::Delirious),
-        ),
-        (
-            "R10".to_owned(),
-            state.waystone_builder.round10,
-            Action::WaystoneToggleRound10,
-        ),
-    ];
-    render_regex_toggle_row(
-        frame,
-        hits,
-        controls_x,
-        y,
-        width.saturating_sub(8),
-        &state_items,
-    );
-    y += 1;
+    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &state_items);
 
     // Tier and revives are two compact steppers.
     frame.render_widget(
@@ -270,72 +285,18 @@ pub(super) fn render_waystones(
         y += 1;
     }
 
-    // Wanted/unwanted target and match mode.
+    // Wanted/unwanted target and match mode are separate rows so the checkboxes align.
     frame.render_widget(
         Paragraph::new("Mods").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(x, y, 4, 1),
     );
-    let target_items = vec![
-        (
-            "Wanted".to_owned(),
-            state.waystone_target == WaystoneTarget::Wanted,
-            Action::WaystoneSetTarget(WaystoneTarget::Wanted),
-        ),
-        (
-            "Unwanted".to_owned(),
-            state.waystone_target == WaystoneTarget::Unwanted,
-            Action::WaystoneSetTarget(WaystoneTarget::Unwanted),
-        ),
-    ];
-    let used = render_regex_toggle_row(
-        frame,
-        hits,
-        controls_x,
-        y,
-        width.saturating_sub(8),
-        &target_items,
+    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &target_items);
+
+    frame.render_widget(
+        Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 5, 1),
     );
-    let match_items = vec![
-        (
-            "Any".to_owned(),
-            state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::Any,
-            Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::Any),
-        ),
-        (
-            "All".to_owned(),
-            state.waystone_builder.wanted_match == crate::waystones::WaystoneMatch::All,
-            Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::All),
-        ),
-    ];
-    if wide {
-        let match_x = controls_x + used + 1;
-        frame.render_widget(
-            Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
-            Rect::new(match_x, y, 5, 1),
-        );
-        render_regex_toggle_row(
-            frame,
-            hits,
-            match_x + 6,
-            y,
-            width.saturating_sub(match_x + 6 - x),
-            &match_items,
-        );
-    } else {
-        y += 1;
-        frame.render_widget(
-            Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
-            Rect::new(x, y, 5, 1),
-        );
-        render_regex_toggle_row(
-            frame,
-            hits,
-            controls_x,
-            y,
-            width.saturating_sub(8),
-            &match_items,
-        );
-    }
+    render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &match_items);
 
     // Search sits directly above the list it filters.
     let searcharea = chunks[3];

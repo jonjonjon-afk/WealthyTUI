@@ -20,7 +20,7 @@ expression: screen
 │14d   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
 │      Jan 08                                        Jan 15││                                                                    │
 └─────╭ Map mods · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
-▸All  │   Vendor   Gems ▸ Map mods [Saved]                                                                       [Refresh] │      
+▸All  │  Vendor   Gems  [Map mods] [Saved]                                                                       [Refresh] │      
  Delir│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────────────────┐ │      
 [Tabs]│ │79/250                                                                                            [Copy] [Clear]│ │PoE2  
 [ / Se│ │"!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                                 │ │ Sync]
@@ -28,26 +28,26 @@ expression: screen
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
 │[x]  │ Map filters ────────────────────────────────────────────────────────────────────────────────────────────────────── │   8d│
-│[x]  │ Yield   Quantity [80]  Pack size [ ]                      State   Normal  ▸Magic  Rare  ▸Rarity include            │ 1.6d│
-│[x]  │         Maps [ ]  Rarity [ ]                                      Corrupted  ▸Corrupted include                    │ 394c│
-│[x]  │         Currency [ ]  Threads [ ]                                 Unidentified  Unidentified include               │ 394c│
-│[x]  │         Divination [ ]                                    Types   Filter map types  ▸Nightmare mods                │ 306c│
-│[x]  │ Optimize quantity  Optimize pack size                             ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator         │ 267c│
-│[x]  │ Any yield                                                         ▸Blighted  ▸Blight-ravaged                       │ 212c│
-│[x]  │ Quality Item quality [50]  Pack size [ ]                          Shaper inc  Elder inc                            │ 137c│
-│[x]  │         Rarity [ ]  Currency [ ]                                  Conqueror inc  Originator inc                    │ 103c│
-│[x]  │         Divination [ ]  Threads [ ]                               Blighted inc  Blight-ravaged inc                 │ 100c│
-│[x]  │ Optimize quality  ▸Any quality                                                                                     │ 100c│
-│[x]  │ [Search: … ]                                                                                                       │  84c│
-│[x]  │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │  77c│
-│[x]  │ I don't want these · 5                                    I want these · 5                                         │  68c│
-│[x]  │ [ ]Map Boss is accompanied by a Synthesis Boss            [x]Area contains a buried Sentinel                       │  68c│
+│[x]  │ Yield ─────────────────────────────────────────────────   State ────────────────────────────────────────────────── │ 1.6d│
+│[x]  │ Quantity [80]  Pack size [ ]                              [ ] Normal               [x] Magic                       │ 394c│
+│[x]  │ Maps [ ]  Rarity [ ]                                      [ ] Rare                 [x] Rarity include              │ 394c│
+│[x]  │ Currency [ ]  Threads [ ]                                 [ ] Corrupted            [x] Corrupted include           │ 306c│
+│[x]  │ Divination [ ]                                            [ ] Unidentified         [ ] Unidentified include        │ 267c│
+│[x]  │ [ ] Optimize quantity  [ ] Optimize pack size             Types ────────────────────────────────────────────────── │ 212c│
+│[x]  │ [ ] Any yield                                             [ ] Filter map types [x] Nightmare mods                  │ 137c│
+│[x]  │ Quality ───────────────────────────────────────────────   [x] Shaper         [x] Elder          [x] Conqueror      │ 103c│
+│[x]  │ Item quality [50]  Pack size [ ]                          [x] Originator     [x] Blighted       [x] Blight-ravaged │ 100c│
+│[x]  │ Rarity [ ]  Currency [ ]                                  [ ] Shaper inc         [ ] Elder inc                     │ 100c│
+│[x]  │ Divination [ ]  Threads [ ]                               [ ] Conqueror inc      [ ] Originator inc                │  84c│
+│[x]  │ [ ] Optimize quality [x] Any quality                      [ ] Blighted inc       [ ] Blight-ravaged inc            │  77c│
+│[x]  │ [Search: … ]                                                                                                       │  68c│
+│[x]  │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │  68c│
+│     │ I don't want these · 5                                    I want these · 5                                         │     │
+│     │ [ ]Map Boss is accompanied by a Synthesis Boss            [x]Area contains a buried Sentinel                       │     │
 │     │ [ ]Monsters in a pack                                     [ ]Area contains many Rogue Exiles                       │     │
 │     │ [ ]Monsters deal extra damage                             [ ]Monsters deal extra damage                            │     │
 │     │ [x]Area contains many Rogue Exiles                        [ ]Monsters in a pack                                    │     │
 │     │ [ ]Area contains a buried Sentinel                        [ ]Map Boss is accompanied by a Synthesis Boss           │     │
-│     │                                                                                                                    │     │
-│     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │

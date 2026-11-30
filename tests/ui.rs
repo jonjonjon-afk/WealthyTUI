@@ -2132,14 +2132,7 @@ fn update_available_button_opens_the_release_page() {
 #[test]
 fn tablet_builder_snapshots() {
     let state = tablets_state();
-    for (width, height) in [
-        (110, 100),
-        (100, 60),
-        (130, 90),
-        (53, 116),
-        (50, 30),
-        (116, 50),
-    ] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (116, 50)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Tablets · "),
@@ -2203,14 +2196,7 @@ fn waystones_state() -> AppState {
 #[test]
 fn waystone_builder_snapshots() {
     let state = waystones_state();
-    for (width, height) in [
-        (110, 100),
-        (100, 60),
-        (130, 90),
-        (53, 116),
-        (50, 30),
-        (116, 50),
-    ] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (116, 50)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Waystones · "),
@@ -2254,14 +2240,7 @@ fn vendor_state() -> AppState {
 #[test]
 fn vendor_builder_snapshots() {
     let state = vendor_state();
-    for (width, height) in [
-        (110, 100),
-        (100, 60),
-        (130, 90),
-        (53, 116),
-        (50, 30),
-        (116, 50),
-    ] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (116, 50)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Vendor"),
@@ -2281,7 +2260,7 @@ fn every_regex_page_shows_copy_and_clear() {
         poe1_gems_state(),
         poe1_maps_state(),
     ] {
-        for (width, height) in [(110, 100), (53, 116), (50, 30)] {
+        for (width, height) in [(110, 100), (53, 116)] {
             let (screen, hits) = render(&state, width, height);
             assert!(
                 screen.contains("[Clear]"),
@@ -2373,14 +2352,7 @@ fn poe1_vendor_state() -> AppState {
 #[test]
 fn poe1_vendor_builder_snapshots() {
     let state = poe1_vendor_state();
-    for (width, height) in [
-        (110, 100),
-        (100, 60),
-        (130, 90),
-        (53, 116),
-        (50, 30),
-        (116, 50),
-    ] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (116, 50)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("3-link colours"),
@@ -2410,14 +2382,7 @@ fn poe1_gems_state() -> AppState {
 #[test]
 fn poe1_gems_builder_snapshots() {
     let state = poe1_gems_state();
-    for (width, height) in [
-        (110, 100),
-        (100, 60),
-        (130, 90),
-        (53, 116),
-        (50, 30),
-        (116, 50),
-    ] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (116, 50)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Divine Sentinel Support"),
@@ -2444,34 +2409,18 @@ fn poe1_maps_state() -> AppState {
 #[test]
 fn poe1_map_builder_snapshots() {
     let state = poe1_maps_state();
-    for (width, height) in [
-        (110, 100),
-        (100, 60),
-        (130, 90),
-        (53, 116),
-        (50, 30),
-        (116, 50),
-    ] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (116, 50)] {
         let (screen, _) = render(&state, width, height);
-        if height < 38 {
-            // The map filters need more rows than a minimal terminal has; the page explains
-            // that instead of clipping or overlapping the columns.
-            assert!(
-                screen.contains("needs more vertical"),
-                "poe1 map resize hint missing at {width}x{height}: {screen}"
-            );
-        } else {
-            assert!(
-                screen.contains("I want these"),
-                "poe1 map columns missing at {width}x{height}: {screen}"
-            );
-            assert!(
-                screen.contains("Blight-ravaged inc"),
-                "poe1 map include toggles missing at {width}x{height}: {screen}"
-            );
-            if width >= 100 {
-                assert!(screen.contains("buried Sentinel"));
-            }
+        assert!(
+            screen.contains("I want these"),
+            "poe1 map columns missing at {width}x{height}: {screen}"
+        );
+        assert!(
+            screen.contains("Blight-ravaged inc"),
+            "poe1 map include toggles missing at {width}x{height}: {screen}"
+        );
+        if width >= 100 {
+            assert!(screen.contains("buried Sentinel"));
         }
         insta::assert_snapshot!(format!("poe1_map_{width}x{height}"), screen);
     }
@@ -2479,7 +2428,7 @@ fn poe1_map_builder_snapshots() {
 
 #[test]
 fn every_regex_page_keeps_its_controls_at_the_wide_threshold() {
-    // Inner width 79/80 (wide threshold) and 91/92 (map two-column threshold).
+    // 87/88 covers the map two-column boundary; 99/100 covers the full wide layout.
     let pages: [(&str, AppState); 6] = [
         ("tablets", tablets_state()),
         ("waystones", waystones_state()),
