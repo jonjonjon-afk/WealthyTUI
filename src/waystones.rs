@@ -3,6 +3,7 @@
 //! The site's `D()` generator is ported here; the data shape is the same token catalog used by
 //! tablets (`docs/api-notes.md` §13). Trade/price/league/custom-text controls are omitted.
 
+use crate::selection::SelectionList;
 use crate::tablets::{RaritySet, TabletCatalog, TabletSelection, affix_regex, single_value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -41,8 +42,8 @@ pub struct WaystoneBuilder {
     pub state: WaystoneStateSet,
     pub round10: bool,
     pub wanted_match: WaystoneMatch,
-    pub wanted: Vec<TabletSelection>,
-    pub unwanted: Vec<TabletSelection>,
+    pub wanted: SelectionList,
+    pub unwanted: SelectionList,
     pub stats: WaystoneStats,
 }
 
@@ -57,8 +58,8 @@ impl Default for WaystoneBuilder {
             state: WaystoneStateSet::default(),
             round10: false,
             wanted_match: WaystoneMatch::Any,
-            wanted: Vec::new(),
-            unwanted: Vec::new(),
+            wanted: SelectionList::new(),
+            unwanted: SelectionList::new(),
             stats: WaystoneStats::default(),
         }
     }
@@ -70,51 +71,43 @@ impl WaystoneBuilder {
     }
 
     pub fn is_wanted(&self, id: i64) -> bool {
-        self.wanted.iter().any(|selection| selection.id == id)
+        self.wanted.contains(id)
     }
 
     pub fn is_unwanted(&self, id: i64) -> bool {
-        self.unwanted.iter().any(|selection| selection.id == id)
+        self.unwanted.contains(id)
     }
 
     pub fn toggle_wanted(&mut self, id: i64) {
-        toggle(&mut self.wanted, id);
+        self.wanted.toggle(id);
     }
 
     pub fn toggle_unwanted(&mut self, id: i64) {
-        toggle(&mut self.unwanted, id);
+        self.unwanted.toggle(id);
     }
 
     pub fn remove_wanted(&mut self, id: i64) {
-        self.wanted.retain(|selection| selection.id != id);
+        self.wanted.remove(id);
     }
 
     pub fn remove_unwanted(&mut self, id: i64) {
-        self.unwanted.retain(|selection| selection.id != id);
+        self.unwanted.remove(id);
     }
 
     pub fn wanted_mut(&mut self, id: i64) -> Option<&mut TabletSelection> {
-        self.wanted.iter_mut().find(|selection| selection.id == id)
+        self.wanted.get_mut(id)
     }
 
     pub fn unwanted_mut(&mut self, id: i64) -> Option<&mut TabletSelection> {
-        self.unwanted
-            .iter_mut()
-            .find(|selection| selection.id == id)
+        self.unwanted.get_mut(id)
     }
 
     pub fn wanted_value(&self, id: i64) -> Option<u32> {
-        self.wanted
-            .iter()
-            .find(|selection| selection.id == id)
-            .and_then(|selection| selection.value)
+        self.wanted.value(id)
     }
 
     pub fn unwanted_value(&self, id: i64) -> Option<u32> {
-        self.unwanted
-            .iter()
-            .find(|selection| selection.id == id)
-            .and_then(|selection| selection.value)
+        self.unwanted.value(id)
     }
 
     pub fn clear_mods(&mut self) {
@@ -183,14 +176,6 @@ impl WaystoneBuilder {
         .into_iter()
         .filter_map(|(prefix, value)| stat_regex(prefix, value, self.round10))
         .collect()
-    }
-}
-
-fn toggle(list: &mut Vec<TabletSelection>, id: i64) {
-    if let Some(index) = list.iter().position(|selection| selection.id == id) {
-        list.remove(index);
-    } else {
-        list.push(TabletSelection { id, value: None });
     }
 }
 

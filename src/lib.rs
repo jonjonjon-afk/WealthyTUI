@@ -30,6 +30,7 @@ pub mod poe1_vendor;
 pub mod private_file;
 pub mod providers;
 pub mod regex;
+pub mod selection;
 pub mod store;
 pub mod sync;
 pub mod tablets;

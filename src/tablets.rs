@@ -8,6 +8,7 @@
 use serde::Deserialize;
 
 use crate::poe1_number::three_digit;
+use crate::selection::SelectionList;
 
 /// The game rejects search patterns longer than this; the site shows the same limit.
 pub const MAX_REGEX_LEN: usize = 250;
@@ -450,11 +451,7 @@ impl TypeSet {
 }
 
 /// One selected affix. `value` is `Some` when the user entered a minimum roll (M30).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TabletSelection {
-    pub id: i64,
-    pub value: Option<u32>,
-}
+pub use crate::selection::Selection as TabletSelection;
 
 /// The builder's configuration. Everything here is pure and unit-tested.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -465,7 +462,7 @@ pub struct TabletBuilder {
     pub match_all: bool,
     pub round10: bool,
     /// Selection order is preserved so the generated string is stable and matches click order.
-    pub selected: Vec<TabletSelection>,
+    pub selected: SelectionList,
 }
 
 impl TabletBuilder {
@@ -474,32 +471,19 @@ impl TabletBuilder {
     }
 
     pub fn is_selected(&self, id: i64) -> bool {
-        self.selected.iter().any(|selection| selection.id == id)
+        self.selected.contains(id)
     }
 
     pub fn toggle_affix(&mut self, id: i64) {
-        if let Some(index) = self
-            .selected
-            .iter()
-            .position(|selection| selection.id == id)
-        {
-            self.selected.remove(index);
-        } else {
-            self.selected.push(TabletSelection { id, value: None });
-        }
+        self.selected.toggle(id);
     }
 
     pub fn selection_mut(&mut self, id: i64) -> Option<&mut TabletSelection> {
-        self.selected
-            .iter_mut()
-            .find(|selection| selection.id == id)
+        self.selected.get_mut(id)
     }
 
     pub fn value(&self, id: i64) -> Option<u32> {
-        self.selected
-            .iter()
-            .find(|selection| selection.id == id)
-            .and_then(|selection| selection.value)
+        self.selected.value(id)
     }
 
     pub fn clear_affixes(&mut self) {
@@ -546,11 +530,7 @@ impl TabletBuilder {
 }
 
 fn selection_value(builder: &TabletBuilder, id: i64) -> Option<u32> {
-    builder
-        .selected
-        .iter()
-        .find(|selection| selection.id == id)
-        .and_then(|selection| selection.value)
+    builder.selected.value(id)
 }
 
 /// The site's `h(token, round10)`: a plain fragment unless the user entered a value for a token
