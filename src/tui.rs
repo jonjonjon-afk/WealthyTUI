@@ -706,6 +706,103 @@ fn end_frame(state: &mut AppState) {
     }
 }
 
+fn apply_sync_outcome(
+    terminal: &DefaultTerminal,
+    state: &mut AppState,
+    store: &Store,
+    game: Game,
+    finished: SyncOutcome,
+    now: Timestamp,
+) {
+    match finished {
+        SyncOutcome::Success {
+            snapshot_id,
+            league,
+            data,
+            prices,
+            partial,
+            suspicious_confirmed,
+            provider_warning,
+        } => {
+            let history = crate::app::History {
+                all: store.points(game, &league).unwrap_or_default(),
+                by_tab: store.tab_points(game, &league).unwrap_or_default(),
+                gains: store.hourly_gains(game, &league).unwrap_or_default(),
+            };
+            state.provider_warning = provider_warning;
+            state.snapshot_id = Some(snapshot_id);
+            state.league = league;
+            state.apply_sync_success(data, prices, history, now, partial, suspicious_confirmed);
+            if let Ok(size) = terminal.size() {
+                state.clamp_viewport(crate::ui::table_capacity(state, size.width, size.height));
+            }
+        }
+        SyncOutcome::NoNewData {
+            snapshot_id,
+            league,
+            data,
+            prices,
+            taken_at,
+            provider_warning,
+        } => {
+            state.provider_warning = provider_warning;
+            state.league = league;
+            state.apply_sync_no_new_data(data, prices, snapshot_id, taken_at, now);
+            if let Ok(size) = terminal.size() {
+                state.clamp_viewport(crate::ui::table_capacity(state, size.width, size.height));
+            }
+        }
+        SyncOutcome::Suspicious {
+            league,
+            data,
+            prices,
+            total_chaos,
+            previous_total_chaos,
+            taken_at,
+            provider_warning,
+        } => state.apply_sync_suspicious(
+            crate::app::PendingSuspicion {
+                league,
+                data,
+                prices,
+                total_chaos,
+                previous_total_chaos,
+                taken_at,
+                provider_warning,
+            },
+            now,
+        ),
+        SyncOutcome::Failed(error) => {
+            let error = crate::errors::SyncError::in_context(&state.source, error);
+            state.apply_sync_failure(error, now)
+        }
+        SyncOutcome::Cancelled => state.syncing = false,
+    }
+}
+
+fn poll_sync(
+    workers: &mut Workers,
+    terminal: &DefaultTerminal,
+    state: &mut AppState,
+    store: &Store,
+) {
+    if state.pending_sync && workers.sync.is_none() {
+        state.pending_sync = false;
+        let mut next = sync_config_for_state(&workers.config, state);
+        next.confirm_total = state.suspicious.as_ref().map(|pending| pending.total_chaos);
+        next.preloaded_stash = state.preloaded_stash.take();
+        workers.sync = Some(sync::start(next, crate::SystemClock.now()));
+    }
+    if let Some(finished) = workers.sync.as_ref().and_then(|running| running.try_recv()) {
+        if let Some(mut running) = workers.sync.take() {
+            running.cancel_and_join();
+        }
+        let now = crate::SystemClock.now();
+        let game = workers.config.request.game;
+        apply_sync_outcome(terminal, state, store, game, finished, now);
+    }
+}
+
 pub fn run(
     terminal: &mut DefaultTerminal,
     state: &mut AppState,
@@ -725,7 +822,7 @@ pub fn run(
             start_league_switch(state, &mut workers, league);
         }
         poll_tracker(&mut workers, state, store);
-        save_tracked_tabs(state, &mut *store, &mut workers);
+        save_tracked_tabs(state, store, &mut workers);
         sync_tracker_with_data(state, store);
         save_settings(state, store, &mut workers);
         switch_game(state, store, &mut workers);
@@ -733,106 +830,9 @@ pub fn run(
         poll_tablets(&mut workers, state);
         poll_update(&mut workers, state);
         open_pending_update(state);
-        saved_regex_io(state, &mut *store);
+        saved_regex_io(state, store);
 
-        if state.pending_sync && workers.sync.is_none() {
-            state.pending_sync = false;
-            let mut next = sync_config_for_state(&workers.config, state);
-            next.confirm_total = state.suspicious.as_ref().map(|pending| pending.total_chaos);
-            next.preloaded_stash = state.preloaded_stash.take();
-            workers.sync = Some(sync::start(next, crate::SystemClock.now()));
-        }
-        if let Some(finished) = workers.sync.as_ref().and_then(|running| running.try_recv()) {
-            if let Some(mut running) = workers.sync.take() {
-                running.cancel_and_join();
-            }
-            let now = crate::SystemClock.now();
-            match finished {
-                SyncOutcome::Success {
-                    snapshot_id,
-                    league,
-                    data,
-                    prices,
-                    partial,
-                    suspicious_confirmed,
-                    provider_warning,
-                } => {
-                    let history = crate::app::History {
-                        all: store
-                            .points(workers.config.request.game, &league)
-                            .unwrap_or_default(),
-                        by_tab: store
-                            .tab_points(workers.config.request.game, &league)
-                            .unwrap_or_default(),
-                        gains: store
-                            .hourly_gains(workers.config.request.game, &league)
-                            .unwrap_or_default(),
-                    };
-                    state.provider_warning = provider_warning;
-                    state.snapshot_id = Some(snapshot_id);
-                    state.league = league;
-                    state.apply_sync_success(
-                        data,
-                        prices,
-                        history,
-                        now,
-                        partial,
-                        suspicious_confirmed,
-                    );
-                    if let Ok(size) = terminal.size() {
-                        state.clamp_viewport(crate::ui::table_capacity(
-                            state,
-                            size.width,
-                            size.height,
-                        ));
-                    }
-                }
-                SyncOutcome::NoNewData {
-                    snapshot_id,
-                    league,
-                    data,
-                    prices,
-                    taken_at,
-                    provider_warning,
-                } => {
-                    state.provider_warning = provider_warning;
-                    state.league = league;
-                    state.apply_sync_no_new_data(data, prices, snapshot_id, taken_at, now);
-                    if let Ok(size) = terminal.size() {
-                        state.clamp_viewport(crate::ui::table_capacity(
-                            state,
-                            size.width,
-                            size.height,
-                        ));
-                    }
-                }
-                SyncOutcome::Suspicious {
-                    league,
-                    data,
-                    prices,
-                    total_chaos,
-                    previous_total_chaos,
-                    taken_at,
-                    provider_warning,
-                } => state.apply_sync_suspicious(
-                    crate::app::PendingSuspicion {
-                        league,
-                        data,
-                        prices,
-                        total_chaos,
-                        previous_total_chaos,
-                        taken_at,
-                        provider_warning,
-                    },
-                    now,
-                ),
-                SyncOutcome::Failed(error) => {
-                    let error = crate::errors::SyncError::in_context(&state.source, error);
-                    state.apply_sync_failure(error, now)
-                }
-                SyncOutcome::Cancelled => state.syncing = false,
-            }
-        }
+        poll_sync(&mut workers, terminal, state, store);
 
         accept_suspicion(state, &workers);
         end_frame(state);
