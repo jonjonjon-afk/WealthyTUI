@@ -451,60 +451,125 @@ pub fn wait_for_callback(
     wait_for_callback_on(&listeners, expected_state, timeout)
 }
 
+enum CallbackOutcome {
+    Code(String),
+    Authorization(String),
+    MissingCode,
+    Ignored,
+}
+
+/// Read and answer one local callback connection. Runs on its own thread so a silent client cannot
+/// stall the accept loop that is waiting for the real browser callback.
+fn handle_callback(mut stream: TcpStream, expected_state: &str) -> CallbackOutcome {
+    let Some(target) = read_request_target(&mut stream) else {
+        respond(&mut stream, 400, "Bad request");
+        return CallbackOutcome::Ignored;
+    };
+    let Some(callback) = parse_callback_target(&target) else {
+        respond(&mut stream, 404, "Not found");
+        return CallbackOutcome::Ignored;
+    };
+    if callback.code.is_none() && callback.error.is_none() {
+        // Browsers like to request /favicon.ico before or after the callback.
+        respond(&mut stream, 404, "Not found");
+        return CallbackOutcome::Ignored;
+    }
+    // Never honour an error (or a code) from a request that did not prove it knows our state.
+    // A stray tab or another local process must not be able to end the login.
+    if callback.state.as_deref() != Some(expected_state) {
+        respond(
+            &mut stream,
+            400,
+            "Invalid authorization state; still waiting for the login callback.",
+        );
+        return CallbackOutcome::Ignored;
+    }
+    if let Some(error) = callback.error.filter(|error| !error.is_empty()) {
+        let description = callback
+            .error_description
+            .map(|text| format!(" ({text})"))
+            .unwrap_or_default();
+        let text = format!("{error}{description}");
+        respond(
+            &mut stream,
+            200,
+            &format!("Path of Exile authorization failed: {text}. You can close this tab."),
+        );
+        return CallbackOutcome::Authorization(text);
+    }
+    match callback.code.filter(|code| !code.is_empty()) {
+        Some(code) => {
+            respond(
+                &mut stream,
+                200,
+                "Path of Exile authorization received. You can close this tab.",
+            );
+            CallbackOutcome::Code(code)
+        }
+        None => {
+            respond(
+                &mut stream,
+                400,
+                "The authorization callback did not include a code.",
+            );
+            CallbackOutcome::MissingCode
+        }
+    }
+}
+
 pub fn wait_for_callback_on(
     listeners: &[TcpListener],
     expected_state: &str,
     timeout: Duration,
 ) -> Result<String, OAuthError> {
+    // Bound the number of short-lived reader threads a local client can create.
+    const MAX_IN_FLIGHT: usize = 8;
     let deadline = Instant::now() + timeout;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let mut in_flight = 0usize;
     loop {
         if Instant::now() >= deadline {
             return Err(OAuthError::Timeout(timeout));
         }
-        let mut waited = true;
         for listener in listeners {
             match listener.accept() {
-                Ok((mut stream, _)) => {
-                    waited = false;
-                    let Some(target) = read_request_target(&mut stream) else {
-                        respond(&mut stream, 400, "Bad request");
-                        continue;
-                    };
-                    let Some(callback) = parse_callback_target(&target) else {
-                        respond(&mut stream, 404, "Not found");
-                        continue;
-                    };
-                    if callback.code.is_none() && callback.error.is_none() {
-                        // Browsers like to request /favicon.ico before or after the callback.
-                        respond(&mut stream, 404, "Not found");
+                Ok((stream, _)) => {
+                    if in_flight >= MAX_IN_FLIGHT {
                         continue;
                     }
-                    respond(
-                        &mut stream,
-                        200,
-                        "Path of Exile authorization received. You can close this tab.",
-                    );
-                    if let Some(error) = callback.error {
-                        let description = callback
-                            .error_description
-                            .map(|text| format!(" ({text})"))
-                            .unwrap_or_default();
-                        return Err(OAuthError::Authorization(format!("{error}{description}")));
-                    }
-                    if callback.state.as_deref() != Some(expected_state) {
-                        return Err(OAuthError::StateMismatch);
-                    }
-                    return callback
-                        .code
-                        .filter(|code| !code.is_empty())
-                        .ok_or(OAuthError::MissingCode);
+                    in_flight += 1;
+                    let sender = sender.clone();
+                    let state = expected_state.to_owned();
+                    std::thread::spawn(move || {
+                        let outcome = handle_callback(stream, &state);
+                        let _ = sender.send(outcome);
+                    });
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(error) => return Err(OAuthError::Listen(error.to_string())),
             }
         }
-        if waited {
-            std::thread::sleep(Duration::from_millis(50));
+        // Wait for a reader result while still polling the listeners often enough to notice a
+        // browser callback. The deadline is checked again at the top of the loop.
+        let wait = deadline
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_millis(50));
+        if wait.is_zero() {
+            continue;
+        }
+        match receiver.recv_timeout(wait) {
+            Ok(CallbackOutcome::Code(code)) => return Ok(code),
+            Ok(CallbackOutcome::Authorization(text)) => {
+                return Err(OAuthError::Authorization(text));
+            }
+            Ok(CallbackOutcome::MissingCode) => return Err(OAuthError::MissingCode),
+            Ok(CallbackOutcome::Ignored) => in_flight = in_flight.saturating_sub(1),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(OAuthError::Listen(
+                    "the callback reader stopped unexpectedly".to_owned(),
+                ));
+            }
         }
     }
 }
@@ -1109,7 +1174,7 @@ mod tests {
     }
 
     #[test]
-    fn the_callback_listener_accepts_one_valid_code_and_rejects_a_bad_state() {
+    fn the_callback_listener_accepts_one_valid_code() {
         let listener = bind_callback_listener("http://localhost:0").unwrap();
         let port = listener[0].local_addr().unwrap().port();
         let (sender, receiver) = mpsc::channel();
@@ -1131,21 +1196,72 @@ mod tests {
         assert!(response.starts_with("HTTP/1.1 200 OK"));
         assert_eq!(receiver.recv().unwrap().unwrap(), "good");
         thread.join().unwrap();
+    }
 
+    #[test]
+    fn a_stray_wrong_state_callback_does_not_end_the_login() {
         let listener = bind_callback_listener("http://localhost:0").unwrap();
         let port = listener[0].local_addr().unwrap().port();
         let thread = std::thread::spawn(move || {
-            wait_for_callback_on(&listener, "expected", Duration::from_secs(5))
+            wait_for_callback_on(&listener, "expected", Duration::from_secs(2))
+        });
+
+        let mut stray = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stray
+            .write_all(b"GET /?code=wrong&state=bad HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut stray_response = String::new();
+        stray.read_to_string(&mut stray_response).unwrap();
+        assert!(stray_response.starts_with("HTTP/1.1 400 Bad Request"));
+
+        let mut valid = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        valid
+            .write_all(b"GET /?code=good&state=expected HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut valid_response = String::new();
+        valid.read_to_string(&mut valid_response).unwrap();
+        assert!(valid_response.starts_with("HTTP/1.1 200 OK"));
+
+        assert_eq!(thread.join().unwrap().unwrap(), "good");
+    }
+
+    #[test]
+    fn a_wrong_state_request_alone_times_out_instead_of_failing_the_login() {
+        let listener = bind_callback_listener("http://localhost:0").unwrap();
+        let port = listener[0].local_addr().unwrap().port();
+        let thread = std::thread::spawn(move || {
+            wait_for_callback_on(&listener, "expected", Duration::from_millis(200))
         });
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stream
-            .write_all(b"GET /?code=good&state=wrong HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .write_all(b"GET /?code=wrong&state=bad HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .unwrap();
-        let _ = stream.read_to_string(&mut response);
+        let _ = stream.read_to_string(&mut String::new());
         assert!(matches!(
             thread.join().unwrap(),
-            Err(OAuthError::StateMismatch)
+            Err(OAuthError::Timeout(_))
         ));
+    }
+
+    #[test]
+    fn a_silent_connection_does_not_block_the_real_callback() {
+        let listener = bind_callback_listener("http://localhost:0").unwrap();
+        let port = listener[0].local_addr().unwrap().port();
+        let thread = std::thread::spawn(move || {
+            wait_for_callback_on(&listener, "expected", Duration::from_millis(1_500))
+        });
+        // Hold a connection open without sending a request. The old single-threaded reader would
+        // block for its 2 s read timeout and miss the deadline.
+        let _silent = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(b"GET /?code=good&state=expected HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200 OK"));
+        assert_eq!(thread.join().unwrap().unwrap(), "good");
     }
 
     #[test]
@@ -1161,7 +1277,10 @@ mod tests {
                 b"GET /?error=invalid_scope&error_description=account%3Astashes%20is%20not%20allowed&state=expected HTTP/1.1\r\nHost: localhost\r\n\r\n",
             )
             .unwrap();
-        let _ = stream.read_to_string(&mut String::new());
+        let mut response = String::new();
+        let _ = stream.read_to_string(&mut response);
+        assert!(response.starts_with("HTTP/1.1 200 OK"));
+        assert!(response.contains("authorization failed"));
         match thread.join().unwrap() {
             Err(OAuthError::Authorization(text)) => {
                 assert!(text.contains("invalid_scope"));
