@@ -440,30 +440,17 @@ pub(super) fn render_regex_toggle_flow(
 }
 
 /// Fixed-width checkbox columns, like the Vendor condition list. Every `[x]` starts on the same
-/// column from row to row; the cell is wide enough for the group's longest label.
-pub(super) fn regex_toggle_grid_layout(
-    items: &[(String, bool, Action)],
-    width: u16,
-) -> (u16, usize) {
-    if items.is_empty() {
-        return (0, 1);
-    }
-    let cell = items
-        .iter()
-        .map(|(label, _, _)| display_width(&regex_toggle_text(label, false)) as u16)
-        .max()
-        .unwrap_or(0);
-    let stride = cell.saturating_add(1);
-    let columns = ((width.saturating_add(1)) / stride.max(1)).max(1) as usize;
-    (cell, columns)
+/// column from row to row. `cell` is chosen by the page so numeric fields and checkboxes share
+/// one grid.
+pub(super) fn regex_toggle_grid_columns(width: u16, cell: u16) -> usize {
+    ((width.saturating_add(1)) / cell.saturating_add(1).max(1)).max(1) as usize
 }
 
-pub(super) fn regex_toggle_grid_rows(items: &[(String, bool, Action)], width: u16) -> u16 {
-    if items.is_empty() {
+pub(super) fn regex_toggle_grid_rows(count: usize, width: u16, cell: u16) -> u16 {
+    if count == 0 {
         return 0;
     }
-    let (_, columns) = regex_toggle_grid_layout(items, width);
-    items.len().div_ceil(columns) as u16
+    count.div_ceil(regex_toggle_grid_columns(width, cell)) as u16
 }
 
 pub(super) fn render_regex_toggle_grid(
@@ -472,12 +459,13 @@ pub(super) fn render_regex_toggle_grid(
     x: u16,
     y: u16,
     width: u16,
+    cell: u16,
     items: &[(String, bool, Action)],
 ) -> u16 {
     if items.is_empty() {
         return 0;
     }
-    let (cell, columns) = regex_toggle_grid_layout(items, width);
+    let columns = regex_toggle_grid_columns(width, cell);
     let stride = cell.saturating_add(1);
     for (index, (label, selected, action)) in items.iter().enumerate() {
         let column = index % columns;

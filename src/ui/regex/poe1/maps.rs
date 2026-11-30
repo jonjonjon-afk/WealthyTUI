@@ -1,5 +1,11 @@
 use super::super::*;
 
+/// One fixed cell for the left filter column: numeric boxes and checkboxes share the same
+/// starting column. 22 is the width of `[ ] Optimize pack size`.
+const MAP_LEFT_CELL: u16 = 22;
+/// One fixed cell for the right filter column: 24 is `[ ] Unidentified include`.
+const MAP_RIGHT_CELL: u16 = 24;
+
 pub(in crate::ui::regex) fn render_poe1_maps(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
@@ -166,37 +172,43 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         })
         .collect();
 
+    let left_columns = regex_toggle_grid_columns(left_width, MAP_LEFT_CELL);
+    let narrow_columns = regex_toggle_grid_columns(inner.width, MAP_LEFT_CELL);
     let controls_height = if wide {
-        let yield_toggle_rows = regex_toggle_grid_rows(&yield_toggles, left_width);
-        let quality_toggle_rows = regex_toggle_grid_rows(&quality_toggles, left_width);
-        let state_rows = regex_toggle_grid_rows(&state_items, right_width);
-        let filter_rows = regex_toggle_grid_rows(&filter_items, right_width);
-        let type_rows = regex_toggle_grid_rows(&type_items, right_width);
-        let include_rows = regex_toggle_grid_rows(&include_items, right_width);
-        let left_content = 1 + 4 + yield_toggle_rows + 1 + 1 + 3 + quality_toggle_rows;
+        let yield_field_rows = 7usize.div_ceil(left_columns) as u16;
+        let quality_field_rows = 6usize.div_ceil(left_columns) as u16;
+        let yield_toggle_rows =
+            regex_toggle_grid_rows(yield_toggles.len(), left_width, MAP_LEFT_CELL);
+        let quality_toggle_rows =
+            regex_toggle_grid_rows(quality_toggles.len(), left_width, MAP_LEFT_CELL);
+        let state_rows = regex_toggle_grid_rows(state_items.len(), right_width, MAP_RIGHT_CELL);
+        let filter_rows = regex_toggle_grid_rows(filter_items.len(), right_width, MAP_RIGHT_CELL);
+        let type_rows = regex_toggle_grid_rows(type_items.len(), right_width, MAP_RIGHT_CELL);
+        let include_rows = regex_toggle_grid_rows(include_items.len(), right_width, MAP_RIGHT_CELL);
+        let left_content = 1
+            + yield_field_rows
+            + yield_toggle_rows
+            + 1
+            + 1
+            + quality_field_rows
+            + quality_toggle_rows;
         let right_content = 1 + state_rows + 1 + filter_rows + type_rows + include_rows;
         1 + left_content.max(right_content)
     } else {
-        let yield_toggle_rows = regex_toggle_row_ranges(&yield_toggles, inner.width).len() as u16;
+        let yield_field_rows = 7usize.div_ceil(narrow_columns) as u16;
+        let quality_field_rows = 6usize.div_ceil(narrow_columns) as u16;
+        let yield_toggle_rows =
+            regex_toggle_grid_rows(yield_toggles.len(), inner.width, MAP_LEFT_CELL);
         let quality_toggle_rows =
-            regex_toggle_row_ranges(&quality_toggles, inner.width).len() as u16;
+            regex_toggle_grid_rows(quality_toggles.len(), inner.width, MAP_LEFT_CELL);
         let state_rows = regex_toggle_row_ranges(&state_items, inner.width).len() as u16;
         let filter_rows = regex_toggle_row_ranges(&filter_items, inner.width).len() as u16;
         let type_rows = regex_toggle_row_ranges(&type_items, inner.width).len() as u16;
         let include_rows = regex_toggle_row_ranges(&include_items, inner.width).len() as u16;
-        let content = 1
-            + 4
-            + yield_toggle_rows
-            + 1
-            + 1
-            + 3
-            + quality_toggle_rows
-            + 1
-            + state_rows
-            + 1
-            + filter_rows
-            + type_rows
-            + include_rows;
+        let content = (1 + yield_field_rows + yield_toggle_rows + 1)
+            + (1 + quality_field_rows + quality_toggle_rows)
+            + (1 + state_rows)
+            + (1 + filter_rows + type_rows + include_rows);
         1 + content
     };
 
@@ -240,210 +252,180 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         let mut y = controls.y;
         map_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Yield");
         y += 1;
-        render_fields_row(
+        y += render_map_number_grid(
             state,
             hits,
             frame,
-            controls.x,
-            y,
-            left_width,
+            Rect::new(controls.x, y, left_width, 1),
+            MAP_LEFT_CELL,
+            left_columns,
             &[
                 ("Quantity", Poe1NumberField::MapQuantity),
                 ("Pack size", Poe1NumberField::MapPackSize),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            left_width,
-            &[
                 ("Maps", Poe1NumberField::MapDropChance),
                 ("Rarity", Poe1NumberField::MapItemRarity),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            left_width,
-            &[
                 ("Currency", Poe1NumberField::MapCurrency),
                 ("Threads", Poe1NumberField::MapScarab),
+                ("Divination", Poe1NumberField::MapDivination),
             ],
         );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
+        y += render_regex_toggle_grid(
             frame,
+            hits,
             controls.x,
             y,
             left_width,
-            &[("Divination", Poe1NumberField::MapDivination)],
+            MAP_LEFT_CELL,
+            &yield_toggles,
         );
-        y += 1;
-        y += render_regex_toggle_grid(frame, hits, controls.x, y, left_width, &yield_toggles);
-        y += render_regex_toggle_grid(frame, hits, controls.x, y, left_width, &any_yield);
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            left_width,
+            MAP_LEFT_CELL,
+            &any_yield,
+        );
         map_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Quality");
         y += 1;
-        render_fields_row(
+        y += render_map_number_grid(
             state,
             hits,
             frame,
-            controls.x,
-            y,
-            left_width,
+            Rect::new(controls.x, y, left_width, 1),
+            MAP_LEFT_CELL,
+            left_columns,
             &[
                 ("Item quality", Poe1NumberField::MapQualityRegular),
                 ("Pack size", Poe1NumberField::MapQualityPackSize),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            left_width,
-            &[
                 ("Rarity", Poe1NumberField::MapQualityRarity),
                 ("Currency", Poe1NumberField::MapQualityCurrency),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            left_width,
-            &[
                 ("Divination", Poe1NumberField::MapQualityDivination),
                 ("Threads", Poe1NumberField::MapQualityScarab),
             ],
         );
-        y += 1;
-        render_regex_toggle_grid(frame, hits, controls.x, y, left_width, &quality_toggles);
+        render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            left_width,
+            MAP_LEFT_CELL,
+            &quality_toggles,
+        );
 
         let mut y = controls.y;
         map_group_title(frame, Rect::new(right_x, y, right_width, 1), "State");
         y += 1;
-        y += render_regex_toggle_grid(frame, hits, right_x, y, right_width, &state_items);
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            right_x,
+            y,
+            right_width,
+            MAP_RIGHT_CELL,
+            &state_items,
+        );
         map_group_title(frame, Rect::new(right_x, y, right_width, 1), "Types");
         y += 1;
-        y += render_regex_toggle_grid(frame, hits, right_x, y, right_width, &filter_items);
-        y += render_regex_toggle_grid(frame, hits, right_x, y, right_width, &type_items);
-        render_regex_toggle_grid(frame, hits, right_x, y, right_width, &include_items);
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            right_x,
+            y,
+            right_width,
+            MAP_RIGHT_CELL,
+            &filter_items,
+        );
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            right_x,
+            y,
+            right_width,
+            MAP_RIGHT_CELL,
+            &type_items,
+        );
+        render_regex_toggle_grid(
+            frame,
+            hits,
+            right_x,
+            y,
+            right_width,
+            MAP_RIGHT_CELL,
+            &include_items,
+        );
     } else {
         let mut y = controls.y;
         map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Yield");
         y += 1;
-        render_fields_row(
+        y += render_map_number_grid(
             state,
             hits,
             frame,
-            controls.x,
-            y,
-            controls.width,
+            Rect::new(controls.x, y, controls.width, 1),
+            MAP_LEFT_CELL,
+            narrow_columns,
             &[
                 ("Quantity", Poe1NumberField::MapQuantity),
                 ("Pack size", Poe1NumberField::MapPackSize),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            controls.width,
-            &[
                 ("Maps", Poe1NumberField::MapDropChance),
                 ("Rarity", Poe1NumberField::MapItemRarity),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            controls.width,
-            &[
                 ("Currency", Poe1NumberField::MapCurrency),
                 ("Threads", Poe1NumberField::MapScarab),
+                ("Divination", Poe1NumberField::MapDivination),
             ],
         );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
+        y += render_regex_toggle_grid(
             frame,
+            hits,
             controls.x,
             y,
             controls.width,
-            &[("Divination", Poe1NumberField::MapDivination)],
+            MAP_LEFT_CELL,
+            &yield_toggles,
         );
-        y += 1;
-        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &yield_toggles);
-        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &any_yield);
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            MAP_LEFT_CELL,
+            &any_yield,
+        );
         map_group_title(
             frame,
             Rect::new(controls.x, y, controls.width, 1),
             "Quality",
         );
         y += 1;
-        render_fields_row(
+        y += render_map_number_grid(
             state,
             hits,
             frame,
-            controls.x,
-            y,
-            controls.width,
+            Rect::new(controls.x, y, controls.width, 1),
+            MAP_LEFT_CELL,
+            narrow_columns,
             &[
                 ("Item quality", Poe1NumberField::MapQualityRegular),
                 ("Pack size", Poe1NumberField::MapQualityPackSize),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            controls.width,
-            &[
                 ("Rarity", Poe1NumberField::MapQualityRarity),
                 ("Currency", Poe1NumberField::MapQualityCurrency),
-            ],
-        );
-        y += 1;
-        render_fields_row(
-            state,
-            hits,
-            frame,
-            controls.x,
-            y,
-            controls.width,
-            &[
                 ("Divination", Poe1NumberField::MapQualityDivination),
                 ("Threads", Poe1NumberField::MapQualityScarab),
             ],
         );
-        y += 1;
-        y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &quality_toggles);
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            MAP_LEFT_CELL,
+            &quality_toggles,
+        );
         map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "State");
         y += 1;
         y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &state_items);
@@ -551,6 +533,57 @@ fn map_group_title(frame: &mut Frame<'_>, area: Rect, text: &str) {
             .fg(crate::theme::TITLE)
             .add_modifier(Modifier::BOLD),
     );
+}
+
+/// Numeric map fields with the value box on the left: `[ 80] Quantity`. The fixed cell width lets
+/// the boxes line up with the `[x]` checkboxes in the same column grid.
+fn render_map_number_grid(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    start: Rect,
+    cell: u16,
+    columns: usize,
+    fields: &[(&str, Poe1NumberField)],
+) -> u16 {
+    if fields.is_empty() || columns == 0 {
+        return 0;
+    }
+    let (x, y) = (start.x, start.y);
+    let stride = cell.saturating_add(1);
+    for (index, (label, field)) in fields.iter().enumerate() {
+        let column = index % columns;
+        let row = index / columns;
+        let focused = state.poe1_number_focus == Some(*field);
+        let value = if focused {
+            state.poe1_number_input.clone()
+        } else {
+            state.poe1_number_text(*field)
+        };
+        let boxed = if focused {
+            format!("[{:<3}]", value)
+        } else if value.is_empty() {
+            "[   ]".to_owned()
+        } else {
+            format!("[{value:>3}]")
+        };
+        let text = format!("{boxed} {label}");
+        let style = if focused || !value.is_empty() {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(crate::theme::MUTED)
+        };
+        let width = display_width(&text) as u16;
+        let rect = Rect::new(x + column as u16 * stride, y + row as u16, cell, 1);
+        frame.render_widget(Paragraph::new(Span::styled(text, style)), rect);
+        hits.push(
+            Rect::new(rect.x, rect.y, width.min(cell), 1),
+            Action::Poe1FocusNumber(*field),
+        );
+    }
+    fields.len().div_ceil(columns) as u16
 }
 
 pub(super) fn render_map_column(

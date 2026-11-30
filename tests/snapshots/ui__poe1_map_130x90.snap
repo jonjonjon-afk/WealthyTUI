@@ -29,26 +29,26 @@ expression: screen
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
 │[x]  │ Map filters ────────────────────────────────────────────────────────────────────────────────────────────────────── │   8d│
 │[x]  │ Yield ─────────────────────────────────────────────────   State ────────────────────────────────────────────────── │ 1.6d│
-│[x]  │ Quantity [80]  Pack size [ ]                              [ ] Normal               [x] Magic                       │ 394c│
-│[x]  │ Maps [ ]  Rarity [ ]                                      [ ] Rare                 [x] Rarity include              │ 394c│
-│[x]  │ Currency [ ]  Threads [ ]                                 [ ] Corrupted            [x] Corrupted include           │ 306c│
-│[x]  │ Divination [ ]                                            [ ] Unidentified         [ ] Unidentified include        │ 267c│
+│[x]  │ [ 80] Quantity         [   ] Pack size                    [ ] Normal               [x] Magic                       │ 394c│
+│[x]  │ [   ] Maps             [   ] Rarity                       [ ] Rare                 [x] Rarity include              │ 394c│
+│[x]  │ [   ] Currency         [   ] Threads                      [ ] Corrupted            [x] Corrupted include           │ 306c│
+│[x]  │ [   ] Divination                                          [ ] Unidentified         [ ] Unidentified include        │ 267c│
 │[x]  │ [ ] Optimize quantity  [ ] Optimize pack size             Types ────────────────────────────────────────────────── │ 212c│
-│[x]  │ [ ] Any yield                                             [ ] Filter map types [x] Nightmare mods                  │ 137c│
-│[x]  │ Quality ───────────────────────────────────────────────   [x] Shaper         [x] Elder          [x] Conqueror      │ 103c│
-│[x]  │ Item quality [50]  Pack size [ ]                          [x] Originator     [x] Blighted       [x] Blight-ravaged │ 100c│
-│[x]  │ Rarity [ ]  Currency [ ]                                  [ ] Shaper inc         [ ] Elder inc                     │ 100c│
-│[x]  │ Divination [ ]  Threads [ ]                               [ ] Conqueror inc      [ ] Originator inc                │  84c│
-│[x]  │ [ ] Optimize quality [x] Any quality                      [ ] Blighted inc       [ ] Blight-ravaged inc            │  77c│
+│[x]  │ [ ] Any yield                                             [ ] Filter map types     [x] Nightmare mods              │ 137c│
+│[x]  │ Quality ───────────────────────────────────────────────   [x] Shaper               [x] Elder                       │ 103c│
+│[x]  │ [ 50] Item quality     [   ] Pack size                    [x] Conqueror            [x] Originator                  │ 100c│
+│[x]  │ [   ] Rarity           [   ] Currency                     [x] Blighted             [x] Blight-ravaged              │ 100c│
+│[x]  │ [   ] Divination       [   ] Threads                      [ ] Shaper inc           [ ] Elder inc                   │  84c│
+│[x]  │ [ ] Optimize quality   [x] Any quality                    [ ] Conqueror inc        [ ] Originator inc              │  77c│
+│[x]  │                                                           [ ] Blighted inc         [ ] Blight-ravaged inc          │  68c│
 │[x]  │ [Search: … ]                                                                                                       │  68c│
-│[x]  │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │  68c│
+│     │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │     │
 │     │ I don't want these · 5                                    I want these · 5                                         │     │
 │     │ [ ]Map Boss is accompanied by a Synthesis Boss            [x]Area contains a buried Sentinel                       │     │
 │     │ [ ]Monsters in a pack                                     [ ]Area contains many Rogue Exiles                       │     │
 │     │ [ ]Monsters deal extra damage                             [ ]Monsters deal extra damage                            │     │
 │     │ [x]Area contains many Rogue Exiles                        [ ]Monsters in a pack                                    │     │
 │     │ [ ]Area contains a buried Sentinel                        [ ]Map Boss is accompanied by a Synthesis Boss           │     │
-│     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
