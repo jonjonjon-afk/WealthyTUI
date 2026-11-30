@@ -17,7 +17,7 @@ jobs:
   fmt:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -31,7 +31,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -43,11 +43,15 @@ jobs:
         shell: bash
         run: |
           set -eu
+          # HOME is redirected for the test process; keep rustup's own home so the shim can
+          # still select the toolchain.
+          rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
           cfg=$(mktemp -d)
           data=$(mktemp -d)
           home=$(mktemp -d)
           trap 'rm -rf "$cfg" "$data" "$home"' EXIT
-          XDG_CONFIG_HOME="$cfg" XDG_DATA_HOME="$data" HOME="$home" cargo test
+          XDG_CONFIG_HOME="$cfg" XDG_DATA_HOME="$data" HOME="$home" \
+            RUSTUP_HOME="$rustup_home" cargo test
       - name: Test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -55,12 +59,12 @@ jobs:
           $root = [System.IO.Path]::GetTempPath()
           $cfg = Join-Path $root "wealthytui-config-$PID"
           $data = Join-Path $root "wealthytui-data-$PID"
-          $home = Join-Path $root "wealthytui-home-$PID"
-          New-Item -ItemType Directory -Force -Path $cfg, $data, $home | Out-Null
+          $testHome = Join-Path $root "wealthytui-home-$PID"
+          New-Item -ItemType Directory -Force -Path $cfg, $data, $testHome | Out-Null
           $env:XDG_CONFIG_HOME = $cfg
           $env:XDG_DATA_HOME = $data
-          $env:HOME = $home
+          $env:HOME = $testHome
           cargo test
           $code = $LASTEXITCODE
-          Remove-Item -Recurse -Force $cfg, $data, $home -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force $cfg, $data, $testHome -ErrorAction SilentlyContinue
           exit $code
