@@ -1,0 +1,54 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ───────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D        ││[Divines]  Percentage                                        │
+│5╭ Vendor ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
+│S│   Tablets   Waystones ▸ Vendor [Saved]                                                                       │ │
+│5│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │
+│ │ │111/250                                                                                     [Copy] [Clear]│ │ │
+│ │ │"y: \+" "y: r" "m level: (1\d|20)\b" "(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o sp" "s: (am|ri)" "y:     │ │ │
+│ │ │\+|s: ri"                                                                                                 │ │ │
+│ │ │                                                                                                          │ │ │
+│ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
+│ │ Vendor groups ────────────────────────────────────────────────────────────────────────────────────────────── │ │
+│5│ Group   ▸1 2 [+ Add] [- Rm]                                                                                  │ │
+│ │ Within  OR  ▸AND                                                                                             │ │
+└─│         iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                            │─┘
+▸A│ Conditions ───────────────────────────────────────────────────────────────────────────────────────────────── │  
+ D│ [Search: … ]                                                                                                 │  
+[T│ Item property ────────────────────────────────────────────────────────────────────────────────────────────── │] 
+[ │ [x] Quality                         [ ] Sockets                         [ ] Attack speed                     │c]
+┌ │ [ ] Cast speed                                                                                               │─┐
+│[│ Movement speed ───────────────────────────────────────────────────────────────────────────────────────────── │ │
+│─│ [x] Movement speed 30%              [x] Movement speed 25%              [ ] Movement speed 20%               │─│
+│[│ [ ] Movement speed 15%              [ ] Movement speed 10%                                                   │d│
+│[│ Resistances ──────────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ [x] Fire resistance                 [x] Cold resistance                 [ ] Lightning resistance             │d│
+│[│ [ ] Chaos resistance                                                                                         │d│
+│[│ Item modifiers ───────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ [x] Physical damage                 [ ] Spell damage                    [ ] Elemental damage                 │d│
+│[│ [ ] Cold damage                     [ ] Fire damage                     [ ] Lightning damage                 │d│
+│[│ [ ] Chaos damage                    [x] +# Spirit                       [ ] Increased rarity                 │d│
+│[│ [ ] Maximum life                    [ ] Maximum mana                                                         │d│
+│[│ Skill levels ─────────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ [ ] +# skill levels                 [ ] +# minion skills                [ ] +# melee skills                  │d│
+│[│ [ ] +# spell skills                 [ ] +# fire spell skills            [ ] +# cold spell skills             │d│
+│[│ [ ] +# lightning spell skills       [ ] +# chaos spell skills           [ ] +# physical spell skills         │d│
+│[│ [ ] +# projectile skills                                                                                     │d│
+│[│ Attributes ───────────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ [ ] Strength                        [ ] Dexterity                       [ ] Intelligence                     │d│
+│[│ Item rarity ──────────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ [x] Rare                            [ ] Magic                           [ ] Normal                           │d│
+│[│ Item class ───────────────────────────────────────────────────────────────────────────────────────────────── │c│
+│[│ [x] Amulets                         [x] Rings                           [ ] Belts                            │c│
+│[│ [ ] Daggers                         [ ] Wands                           [ ] One-hand maces                   │c│
+│[│ [ ] Sceptres                        [ ] Bows                            [ ] Staves                           │c│
+│[│ [ ] Two-hand maces                  [ ] Quarterstaves                   [ ] Spears                           │c│
+│[│ [ ] Crossbows                       [ ] Talismans                       [ ] Gloves                           │c│
+│[│ [ ] Boots                           [ ] Body armours                    [ ] Helmets                          │c│
+│[│ Group 1/2 · 14 conditions                                                                            [Close] │c│
+│[╰ Click the regex to copy · / search ──────────────────────────────────────────────────────────────────────────╯c│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sqlite3

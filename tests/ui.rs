@@ -2132,7 +2132,14 @@ fn update_available_button_opens_the_release_page() {
 #[test]
 fn tablet_builder_snapshots() {
     let state = tablets_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
+    for (width, height) in [
+        (110, 100),
+        (100, 60),
+        (130, 90),
+        (53, 116),
+        (50, 30),
+        (116, 50),
+    ] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Tablets · "),
@@ -2196,7 +2203,14 @@ fn waystones_state() -> AppState {
 #[test]
 fn waystone_builder_snapshots() {
     let state = waystones_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
+    for (width, height) in [
+        (110, 100),
+        (100, 60),
+        (130, 90),
+        (53, 116),
+        (50, 30),
+        (116, 50),
+    ] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Waystones · "),
@@ -2240,7 +2254,14 @@ fn vendor_state() -> AppState {
 #[test]
 fn vendor_builder_snapshots() {
     let state = vendor_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
+    for (width, height) in [
+        (110, 100),
+        (100, 60),
+        (130, 90),
+        (53, 116),
+        (50, 30),
+        (116, 50),
+    ] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Vendor"),
@@ -2352,7 +2373,14 @@ fn poe1_vendor_state() -> AppState {
 #[test]
 fn poe1_vendor_builder_snapshots() {
     let state = poe1_vendor_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
+    for (width, height) in [
+        (110, 100),
+        (100, 60),
+        (130, 90),
+        (53, 116),
+        (50, 30),
+        (116, 50),
+    ] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("3-link colours"),
@@ -2382,7 +2410,14 @@ fn poe1_gems_state() -> AppState {
 #[test]
 fn poe1_gems_builder_snapshots() {
     let state = poe1_gems_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
+    for (width, height) in [
+        (110, 100),
+        (100, 60),
+        (130, 90),
+        (53, 116),
+        (50, 30),
+        (116, 50),
+    ] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Divine Sentinel Support"),
@@ -2409,7 +2444,14 @@ fn poe1_maps_state() -> AppState {
 #[test]
 fn poe1_map_builder_snapshots() {
     let state = poe1_maps_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
+    for (width, height) in [
+        (110, 100),
+        (100, 60),
+        (130, 90),
+        (53, 116),
+        (50, 30),
+        (116, 50),
+    ] {
         let (screen, _) = render(&state, width, height);
         if height < 38 {
             // The map filters need more rows than a minimal terminal has; the page explains
@@ -2437,7 +2479,7 @@ fn poe1_map_builder_snapshots() {
 
 #[test]
 fn every_regex_page_keeps_its_controls_at_the_wide_threshold() {
-    // Inner width 79 (narrow) and 80 (wide) for an 87- and 88-column terminal.
+    // Inner width 79/80 (wide threshold) and 91/92 (map two-column threshold).
     let pages: [(&str, AppState); 6] = [
         ("tablets", tablets_state()),
         ("waystones", waystones_state()),
@@ -2457,7 +2499,7 @@ fn every_regex_page_keeps_its_controls_at_the_wide_threshold() {
             ["Blight-ravaged inc", "Unidentified include"].as_slice(),
         ),
     ];
-    for width in [87, 88] {
+    for width in [87, 88, 99, 100] {
         for (name, state) in &pages {
             let (screen, _) = render(state, width, 60);
             let labels = required

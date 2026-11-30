@@ -311,7 +311,13 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
     // ... + list heading + search + footer
     let poe1_gems_rows = rows_for(1 + 6 + poe1_gems_controls + 1 + 1 + 1);
     let poe1_gems_columns = poe1_gem_columns(inner.width);
-    let poe1_maps_controls = if wide { 13 } else { 18 };
+    let poe1_maps_controls = if inner.width >= 92 {
+        11
+    } else if wide {
+        13
+    } else {
+        18
+    };
     // ... + search + list heading + footer + the per-column title row
     let poe1_maps_rows = rows_for(1 + 6 + poe1_maps_controls + 1 + 1 + 1).saturating_sub(1);
     // ... + list heading + controls + footer

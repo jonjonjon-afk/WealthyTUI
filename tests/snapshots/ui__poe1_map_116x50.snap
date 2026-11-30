@@ -1,0 +1,54 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ───────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D        ││[Divines]  Percentage                                        │
+│1╭ Map mods · 3.30.0.4.3 ───────────────────────────────────────────────────────────────────────────────────────╮ │
+│S│   Vendor   Gems ▸ Map mods [Saved]                                                                 [Refresh] │ │
+│1│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │
+│ │ │79/250                                                                                      [Copy] [Clear]│ │ │
+│ │ │"!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                           │ │ │
+│ │ │                                                                                                          │ │ │
+│ │ │                                                                                                          │ │ │
+│ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
+│ │ Map filters ──────────────────────────────────────────────────────────────────────────────────────────────── │ │
+│1│ Yield   Quantity [80]  Pack size [ ]                   State   Normal  ▸Magic  Rare  ▸Rarity include         │ │
+│ │         Maps [ ]  Rarity [ ]                                   Corrupted  ▸Corrupted include                 │ │
+└─│         Currency [ ]  Threads [ ]                              Unidentified  Unidentified include            │─┘
+▸A│         Divination [ ]                                 Types   Filter map types  ▸Nightmare mods             │  
+ U│ Optimize quantity  Optimize pack size                          ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator      │  
+[T│ Any yield                                                      ▸Blighted  ▸Blight-ravaged                    │  
+[ │ Quality Item quality [50]  Pack size [ ]                       Shaper inc  Elder inc                         │c]
+┌ │         Rarity [ ]  Currency [ ]                               Conqueror inc  Originator inc                 │─┐
+│[│         Divination [ ]  Threads [ ]                            Blighted inc  Blight-ravaged inc              │ │
+│─│ Optimize quality  ▸Any quality                                                                               │─│
+│[│ [Search: … ]                                                                                                 │d│
+│[│ Map modifiers ────────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ I don't want these · 5                                 I want these · 5                                      │c│
+│[│ [ ]Map Boss is accompanied by a Synthesis Boss         [x]Area contains a buried Sentinel                    │c│
+│[│ [ ]Monsters in a pack                                  [ ]Area contains many Rogue Exiles                    │c│
+│[│ [ ]Monsters deal extra damage                          [ ]Monsters deal extra damage                         │c│
+│[│ [x]Area contains many Rogue Exiles                     [ ]Monsters in a pack                                 │c│
+│[│ [ ]Area contains a buried Sentinel                     [ ]Map Boss is accompanied by a Synthesis Boss        │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │                                                                                                              │ │
+│ │ 1 bad · 1 good selected · 5 mods                                                                     [Close] │ │
+│ ╰ Click a mod for the bad or good column · / search · wheel scrolls ───────────────────────────────────────────╯ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=poe1 · game=poe1 · league=Standard · db /tmp/wealthytui-evidence/poe1.sqlite3

@@ -28,26 +28,26 @@ expression: screen
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
 │[x]  │ Map filters ────────────────────────────────────────────────────────────────────────────────────────────────────── │   8d│
-│[x]  │ Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ ]                                                                 │ 1.6d│
-│[x]  │ Currency [ ]  Threads [ ]  Divination [ ]                                                                          │ 394c│
-│[x]  │ Optimize quantity  Optimize pack size  Any yield                                                                   │ 394c│
-│[x]  │ Quality [50]  Pack size [ ]  Rarity [ ]                                                                            │ 306c│
-│[x]  │ Currency [ ]  Divination [ ]  Threads [ ]                                                                          │ 267c│
-│[x]  │ Optimize quality  ▸Any quality                                                                                     │ 212c│
-│[x]  │ Normal  ▸Magic  Rare  ▸Rarity include  Corrupted                                                                   │ 137c│
-│[x]  │ ▸Corrupted include  Unidentified  Unidentified include                                                             │ 103c│
-│[x]  │ Filter map types  ▸Nightmare mods                                                                                  │ 100c│
-│[x]  │ ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator  ▸Blighted  ▸Blight-ravaged                                               │ 100c│
-│[x]  │ Shaper inc  Elder inc  Conqueror inc  Originator inc                                                               │  84c│
-│[x]  │ Blighted inc  Blight-ravaged inc                                                                                   │  77c│
-│[x]  │ [Search: … ]                                                                                                       │  68c│
-│[x]  │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │  68c│
-│     │ I don't want these · 5                                    I want these · 5                                         │     │
-│     │ [ ]Map Boss is accompanied by a Synthesis Boss            [x]Area contains a buried Sentinel                       │     │
+│[x]  │ Yield   Quantity [80]  Pack size [ ]                      State   Normal  ▸Magic  Rare  ▸Rarity include            │ 1.6d│
+│[x]  │         Maps [ ]  Rarity [ ]                                      Corrupted  ▸Corrupted include                    │ 394c│
+│[x]  │         Currency [ ]  Threads [ ]                                 Unidentified  Unidentified include               │ 394c│
+│[x]  │         Divination [ ]                                    Types   Filter map types  ▸Nightmare mods                │ 306c│
+│[x]  │ Optimize quantity  Optimize pack size                             ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator         │ 267c│
+│[x]  │ Any yield                                                         ▸Blighted  ▸Blight-ravaged                       │ 212c│
+│[x]  │ Quality Item quality [50]  Pack size [ ]                          Shaper inc  Elder inc                            │ 137c│
+│[x]  │         Rarity [ ]  Currency [ ]                                  Conqueror inc  Originator inc                    │ 103c│
+│[x]  │         Divination [ ]  Threads [ ]                               Blighted inc  Blight-ravaged inc                 │ 100c│
+│[x]  │ Optimize quality  ▸Any quality                                                                                     │ 100c│
+│[x]  │ [Search: … ]                                                                                                       │  84c│
+│[x]  │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │  77c│
+│[x]  │ I don't want these · 5                                    I want these · 5                                         │  68c│
+│[x]  │ [ ]Map Boss is accompanied by a Synthesis Boss            [x]Area contains a buried Sentinel                       │  68c│
 │     │ [ ]Monsters in a pack                                     [ ]Area contains many Rogue Exiles                       │     │
 │     │ [ ]Monsters deal extra damage                             [ ]Monsters deal extra damage                            │     │
 │     │ [x]Area contains many Rogue Exiles                        [ ]Monsters in a pack                                    │     │
 │     │ [ ]Area contains a buried Sentinel                        [ ]Map Boss is accompanied by a Synthesis Boss           │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │

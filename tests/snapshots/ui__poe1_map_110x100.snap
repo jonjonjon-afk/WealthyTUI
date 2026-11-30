@@ -33,18 +33,16 @@ expression: screen
 │[│ │                                                                                                    │ │c│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │c│
 │[│ Map filters ────────────────────────────────────────────────────────────────────────────────────────── │c│
-│[│ Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ ]                                                     │c│
-│[│ Currency [ ]  Threads [ ]  Divination [ ]                                                              │c│
-│[│ Optimize quantity  Optimize pack size  Any yield                                                       │c│
-│[│ Quality [50]  Pack size [ ]  Rarity [ ]                                                                │c│
-│[│ Currency [ ]  Divination [ ]  Threads [ ]                                                              │c│
-│[│ Optimize quality  ▸Any quality                                                                         │c│
-│[│ Normal  ▸Magic  Rare  ▸Rarity include  Corrupted                                                       │c│
-│[│ ▸Corrupted include  Unidentified  Unidentified include                                                 │c│
-│[│ Filter map types  ▸Nightmare mods                                                                      │c│
-│ │ ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator  ▸Blighted  ▸Blight-ravaged                                   │ │
-│ │ Shaper inc  Elder inc  Conqueror inc  Originator inc                                                   │ │
-│ │ Blighted inc  Blight-ravaged inc                                                                       │ │
+│[│ Yield   Quantity [80]  Pack size [ ]                State   Normal  ▸Magic  Rare  ▸Rarity include      │c│
+│[│         Maps [ ]  Rarity [ ]                                Corrupted  ▸Corrupted include              │c│
+│[│         Currency [ ]  Threads [ ]                           Unidentified  Unidentified include         │c│
+│[│         Divination [ ]                              Types   Filter map types  ▸Nightmare mods          │c│
+│[│ Optimize quantity  Optimize pack size                       ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator   │c│
+│[│ Any yield                                                   ▸Blighted  ▸Blight-ravaged                 │c│
+│[│ Quality Item quality [50]  Pack size [ ]                    Shaper inc  Elder inc                      │c│
+│[│         Rarity [ ]  Currency [ ]                            Conqueror inc  Originator inc              │c│
+│[│         Divination [ ]  Threads [ ]                         Blighted inc  Blight-ravaged inc           │c│
+│ │ Optimize quality  ▸Any quality                                                                         │ │
 │ │ [Search: … ]                                                                                           │ │
 │ │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────── │ │
 │ │ I don't want these · 5                              I want these · 5                                   │ │
@@ -53,6 +51,8 @@ expression: screen
 │ │ [ ]Monsters deal extra damage                       [ ]Monsters deal extra damage                      │ │
 │ │ [x]Area contains many Rogue Exiles                  [ ]Monsters in a pack                              │ │
 │ │ [ ]Area contains a buried Sentinel                  [ ]Map Boss is accompanied by a Synthesis Boss     │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │

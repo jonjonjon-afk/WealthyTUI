@@ -1,0 +1,54 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ───────────────────────────────────────────┐┌ Breakdown ──────────────────────────────────────────────────┐
+│[Total]  Hourly    Lifetime   1D  [7D]  30D        ││[Divines]  Percentage                                        │
+│5╭ Tablets · 0.5.5.10 ──────────────────────────────────────────────────────────────────────────────────────────╮ │
+│S│ ▸ Tablets   Waystones   Vendor [Saved]                                                             [Refresh] │ │
+│5│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────────────────────┐ │ │
+│ │ │52/250                                                                                      [Copy] [Clear]│ │ │
+│ │ │"y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                      │ │ │
+│ │ │                                                                                                          │ │ │
+│ │ │                                                                                                          │ │ │
+│ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
+│ │ Tablet filters ───────────────────────────────────────────────────────────────────────────────────────────── │ │
+│5│ Rarity  ▸Rare  Magic  Normal                                                                                 │ │
+│ │ Type    Irr  ▸Ritual  Delir  Breach  Abyss  Temple  Overseer  Exp                                            │ │
+└─│ Uses    [-]  10 [+]  Match ▸Any  All  R10                                                                    │─┘
+▸A│ Modifiers ────────────────────────────────────────────────────────────────────────────────────────────────── │  
+ D│ ▸All  Gen  Exp  Ritual  Abyss  Delir  Boss  Incur  Breach                                                    │  
+[T│ [Search: … ]                                                                                                 │] 
+[ │     Tag        Modifier                                                                                      │c]
+┌ │ [ ] General    Map has #% increased Monster Effectiveness                                                    │─┐
+│[│ [x] General    Map has #% increased Monster Rarity                                                   [ 15 ]  │ │
+│─│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                                    │─│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │d│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│                                                                                                              │c│
+│[│ 3 mods · 1 selected                                                                                  [Close] │c│
+│[╰ Click the regex to copy · / search · Refresh updates data ───────────────────────────────────────────────────╯c│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+WealthyTUI · source=mock · game=poe2 · league=Forbidden Rites · db /tmp/wealthytui-evidence/mock.sqlite3
