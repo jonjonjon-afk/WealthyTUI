@@ -31,7 +31,8 @@ pub const DEFAULT_AUTHORIZATION_URL: &str = "https://www.pathofexile.com/oauth/a
 pub const DEFAULT_TOKEN_URL: &str = "https://www.pathofexile.com/oauth/token";
 pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:8080";
 pub const DEFAULT_SCOPES: &[&str] = &["account:stashes", "account:leagues"];
-/// Maintainer contact compiled into the app for GGG's required User-Agent header.
+/// Project contact compiled into the app for GGG's required User-Agent header. A project URL is
+/// accepted by GGG's Developer Guidelines and keeps a personal address out of the published app.
 /// `--oauth-contact` / `GGG_API_CONTACT` and the saved contact file override it.
 pub const DEFAULT_CONTACT: &str = "https://github.com/jonjonjon-afk/WealthyTUI";
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -1349,6 +1350,18 @@ mod tests {
         );
         // The compiled default is not persisted, so a new build can change it.
         assert!(!contact_path.exists());
+    }
+
+    #[test]
+    fn the_built_in_contact_is_the_project_url_not_a_personal_address() {
+        assert_eq!(
+            DEFAULT_CONTACT,
+            "https://github.com/jonjonjon-afk/WealthyTUI"
+        );
+        assert!(
+            !DEFAULT_CONTACT.contains('@'),
+            "the compiled contact must not contain an email address"
+        );
     }
 
     #[test]

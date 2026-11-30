@@ -121,9 +121,10 @@ Your normal Steam/GGG login happens on the Path of Exile website. WealthyTUI onl
 `account:leagues` and `account:stashes`.
 
 The first launch opens the consent page automatically. GGG requires an identifiable User-Agent
-contact for every API request (it is not your game login). WealthyTUI ships with the maintainer
-contact `https://github.com/jonjonjon-afk/WealthyTUI`; `GGG_API_CONTACT` or `--oauth-contact` overrides it, and an
-override is remembered in `<config>/wealthytui/oauth-contact` with mode `0600`. If you prefer
+contact for every API request (it is not your game login). WealthyTUI uses the project URL
+`https://github.com/jonjonjon-afk/WealthyTUI` as that contact; `GGG_API_CONTACT` or
+`--oauth-contact` overrides it, and an override is remembered in
+`<config>/wealthytui/oauth-contact` with mode `0600`. If you prefer
 the command-line flow, or need to sign in again later:
 
 ```bash
