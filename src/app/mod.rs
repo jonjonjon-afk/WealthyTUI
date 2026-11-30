@@ -3946,7 +3946,7 @@ mod tests {
         crate::tablets::TabletCatalog::from_json(
             "0.5.5.10",
             "cd8569b",
-            include_str!("../tests/fixtures/tablets/poe2re_tablets_synthetic.json"),
+            include_str!("../../tests/fixtures/tablets/poe2re_tablets_synthetic.json"),
         )
         .unwrap()
     }
@@ -4096,7 +4096,7 @@ mod tests {
         crate::tablets::TabletCatalog::from_json(
             "0.5.5.10",
             "cd8569b",
-            include_str!("../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
+            include_str!("../../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
         )
         .unwrap()
     }
@@ -4398,7 +4398,7 @@ mod tests {
             crate::tablets::TabletCatalog::from_json(
                 "0.5.5.10",
                 "cd8569b",
-                include_str!("../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
+                include_str!("../../tests/fixtures/tablets/poe2re_waystones_synthetic.json"),
             )
             .unwrap()
         } else {
@@ -4456,7 +4456,7 @@ mod tests {
             crate::poe1_gems::GemsCatalog::from_json(
                 "3.30.0.4.3",
                 "17bc109",
-                include_str!("../tests/fixtures/tablets/poe1re_gems_synthetic.json"),
+                include_str!("../../tests/fixtures/tablets/poe1re_gems_synthetic.json"),
             )
             .unwrap(),
         );
@@ -4464,7 +4464,7 @@ mod tests {
             crate::poe1_maps::MapCatalog::from_json(
                 "3.30.0.4.3",
                 "17bc109",
-                include_str!("../tests/fixtures/tablets/poe1re_maps_synthetic.json"),
+                include_str!("../../tests/fixtures/tablets/poe1re_maps_synthetic.json"),
             )
             .unwrap(),
         );
