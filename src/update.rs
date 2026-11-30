@@ -99,6 +99,7 @@ pub fn check_for_update() -> Result<Option<LatestRelease>, UpdateError> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(6))
         .connect_timeout(Duration::from_secs(3))
+        .redirect(reqwest::redirect::Policy::none())
         .user_agent(USER_AGENT)
         .build()
         .map_err(|error| UpdateError::Http(error.to_string()))?;
