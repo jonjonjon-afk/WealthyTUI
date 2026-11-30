@@ -5,7 +5,9 @@ pub(super) mod tablets;
 pub(super) mod vendor;
 pub(super) mod waystones;
 
-use self::poe1::{render_poe1_gems, render_poe1_maps, render_poe1_vendor};
+use self::poe1::gems::render_poe1_gems;
+use self::poe1::maps::render_poe1_maps;
+use self::poe1::vendor::render_poe1_vendor;
 use self::tablets::render_tablets;
 use self::vendor::render_vendor;
 use self::waystones::render_waystones;
