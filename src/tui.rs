@@ -307,6 +307,405 @@ pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Ti
     }
 }
 
+/// Background work in flight between frames, plus the sync configuration it mutates.
+struct Workers {
+    config: SyncConfig,
+    sync: Option<SyncHandle>,
+    history: Option<HistoryHandle>,
+    tablet: Option<TabletHandle>,
+    update: Option<UpdateHandle>,
+    tracker_tx: std::sync::mpsc::Sender<TrackerResult>,
+    tracker_rx: std::sync::mpsc::Receiver<TrackerResult>,
+    pending_refresh_league: Option<String>,
+}
+
+impl Workers {
+    fn new(config: SyncConfig) -> Self {
+        let (tracker_tx, tracker_rx) = tracker_channel();
+        Self {
+            config,
+            sync: None,
+            history: None,
+            tablet: None,
+            update: None,
+            tracker_tx,
+            tracker_rx,
+            pending_refresh_league: None,
+        }
+    }
+}
+
+fn refresh_layout(terminal: &DefaultTerminal, state: &mut AppState) {
+    if let Ok(size) = terminal.size() {
+        let bounds = crate::ui::regex_scroll_bounds(state, size.width, size.height);
+        state.tablet_list_rows = bounds.tablet_rows.max(1);
+        state.waystone_list_rows = bounds.waystone_rows.max(1);
+        state.vendor_list_rows = bounds.vendor_rows.max(1);
+        state.vendor_total_lines = bounds.vendor_total.max(1);
+        state.poe1_gems_list_rows = bounds.poe1_gems_rows.max(1);
+        state.poe1_gems_columns = bounds.poe1_gems_columns.max(1);
+        state.poe1_maps_list_rows = bounds.poe1_maps_rows.max(1);
+        state.poe1_vendor_list_rows = bounds.poe1_vendor_rows.max(1);
+        state.clamp_regex_scroll();
+    }
+}
+
+fn start_league_switch(state: &mut AppState, workers: &mut Workers, league: String) {
+    state.set_message(format!("Reading {league} tabs…"), crate::SystemClock.now());
+    state.tracker_refresh_requested = true;
+    workers.pending_refresh_league = Some(league);
+}
+
+fn poll_tracker(workers: &mut Workers, state: &mut AppState, store: &Store) {
+    // The tracker's tab list and league list come from the provider, not from a sync, so a
+    // fresh database can choose tabs before anything is tracked.
+    if state.tracker_refresh_requested {
+        state.tracker_refresh_requested = false;
+        state.tracker_loading = true;
+        let ggg = workers.config.ggg.clone();
+        let game = state.game;
+        let leagues = state.leagues.clone();
+        let league = match workers.pending_refresh_league.take() {
+            Some(league) => {
+                workers.config.league = league.clone();
+                workers.config.request.league = Some(league.clone());
+                Some(league)
+            }
+            // An explicit --league (already in the sync config) wins over the stored league.
+            None if !leagues.is_empty() => Some(state.league.clone()),
+            None => workers
+                .config
+                .request
+                .league
+                .clone()
+                .or_else(|| Some(state.league.clone())),
+        };
+        let tx = workers.tracker_tx.clone();
+        std::thread::spawn(move || {
+            let result = (|| {
+                let provider = crate::providers::GggProvider::new(ggg)?;
+                let now = crate::SystemClock.now();
+                let (leagues, current) = provider.leagues(game, now)?;
+                let list = provider.tab_list(game, league.as_deref(), now)?;
+                Ok(ProviderList {
+                    leagues,
+                    current,
+                    list,
+                })
+            })();
+            let _ = tx.send(result);
+        });
+    }
+    if let Ok(result) = workers.tracker_rx.try_recv() {
+        state.tracker_loading = false;
+        match result {
+            Ok(ProviderList {
+                leagues,
+                current,
+                list,
+            }) => {
+                // Mark the fetch done before touching the tracker, so the synced-tab step
+                // below cannot overwrite the fresh list in the same iteration.
+                state.tracker_loading = false;
+                state.tracker_fetched = true;
+                let tracked = store
+                    .tracked_tabs(state.game, &list.league)
+                    .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect::<Vec<_>>())
+                    .unwrap_or_default();
+                let read_league = list.league.clone();
+                apply_tab_list(state, leagues, current, list, &tracked);
+                // Follow the league the list belongs to, so saving tracks the right tabs.
+                workers.config.league = read_league;
+                workers.config.request.league = None;
+                state.set_message(
+                    format!(
+                        "{} — {} tabs, {}",
+                        state.league,
+                        state.tracker.tabs.len(),
+                        state.tracker.summary()
+                    ),
+                    crate::SystemClock.now(),
+                );
+            }
+            Err(error) => {
+                tracing::warn!(%error, "tracker tab list failed");
+                let error = crate::errors::SyncError::in_context(&state.source, error.into());
+                state.status_error =
+                    Some(format!("Could not read your tabs: {}", error.status_text()));
+            }
+        }
+    }
+}
+
+fn save_tracked_tabs(state: &mut AppState, store: &mut Store, workers: &mut Workers) {
+    if state.pending_tracker_save {
+        state.pending_tracker_save = false;
+        let tabs = state.tracker.to_stash_tabs();
+        let game = state.game;
+        let league = state.league.clone();
+        match store.set_tracked_tabs(game, &league, &tabs) {
+            Ok(()) => {
+                // The tracker is authoritative, and its league is the one the user is
+                // looking at: pin both on the sync config so the next sync reads exactly
+                // these tabs in this league.
+                workers.config.league = league.clone();
+                workers.config.request.league = Some(league.clone());
+                workers.config.request.tabs = Some(tabs.iter().map(|tab| tab.id.clone()).collect());
+                let summary = state.tracker.summary();
+                state.set_message(
+                    format!("Tracked tabs saved ({summary})"),
+                    crate::SystemClock.now(),
+                );
+                if !state.syncing {
+                    if tabs.is_empty() {
+                        state.set_message(
+                            "No tabs tracked — press k to choose tabs to read",
+                            crate::SystemClock.now(),
+                        );
+                    } else {
+                        state.pending_sync = true;
+                        state.syncing = true;
+                        state.set_message("Syncing the tracked tabs…", crate::SystemClock.now());
+                    }
+                }
+            }
+            Err(error) => {
+                state.status_error = Some(format!("Could not save tracked tabs: {error}"));
+            }
+        }
+    }
+}
+
+fn sync_tracker_with_data(state: &mut AppState, store: &Store) {
+    // Keep the tracker in step with the synced tab list and the stored selection. Runs after
+    // a save so the just-saved choice is what stays visible. Skipped while the tracker's own
+    // fetch is in flight: the synced snapshot has no tabs on a fresh database and would wipe
+    // the list the fetch just returned.
+    // A successful tracker fetch is authoritative until the next sync replaces it: the synced
+    // snapshot has no tab list on a fresh database, so the two would fight every frame.
+    if state.tracker_loading || state.tracker_fetched {
+        // leave the tracker list alone
+    } else {
+        let available: Vec<crate::tabs::AvailableTab> = state
+            .data
+            .tabs
+            .iter()
+            .map(crate::tabs::AvailableTab::from_stash_tab)
+            .collect();
+        let differs = available.len() != state.tracker.tabs.len()
+            || available
+                .iter()
+                .zip(state.tracker.tabs.iter())
+                .any(|(tab, tracked)| {
+                    tracked.id != tab.id || tracked.name != tab.name || tracked.colour != tab.colour
+                });
+        if differs {
+            let stored: Vec<String> = store
+                .tracked_tabs(state.game, &state.league)
+                .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
+                .unwrap_or_default();
+            let previous_cursor = state.tracker.cursor;
+            state.tracker = crate::tabs::TabTracker::from_available(&available, &stored);
+            state.tracker.cursor_to(previous_cursor);
+        }
+    }
+}
+
+fn save_settings(state: &mut AppState, store: &Store, workers: &mut Workers) {
+    if state.pending_settings {
+        state.pending_settings = false;
+        let value = state.price_threshold.map(|value| value.to_string());
+        match store.set_setting(crate::app::PRICE_THRESHOLD_SETTING, value.as_deref()) {
+            Ok(()) => workers.config.price_threshold = state.price_threshold,
+            Err(error) => {
+                state.status_error = Some(format!("Could not save settings: {error}"));
+            }
+        }
+    }
+}
+
+fn switch_game(state: &mut AppState, store: &Store, workers: &mut Workers) {
+    if let Some(game) = state.pending_game.take() {
+        let now = crate::SystemClock.now();
+        let new_state = state_for_game(store, state, game, now);
+        let has_snapshot = new_state.snapshot_id.is_some() || !new_state.data.items.is_empty();
+        let league = new_state.league.clone();
+        let update_available = state.update_available.clone();
+        let pending_update_check = state.pending_update_check;
+        *state = new_state;
+        state.update_available = update_available;
+        state.pending_update_check = pending_update_check;
+        workers.config.request.game = game;
+        workers.config.request.league = None;
+        workers.config.league = league.clone();
+        workers.config.preloaded_stash = None;
+        workers.config.confirm_total = None;
+        if has_snapshot {
+            state.set_message(
+                format!("Showing {} — {league}", game.as_str().to_uppercase()),
+                now,
+            );
+        } else if let Some(note) = unsupported_game_note(&state.source, game) {
+            state.set_message(note, now);
+        } else {
+            state.pending_sync = true;
+            state.syncing = true;
+            state.set_message(format!("Loading {}…", game.as_str().to_uppercase()), now);
+        }
+    }
+}
+
+fn poll_history(workers: &mut Workers, state: &mut AppState) {
+    // One price-history request at a time. A newer right-click waits in `pending_history`
+    // until the current worker replies; its generation decides whether the reply still applies.
+    if workers.history.is_none()
+        && let Some(request) = state.pending_history.take()
+    {
+        let generation = state
+            .price_history
+            .as_ref()
+            .map(|popup| popup.generation)
+            .unwrap_or(0);
+        let source = workers.config.source;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let provider = crate::providers::history_for_source(source, request.game);
+            let result = provider.load_history(&request);
+            let _ = sender.send(HistoryCompleted { generation, result });
+        });
+        workers.history = Some(HistoryHandle { receiver });
+    }
+    if let Some(completed) = workers.history.as_ref().and_then(HistoryHandle::try_recv) {
+        workers.history = None;
+        state.apply_history_result(completed.generation, completed.result);
+    }
+}
+
+fn poll_tablets(workers: &mut Workers, state: &mut AppState) {
+    // One tablet-catalog request at a time. The provider caches aggressively, so opening the
+    // popup again after a success does not hit the network.
+    if workers.tablet.is_none() && state.tablet_pending_load {
+        state.tablet_pending_load = false;
+        let source = workers.config.source;
+        let game = state.game;
+        let data_dir = workers.config.regex_data.clone();
+        let force = state.tablet_force_refresh;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result =
+                crate::providers::tablets::for_source_with_data(source, game, data_dir.as_deref())
+                    .and_then(|source| {
+                        let now = crate::SystemClock.now();
+                        if force {
+                            source.refresh(now)
+                        } else {
+                            source.load(now)
+                        }
+                    });
+            let _ = sender.send(result);
+        });
+        workers.tablet = Some(TabletHandle { receiver });
+    }
+    if let Some(result) = workers.tablet.as_ref().and_then(TabletHandle::try_recv) {
+        workers.tablet = None;
+        state.apply_regex_result(result);
+    }
+}
+
+fn poll_update(workers: &mut Workers, state: &mut AppState) {
+    if workers.update.is_none() && state.pending_update_check {
+        state.pending_update_check = false;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(crate::update::check_for_update());
+        });
+        workers.update = Some(UpdateHandle { receiver });
+    }
+    if let Some(result) = workers.update.as_ref().and_then(UpdateHandle::try_recv) {
+        workers.update = None;
+        state.apply_update_result(result);
+    }
+}
+
+fn open_pending_update(state: &mut AppState) {
+    if let Some(url) = state.pending_update_open.take() {
+        let now = crate::SystemClock.now();
+        match crate::oauth::open_in_browser(&url) {
+            Ok(()) => state.set_message("Opened the latest release in your browser", now),
+            Err(error) => {
+                state.status_error = Some(format!("Could not open the release page: {error}"));
+            }
+        }
+    }
+}
+
+fn saved_regex_io(state: &mut AppState, store: &mut Store) {
+    // Saved regexes live in the same SQLite database; these operations are tiny, so they run
+    // on the UI thread after the user commits a name or presses Delete.
+    if state.saved_regex_pending_load {
+        state.saved_regex_pending_load = false;
+        state.saved_regex_loading = true;
+        let result = store.saved_regexes(state.game);
+        state.apply_saved_regexes(result);
+    }
+    if let Some((name, regex)) = state.saved_regex_pending_save.take() {
+        let now = crate::SystemClock.now();
+        match store.save_regex(state.game, &name, &regex, now) {
+            Ok(_) => {
+                let result = store.saved_regexes(state.game);
+                state.apply_saved_regexes(result);
+                state.set_message(format!("Saved '{name}'"), now);
+            }
+            Err(error) => {
+                state.saved_regex_loading = false;
+                state.saved_regex_error = Some(format!("Could not save regex: {error}"));
+            }
+        }
+    }
+    if let Some(id) = state.saved_regex_pending_delete.take() {
+        let now = crate::SystemClock.now();
+        match store.delete_saved_regex(id) {
+            Ok(()) => {
+                let result = store.saved_regexes(state.game);
+                state.apply_saved_regexes(result);
+                state.set_message("Deleted saved regex", now);
+            }
+            Err(error) => {
+                state.saved_regex_loading = false;
+                state.saved_regex_error = Some(format!("Could not delete regex: {error}"));
+            }
+        }
+    }
+}
+
+fn accept_suspicion(state: &mut AppState, workers: &Workers) {
+    if state.accept_suspicious {
+        let now = crate::SystemClock.now();
+        match crate::store::Store::open(&workers.config.database) {
+            Ok(mut writer) => {
+                accept_pending_suspicion(state, &mut writer, now);
+            }
+            Err(error) => {
+                state.accept_suspicious = false;
+                state.status_error = Some(format!("Could not open the database: {error}"));
+            }
+        }
+    }
+}
+
+fn end_frame(state: &mut AppState) {
+    state.now = crate::SystemClock.now();
+    state.expire_status(state.now);
+    if let Some(text) = state.pending_clipboard.take()
+        && let Err(error) = crate::clipboard::copy(&text)
+    {
+        state.status_error = Some(format!("Could not copy to clipboard: {error}"));
+    }
+    if state.syncing || state.history_loading() {
+        state.spinner = state.spinner.wrapping_add(1);
+    }
+}
+
 pub fn run(
     terminal: &mut DefaultTerminal,
     state: &mut AppState,
@@ -315,351 +714,36 @@ pub fn run(
     store: &mut Store,
     config: SyncConfig,
 ) -> io::Result<()> {
-    let mut config = config;
-    let mut handle: Option<SyncHandle> = None;
-    let mut history_handle: Option<HistoryHandle> = None;
-    let mut tablet_handle: Option<TabletHandle> = None;
-    let mut update_handle: Option<UpdateHandle> = None;
-    let (tracker_tx, tracker_rx) = tracker_channel();
-    let mut pending_refresh_league: Option<String> = None;
+    let mut workers = Workers::new(config);
     loop {
         icons.poll();
-        if let Ok(size) = terminal.size() {
-            let bounds = crate::ui::regex_scroll_bounds(state, size.width, size.height);
-            state.tablet_list_rows = bounds.tablet_rows.max(1);
-            state.waystone_list_rows = bounds.waystone_rows.max(1);
-            state.vendor_list_rows = bounds.vendor_rows.max(1);
-            state.vendor_total_lines = bounds.vendor_total.max(1);
-            state.poe1_gems_list_rows = bounds.poe1_gems_rows.max(1);
-            state.poe1_gems_columns = bounds.poe1_gems_columns.max(1);
-            state.poe1_maps_list_rows = bounds.poe1_maps_rows.max(1);
-            state.poe1_vendor_list_rows = bounds.poe1_vendor_rows.max(1);
-            state.clamp_regex_scroll();
-        }
+        refresh_layout(terminal, state);
         load_pending_snapshot(state, &*store);
 
         // A league chosen in the tracker: switch the session and read that league's tab list.
         if let Some(league) = state.pending_league.take() {
-            state.set_message(format!("Reading {league} tabs…"), crate::SystemClock.now());
-            state.tracker_refresh_requested = true;
-            pending_refresh_league = Some(league);
+            start_league_switch(state, &mut workers, league);
         }
+        poll_tracker(&mut workers, state, store);
+        save_tracked_tabs(state, &mut *store, &mut workers);
+        sync_tracker_with_data(state, store);
+        save_settings(state, store, &mut workers);
+        switch_game(state, store, &mut workers);
+        poll_history(&mut workers, state);
+        poll_tablets(&mut workers, state);
+        poll_update(&mut workers, state);
+        open_pending_update(state);
+        saved_regex_io(state, &mut *store);
 
-        // The tracker's tab list and league list come from the provider, not from a sync, so a
-        // fresh database can choose tabs before anything is tracked.
-        if state.tracker_refresh_requested {
-            state.tracker_refresh_requested = false;
-            state.tracker_loading = true;
-            let ggg = config.ggg.clone();
-            let game = state.game;
-            let leagues = state.leagues.clone();
-            let league = match pending_refresh_league.take() {
-                Some(league) => {
-                    config.league = league.clone();
-                    config.request.league = Some(league.clone());
-                    Some(league)
-                }
-                // An explicit --league (already in the sync config) wins over the stored league.
-                None if !leagues.is_empty() => Some(state.league.clone()),
-                None => config
-                    .request
-                    .league
-                    .clone()
-                    .or_else(|| Some(state.league.clone())),
-            };
-            let tx = tracker_tx.clone();
-            std::thread::spawn(move || {
-                let result = (|| {
-                    let provider = crate::providers::GggProvider::new(ggg)?;
-                    let now = crate::SystemClock.now();
-                    let (leagues, current) = provider.leagues(game, now)?;
-                    let list = provider.tab_list(game, league.as_deref(), now)?;
-                    Ok(ProviderList {
-                        leagues,
-                        current,
-                        list,
-                    })
-                })();
-                let _ = tx.send(result);
-            });
-        }
-        if let Ok(result) = tracker_rx.try_recv() {
-            state.tracker_loading = false;
-            match result {
-                Ok(ProviderList {
-                    leagues,
-                    current,
-                    list,
-                }) => {
-                    // Mark the fetch done before touching the tracker, so the synced-tab step
-                    // below cannot overwrite the fresh list in the same iteration.
-                    state.tracker_loading = false;
-                    state.tracker_fetched = true;
-                    let tracked = store
-                        .tracked_tabs(state.game, &list.league)
-                        .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect::<Vec<_>>())
-                        .unwrap_or_default();
-                    let read_league = list.league.clone();
-                    apply_tab_list(state, leagues, current, list, &tracked);
-                    // Follow the league the list belongs to, so saving tracks the right tabs.
-                    config.league = read_league;
-                    config.request.league = None;
-                    state.set_message(
-                        format!(
-                            "{} — {} tabs, {}",
-                            state.league,
-                            state.tracker.tabs.len(),
-                            state.tracker.summary()
-                        ),
-                        crate::SystemClock.now(),
-                    );
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "tracker tab list failed");
-                    let error = crate::errors::SyncError::in_context(&state.source, error.into());
-                    state.status_error =
-                        Some(format!("Could not read your tabs: {}", error.status_text()));
-                }
-            }
-        }
-
-        if state.pending_tracker_save {
-            state.pending_tracker_save = false;
-            let tabs = state.tracker.to_stash_tabs();
-            let game = state.game;
-            let league = state.league.clone();
-            match store.set_tracked_tabs(game, &league, &tabs) {
-                Ok(()) => {
-                    // The tracker is authoritative, and its league is the one the user is
-                    // looking at: pin both on the sync config so the next sync reads exactly
-                    // these tabs in this league.
-                    config.league = league.clone();
-                    config.request.league = Some(league.clone());
-                    config.request.tabs = Some(tabs.iter().map(|tab| tab.id.clone()).collect());
-                    let summary = state.tracker.summary();
-                    state.set_message(
-                        format!("Tracked tabs saved ({summary})"),
-                        crate::SystemClock.now(),
-                    );
-                    if !state.syncing {
-                        if tabs.is_empty() {
-                            state.set_message(
-                                "No tabs tracked — press k to choose tabs to read",
-                                crate::SystemClock.now(),
-                            );
-                        } else {
-                            state.pending_sync = true;
-                            state.syncing = true;
-                            state
-                                .set_message("Syncing the tracked tabs…", crate::SystemClock.now());
-                        }
-                    }
-                }
-                Err(error) => {
-                    state.status_error = Some(format!("Could not save tracked tabs: {error}"));
-                }
-            }
-        }
-
-        // Keep the tracker in step with the synced tab list and the stored selection. Runs after
-        // a save so the just-saved choice is what stays visible. Skipped while the tracker's own
-        // fetch is in flight: the synced snapshot has no tabs on a fresh database and would wipe
-        // the list the fetch just returned.
-        // A successful tracker fetch is authoritative until the next sync replaces it: the synced
-        // snapshot has no tab list on a fresh database, so the two would fight every frame.
-        if state.tracker_loading || state.tracker_fetched {
-            // leave the tracker list alone
-        } else {
-            let available: Vec<crate::tabs::AvailableTab> = state
-                .data
-                .tabs
-                .iter()
-                .map(crate::tabs::AvailableTab::from_stash_tab)
-                .collect();
-            let differs = available.len() != state.tracker.tabs.len()
-                || available
-                    .iter()
-                    .zip(state.tracker.tabs.iter())
-                    .any(|(tab, tracked)| {
-                        tracked.id != tab.id
-                            || tracked.name != tab.name
-                            || tracked.colour != tab.colour
-                    });
-            if differs {
-                let stored: Vec<String> = store
-                    .tracked_tabs(state.game, &state.league)
-                    .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
-                    .unwrap_or_default();
-                let previous_cursor = state.tracker.cursor;
-                state.tracker = crate::tabs::TabTracker::from_available(&available, &stored);
-                state.tracker.cursor_to(previous_cursor);
-            }
-        }
-
-        if state.pending_settings {
-            state.pending_settings = false;
-            let value = state.price_threshold.map(|value| value.to_string());
-            match store.set_setting(crate::app::PRICE_THRESHOLD_SETTING, value.as_deref()) {
-                Ok(()) => config.price_threshold = state.price_threshold,
-                Err(error) => {
-                    state.status_error = Some(format!("Could not save settings: {error}"));
-                }
-            }
-        }
-
-        if let Some(game) = state.pending_game.take() {
-            let now = crate::SystemClock.now();
-            let new_state = state_for_game(&*store, state, game, now);
-            let has_snapshot = new_state.snapshot_id.is_some() || !new_state.data.items.is_empty();
-            let league = new_state.league.clone();
-            let update_available = state.update_available.clone();
-            let pending_update_check = state.pending_update_check;
-            *state = new_state;
-            state.update_available = update_available;
-            state.pending_update_check = pending_update_check;
-            config.request.game = game;
-            config.request.league = None;
-            config.league = league.clone();
-            config.preloaded_stash = None;
-            config.confirm_total = None;
-            if has_snapshot {
-                state.set_message(
-                    format!("Showing {} — {league}", game.as_str().to_uppercase()),
-                    now,
-                );
-            } else if let Some(note) = unsupported_game_note(&state.source, game) {
-                state.set_message(note, now);
-            } else {
-                state.pending_sync = true;
-                state.syncing = true;
-                state.set_message(format!("Loading {}…", game.as_str().to_uppercase()), now);
-            }
-        }
-
-        // One price-history request at a time. A newer right-click waits in `pending_history`
-        // until the current worker replies; its generation decides whether the reply still applies.
-        if history_handle.is_none()
-            && let Some(request) = state.pending_history.take()
-        {
-            let generation = state
-                .price_history
-                .as_ref()
-                .map(|popup| popup.generation)
-                .unwrap_or(0);
-            let source = config.source;
-            let (sender, receiver) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let provider = crate::providers::history_for_source(source, request.game);
-                let result = provider.load_history(&request);
-                let _ = sender.send(HistoryCompleted { generation, result });
-            });
-            history_handle = Some(HistoryHandle { receiver });
-        }
-        if let Some(completed) = history_handle.as_ref().and_then(HistoryHandle::try_recv) {
-            history_handle = None;
-            state.apply_history_result(completed.generation, completed.result);
-        }
-
-        // One tablet-catalog request at a time. The provider caches aggressively, so opening the
-        // popup again after a success does not hit the network.
-        if tablet_handle.is_none() && state.tablet_pending_load {
-            state.tablet_pending_load = false;
-            let source = config.source;
-            let game = state.game;
-            let data_dir = config.regex_data.clone();
-            let force = state.tablet_force_refresh;
-            let (sender, receiver) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let result = crate::providers::tablets::for_source_with_data(
-                    source,
-                    game,
-                    data_dir.as_deref(),
-                )
-                .and_then(|source| {
-                    let now = crate::SystemClock.now();
-                    if force {
-                        source.refresh(now)
-                    } else {
-                        source.load(now)
-                    }
-                });
-                let _ = sender.send(result);
-            });
-            tablet_handle = Some(TabletHandle { receiver });
-        }
-        if let Some(result) = tablet_handle.as_ref().and_then(TabletHandle::try_recv) {
-            tablet_handle = None;
-            state.apply_regex_result(result);
-        }
-
-        if update_handle.is_none() && state.pending_update_check {
-            state.pending_update_check = false;
-            let (sender, receiver) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = sender.send(crate::update::check_for_update());
-            });
-            update_handle = Some(UpdateHandle { receiver });
-        }
-        if let Some(result) = update_handle.as_ref().and_then(UpdateHandle::try_recv) {
-            update_handle = None;
-            state.apply_update_result(result);
-        }
-        if let Some(url) = state.pending_update_open.take() {
-            let now = crate::SystemClock.now();
-            match crate::oauth::open_in_browser(&url) {
-                Ok(()) => state.set_message("Opened the latest release in your browser", now),
-                Err(error) => {
-                    state.status_error = Some(format!("Could not open the release page: {error}"));
-                }
-            }
-        }
-
-        // Saved regexes live in the same SQLite database; these operations are tiny, so they run
-        // on the UI thread after the user commits a name or presses Delete.
-        if state.saved_regex_pending_load {
-            state.saved_regex_pending_load = false;
-            state.saved_regex_loading = true;
-            let result = store.saved_regexes(state.game);
-            state.apply_saved_regexes(result);
-        }
-        if let Some((name, regex)) = state.saved_regex_pending_save.take() {
-            let now = crate::SystemClock.now();
-            match store.save_regex(state.game, &name, &regex, now) {
-                Ok(_) => {
-                    let result = store.saved_regexes(state.game);
-                    state.apply_saved_regexes(result);
-                    state.set_message(format!("Saved '{name}'"), now);
-                }
-                Err(error) => {
-                    state.saved_regex_loading = false;
-                    state.saved_regex_error = Some(format!("Could not save regex: {error}"));
-                }
-            }
-        }
-        if let Some(id) = state.saved_regex_pending_delete.take() {
-            let now = crate::SystemClock.now();
-            match store.delete_saved_regex(id) {
-                Ok(()) => {
-                    let result = store.saved_regexes(state.game);
-                    state.apply_saved_regexes(result);
-                    state.set_message("Deleted saved regex", now);
-                }
-                Err(error) => {
-                    state.saved_regex_loading = false;
-                    state.saved_regex_error = Some(format!("Could not delete regex: {error}"));
-                }
-            }
-        }
-
-        if state.pending_sync && handle.is_none() {
+        if state.pending_sync && workers.sync.is_none() {
             state.pending_sync = false;
-            let mut next = sync_config_for_state(&config, state);
+            let mut next = sync_config_for_state(&workers.config, state);
             next.confirm_total = state.suspicious.as_ref().map(|pending| pending.total_chaos);
             next.preloaded_stash = state.preloaded_stash.take();
-            handle = Some(sync::start(next, crate::SystemClock.now()));
+            workers.sync = Some(sync::start(next, crate::SystemClock.now()));
         }
-        if let Some(finished) = handle.as_ref().and_then(|running| running.try_recv()) {
-            if let Some(mut running) = handle.take() {
+        if let Some(finished) = workers.sync.as_ref().and_then(|running| running.try_recv()) {
+            if let Some(mut running) = workers.sync.take() {
                 running.cancel_and_join();
             }
             let now = crate::SystemClock.now();
@@ -675,13 +759,13 @@ pub fn run(
                 } => {
                     let history = crate::app::History {
                         all: store
-                            .points(config.request.game, &league)
+                            .points(workers.config.request.game, &league)
                             .unwrap_or_default(),
                         by_tab: store
-                            .tab_points(config.request.game, &league)
+                            .tab_points(workers.config.request.game, &league)
                             .unwrap_or_default(),
                         gains: store
-                            .hourly_gains(config.request.game, &league)
+                            .hourly_gains(workers.config.request.game, &league)
                             .unwrap_or_default(),
                     };
                     state.provider_warning = provider_warning;
@@ -750,29 +834,8 @@ pub fn run(
             }
         }
 
-        if state.accept_suspicious {
-            let now = crate::SystemClock.now();
-            match crate::store::Store::open(&config.database) {
-                Ok(mut writer) => {
-                    accept_pending_suspicion(state, &mut writer, now);
-                }
-                Err(error) => {
-                    state.accept_suspicious = false;
-                    state.status_error = Some(format!("Could not open the database: {error}"));
-                }
-            }
-        }
-
-        state.now = crate::SystemClock.now();
-        state.expire_status(state.now);
-        if let Some(text) = state.pending_clipboard.take()
-            && let Err(error) = crate::clipboard::copy(&text)
-        {
-            state.status_error = Some(format!("Could not copy to clipboard: {error}"));
-        }
-        if state.syncing || state.history_loading() {
-            state.spinner = state.spinner.wrapping_add(1);
-        }
+        accept_suspicion(state, &workers);
+        end_frame(state);
 
         terminal.draw(|frame| ui::render(state, hits, icons, frame))?;
 
@@ -787,7 +850,7 @@ pub fn run(
             match event::read()? {
                 Event::Key(key) => {
                     if input::handle_key(state, key) {
-                        if let Some(mut running) = handle.take() {
+                        if let Some(mut running) = workers.sync.take() {
                             running.cancel_and_join();
                         }
                         return Ok(());
