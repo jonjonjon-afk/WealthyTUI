@@ -99,6 +99,10 @@ scoped to the active game. Saved rows have `[Copy]` and `[Del]`.
 Gem rows use the gem's official icon when the terminal supports images; otherwise they use coloured
 glyphs.
 
+<p align="center">
+  <img src="screenshot_regex.png" width="900" alt="WealthyTUI PoE 1 regex builder showing the map-mod filters, generated regex and copy controls">
+</p>
+
 ### Price history
 
 Right-click any item row for its poe.ninja market history: exchange rate, volume, a daily price
@@ -166,6 +170,15 @@ make live-smoke  # ignored network tests; never part of make check
 
 `wealthytui --help` lists the advanced flags. Planning and evidence notes stay local under `docs/`
 and are not published.
+
+### Releasing
+
+Release tags use `v<MAJOR>.<MINOR>.<PATCH>`, for example `v0.1.3`. The launch check reads GitHub's
+`releases/latest` tag and accepts `v0.1.3`, `0.1.3`, `wealthytui-v0.1.3` and
+`wealthytui-0.1.3`; prefixed forms are kept so an older convention cannot silently disable the
+`[Update Available]` button. Prerelease tags are only offered to prerelease builds, and unrelated
+tags are ignored. Bump `Cargo.toml` to match the tag before publishing: the check compares the
+release against the version compiled into the running binary.
 
 ## License
 
