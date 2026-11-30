@@ -139,7 +139,7 @@ impl SyncError {
         }
     }
 
-    /// What the user should do, for `docs/ERRORS.md`.
+    /// What the user should do, for `src/errors.md`.
     pub fn advice(&self) -> &'static str {
         match self {
             Self::AuthExpired => {
@@ -249,7 +249,7 @@ mod tests {
 
     #[test]
     fn every_variant_has_a_documented_row() {
-        let docs = include_str!("../docs/ERRORS.md");
+        let docs = include_str!("errors.md");
         for error in &SyncError::all() {
             assert!(
                 docs.contains(error.variant_name()),
