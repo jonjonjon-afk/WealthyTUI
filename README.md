@@ -159,27 +159,9 @@ sockets, and text-only terminals keep the coloured glyph chain.
 | No item icons | Icons need terminal image support. Run outside `tmux` and make sure `--no-icons` is not set. |
 | "Terminal too small" | Make the window bigger. 116×50 is the recommended size; the minimum is 50×30. |
 
-## Development
-
-```bash
-make check       # fmt + clippy -D warnings + all tests under temporary config/data roots
-make demo        # cargo run -- --source mock --demo-history 30d
-make e2e         # drive the real binary in tmux and save captures locally
-make live-smoke  # ignored network tests; never part of make check
-```
-
-`wealthytui --help` lists the advanced flags. Planning and evidence notes stay local under `docs/`
-and are not published.
-
-### Releasing
-
-Release tags use `v<MAJOR>.<MINOR>.<PATCH>`, for example `v0.1.3`. The launch check reads GitHub's
-`releases/latest` tag and accepts `v0.1.3`, `0.1.3`, `wealthytui-v0.1.3` and
-`wealthytui-0.1.3`; prefixed forms are kept so an older convention cannot silently disable the
-`[Update Available]` button. Prerelease tags are only offered to prerelease builds, and unrelated
-tags are ignored. Bump `Cargo.toml` to match the tag before publishing: the check compares the
-release against the version compiled into the running binary.
-
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
+Contributor notes live in [`CONTRIBUTING.md`](CONTRIBUTING.md); release steps are in
+[`RELEASING.md`](RELEASING.md).
