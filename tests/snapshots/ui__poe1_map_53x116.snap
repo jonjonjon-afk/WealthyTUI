@@ -35,9 +35,9 @@ expression: screen
 [T╭ Map mods · 3.30.0.4.3 ────────────────────────╮  
 [ │  Vendor   Gems  [Map mods] [Saved]        [⟳] │  
 [R│ ┌ Regex ────────────────────────────────────┐ │c]
-┌ │ │79/250                       [Copy] [Clear]│ │─┐
+┌ │ │80/250                       [Copy] [Clear]│ │─┐
 │[│ │"!urie" "ied p" "as d.*([89].|\d..)%" "ty  │ │ │
-│─│ │\(Quantity\):.*([5-9].|\d..)%" "y: m"      │ │─│
+│─│ │\(Quantity\):.*([5-9].|\d..)%" "!y: m"     │ │─│
 │[│ │                                           │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
 │[│ Map filters ───────────────────────────────── │c│
@@ -52,28 +52,28 @@ expression: screen
 │[│ [50] Item quality      [ ] Pack size          │c│
 │[│ [ ] Rarity             [ ] Currency           │c│
 │[│ [ ] Divination         [ ] Threads            │c│
-│[│ [ ] Optimize quality   [x] Any quality        │c│
+│[│ [ ] Optimize quality   [ ] Any quality        │c│
 │ │ State ─────────────────────────────────────── │ │
 │ │ [ ] Normal  [x] Magic  [ ] Rare               │ │
-│ │ [x] Rarity include  [ ] Corrupted             │ │
-│ │ [x] Corrupted include  [ ] Unidentified       │ │
+│ │ [ ] Rarity include  [ ] Corrupted             │ │
+│ │ [ ] Corrupted include  [ ] Unidentified       │ │
 │ │ [ ] Unidentified include                      │ │
 │ │ Types ─────────────────────────────────────── │ │
-│ │ [ ] Filter map types  [x] Nightmare mods      │ │
-│ │ [x] Shaper  [x] Elder  [x] Conqueror          │ │
-│ │ [x] Originator  [x] Blighted                  │ │
-│ │ [x] Blight-ravaged                            │ │
+│ │ [ ] Filter map types  [ ] Nightmare mods      │ │
+│ │ [ ] Shaper  [ ] Elder  [ ] Conqueror          │ │
+│ │ [ ] Originator  [ ] Blighted                  │ │
+│ │ [ ] Blight-ravaged                            │ │
 │ │ [ ] Shaper inc  [ ] Elder inc                 │ │
 │ │ [ ] Conqueror inc  [ ] Originator inc         │ │
 │ │ [ ] Blighted inc  [ ] Blight-ravaged inc      │ │
 │ │ [Search: … ]                                  │ │
 │ │ Map modifiers ─────────────────────────────── │ │
-│ │ I don't want these ·…  I want these · 5       │ │
-│ │ [ ]Map Boss is accom…  [x]Area contains a b…  │ │
-│ │ [ ]Monsters in a pack  [ ]Area contains man…  │ │
-│ │ [ ]Monsters deal ext…  [ ]Monsters deal ext…  │ │
-│ │ [x]Area contains man…  [ ]Monsters in a pack  │ │
-│ │ [ ]Area contains a b…  [ ]Map Boss is accom…  │ │
+│ │ I don't want these ·…  I want these · 4       │ │
+│ │ [ ]Monsters in a pack  [x]Area contains a b…  │ │
+│ │ [ ]Monsters deal ext…  [ ]Area contains man…  │ │
+│ │ [x]Area contains man…  [ ]Monsters deal ext…  │ │
+│ │ [ ]Area contains a b…  [ ]Monsters in a pack  │ │
+│ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │

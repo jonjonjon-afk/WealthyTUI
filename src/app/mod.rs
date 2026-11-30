@@ -3271,15 +3271,6 @@ mod tests {
         state.regex_mode = RegexMode::Poe1MapMods;
         update(&mut state, Action::Poe1ToggleMapGood(2));
         update(&mut state, Action::Poe1ToggleMapBad(3));
-        update(
-            &mut state,
-            Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
-        );
-        update(
-            &mut state,
-            Action::Poe1ToggleMapRarity(MapRarityKind::Normal),
-        );
-        update(&mut state, Action::Poe1ToggleMapRarity(MapRarityKind::Rare));
         update(&mut state, Action::RegexCopy);
         assert_eq!(
             state.pending_clipboard.as_deref(),
@@ -3321,6 +3312,31 @@ mod tests {
             "map page must be untouched"
         );
     }
+
+    #[test]
+    fn poe1_map_clear_unchecks_every_filter() {
+        let mut state = poe1_state();
+        state.regex_mode = RegexMode::Poe1MapMods;
+        update(
+            &mut state,
+            Action::Poe1ToggleMapRarity(MapRarityKind::Magic),
+        );
+        update(&mut state, Action::Poe1ToggleMapRarityInclude);
+        update(&mut state, Action::Poe1ToggleMapCorruptedInclude);
+        update(&mut state, Action::Poe1ToggleMapAnyQuality);
+        update(&mut state, Action::Poe1ToggleMapNightmare);
+        update(
+            &mut state,
+            Action::Poe1ToggleMapType(crate::poe1_maps::MapType::Shaper),
+        );
+        update(&mut state, Action::Poe1Clear);
+        assert_eq!(
+            state.poe1_map_builder,
+            crate::poe1_maps::Poe1MapBuilder::default()
+        );
+        assert!(state.poe1_maps_search.is_empty());
+    }
+
     #[test]
     fn gem_tokens_without_icons_are_hidden() {
         let mut state = poe1_state();

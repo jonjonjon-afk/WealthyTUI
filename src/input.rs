@@ -1274,6 +1274,7 @@ mod tests {
             Action::Poe1MapsGoodScrollTarget,
         );
         state.poe1_maps_list_rows = 2;
+        state.poe1_map_builder.display_nightmare_mods = true;
         handle_mouse(&mut state, wheel, &hits);
         assert_eq!(state.poe1_maps_good_scroll, 3);
     }

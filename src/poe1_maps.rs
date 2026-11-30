@@ -238,7 +238,7 @@ pub struct MapTypeState {
     pub include: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Poe1MapTypes {
     pub shaper: MapTypeState,
     pub elder: MapTypeState,
@@ -246,23 +246,6 @@ pub struct Poe1MapTypes {
     pub originator: MapTypeState,
     pub blighted: MapTypeState,
     pub blight_ravaged: MapTypeState,
-}
-
-impl Default for Poe1MapTypes {
-    fn default() -> Self {
-        let enabled = MapTypeState {
-            enabled: true,
-            include: false,
-        };
-        Self {
-            shaper: enabled,
-            elder: enabled,
-            conqueror: enabled,
-            originator: enabled,
-            blighted: enabled,
-            blight_ravaged: enabled,
-        }
-    }
 }
 
 impl Poe1MapTypes {
@@ -324,7 +307,7 @@ pub struct MapQuality {
     pub scarab: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Poe1MapBuilder {
     pub bad_ids: BTreeSet<i64>,
     pub good_ids: BTreeSet<i64>,
@@ -348,41 +331,6 @@ pub struct Poe1MapBuilder {
     pub display_nightmare_mods: bool,
     pub map_types_in_regex: bool,
     pub map_types: Poe1MapTypes,
-}
-
-impl Default for Poe1MapBuilder {
-    fn default() -> Self {
-        Self {
-            bad_ids: BTreeSet::new(),
-            good_ids: BTreeSet::new(),
-            all_good_mods: true,
-            quantity: String::new(),
-            pack_size: String::new(),
-            item_rarity: String::new(),
-            currency: String::new(),
-            scarab: String::new(),
-            divination: String::new(),
-            map_drop_chance: String::new(),
-            optimize_quantity: false,
-            optimize_pack_size: false,
-            optimize_quality: false,
-            any_quality: true,
-            any_yield: false,
-            rarity: MapRarity::all(),
-            corrupted: MapStateFilter {
-                enabled: false,
-                include: true,
-            },
-            unidentified: MapStateFilter {
-                enabled: false,
-                include: false,
-            },
-            quality: MapQuality::default(),
-            display_nightmare_mods: true,
-            map_types_in_regex: false,
-            map_types: Poe1MapTypes::default(),
-        }
-    }
 }
 
 impl Poe1MapBuilder {
@@ -753,6 +701,32 @@ mod tests {
     }
 
     #[test]
+    fn every_map_filter_starts_unchecked() {
+        let builder = Poe1MapBuilder::default();
+        assert!(!builder.rarity.normal);
+        assert!(!builder.rarity.magic);
+        assert!(!builder.rarity.rare);
+        assert!(!builder.rarity.include);
+        assert!(!builder.corrupted.enabled);
+        assert!(!builder.corrupted.include);
+        assert!(!builder.unidentified.enabled);
+        assert!(!builder.unidentified.include);
+        assert!(!builder.any_quality);
+        assert!(!builder.any_yield);
+        assert!(!builder.optimize_quantity);
+        assert!(!builder.optimize_pack_size);
+        assert!(!builder.optimize_quality);
+        assert!(!builder.display_nightmare_mods);
+        assert!(!builder.map_types_in_regex);
+        assert!(!builder.all_good_mods);
+        for kind in MapType::ALL {
+            let state = builder.map_types.state(kind);
+            assert!(!state.enabled, "{kind:?} must start unchecked");
+            assert!(!state.include, "{kind:?} include must start unchecked");
+        }
+    }
+
+    #[test]
     fn rarity_matches_the_site() {
         let catalog = catalog();
         let mut builder = Poe1MapBuilder {
@@ -821,6 +795,7 @@ mod tests {
             "\"ty \\(Quantity\\):.*([89].|\\d..)%\""
         );
         builder.quality.currency = "50".to_owned();
+        builder.any_quality = true;
         assert_eq!(
             builder.build_regex(&catalog),
             "\"ty \\(Quantity\\):.*([89].|\\d..)%|\\(Curr.*([5-9].|\\d..)%\""
@@ -849,7 +824,10 @@ mod tests {
     #[test]
     fn bad_mods_use_the_optimization_table_and_nightmare_filter() {
         let catalog = catalog();
-        let mut builder = Poe1MapBuilder::default();
+        let mut builder = Poe1MapBuilder {
+            display_nightmare_mods: true,
+            ..Default::default()
+        };
         builder.toggle_bad(id("cco"));
         builder.toggle_bad(id("ied p"));
         assert_eq!(builder.build_regex(&catalog), "\"!combo12\"");
@@ -869,6 +847,9 @@ mod tests {
             map_types_in_regex: true,
             ..Default::default()
         };
+        for kind in MapType::ALL {
+            builder.map_types.state_mut(kind).enabled = true;
+        }
         assert_eq!(
             builder.build_regex(&catalog),
             "\"!the shaper|the elder|citadel|originator|25% value|50% value\""
@@ -885,7 +866,13 @@ mod tests {
         let mut builder = Poe1MapBuilder::default();
         builder.toggle_good(1);
         builder.quantity = "50".to_owned();
-        builder.rarity.rare = false;
+        builder.rarity.rare = true;
+        builder.rarity.include = true;
+        builder.corrupted.include = true;
+        builder.any_quality = true;
+        builder.display_nightmare_mods = true;
+        builder.map_types.shaper.enabled = true;
+        builder.all_good_mods = true;
         builder.optimize_quantity = true;
         builder.reset();
         assert_eq!(builder, Poe1MapBuilder::default());
