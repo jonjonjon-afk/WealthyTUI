@@ -3,8 +3,10 @@
 //! These tests drive the real binary with a private `XDG_DATA_HOME`, so they exercise the actual
 //! source-derived path logic without touching the user's data directory.
 
-use std::process::{Command, Output};
+use std::process::Command;
 
+#[cfg(target_os = "linux")]
+use std::process::Output;
 use tempfile::TempDir;
 use wealthytui::Game;
 use wealthytui::store::Store;
@@ -13,6 +15,7 @@ fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_wealthytui"))
 }
 
+#[cfg(target_os = "linux")]
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
