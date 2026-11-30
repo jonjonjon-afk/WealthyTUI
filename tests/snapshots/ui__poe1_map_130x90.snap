@@ -38,16 +38,16 @@ expression: screen
 │[x]  │ ▸Corrupted include  Unidentified  Unidentified include                                                             │ 103c│
 │[x]  │ Filter map types  ▸Nightmare mods                                                                                  │ 100c│
 │[x]  │ ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator  ▸Blighted  ▸Blight-ravaged                                               │ 100c│
-│[x]  │ Shaper inc  Elder inc  Conqueror inc  Originator inc  Blighted inc  Blight-ravaged inc                             │  84c│
-│[x]  │ [Search: … ]                                                                                                       │  77c│
+│[x]  │ Shaper inc  Elder inc  Conqueror inc  Originator inc                                                               │  84c│
+│[x]  │ Blighted inc  Blight-ravaged inc                                                                                   │  77c│
+│[x]  │ [Search: … ]                                                                                                       │  68c│
 │[x]  │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │  68c│
-│[x]  │ I don't want these · 5                                    I want these · 5                                         │  68c│
+│     │ I don't want these · 5                                    I want these · 5                                         │     │
 │     │ [ ]Map Boss is accompanied by a Synthesis Boss            [x]Area contains a buried Sentinel                       │     │
 │     │ [ ]Monsters in a pack                                     [ ]Area contains many Rogue Exiles                       │     │
 │     │ [ ]Monsters deal extra damage                             [ ]Monsters deal extra damage                            │     │
 │     │ [x]Area contains many Rogue Exiles                        [ ]Monsters in a pack                                    │     │
 │     │ [ ]Area contains a buried Sentinel                        [ ]Map Boss is accompanied by a Synthesis Boss           │     │
-│     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │

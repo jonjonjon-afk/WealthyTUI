@@ -43,7 +43,8 @@ expression: screen
 │[│ ▸Corrupted include  Unidentified  Unidentified include                                                 │c│
 │[│ Filter map types  ▸Nightmare mods                                                                      │c│
 │ │ ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator  ▸Blighted  ▸Blight-ravaged                                   │ │
-│ │ Shaper inc  Elder inc  Conqueror inc  Originator inc  Blighted inc  Blight-ravaged inc                 │ │
+│ │ Shaper inc  Elder inc  Conqueror inc  Originator inc                                                   │ │
+│ │ Blighted inc  Blight-ravaged inc                                                                       │ │
 │ │ [Search: … ]                                                                                           │ │
 │ │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────── │ │
 │ │ I don't want these · 5                              I want these · 5                                   │ │
@@ -52,7 +53,6 @@ expression: screen
 │ │ [ ]Monsters deal extra damage                       [ ]Monsters deal extra damage                      │ │
 │ │ [x]Area contains many Rogue Exiles                  [ ]Monsters in a pack                              │ │
 │ │ [ ]Area contains a buried Sentinel                  [ ]Map Boss is accompanied by a Synthesis Boss     │ │
-│ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │

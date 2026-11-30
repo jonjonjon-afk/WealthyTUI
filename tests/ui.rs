@@ -2423,11 +2423,55 @@ fn poe1_map_builder_snapshots() {
                 screen.contains("I want these"),
                 "poe1 map columns missing at {width}x{height}: {screen}"
             );
+            assert!(
+                screen.contains("Blight-ravaged inc"),
+                "poe1 map include toggles missing at {width}x{height}: {screen}"
+            );
             if width >= 100 {
                 assert!(screen.contains("buried Sentinel"));
             }
         }
         insta::assert_snapshot!(format!("poe1_map_{width}x{height}"), screen);
+    }
+}
+
+#[test]
+fn every_regex_page_keeps_its_controls_at_the_wide_threshold() {
+    // Inner width 79 (narrow) and 80 (wide) for an 87- and 88-column terminal.
+    let pages: [(&str, AppState); 6] = [
+        ("tablets", tablets_state()),
+        ("waystones", waystones_state()),
+        ("vendor", vendor_state()),
+        ("poe1 vendor", poe1_vendor_state()),
+        ("poe1 gems", poe1_gems_state()),
+        ("poe1 maps", poe1_maps_state()),
+    ];
+    let required = [
+        ("tablets", ["Overseer", "Exp", "R10", "Breach"].as_slice()),
+        ("waystones", ["Revives", "Drop", "Unwanted"].as_slice()),
+        ("vendor", ["cLvl max", "Within"].as_slice()),
+        ("poe1 vendor", ["Movement speed 10%"].as_slice()),
+        ("poe1 gems", ["Awakened"].as_slice()),
+        (
+            "poe1 maps",
+            ["Blight-ravaged inc", "Unidentified include"].as_slice(),
+        ),
+    ];
+    for width in [87, 88] {
+        for (name, state) in &pages {
+            let (screen, _) = render(state, width, 60);
+            let labels = required
+                .iter()
+                .find(|(page, _)| page == name)
+                .map(|(_, labels)| *labels)
+                .expect("page labels");
+            for label in labels {
+                assert!(
+                    screen.contains(*label),
+                    "{name} lost {label:?} at {width}x60: {screen}"
+                );
+            }
+        }
     }
 }
 

@@ -48,7 +48,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         return;
     };
     let wide = inner.width >= 80;
-    let controls_height = if wide { 12 } else { 18 };
+    let controls_height = if wide { 13 } else { 18 };
     // tabs + output + filters + search + list heading + footer + the smallest useful list.
     let minimum_height = 1 + 6 + controls_height + 1 + 1 + 1 + 4;
     if inner.height < minimum_height {
@@ -313,7 +313,12 @@ pub(in crate::ui::regex) fn render_poe1_maps(
                 )
             })
             .collect();
-        render_regex_toggle_row(frame, hits, controls.x, y, controls.width, &include_items);
+        // Two rows: six include toggles need ~87 columns, which does not fit the 80-column
+        // wide threshold. Chunking keeps every control visible at every width.
+        for row in include_items.chunks(4) {
+            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
+            y += 1;
+        }
     } else {
         let field_rows: &[&[(&str, Poe1NumberField)]] = &[
             &[
