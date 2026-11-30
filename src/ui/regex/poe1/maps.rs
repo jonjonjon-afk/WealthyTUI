@@ -48,7 +48,43 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         return;
     };
     let wide = inner.width >= 80;
-    let controls_height = if wide { 11 } else { 24 };
+    let controls_height = if wide { 12 } else { 18 };
+    // tabs + output + filters + search + list heading + footer + the smallest useful list.
+    let minimum_height = 1 + 6 + controls_height + 1 + 1 + 1 + 4;
+    if inner.height < minimum_height {
+        // Too short for every filter row. Keep the tabs and the generated regex usable (so the
+        // user can still copy it) and explain what is missing instead of overlapping sections.
+        let chunks = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(6),
+            Constraint::Min(1),
+        ])
+        .split(inner);
+        render_regex_tabs(state, hits, frame, chunks[0]);
+        let regex = state.poe1_map_builder.build_regex(catalog);
+        render_regex_output(
+            hits,
+            frame,
+            chunks[1],
+            &regex,
+            "Choose a yield, quality, state or modifier.",
+            Action::Poe1Clear,
+        );
+        frame.render_widget(
+            Paragraph::new(
+                "The map regex builder needs more vertical space — resize the terminal.",
+            )
+            .wrap(Wrap { trim: true })
+            .style(Style::default().fg(crate::theme::MUTED)),
+            Rect::new(
+                chunks[2].x,
+                chunks[2].y,
+                chunks[2].width,
+                chunks[2].height.saturating_sub(1),
+            ),
+        );
+        return;
+    }
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
@@ -69,7 +105,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         Action::Poe1Clear,
     );
 
-    let controls = regex_panel(frame, chunks[2], "Map filters");
+    let controls = regex_section(frame, chunks[2], "Map filters");
     let builder = &state.poe1_map_builder;
     let mut y = controls.y;
     if wide {
@@ -102,7 +138,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             ],
         );
         y += 1;
-        render_toggle_row(
+        render_regex_toggle_row(
             frame,
             hits,
             controls.x,
@@ -155,7 +191,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             ],
         );
         y += 1;
-        render_toggle_row(
+        render_regex_toggle_row(
             frame,
             hits,
             controls.x,
@@ -175,7 +211,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             ],
         );
         y += 1;
-        render_toggle_row(
+        render_regex_toggle_row(
             frame,
             hits,
             controls.x,
@@ -207,6 +243,16 @@ pub(in crate::ui::regex) fn render_poe1_maps(
                     builder.corrupted.enabled,
                     Action::Poe1ToggleMapCorrupted,
                 ),
+            ],
+        );
+        y += 1;
+        render_regex_toggle_row(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            &[
                 (
                     "Corrupted include".to_owned(),
                     builder.corrupted.include,
@@ -225,7 +271,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             ],
         );
         y += 1;
-        render_toggle_row(
+        render_regex_toggle_row(
             frame,
             hits,
             controls.x,
@@ -255,7 +301,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
                 )
             })
             .collect();
-        render_toggle_row(frame, hits, controls.x, y, controls.width, &type_items);
+        render_regex_toggle_row(frame, hits, controls.x, y, controls.width, &type_items);
         y += 1;
         let include_items: Vec<(String, bool, Action)> = MapType::ALL
             .iter()
@@ -267,7 +313,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
                 )
             })
             .collect();
-        render_toggle_row(frame, hits, controls.x, y, controls.width, &include_items);
+        render_regex_toggle_row(frame, hits, controls.x, y, controls.width, &include_items);
     } else {
         let field_rows: &[&[(&str, Poe1NumberField)]] = &[
             &[
@@ -277,12 +323,12 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             &[
                 ("Maps", Poe1NumberField::MapDropChance),
                 ("Rarity", Poe1NumberField::MapItemRarity),
+                ("Currency", Poe1NumberField::MapCurrency),
             ],
             &[
-                ("Currency", Poe1NumberField::MapCurrency),
                 ("Threads", Poe1NumberField::MapScarab),
+                ("Divination", Poe1NumberField::MapDivination),
             ],
-            &[("Divination", Poe1NumberField::MapDivination)],
             &[
                 ("Quality", Poe1NumberField::MapQualityRegular),
                 ("Pack size", Poe1NumberField::MapQualityPackSize),
@@ -301,31 +347,35 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             y += 1;
         }
         let toggle_rows: Vec<Vec<(String, bool, Action)>> = vec![
-            vec![(
-                "Optimize quantity".to_owned(),
-                builder.optimize_quantity,
-                Action::Poe1ToggleMapOptimizeQuantity,
-            )],
-            vec![(
-                "Optimize pack size".to_owned(),
-                builder.optimize_pack_size,
-                Action::Poe1ToggleMapOptimizePackSize,
-            )],
-            vec![(
-                "Any yield".to_owned(),
-                builder.any_yield,
-                Action::Poe1ToggleMapAnyYield,
-            )],
-            vec![(
-                "Optimize quality".to_owned(),
-                builder.optimize_quality,
-                Action::Poe1ToggleMapOptimizeQuality,
-            )],
-            vec![(
-                "Any quality".to_owned(),
-                builder.any_quality,
-                Action::Poe1ToggleMapAnyQuality,
-            )],
+            vec![
+                (
+                    "Optimize quantity".to_owned(),
+                    builder.optimize_quantity,
+                    Action::Poe1ToggleMapOptimizeQuantity,
+                ),
+                (
+                    "Optimize pack size".to_owned(),
+                    builder.optimize_pack_size,
+                    Action::Poe1ToggleMapOptimizePackSize,
+                ),
+            ],
+            vec![
+                (
+                    "Any yield".to_owned(),
+                    builder.any_yield,
+                    Action::Poe1ToggleMapAnyYield,
+                ),
+                (
+                    "Optimize quality".to_owned(),
+                    builder.optimize_quality,
+                    Action::Poe1ToggleMapOptimizeQuality,
+                ),
+                (
+                    "Any quality".to_owned(),
+                    builder.any_quality,
+                    Action::Poe1ToggleMapAnyQuality,
+                ),
+            ],
             vec![
                 (
                     "Normal".to_owned(),
@@ -342,20 +392,18 @@ pub(in crate::ui::regex) fn render_poe1_maps(
                     builder.rarity.rare,
                     Action::Poe1ToggleMapRarity(MapRarityKind::Rare),
                 ),
-            ],
-            vec![
                 (
                     "Rarity include".to_owned(),
                     builder.rarity.include,
                     Action::Poe1ToggleMapRarityInclude,
                 ),
+            ],
+            vec![
                 (
                     "Corrupted".to_owned(),
                     builder.corrupted.enabled,
                     Action::Poe1ToggleMapCorrupted,
                 ),
-            ],
-            vec![
                 (
                     "Corrupted include".to_owned(),
                     builder.corrupted.include,
@@ -367,26 +415,26 @@ pub(in crate::ui::regex) fn render_poe1_maps(
                     Action::Poe1ToggleMapUnidentified,
                 ),
             ],
-            vec![(
-                "Unidentified include".to_owned(),
-                builder.unidentified.include,
-                Action::Poe1ToggleMapUnidentifiedInclude,
-            )],
             vec![
+                (
+                    "Unidentified include".to_owned(),
+                    builder.unidentified.include,
+                    Action::Poe1ToggleMapUnidentifiedInclude,
+                ),
                 (
                     "Filter map types".to_owned(),
                     builder.map_types_in_regex,
                     Action::Poe1ToggleMapTypesInRegex,
                 ),
-                (
-                    "Nightmare mods".to_owned(),
-                    builder.display_nightmare_mods,
-                    Action::Poe1ToggleMapNightmare,
-                ),
             ],
+            vec![(
+                "Nightmare mods".to_owned(),
+                builder.display_nightmare_mods,
+                Action::Poe1ToggleMapNightmare,
+            )],
         ];
         for row in &toggle_rows {
-            render_toggle_row(frame, hits, controls.x, y, controls.width, row);
+            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
             y += 1;
         }
         let types: Vec<(String, bool, Action)> = MapType::ALL
@@ -400,7 +448,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             })
             .collect();
         for row in types.chunks(3) {
-            render_toggle_row(frame, hits, controls.x, y, controls.width, row);
+            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
             y += 1;
         }
         let includes: Vec<(String, bool, Action)> = MapType::ALL
@@ -414,33 +462,24 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             })
             .collect();
         for row in includes.chunks(2) {
-            render_toggle_row(frame, hits, controls.x, y, controls.width, row);
+            render_regex_toggle_row(frame, hits, controls.x, y, controls.width, row);
             y += 1;
         }
     }
 
-    // Search.
+    // Search sits directly above the list it filters.
     let search = chunks[3];
-    let search_style = if state.poe1_maps_search_focused {
-        Style::default()
-            .fg(crate::theme::ACCENT)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(crate::theme::MUTED)
-    };
-    let search_text = if state.poe1_maps_search.is_empty() {
-        "Search map mods… (/)".to_owned()
-    } else {
-        format!("Search: {}", state.poe1_maps_search)
-    };
-    frame.render_widget(
-        Paragraph::new(search_text).style(search_style),
-        Rect::new(search.x, search.y, search.width, 1),
+    render_regex_search(
+        frame,
+        hits,
+        search,
+        &state.poe1_maps_search,
+        state.poe1_maps_search_focused,
+        Action::Poe1FocusMapsSearch,
     );
-    hits.push(search, Action::Poe1FocusMapsSearch);
 
-    // Two mod columns.
-    let list = regex_panel(frame, chunks[4], "Map modifiers");
+    // Two mod columns under one section heading.
+    let list = regex_section(frame, chunks[4], "Map modifiers");
     let gap = 2;
     let col_width = list.width.saturating_sub(gap) / 2;
     let bad_area = Rect::new(list.x, list.y, col_width, list.height);
@@ -471,7 +510,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         frame,
         chunks[5],
         &format!(
-            "{} bad · {} good selected · {} mods · wheel scrolls each column",
+            "{} bad · {} good selected · {} mods",
             state.poe1_map_builder.bad_ids.len(),
             state.poe1_map_builder.good_ids.len(),
             catalog.tokens.len()

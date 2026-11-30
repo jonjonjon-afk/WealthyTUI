@@ -80,13 +80,12 @@ pub(super) fn render_tablets(
     };
 
     let wide = inner.width >= 80;
-    let controls_height = if wide { 5 } else { 6 };
-    let search_height = if wide { 2 } else { 3 };
+    // Heading plus three filter rows wide, four when the type chips wrap.
+    let controls_height = if wide { 4 } else { 5 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
         Constraint::Length(controls_height),
-        Constraint::Length(search_height),
         Constraint::Min(4),
         Constraint::Length(1),
     ])
@@ -102,11 +101,12 @@ pub(super) fn render_tablets(
         Action::TabletClear,
     );
 
-    // Controls: rarity, tablet type, uses, match mode and clear.
-    let controls = regex_panel(frame, chunks[2], "Tablet filters");
+    // Controls: rarity, tablet type, uses and match mode.
+    let controls = regex_section(frame, chunks[2], "Tablet filters");
     let mut y = controls.y;
     let x = controls.x;
     let width = controls.width;
+    let controls_x = x + 8;
     frame.render_widget(
         Paragraph::new("Rarity").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(x, y, 6, 1),
@@ -128,12 +128,12 @@ pub(super) fn render_tablets(
             Action::TabletToggleRarity(TabletRarity::Normal),
         ),
     ];
-    render_toggle_row(
+    render_regex_toggle_row(
         frame,
         hits,
-        x + 7,
+        controls_x,
         y,
-        width.saturating_sub(7),
+        width.saturating_sub(8),
         &rarity_items,
     );
     y += 1;
@@ -185,19 +185,26 @@ pub(super) fn render_tablets(
         ),
     ];
     if wide {
-        render_toggle_row(frame, hits, x + 5, y, width.saturating_sub(5), &type_items);
-        y += 1;
-    } else {
-        render_toggle_row(
+        render_regex_toggle_row(
             frame,
             hits,
-            x + 5,
+            controls_x,
             y,
-            width.saturating_sub(5),
-            &type_items[..4],
+            width.saturating_sub(8),
+            &type_items,
         );
         y += 1;
-        render_toggle_row(frame, hits, x, y, width, &type_items[4..]);
+    } else {
+        render_regex_toggle_row(
+            frame,
+            hits,
+            controls_x,
+            y,
+            width.saturating_sub(8),
+            &type_items[..5],
+        );
+        y += 1;
+        render_regex_toggle_row(frame, hits, x, y, width, &type_items[5..]);
         y += 1;
     }
 
@@ -205,7 +212,7 @@ pub(super) fn render_tablets(
         Paragraph::new("Uses").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(x, y, 4, 1),
     );
-    let minus = crate::theme::button(frame, controls, x + 5, y, "[-]");
+    let minus = crate::theme::button(frame, controls, controls_x, y, "[-]");
     hits.push(minus, Action::TabletUsesStep(-1));
     let uses_text = state
         .tablet_builder
@@ -218,9 +225,9 @@ pub(super) fn render_tablets(
                 .fg(crate::theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
         ),
-        Rect::new(x + 9, y, 4, 1),
+        Rect::new(controls_x + 4, y, 4, 1),
     );
-    let plus = crate::theme::button(frame, controls, x + 13, y, "[+]");
+    let plus = crate::theme::button(frame, controls, controls_x + 8, y, "[+]");
     hits.push(plus, Action::TabletUsesStep(1));
 
     let match_items = vec![
@@ -242,44 +249,21 @@ pub(super) fn render_tablets(
     ];
     frame.render_widget(
         Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x + 18, y, 5, 1),
+        Rect::new(x + 21, y, 5, 1),
     );
-    render_toggle_row(
+    render_regex_toggle_row(
         frame,
         hits,
-        x + 24,
+        x + 27,
         y,
-        width.saturating_sub(24),
+        width.saturating_sub(27),
         &match_items,
     );
 
-    // Search and tag chips.
-    let search_row = chunks[3];
-    let search_text = format!(
-        "[Search: {} ]",
-        if state.tablet_search.is_empty() {
-            "…".to_owned()
-        } else {
-            state.tablet_search.clone()
-        }
-    );
-    let search_text = truncate_display(&search_text, search_row.width as usize);
-    let search_rect = Rect::new(
-        search_row.x,
-        search_row.y,
-        display_width(&search_text) as u16,
-        1,
-    );
-    let search_style = if state.tablet_search_focused {
-        Style::default()
-            .fg(crate::theme::ACCENT)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        crate::theme::button_style(false)
-    };
-    frame.render_widget(Paragraph::new(search_text).style(search_style), search_rect);
-    hits.push(search_rect, Action::TabletFocusSearch);
-
+    // The list section: heading, tag chips, search and a compact column header.
+    let list = chunks[3];
+    let list_area = regex_section(frame, list, "Modifiers");
+    let mut list_y = list_area.y;
     let mut tag_items = vec![(
         "All".to_owned(),
         state.tablet_tag.is_none(),
@@ -292,37 +276,62 @@ pub(super) fn render_tablets(
             Action::TabletSetTag(Some(tag.to_owned())),
         ));
     }
-    let tag_y = search_row.y + 1;
     if wide {
-        render_toggle_row(
+        render_regex_toggle_row(
             frame,
             hits,
-            search_row.x,
-            tag_y,
-            search_row.width,
+            list_area.x,
+            list_y,
+            list_area.width,
             &tag_items,
         );
+        list_y += 1;
     } else {
-        render_toggle_row(
+        render_regex_toggle_row(
             frame,
             hits,
-            search_row.x,
-            tag_y,
-            search_row.width,
+            list_area.x,
+            list_y,
+            list_area.width,
             &tag_items[..5],
         );
-        render_toggle_row(
+        list_y += 1;
+        render_regex_toggle_row(
             frame,
             hits,
-            search_row.x,
-            tag_y + 1,
-            search_row.width,
+            list_area.x,
+            list_y,
+            list_area.width,
             &tag_items[5..],
         );
+        list_y += 1;
     }
+    render_regex_search(
+        frame,
+        hits,
+        Rect::new(list_area.x, list_y, list_area.width, 1),
+        &state.tablet_search,
+        state.tablet_search_focused,
+        Action::TabletFocusSearch,
+    );
+    list_y += 1;
+
+    let tag_width = if wide { 10 } else { 6 };
+    let header = format!("    {:<width$} Modifier", "Tag", width = tag_width as usize);
+    frame.render_widget(
+        Paragraph::new(truncate_display(&header, list_area.width as usize))
+            .style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(list_area.x, list_y, list_area.width, 1),
+    );
+    list_y += 1;
 
     // The modifier list.
-    let body = regex_panel(frame, chunks[4], "Modifiers");
+    let body = Rect::new(
+        list_area.x,
+        list_y,
+        list_area.width,
+        (list_area.y + list_area.height).saturating_sub(list_y),
+    );
     let rows = catalog.visible_for(
         &state.tablet_search,
         state.tablet_tag.as_deref(),
@@ -353,7 +362,6 @@ pub(super) fn render_tablets(
             };
             let checkbox = if selected { "[x]" } else { "[ ]" };
             frame.render_widget(Paragraph::new(checkbox).style(style), row_rect);
-            let tag_width = if wide { 10 } else { 6 };
             let raw_tag = token.tags.first().map(String::as_str).unwrap_or("");
             let tag = tag_label(raw_tag);
             frame.render_widget(
@@ -415,7 +423,7 @@ pub(super) fn render_tablets(
         }
     }
 
-    let footer = chunks[5];
+    let footer = chunks[4];
     let mod_word = if rows.len() == 1 { "mod" } else { "mods" };
     let footer_text = format!(
         "{} {} · {} selected",

@@ -20,60 +20,60 @@ expression: screen
 │14d   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
 │      Jan 08                                        Jan 15││                                                                    │
 └─────╭ Map mods · 3.30.0.4.3 ─────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
-▸All  │  Vendor   Gems  [Map mods] [Saved]                                                                       [Refresh] │      
+▸All  │   Vendor   Gems ▸ Map mods [Saved]                                                                       [Refresh] │      
  Delir│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────────────────┐ │      
-[Tabs]│ │79/250                                                                                                    [Copy]│ │PoE2  
-[ / Se│ │"!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                          [Clear]│ │ Sync]
+[Tabs]│ │79/250                                                                                            [Copy] [Clear]│ │PoE2  
+[ / Se│ │"!urie" "ied p" "as d.*([89].|\d..)%" "ty \(Quantity\):.*([5-9].|\d..)%" "y: m"                                 │ │ Sync]
 ┌ Item│ │                                                                                                                │ │─────┐
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
-│[x]  │ ┌ Map filters ───────────────────────────────────────────────────────────────────────────────────────────────────┐ │   8d│
-│[x]  │ │Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ ]                                                              │ │ 1.6d│
-│[x]  │ │Currency [ ]  Threads [ ]  Divination [ ]                                                                       │ │ 394c│
-│[x]  │ │ Optimize quantity   Optimize pack size   Any yield                                                             │ │ 394c│
-│[x]  │ │Quality [50]  Pack size [ ]  Rarity [ ]                                                                         │ │ 306c│
-│[x]  │ │Currency [ ]  Divination [ ]  Threads [ ]                                                                       │ │ 267c│
-│[x]  │ │ Optimize quality  [Any quality]                                                                                │ │ 212c│
-│[x]  │ │ Normal  [Magic]  Rare  [Rarity include]  Corrupted  [Corrupted include]  Unidentified   Unidentified include   │ │ 137c│
-│[x]  │ │ Filter map types  [Nightmare mods]                                                                             │ │ 103c│
-│[x]  │ │[Shaper] [Elder] [Conqueror] [Originator] [Blighted] [Blight-ravaged]                                           │ │ 100c│
-│[x]  │ └ Shaper inc ─ Elder inc ─ Conqueror inc ─ Originator inc ─ Blighted inc ─ Blight-ravaged inc ───────────────────┘ │ 100c│
-│[x]  │ Search map mods… (/)                                                                                               │  84c│
-│[x]  │ ┌ Map modifiers ─────────────────────────────────────────────────────────────────────────────────────────────────┐ │  77c│
-│[x]  │ │I don't want these · 5                                   I want these · 5                                       │ │  68c│
-│[x]  │ │[ ]Map Boss is accompanied by a Synthesis Boss           [x]Area contains a buried Sentinel                     │ │  68c│
-│     │ │[ ]Monsters in a pack                                    [ ]Area contains many Rogue Exiles                     │ │     │
-│     │ │[ ]Monsters deal extra damage                            [ ]Monsters deal extra damage                          │ │     │
-│     │ │[x]Area contains many Rogue Exiles                       [ ]Monsters in a pack                                  │ │     │
-│     │ │[ ]Area contains a buried Sentinel                       [ ]Map Boss is accompanied by a Synthesis Boss         │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │     │
-│     │ 1 bad · 1 good selected · 5 mods · wheel scrolls each column                                               [Close] │     │
+│[x]  │ Map filters ────────────────────────────────────────────────────────────────────────────────────────────────────── │   8d│
+│[x]  │ Quantity [80]  Pack size [ ]  Maps [ ]  Rarity [ ]                                                                 │ 1.6d│
+│[x]  │ Currency [ ]  Threads [ ]  Divination [ ]                                                                          │ 394c│
+│[x]  │ Optimize quantity  Optimize pack size  Any yield                                                                   │ 394c│
+│[x]  │ Quality [50]  Pack size [ ]  Rarity [ ]                                                                            │ 306c│
+│[x]  │ Currency [ ]  Divination [ ]  Threads [ ]                                                                          │ 267c│
+│[x]  │ Optimize quality  ▸Any quality                                                                                     │ 212c│
+│[x]  │ Normal  ▸Magic  Rare  ▸Rarity include  Corrupted                                                                   │ 137c│
+│[x]  │ ▸Corrupted include  Unidentified  Unidentified include                                                             │ 103c│
+│[x]  │ Filter map types  ▸Nightmare mods                                                                                  │ 100c│
+│[x]  │ ▸Shaper  ▸Elder  ▸Conqueror  ▸Originator  ▸Blighted  ▸Blight-ravaged                                               │ 100c│
+│[x]  │ Shaper inc  Elder inc  Conqueror inc  Originator inc  Blighted inc  Blight-ravaged inc                             │  84c│
+│[x]  │ [Search: … ]                                                                                                       │  77c│
+│[x]  │ Map modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────── │  68c│
+│[x]  │ I don't want these · 5                                    I want these · 5                                         │  68c│
+│     │ [ ]Map Boss is accompanied by a Synthesis Boss            [x]Area contains a buried Sentinel                       │     │
+│     │ [ ]Monsters in a pack                                     [ ]Area contains many Rogue Exiles                       │     │
+│     │ [ ]Monsters deal extra damage                             [ ]Monsters deal extra damage                            │     │
+│     │ [x]Area contains many Rogue Exiles                        [ ]Monsters in a pack                                    │     │
+│     │ [ ]Area contains a buried Sentinel                        [ ]Map Boss is accompanied by a Synthesis Boss           │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │ 1 bad · 1 good selected · 5 mods                                                                           [Close] │     │
 │     ╰ Click a mod for the bad or good column · / search · wheel scrolls ─────────────────────────────────────────────────╯     │
 │                                                                                                                                │
 │                                                                                                                                │

@@ -33,59 +33,59 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
 [ ╭ Vendor ───────────────────────────────────────╮  
-[R│  Tablets   Waystones  [Vendor] [Saved]        │c]
+[R│   Tablets   Waystones ▸ Vendor [Saved]        │c]
 ┌ │ ┌ Regex ────────────────────────────────────┐ │─┐
-│[│ │111/250                              [Copy]│ │ │
-│─│ │"y: \+" "y: r" "m level:            [Clear]│ │─│
-│[│ │(1\d|20)\b" "(re|ld) res" "(30|25)%        │ │d│
-│[│ │i.+mov" "ph.*da" "o sp" "s:                │ │d│
+│[│ │111/250                      [Copy] [Clear]│ │ │
+│─│ │"y: \+" "y: r" "m level: (1\d|20)\b"       │ │─│
+│[│ │"(re|ld) res" "(30|25)% i.+mov" "ph.*da" "o│ │d│
+│[│ │sp" "s: (am|ri)" "y: \+|s: ri"             │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
-│[│ ┌ Vendor groups ────────────────────────────┐ │d│
-│[│ │Group [1]  2  [+ Add] [- Rm]               │ │d│
-│[│ │Within  OR  [AND]                          │ │d│
-│[│ │iLvl min [10] iLvl max [20]                │ │d│
-│[│ │cLvl min [  ] cLvl max [  ]                │ │d│
-│[│ │[Search: … ]                               │ │d│
-│[│ └───────────────────────────────────────────┘ │d│
-│[│ ┌ Conditions ───────────────────────────────┐ │d│
-│[│ │─ Item property ─                          │ │d│
-│[│ │[x] Quality                                │ │d│
-│[│ │[ ] Sockets                                │ │d│
-│[│ │[ ] Attack speed                           │ │d│
-│[│ │[ ] Cast speed                             │ │d│
-│[│ │─ Movement speed ─                         │ │d│
-│[│ │[x] Movement speed 30%                     │ │d│
-│[│ │[x] Movement speed 25%                     │ │c│
-│[│ │[ ] Movement speed 20%                     │ │c│
-│[│ │[ ] Movement speed 15%                     │ │c│
-│[│ │[ ] Movement speed 10%                     │ │c│
-│[│ │─ Resistances ─                            │ │c│
-│[│ │[x] Fire resistance                        │ │c│
-│[│ │[x] Cold resistance                        │ │c│
-│[│ │[ ] Lightning resistance                   │ │c│
-│[│ │[ ] Chaos resistance                       │ │c│
-│[│ │─ Item modifiers ─                         │ │c│
-│ │ │[x] Physical damage                        │ │ │
-│ │ │[ ] Spell damage                           │ │ │
-│ │ │[ ] Elemental damage                       │ │ │
-│ │ │[ ] Cold damage                            │ │ │
-│ │ │[ ] Fire damage                            │ │ │
-│ │ │[ ] Lightning damage                       │ │ │
-│ │ │[ ] Chaos damage                           │ │ │
-│ │ │[x] +# Spirit                              │ │ │
-│ │ │[ ] Increased rarity                       │ │ │
-│ │ │[ ] Maximum life                           │ │ │
-│ │ │[ ] Maximum mana                           │ │ │
-│ │ │─ Skill levels ─                           │ │ │
-│ │ │[ ] +# skill levels                        │ │ │
-│ │ │[ ] +# minion skills                       │ │ │
-│ │ │[ ] +# melee skills                        │ │ │
-│ │ │[ ] +# spell skills                        │ │ │
-│ │ │[ ] +# fire spell skills                   │ │ │
-│ │ │[ ] +# cold spell skills                   │ │ │
-│ │ │[ ] +# lightning spell skills              │ │ │
-│ │ │[ ] +# chaos spell skills                  │ │ │
-│ │ └───────────────────────────────────────────┘ │ │
+│[│ Vendor groups ─────────────────────────────── │d│
+│[│ Group   ▸1 2 [+ Add] [- Rm]                   │d│
+│[│ Within  OR  ▸AND                              │d│
+│[│         iLvl min [10] iLvl max [20]           │d│
+│[│         cLvl min [  ] cLvl max [  ]           │d│
+│[│ Conditions ────────────────────────────────── │d│
+│[│ [Search: … ]                                  │d│
+│[│ Item property ─────────────────────────────── │d│
+│[│ [x] Quality                                   │d│
+│[│ [ ] Sockets                                   │d│
+│[│ [ ] Attack speed                              │d│
+│[│ [ ] Cast speed                                │d│
+│[│ Movement speed ────────────────────────────── │d│
+│[│ [x] Movement speed 30%                        │d│
+│[│ [x] Movement speed 25%                        │d│
+│[│ [ ] Movement speed 20%                        │c│
+│[│ [ ] Movement speed 15%                        │c│
+│[│ [ ] Movement speed 10%                        │c│
+│[│ Resistances ───────────────────────────────── │c│
+│[│ [x] Fire resistance                           │c│
+│[│ [x] Cold resistance                           │c│
+│[│ [ ] Lightning resistance                      │c│
+│[│ [ ] Chaos resistance                          │c│
+│[│ Item modifiers ────────────────────────────── │c│
+│[│ [x] Physical damage                           │c│
+│ │ [ ] Spell damage                              │ │
+│ │ [ ] Elemental damage                          │ │
+│ │ [ ] Cold damage                               │ │
+│ │ [ ] Fire damage                               │ │
+│ │ [ ] Lightning damage                          │ │
+│ │ [ ] Chaos damage                              │ │
+│ │ [x] +# Spirit                                 │ │
+│ │ [ ] Increased rarity                          │ │
+│ │ [ ] Maximum life                              │ │
+│ │ [ ] Maximum mana                              │ │
+│ │ Skill levels ──────────────────────────────── │ │
+│ │ [ ] +# skill levels                           │ │
+│ │ [ ] +# minion skills                          │ │
+│ │ [ ] +# melee skills                           │ │
+│ │ [ ] +# spell skills                           │ │
+│ │ [ ] +# fire spell skills                      │ │
+│ │ [ ] +# cold spell skills                      │ │
+│ │ [ ] +# lightning spell skills                 │ │
+│ │ [ ] +# chaos spell skills                     │ │
+│ │ [ ] +# physical spell skills                  │ │
+│ │ [ ] +# projectile skills                      │ │
 │ │ Group 1/2 · 14 conditions             [Close] │ │
 │ ╰ Click the regex to copy · / search ───────────╯ │
 │                                                   │

@@ -5,59 +5,59 @@ expression: screen
 ┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
 │[Total]  Hourly                             ││[Divines]  Percentage                               │
 │ ╭ Tablets · 0.5.5.10 ──────────────────────────────────────────────────────────────────────────╮ │
-│5│ [Tablets]  Waystones   Vendor  [Saved*]                                            [Refresh] │ │
+│5│ ▸ Tablets   Waystones   Vendor [Saved*]                                            [Refresh] │ │
 │S│ ┌ Regex ───────────────────────────────────────────────────────────────────────────────────┐ │ │
-│5│ │52/250                                                                              [Copy]│ │ │
-│ │ │"y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                               [Clear]│ │ │
+│5│ │52/250                                                                      [Copy] [Clear]│ │ │
+│ │ │"y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                      │ │ │
 │ │ │                                                                                          │ │ │
 │ │ │                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
-│ │ ┌ Tablet filters ──────────────────────────────────────────────────────────────────────────┐ │ │
-│5│ │Rarity [Rare]  Magic   Normal                                                             │ │ │
-│ │ │Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                     │ │ │
-└─│ │Uses [-]  10 [+]  Match [Any]  All   R10                                                  │ │─┘
-▸A│ └──────────────────────────────────────────────────────────────────────────────────────────┘ │  
- U│ [Search: … ]                                                                                 │  
-[T│ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                            │] 
-[ │ ┌ Modifiers ───────────────────────────────────────────────────────────────────────────────┐ │c]
-┌ │ │[ ] General    Map has #% increased Monster Effectiveness                                 │ │─┐
-│[│ │[x] General    Map has #% increased Monster Rarity                                 [ 15 ] │ │ │
-│─│ │[ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                 │ │─│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │      ╭ Saved regexes · PoE 2 ─────────────────────────────────────────────────────╮      │ │d│
-│[│ │      │ ▸ Juiced maps                                                 [Copy] [Del] │      │ │d│
-│[│ │      │   Cheap vendor roll                                           [Copy] [Del] │      │ │d│
-│[│ │      │                                                                            │      │ │d│
-│[│ │      │                                                                            │      │ │d│
-│[│ │      │                                                                            │      │ │d│
-│[│ │      │ [Save current]                                                     [Close] │      │ │d│
-│[│ │      ╰ Enter copies · Delete removes · Esc closes ────────────────────────────────╯      │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │d│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│[│ │                                                                                          │ │c│
-│ │ │                                                                                          │ │ │
-│ │ │                                                                                          │ │ │
-│ │ │                                                                                          │ │ │
-│ │ │                                                                                          │ │ │
-│ │ │                                                                                          │ │ │
-│ │ │                                                                                          │ │ │
-│ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
+│ │ Tablet filters ───────────────────────────────────────────────────────────────────────────── │ │
+│5│ Rarity  ▸Rare  Magic  Normal                                                                 │ │
+│ │ Type    Irr  ▸Ritual  Delir  Breach  Abyss  Temple  Overseer  Exp                            │ │
+└─│ Uses    [-]  10 [+]  Match ▸Any  All  R10                                                    │─┘
+▸A│ Modifiers ────────────────────────────────────────────────────────────────────────────────── │  
+ U│ ▸All  Gen  Exp  Ritual  Abyss  Delir  Boss  Incur  Breach                                    │  
+[T│ [Search: … ]                                                                                 │] 
+[ │     Tag        Modifier                                                                      │c]
+┌ │ [ ] General    Map has #% increased Monster Effectiveness                                    │─┐
+│[│ [x] General    Map has #% increased Monster Rarity                                   [ 15 ]  │ │
+│─│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                    │─│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│        ╭ Saved regexes · PoE 2 ─────────────────────────────────────────────────────╮        │d│
+│[│        │ ▸ Juiced maps                                                 [Copy] [Del] │        │d│
+│[│        │   Cheap vendor roll                                           [Copy] [Del] │        │d│
+│[│        │                                                                            │        │d│
+│[│        │                                                                            │        │d│
+│[│        │                                                                            │        │d│
+│[│        │ [Save current]                                                     [Close] │        │d│
+│[│        ╰ Enter copies · Delete removes · Esc closes ────────────────────────────────╯        │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │d│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│[│                                                                                              │c│
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
 │ │ 3 mods · 1 selected                                                                  [Close] │ │
 │ ╰ Click the regex to copy · / search · Refresh updates data ───────────────────────────────────╯ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘

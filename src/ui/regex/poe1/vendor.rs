@@ -35,7 +35,7 @@ pub(in crate::ui::regex) fn render_poe1_vendor(
         Action::Poe1Clear,
     );
 
-    let body = regex_panel(frame, chunks[2], "Vendor conditions");
+    let body = regex_section(frame, chunks[2], "Vendor conditions");
     hits.push(body, Action::Poe1VendorScrollTarget);
     let columns = if inner.width >= 80 {
         3
@@ -128,6 +128,6 @@ pub(in crate::ui::regex) fn render_poe1_vendor(
         state,
         frame,
         chunks[4],
-        &format!("{selected} conditions selected · wheel scrolls the columns"),
+        &format!("{selected} conditions selected"),
     );
 }

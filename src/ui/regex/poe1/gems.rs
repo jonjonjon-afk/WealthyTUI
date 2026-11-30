@@ -48,13 +48,10 @@ pub(in crate::ui::regex) fn render_poe1_gems(
         );
         return;
     };
-    let wide = inner.width >= 80;
-    let controls_height = if wide { 5 } else { 6 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
-        Constraint::Length(controls_height),
-        Constraint::Length(1),
+        Constraint::Length(4),
         Constraint::Min(4),
         Constraint::Length(1),
     ])
@@ -70,10 +67,12 @@ pub(in crate::ui::regex) fn render_poe1_gems(
         Action::Poe1Clear,
     );
 
-    let controls = regex_panel(frame, chunks[2], "Gem filters");
+    let controls = regex_section(frame, chunks[2], "Gem filters");
     let mut y = controls.y;
     let builder = &state.poe1_gems_builder;
-    render_toggle_row(
+    // Aligns the min/max fields two columns after the widest marker (▸Quality).
+    let controls_x = controls.x + 10;
+    render_regex_toggle_row(
         frame,
         hits,
         controls.x,
@@ -85,7 +84,7 @@ pub(in crate::ui::regex) fn render_poe1_gems(
             Action::Poe1ToggleGemsLevel,
         )],
     );
-    let mut x = controls.x + 8;
+    let mut x = controls_x;
     let used = render_number_field(
         state,
         hits,
@@ -106,7 +105,7 @@ pub(in crate::ui::regex) fn render_poe1_gems(
         Poe1NumberField::GemLevelMax,
     );
     y += 1;
-    render_toggle_row(
+    render_regex_toggle_row(
         frame,
         hits,
         controls.x,
@@ -118,7 +117,7 @@ pub(in crate::ui::regex) fn render_poe1_gems(
             Action::Poe1ToggleGemsQuality,
         )],
     );
-    x = controls.x + 10;
+    x = controls_x;
     let used = render_number_field(
         state,
         hits,
@@ -139,7 +138,7 @@ pub(in crate::ui::regex) fn render_poe1_gems(
         Poe1NumberField::GemQualityMax,
     );
     y += 1;
-    render_toggle_row(
+    render_regex_toggle_row(
         frame,
         hits,
         controls.x,
@@ -158,8 +157,13 @@ pub(in crate::ui::regex) fn render_poe1_gems(
             ),
         ],
     );
-    x = controls.x + 22;
-    render_toggle_row(
+    x = controls.x + 20;
+    frame.render_widget(
+        Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(x, y, 5, 1),
+    );
+    x += 6;
+    render_regex_toggle_row(
         frame,
         hits,
         x,
@@ -178,37 +182,23 @@ pub(in crate::ui::regex) fn render_poe1_gems(
             ),
         ],
     );
-    if !wide {
-        y += 1;
-        frame.render_widget(
-            Paragraph::new("Use / to search; Esc leaves the field.")
-                .style(Style::default().fg(crate::theme::MUTED)),
-            Rect::new(controls.x, y, controls.width, 1),
-        );
-    }
 
-    // Search.
-    let search = chunks[3];
-    let search_style = if state.poe1_gems_search_focused {
-        Style::default()
-            .fg(crate::theme::ACCENT)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(crate::theme::MUTED)
-    };
-    let search_text = if state.poe1_gems_search.is_empty() {
-        "Search gems… (/)".to_owned()
-    } else {
-        format!("Search: {}", state.poe1_gems_search)
-    };
-    frame.render_widget(
-        Paragraph::new(search_text).style(search_style),
-        Rect::new(search.x, search.y, search.width, 1),
+    // List: heading, search, then the gem rows.
+    let list_area = regex_section(frame, chunks[3], "Gems");
+    render_regex_search(
+        frame,
+        hits,
+        Rect::new(list_area.x, list_area.y, list_area.width, 1),
+        &state.poe1_gems_search,
+        state.poe1_gems_search_focused,
+        Action::Poe1FocusGemsSearch,
     );
-    hits.push(search, Action::Poe1FocusGemsSearch);
-
-    // List.
-    let list = regex_panel(frame, chunks[4], "Gems");
+    let list = Rect::new(
+        list_area.x,
+        list_area.y + 1,
+        list_area.width,
+        list_area.height.saturating_sub(1),
+    );
     hits.push(list, Action::Poe1GemsScrollTarget);
     let visible = state.visible_poe1_gems();
     let selected = state.poe1_gems_builder.selected.len();
@@ -289,11 +279,7 @@ pub(in crate::ui::regex) fn render_poe1_gems(
     render_regex_footer(
         state,
         frame,
-        chunks[5],
-        &format!(
-            "{} visible · {} selected · wheel scrolls the list",
-            visible.len(),
-            selected
-        ),
+        chunks[4],
+        &format!("{} visible · {} selected", visible.len(), selected),
     );
 }

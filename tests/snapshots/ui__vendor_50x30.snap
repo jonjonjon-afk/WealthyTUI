@@ -1,0 +1,34 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────────┐
+│╭ Vendor ──────────────────────────────────────╮│
+││   Tablets   Waystones ▸ Vendor [Saved]       ││
+││ ┌ Regex ───────────────────────────────────┐ ││
+││ │111/250                     [Copy] [Clear]│ ││
+││ │"y: \+" "y: r" "m level: (1\d|20)\b"      │ ││
+││ │"(re|ld) res" "(30|25)% i.+mov" "ph.*da"  │ ││
+││ │"o sp" "s: (am|ri)" "y: \+|s: ri"         │ ││
+││ └──────────────────────────────────────────┘ ││
+││ Vendor groups ────────────────────────────── ││
+││ Group   ▸1 2 [+ Add] [- Rm]                  ││
+└│ Within  OR  ▸AND                             │┘
+┌│         iLvl min [10] iLvl max [20]          │┐
+││         cLvl min [  ] cLvl max [  ]          ││
+││ Conditions ───────────────────────────────── ││
+││ [Search: … ]                                 ││
+││ Item property ────────────────────────────── ││
+└│ [x] Quality                                  │┘
+▸│ [ ] Sockets                                  │ 
+ │ [ ] Attack speed                             │ 
+ │ [ ] Cast speed                               │ 
+ │ Movement speed ───────────────────────────── │ 
+[│ [x] Movement speed 30%                       │ 
+[│ [x] Movement speed 25%                       │ 
+[│ [ ] Movement speed 20%                       │]
+┌│ [ ] Movement speed 15%                       │┐
+││ [ ] Movement speed 10%                       ││
+││ Group 1/2 · 14 conditions            [Close] ││
+└╰ Click the regex to copy · / search ──────────╯┘
+WealthyTUI · source=mock · game=poe2 · league=For…

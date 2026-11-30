@@ -37,17 +37,22 @@ pub(super) fn render_regex_tabs(
 ) {
     let mut x = area.x;
     for mode in RegexMode::for_game(state.game).iter().copied() {
-        let label = toggle_text(mode.label(), state.regex_mode == mode);
+        let selected = state.regex_mode == mode;
+        let label = if selected {
+            format!("▸ {}", mode.label())
+        } else {
+            format!("  {}", mode.label())
+        };
         let width = display_width(&label) as u16;
         if x + width > area.x + area.width {
             break;
         }
-        let style = if state.regex_mode == mode {
+        let style = if selected {
             Style::default()
-                .fg(Color::LightCyan)
+                .fg(crate::theme::ACCENT)
                 .add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(Color::Gray)
+            Style::default().fg(crate::theme::MUTED)
         };
         frame.render_widget(
             Paragraph::new(label).style(style),
@@ -323,8 +328,8 @@ pub(super) fn regex_popup_shell(
     Some(inner)
 }
 
-/// The output row shared by the PoE 1 pages.
-/// A bordered section inside the regex popup, matching the main window's panel language.
+/// The one bordered primitive inside the regex popup. It is reserved for the generated regex output;
+/// filter groups and lists use [`regex_section`] so the popup does not become a wall of boxes.
 pub(super) fn regex_panel(frame: &mut Frame<'_>, area: Rect, title: &str) -> Rect {
     let block = Block::bordered()
         .title(format!(" {title} "))
@@ -337,6 +342,120 @@ pub(super) fn regex_panel(frame: &mut Frame<'_>, area: Rect, title: &str) -> Rec
     let inner = block.inner(area);
     frame.render_widget(block, area);
     inner
+}
+
+/// Draw `text` followed by a rule that fills the rest of `area`, e.g. `Filters ─────────`.
+pub(super) fn regex_heading_line(frame: &mut Frame<'_>, area: Rect, text: &str, style: Style) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+    let label = truncate_display(&format!("{text} "), area.width as usize);
+    let width = display_width(&label) as u16;
+    frame.render_widget(
+        Paragraph::new(Span::styled(label, style)),
+        Rect::new(area.x, area.y, width, 1),
+    );
+    let rule_width = area.width.saturating_sub(width);
+    if rule_width > 0 {
+        frame.render_widget(
+            Paragraph::new("─".repeat(rule_width as usize))
+                .style(Style::default().fg(Color::DarkGray)),
+            Rect::new(area.x + width, area.y, rule_width, 1),
+        );
+    }
+}
+
+/// A muted section heading with a single rule, replacing a full nested border.
+/// Returns the content area below the heading.
+pub(super) fn regex_section(frame: &mut Frame<'_>, area: Rect, title: &str) -> Rect {
+    if area.height == 0 {
+        return Rect::new(area.x, area.y, area.width, 0);
+    }
+    regex_heading_line(
+        frame,
+        Rect::new(area.x, area.y, area.width, 1),
+        title,
+        Style::default()
+            .fg(crate::theme::MUTED)
+            .add_modifier(Modifier::BOLD),
+    );
+    Rect::new(
+        area.x,
+        area.y + 1,
+        area.width,
+        area.height.saturating_sub(1),
+    )
+}
+
+/// A compact regex toggle: a `▸` marker plus the accent for the selected state, plain muted text
+/// otherwise. The marker keeps the state visible without accent colour.
+pub(super) fn regex_toggle_text(label: &str, selected: bool) -> String {
+    if selected {
+        format!("▸{label}")
+    } else {
+        label.to_owned()
+    }
+}
+
+/// The regex popup's toggle row. Same actions and hit regions as `render_toggle_row`, with the
+/// calmer chip vocabulary used across the regex pages.
+pub(super) fn render_regex_toggle_row(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    x: u16,
+    y: u16,
+    max_width: u16,
+    items: &[(String, bool, Action)],
+) -> u16 {
+    let mut cursor = x;
+    for (label, selected, action) in items {
+        let text = regex_toggle_text(label, *selected);
+        let width = display_width(&text) as u16;
+        if width == 0 || cursor.saturating_add(width) > x.saturating_add(max_width) {
+            break;
+        }
+        let style = if *selected {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(crate::theme::MUTED)
+        };
+        frame.render_widget(
+            Paragraph::new(Span::styled(text, style)),
+            Rect::new(cursor, y, width, 1),
+        );
+        hits.push(Rect::new(cursor, y, width, 1), action.clone());
+        cursor = cursor.saturating_add(width + 2);
+    }
+    cursor.saturating_sub(x)
+}
+
+/// A consistent search line for the list it sits above.
+pub(super) fn render_regex_search(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    area: Rect,
+    text: &str,
+    focused: bool,
+    action: Action,
+) -> Rect {
+    let shown = truncate_display(
+        &format!("[Search: {} ]", if text.is_empty() { "…" } else { text }),
+        area.width as usize,
+    );
+    let width = display_width(&shown) as u16;
+    let rect = Rect::new(area.x, area.y, width, 1);
+    let style = if focused {
+        Style::default()
+            .fg(crate::theme::ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(crate::theme::MUTED)
+    };
+    frame.render_widget(Paragraph::new(shown).style(style), rect);
+    hits.push(rect, action);
+    rect
 }
 
 pub(super) fn render_regex_output(
@@ -357,27 +476,27 @@ pub(super) fn render_regex_output(
             .fg(crate::theme::DANGER)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
+        Style::default().fg(crate::theme::MUTED)
     };
     frame.render_widget(
         Paragraph::new(format!("{length}/{MAX_REGEX_LEN}")).style(length_style),
         Rect::new(inner.x, inner.y, 10, 1),
     );
-    let copy = crate::theme::button(
-        frame,
-        inner,
-        inner.x + inner.width.saturating_sub(6),
-        inner.y,
-        "[Copy]",
-    );
-    hits.push(copy, Action::RegexCopy);
-    // Reserve the right eight columns for the Clear button below Copy.
+
+    // Copy and Clear share the metadata row so the regex text gets the full inner width.
+    let actions_width = 6 + 1 + 7;
+    if inner.width >= actions_width {
+        let actions_x = inner.x + inner.width.saturating_sub(actions_width);
+        let copy = crate::theme::button(frame, inner, actions_x, inner.y, "[Copy]");
+        hits.push(copy, Action::RegexCopy);
+        let clear_rect = crate::theme::button(frame, inner, actions_x + 6 + 1, inner.y, "[Clear]");
+        hits.push(clear_rect, clear);
+    }
+
     let regex_area = Rect::new(
         inner.x,
         inner.y + 1,
-        inner.width.saturating_sub(8),
+        inner.width,
         inner.height.saturating_sub(1),
     );
     let regex_style = if regex.is_empty() {
@@ -387,9 +506,7 @@ pub(super) fn render_regex_output(
             .fg(crate::theme::DANGER)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default()
-            .fg(Color::LightGreen)
-            .add_modifier(Modifier::BOLD)
+        Style::default().fg(Color::LightGreen)
     };
     frame.render_widget(
         Paragraph::new(if regex.is_empty() { empty_hint } else { regex })
@@ -398,16 +515,6 @@ pub(super) fn render_regex_output(
         regex_area,
     );
     hits.push(regex_area, Action::RegexCopy);
-    if inner.width >= 8 && inner.height >= 2 {
-        let clear_rect = crate::theme::button(
-            frame,
-            inner,
-            inner.x + inner.width.saturating_sub(7),
-            inner.y + 1,
-            "[Clear]",
-        );
-        hits.push(clear_rect, clear);
-    }
 }
 
 /// Draw a clickable `Label [value]` numeric field. Returns the width used.
@@ -468,4 +575,15 @@ pub(super) fn render_fields_row(
         cursor = cursor.saturating_add(used).saturating_add(2);
     }
     cursor
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn regex_toggles_keep_a_non_colour_marker() {
+        assert_eq!(regex_toggle_text("Rare", true), "▸Rare");
+        assert_eq!(regex_toggle_text("Rare", false), "Rare");
+    }
 }

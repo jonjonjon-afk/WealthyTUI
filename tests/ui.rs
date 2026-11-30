@@ -2132,7 +2132,7 @@ fn update_available_button_opens_the_release_page() {
 #[test]
 fn tablet_builder_snapshots() {
     let state = tablets_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Tablets · "),
@@ -2196,7 +2196,7 @@ fn waystones_state() -> AppState {
 #[test]
 fn waystone_builder_snapshots() {
     let state = waystones_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Waystones · "),
@@ -2240,7 +2240,7 @@ fn vendor_state() -> AppState {
 #[test]
 fn vendor_builder_snapshots() {
     let state = vendor_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Vendor"),
@@ -2251,7 +2251,7 @@ fn vendor_builder_snapshots() {
 }
 
 #[test]
-fn every_regex_page_shows_clear_under_copy() {
+fn every_regex_page_shows_copy_and_clear() {
     for state in [
         tablets_state(),
         waystones_state(),
@@ -2260,19 +2260,24 @@ fn every_regex_page_shows_clear_under_copy() {
         poe1_gems_state(),
         poe1_maps_state(),
     ] {
-        let (screen, hits) = render(&state, 110, 100);
-        assert!(screen.contains("[Clear]"), "Clear missing: {screen}");
-        assert!(
-            hits.iter().any(|(_, action)| matches!(
-                action,
-                Action::TabletClear
-                    | Action::WaystoneClear
-                    | Action::VendorClear
-                    | Action::Poe1Clear
-            )),
-            "Clear action missing for {:?}",
-            state.regex_mode
-        );
+        for (width, height) in [(110, 100), (53, 116), (50, 30)] {
+            let (screen, hits) = render(&state, width, height);
+            assert!(
+                screen.contains("[Clear]"),
+                "Clear missing at {width}x{height}: {screen}"
+            );
+            assert!(
+                hits.iter().any(|(_, action)| matches!(
+                    action,
+                    Action::TabletClear
+                        | Action::WaystoneClear
+                        | Action::VendorClear
+                        | Action::Poe1Clear
+                )),
+                "Clear action missing for {:?} at {width}x{height}",
+                state.regex_mode
+            );
+        }
     }
 }
 
@@ -2347,7 +2352,7 @@ fn poe1_vendor_state() -> AppState {
 #[test]
 fn poe1_vendor_builder_snapshots() {
     let state = poe1_vendor_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("3-link colours"),
@@ -2377,7 +2382,7 @@ fn poe1_gems_state() -> AppState {
 #[test]
 fn poe1_gems_builder_snapshots() {
     let state = poe1_gems_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
         let (screen, _) = render(&state, width, height);
         assert!(
             screen.contains("Divine Sentinel Support"),
@@ -2404,14 +2409,23 @@ fn poe1_maps_state() -> AppState {
 #[test]
 fn poe1_map_builder_snapshots() {
     let state = poe1_maps_state();
-    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116)] {
+    for (width, height) in [(110, 100), (100, 60), (130, 90), (53, 116), (50, 30)] {
         let (screen, _) = render(&state, width, height);
-        assert!(
-            screen.contains("I want these"),
-            "poe1 map columns missing at {width}x{height}: {screen}"
-        );
-        if width >= 100 {
-            assert!(screen.contains("buried Sentinel"));
+        if height < 38 {
+            // The map filters need more rows than a minimal terminal has; the page explains
+            // that instead of clipping or overlapping the columns.
+            assert!(
+                screen.contains("needs more vertical"),
+                "poe1 map resize hint missing at {width}x{height}: {screen}"
+            );
+        } else {
+            assert!(
+                screen.contains("I want these"),
+                "poe1 map columns missing at {width}x{height}: {screen}"
+            );
+            if width >= 100 {
+                assert!(screen.contains("buried Sentinel"));
+            }
         }
         insta::assert_snapshot!(format!("poe1_map_{width}x{height}"), screen);
     }

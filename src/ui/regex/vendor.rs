@@ -39,7 +39,8 @@ pub(super) fn render_vendor(
     hits.push(close, Action::RegexClose);
 
     let wide = inner.width >= 80;
-    let controls_height = if wide { 6 } else { 7 };
+    // Heading plus three group rows wide, four when the level fields stack.
+    let controls_height = if wide { 4 } else { 5 };
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
@@ -62,17 +63,18 @@ pub(super) fn render_vendor(
     );
 
     // Group selector and condition.
-    let controls = regex_panel(frame, chunks[2], "Vendor groups");
+    let controls = regex_section(frame, chunks[2], "Vendor groups");
     let x = controls.x;
     let mut y = controls.y;
     let width = controls.width;
+    let controls_x = x + 8;
     frame.render_widget(
         Paragraph::new("Group").style(Style::default().fg(crate::theme::MUTED)),
         Rect::new(x, y, 5, 1),
     );
-    let mut gx = x + 6;
+    let mut gx = controls_x;
     for index in 0..state.vendor_builder.groups.len() {
-        let label = toggle_text(
+        let label = regex_toggle_text(
             &(index + 1).to_string(),
             index == state.vendor_builder.selected,
         );
@@ -119,18 +121,18 @@ pub(super) fn render_vendor(
             Action::VendorSetCondition(VendorCondition::And),
         ),
     ];
-    render_toggle_row(
+    render_regex_toggle_row(
         frame,
         hits,
-        x + 7,
+        controls_x,
         y,
-        width.saturating_sub(7),
+        width.saturating_sub(8),
         &condition_items,
     );
     y += 1;
 
     if wide {
-        let mut fx = x;
+        let mut fx = controls_x;
         for field in [
             VendorNumberField::ItemLevelMin,
             VendorNumberField::ItemLevelMax,
@@ -149,7 +151,7 @@ pub(super) fn render_vendor(
             fx += draw_vendor_level(state, hits, frame, fx, y, field);
         }
     } else {
-        let mut fx = x;
+        let mut fx = controls_x;
         for field in [
             VendorNumberField::ItemLevelMin,
             VendorNumberField::ItemLevelMax,
@@ -157,7 +159,7 @@ pub(super) fn render_vendor(
             fx += draw_vendor_level(state, hits, frame, fx, y, field);
         }
         y += 1;
-        let mut fx = x;
+        let mut fx = controls_x;
         for field in [
             VendorNumberField::CharacterLevelMin,
             VendorNumberField::CharacterLevelMax,
@@ -167,30 +169,22 @@ pub(super) fn render_vendor(
         let _ = fx;
     }
 
-    // Vendor condition search.
-    y += 1;
-    let search_text = format!(
-        "[Search: {} ]",
-        if state.vendor_search.is_empty() {
-            "…".to_owned()
-        } else {
-            state.vendor_search.clone()
-        }
+    // Condition list: heading, search, then the scrollable rows.
+    let list_area = regex_section(frame, chunks[3], "Conditions");
+    render_regex_search(
+        frame,
+        hits,
+        Rect::new(list_area.x, list_area.y, list_area.width, 1),
+        &state.vendor_search,
+        state.vendor_search_focused,
+        Action::VendorFocusSearch,
     );
-    let search_text = truncate_display(&search_text, width as usize);
-    let search_rect = Rect::new(x, y, display_width(&search_text) as u16, 1);
-    let search_style = if state.vendor_search_focused {
-        Style::default()
-            .fg(crate::theme::ACCENT)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        crate::theme::button_style(false)
-    };
-    frame.render_widget(Paragraph::new(search_text).style(search_style), search_rect);
-    hits.push(search_rect, Action::VendorFocusSearch);
-
-    // Condition list.
-    let body = regex_panel(frame, chunks[3], "Conditions");
+    let body = Rect::new(
+        list_area.x,
+        list_area.y + 1,
+        list_area.width,
+        list_area.height.saturating_sub(1),
+    );
     hits.push(body, Action::VendorScrollTarget);
     let columns = vendor_columns(body.width);
     let rows = vendor_rows_at(columns, &state.vendor_search);
@@ -202,14 +196,13 @@ pub(super) fn render_vendor(
         let row_y = body.y + offset as u16;
         match row {
             VendorRow::Section(section) => {
-                let text = format!("─ {} ─", section.label());
-                frame.render_widget(
-                    Paragraph::new(truncate_display(&text, body.width as usize)).style(
-                        Style::default()
-                            .fg(vendor_section_colour(*section))
-                            .add_modifier(Modifier::BOLD),
-                    ),
+                regex_heading_line(
+                    frame,
                     Rect::new(body.x, row_y, body.width, 1),
+                    section.label(),
+                    Style::default()
+                        .fg(vendor_section_colour(*section))
+                        .add_modifier(Modifier::BOLD),
                 );
             }
             VendorRow::Toggles(toggles) => {
@@ -225,10 +218,10 @@ pub(super) fn render_vendor(
                     let selected = toggle.is_set(state.vendor_builder.selected_group());
                     let style = if selected {
                         Style::default()
-                            .fg(Color::LightGreen)
+                            .fg(crate::theme::ACCENT)
                             .add_modifier(Modifier::BOLD)
                     } else {
-                        Style::default().fg(Color::Gray)
+                        Style::default().fg(crate::theme::MUTED)
                     };
                     let marker = if selected { "[x]" } else { "[ ]" };
                     let text = format!("{marker} {}", toggle.label());

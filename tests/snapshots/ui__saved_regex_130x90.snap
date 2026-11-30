@@ -20,59 +20,59 @@ expression: screen
 │51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                                    │
 │      Jan 08                                        Jan 15││                                                                    │
 └─────╭ Tablets · 0.5.5.10 ────────────────────────────────────────────────────────────────────────────────────────────────╮─────┘
-▸All  │ [Tablets]  Waystones   Vendor  [Saved*]                                                                  [Refresh] │      
+▸All  │ ▸ Tablets   Waystones   Vendor [Saved*]                                                                  [Refresh] │      
  Essen│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────────────────┐ │      
-[Tabs]│ │52/250                                                                                                    [Copy]│ │PoE2] 
-[ / Se│ │"y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                     [Clear]│ │ Sync]
+[Tabs]│ │52/250                                                                                            [Copy] [Clear]│ │PoE2] 
+[ / Se│ │"y: r" "(tual)" "(1[0-8]) us" "(1[5-9]|20)\(.*rity$"                                                            │ │ Sync]
 ┌ Item│ │                                                                                                                │ │─────┐
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
-│[x]  │ ┌ Tablet filters ────────────────────────────────────────────────────────────────────────────────────────────────┐ │10.4d│
-│[x]  │ │Rarity [Rare]  Magic   Normal                                                                                   │ │   7d│
-│[x]  │ │Type  Irr  [Ritual]  Delir   Breach   Abyss   Temple   Overseer   Exp                                           │ │ 4.4d│
-│[x]  │ │Uses [-]  10 [+]  Match [Any]  All   R10                                                                        │ │ 3.5d│
-│[x]  │ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │   3d│
+│[x]  │ Tablet filters ─────────────────────────────────────────────────────────────────────────────────────────────────── │10.4d│
+│[x]  │ Rarity  ▸Rare  Magic  Normal                                                                                       │   7d│
+│[x]  │ Type    Irr  ▸Ritual  Delir  Breach  Abyss  Temple  Overseer  Exp                                                  │ 4.4d│
+│[x]  │ Uses    [-]  10 [+]  Match ▸Any  All  R10                                                                          │ 3.5d│
+│[x]  │ Modifiers ──────────────────────────────────────────────────────────────────────────────────────────────────────── │   3d│
+│[x]  │ ▸All  Gen  Exp  Ritual  Abyss  Delir  Boss  Incur  Breach                                                          │ 2.8d│
 │[x]  │ [Search: … ]                                                                                                       │ 2.8d│
-│[x]  │ [All]  Gen   Exp   Ritual   Abyss   Delir   Boss   Incur   Breach                                                  │ 2.8d│
-│[x]  │ ┌ Modifiers ─────────────────────────────────────────────────────────────────────────────────────────────────────┐ │ 2.7d│
-│[x]  │ │[ ] General    Map has #% increased Monster Effectiveness                                                       │ │ 2.1d│
-│[x]  │ │[x] General    Map has #% increased Monster Rarity                                                       [ 15 ] │ │ 1.9d│
-│[x]  │ │[ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                                       │ │ 1.9d│
-│[x]  │ │                                                                                                                │ │ 1.8d│
-│[x]  │ │                                                                                                                │ │ 1.8d│
-│[x]  │ │                                                                                                                │ │ 1.4d│
-│[x]  │ │                                                                                                                │ │ 1.4d│
-│[x]  │ │                                                                                                                │ │ 1.2d│
-│[x]  │ │                 ╭ Saved regexes · PoE 2 ─────────────────────────────────────────────────────╮                 │ │ 1.2d│
-│[x]  │ │                 │ ▸ Juiced maps                                                 [Copy] [Del] │                 │ │   1d│
-│[x]  │ │                 │   Cheap vendor roll                                           [Copy] [Del] │                 │ │ 357c│
-│[x]  │ │                 │                                                                            │                 │ │ 242c│
-│[x]  │ │                 │                                                                            │                 │ │ 221c│
-│[x]  │ │                 │                                                                            │                 │ │ 201c│
-│[x]  │ │                 │ [Save current]                                                     [Close] │                 │ │ 163c│
-│[x]  │ │                 ╰ Enter copies · Delete removes · Esc closes ────────────────────────────────╯                 │ │ 140c│
-│[x]  │ │                                                                                                                │ │ 139c│
-│[x]  │ │                                                                                                                │ │  81c│
-│[x]  │ │                                                                                                                │ │  16c│
-│[x]  │ │                                                                                                                │ │ 2.4c│
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ │                                                                                                                │ │     │
-│     │ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │     │
+│[x]  │     Tag        Modifier                                                                                            │ 2.7d│
+│[x]  │ [ ] General    Map has #% increased Monster Effectiveness                                                          │ 2.1d│
+│[x]  │ [x] General    Map has #% increased Monster Rarity                                                         [ 15 ]  │ 1.9d│
+│[x]  │ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                                          │ 1.9d│
+│[x]  │                                                                                                                    │ 1.8d│
+│[x]  │                                                                                                                    │ 1.8d│
+│[x]  │                                                                                                                    │ 1.4d│
+│[x]  │                                                                                                                    │ 1.4d│
+│[x]  │                                                                                                                    │ 1.2d│
+│[x]  │                   ╭ Saved regexes · PoE 2 ─────────────────────────────────────────────────────╮                   │ 1.2d│
+│[x]  │                   │ ▸ Juiced maps                                                 [Copy] [Del] │                   │   1d│
+│[x]  │                   │   Cheap vendor roll                                           [Copy] [Del] │                   │ 357c│
+│[x]  │                   │                                                                            │                   │ 242c│
+│[x]  │                   │                                                                            │                   │ 221c│
+│[x]  │                   │                                                                            │                   │ 201c│
+│[x]  │                   │ [Save current]                                                     [Close] │                   │ 163c│
+│[x]  │                   ╰ Enter copies · Delete removes · Esc closes ────────────────────────────────╯                   │ 140c│
+│[x]  │                                                                                                                    │ 139c│
+│[x]  │                                                                                                                    │  81c│
+│[x]  │                                                                                                                    │  16c│
+│[x]  │                                                                                                                    │ 2.4c│
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
+│     │                                                                                                                    │     │
 │     │ 3 mods · 1 selected                                                                                        [Close] │     │
 │     ╰ Click the regex to copy · / search · Refresh updates data ─────────────────────────────────────────────────────────╯     │
 │                                                                                                                                │

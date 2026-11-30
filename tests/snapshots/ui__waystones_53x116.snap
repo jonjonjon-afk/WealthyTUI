@@ -33,59 +33,59 @@ expression: screen
  Unique Stash     Delirium Stash     Essence Stash   
 [Tabs]  Snapshots                       PoE1  [PoE2] 
 [ ╭ Waystones · 0.5.5.10 ─────────────────────────╮  
-[R│  Tablets  [Waystones]  Vendor  [Saved]    [⟳] │c]
+[R│   Tablets ▸ Waystones   Vendor [Saved]    [⟳] │c]
 ┌ │ ┌ Regex ────────────────────────────────────┐ │─┐
-│[│ │73/250                               [Copy]│ │ │
-│─│ │"y: r" "er r [5-9]\)|10\)" "le:     [Clear]│ │─│
-│[│ │[12]" "tak" delir "m                       │ │d│
-│[│ │rar.*([8-9].|\d..)%"                       │ │d│
+│[│ │73/250                       [Copy] [Clear]│ │ │
+│─│ │"y: r" "er r [5-9]\)|10\)" "le: [12]" "tak"│ │─│
+│[│ │delir "m rar.*([8-9].|\d..)%"              │ │d│
+│[│ │                                           │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
-│[│ ┌ Waystone filters ─────────────────────────┐ │d│
-│[│ │Rarity [Rare]  Magic   Normal              │ │d│
-│[│ │State  Corr   Uncorr  [Delir]  R10         │ │d│
-│[│ │Tier [-] 5  [+] to [-] 10 [+]              │ │d│
-│[│ │Revives [-] 1  [+] to [-] 2  [+]           │ │d│
-│[│ │IIR [ 80 ] Pack [    ] Rar [    ]          │ │d│
-│[│ │Eff [    ] Drop [    ]                     │ │d│
-│[│ │Mods [Wanted]  Unwanted                    │ │d│
-│[│ │Match [Any]  All                           │ │d│
-│[│ │[Search: … ]                               │ │d│
-│[│ └───────────────────────────────────────────┘ │d│
-│[│ ┌ Waystone modifiers ───────────────────────┐ │d│
-│[│ │    Value     Modifier                    …│ │d│
-│[│ │[ ]           Area has patches of Ignited …│ │d│
-│[│ │[ ]           Monsters have #% increased E…│ │d│
-│[│ │[ ]           Monsters have #% increased P…│ │c│
-│[│ │[ ]           Monsters have #% increased R…│ │c│
-│[│ │[x] [15-30]   Monsters take #% reduced Ext…│ │c│
-│[│ │[ ]           Players have #% less Recover…│ │c│
-│[│ │[ ]           Players in Area are #% Delir…│ │c│
-│[│ │[ ]           Waystones dropped in Area ha…│ │c│
-│[│ │                                           │ │c│
-│[│ │                                           │ │c│
-│[│ │                                           │ │c│
-│[│ │                                           │ │c│
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ │                                           │ │ │
-│ │ └───────────────────────────────────────────┘ │ │
+│[│ Waystone filters ──────────────────────────── │d│
+│[│ Rarity  ▸Rare  Magic  Normal                  │d│
+│[│ State   Corr  Uncorr  ▸Delir  R10             │d│
+│[│ Tier    [-] 5  [+] to [-] 10 [+]              │d│
+│[│ Revives [-] 1  [+] to [-] 2  [+]              │d│
+│[│ Yield   IIR [ 80 ] Pack [    ] Rar [    ]     │d│
+│[│         Eff [    ] Drop [    ]                │d│
+│[│ Mods    ▸Wanted  Unwanted                     │d│
+│[│ Match   ▸Any  All                             │d│
+│[│ [Search: … ]                                  │d│
+│[│ Waystone modifiers ────────────────────────── │d│
+│[│     Value     Modifier                 Wanted │d│
+│[│ [ ]           Area has patches of Ignited Gr… │d│
+│[│ [ ]           Monsters have #% increased Eff… │d│
+│[│ [ ]           Monsters have #% increased Pac… │d│
+│[│ [ ]           Monsters have #% increased Rar… │c│
+│[│ [x] [15-30]   Monsters take #% reduced Extra… │c│
+│[│ [ ]           Players have #% less Recovery … │c│
+│[│ [ ]           Players in Area are #% Delirio… │c│
+│[│ [ ]           Waystones dropped in Area have… │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│[│                                               │c│
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
+│ │                                               │ │
 │ │ 8 mods · 1 wanted · 0 unwanted        [Close] │ │
 │ ╰ Click the regex to copy · / search · Refresh u╯ │
 │                                                   │

@@ -281,29 +281,41 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
         return RegexScrollBounds::default();
     }
     let area = Rect::new(0, 0, width, height);
-    let inner = Block::bordered().inner(tablets_popup_rect(area));
+    // Match `Popup::draw`: one border column plus one padding column on each side, and one
+    // border row above and below. The old `Block::bordered().inner` ignored the padding and
+    // could pick the wide layout one column earlier than the renderer.
+    let popup = tablets_popup_rect(area);
+    let inner = Rect::new(
+        popup.x + 2,
+        popup.y + 1,
+        popup.width.saturating_sub(4),
+        popup.height.saturating_sub(2),
+    );
     if inner.width < 20 || inner.height < 8 {
         return RegexScrollBounds::default();
     }
     let wide = inner.width >= 80;
     let rows_for = |fixed: u16| inner.height.saturating_sub(fixed) as usize;
-    let tablet_controls = if wide { 5 } else { 6 };
-    let tablet_search = if wide { 2 } else { 3 };
-    // tabs + output panel + controls panel + search + footer + list border
-    let tablet_rows = rows_for(1 + 6 + tablet_controls + tablet_search + 1 + 2);
-    let waystone_controls = if wide { 9 } else { 11 };
-    // ... + list border + inner column header
-    let waystone_rows = rows_for(1 + 6 + waystone_controls + 1 + 2 + 1);
-    let vendor_controls = if wide { 6 } else { 7 };
-    let vendor_rows = rows_for(1 + 6 + vendor_controls + 1 + 2);
+    let tablet_controls = if wide { 4 } else { 5 };
+    let tablet_tags = if wide { 1 } else { 2 };
+    // tabs + output + filters + list heading + tag chips + search + column header + footer
+    let tablet_rows = rows_for(1 + 6 + tablet_controls + 1 + tablet_tags + 1 + 1 + 1);
+    let waystone_controls = if wide { 7 } else { 9 };
+    // ... + search + list heading + inner column header + footer
+    let waystone_rows = rows_for(1 + 6 + waystone_controls + 1 + 1 + 1 + 1);
+    let vendor_controls = if wide { 4 } else { 5 };
+    // ... + list heading + search + footer
+    let vendor_rows = rows_for(1 + 6 + vendor_controls + 1 + 1 + 1);
     let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();
-    let poe1_gems_controls = if wide { 5 } else { 6 };
-    // ... + search + footer + list border
-    let poe1_gems_rows = rows_for(1 + 6 + poe1_gems_controls + 1 + 1 + 2);
+    let poe1_gems_controls = 4;
+    // ... + list heading + search + footer
+    let poe1_gems_rows = rows_for(1 + 6 + poe1_gems_controls + 1 + 1 + 1);
     let poe1_gems_columns = poe1_gem_columns(inner.width);
-    let poe1_maps_controls = if wide { 11 } else { 24 };
-    let poe1_maps_rows = rows_for(1 + 6 + poe1_maps_controls + 1 + 1 + 2 + 1);
-    let poe1_vendor_rows = rows_for(1 + 6 + 1 + 1 + 2);
+    let poe1_maps_controls = if wide { 12 } else { 18 };
+    // ... + search + list heading + footer + the per-column title row
+    let poe1_maps_rows = rows_for(1 + 6 + poe1_maps_controls + 1 + 1 + 1).saturating_sub(1);
+    // ... + list heading + controls + footer
+    let poe1_vendor_rows = rows_for(1 + 6 + 1 + 1 + 1);
     RegexScrollBounds {
         tablet_rows,
         waystone_rows,

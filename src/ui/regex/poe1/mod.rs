@@ -134,10 +134,10 @@ pub(super) fn render_vendor_toggle(
 ) {
     let base = if selected {
         Style::default()
-            .fg(Color::LightGreen)
+            .fg(crate::theme::ACCENT)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Gray)
+        Style::default().fg(crate::theme::MUTED)
     };
     let mut spans = vec![Span::styled(if selected { "[x] " } else { "[ ] " }, base)];
     spans.extend(vendor_icon_spans(toggle));

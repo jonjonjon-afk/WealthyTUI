@@ -25,59 +25,59 @@ expression: screen
 [Tabs]  Snapshots                                                                                PoE1  [PoE2] 
 [ / Search… ] [Filters] [Threshold] [Track 0/10] [Regex*]                                             [⟳ Sync]
 ┌ ╭ Waystones · 0.5.5.10 ──────────────────────────────────────────────────────────────────────────────────╮─┐
-│[│  Tablets  [Waystones]  Vendor  [Saved]                                                       [Refresh] │ │
+│[│   Tablets ▸ Waystones   Vendor [Saved]                                                       [Refresh] │ │
 │─│ ┌ Regex ─────────────────────────────────────────────────────────────────────────────────────────────┐ │─│
-│[│ │73/250                                                                                        [Copy]│ │d│
-│[│ │"y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                    [Clear]│ │d│
+│[│ │73/250                                                                                [Copy] [Clear]│ │d│
+│[│ │"y: r" "er r [5-9]\)|10\)" "le: [12]" "tak" delir "m rar.*([8-9].|\d..)%"                           │ │d│
 │[│ │                                                                                                    │ │d│
 │[│ │                                                                                                    │ │d│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
-│[│ ┌ Waystone filters ──────────────────────────────────────────────────────────────────────────────────┐ │d│
-│[│ │Rarity [Rare]  Magic   Normal                                                                       │ │d│
-│[│ │State  Corr   Uncorr  [Delir]  R10                                                                  │ │d│
-│[│ │Tier [-] 5  [+] to [-] 10 [+]                                                                       │ │d│
-│[│ │Revives [-] 1  [+] to [-] 2  [+]                                                                    │ │d│
-│[│ │IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                            │ │d│
-│[│ │Mods [Wanted]  Unwanted Match [Any]  All                                                            │ │d│
-│[│ │[Search: … ]                                                                                        │ │d│
-│[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
-│[│ ┌ Waystone modifiers ────────────────────────────────────────────────────────────────────────────────┐ │d│
-│[│ │    Value     Modifier                                      Wanted                                  │ │d│
-│[│ │[ ]           Area has patches of Ignited Ground                                                    │ │d│
-│[│ │[ ]           Monsters have #% increased Effectiveness                                              │ │d│
-│[│ │[ ]           Monsters have #% increased Pack Size                                                  │ │c│
-│[│ │[ ]           Monsters have #% increased Rarity of Items found                                      │ │c│
-│[│ │[x] [15-30]   Monsters take #% reduced Extra Damage from Critical Hits                              │ │c│
-│[│ │[ ]           Players have #% less Recovery Rate of Life and Energy Shield                          │ │c│
-│[│ │[ ]           Players in Area are #% Delirious                                                      │ │c│
-│[│ │[ ]           Waystones dropped in Area have #% increased quantity                                  │ │c│
-│[│ │                                                                                                    │ │c│
-│[│ │                                                                                                    │ │c│
-│[│ │                                                                                                    │ │c│
-│[│ │                                                                                                    │ │c│
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ │                                                                                                    │ │ │
-│ │ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
+│[│ Waystone filters ───────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ Rarity  ▸Rare  Magic  Normal                                                                           │d│
+│[│ State   Corr  Uncorr  ▸Delir  R10                                                                      │d│
+│[│ Tier    [-] 5  [+] to [-] 10 [+]                                                                       │d│
+│[│ Revives [-] 1  [+] to [-] 2  [+]                                                                       │d│
+│[│ Yield   IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                       │d│
+│[│ Mods    ▸Wanted  Unwanted   Match ▸Any  All                                                            │d│
+│[│ [Search: … ]                                                                                           │d│
+│[│ Waystone modifiers ─────────────────────────────────────────────────────────────────────────────────── │d│
+│[│     Value     Modifier                                                                          Wanted │d│
+│[│ [ ]           Area has patches of Ignited Ground                                                       │d│
+│[│ [ ]           Monsters have #% increased Effectiveness                                                 │d│
+│[│ [ ]           Monsters have #% increased Pack Size                                                     │d│
+│[│ [ ]           Monsters have #% increased Rarity of Items found                                         │c│
+│[│ [x] [15-30]   Monsters take #% reduced Extra Damage from Critical Hits                                 │c│
+│[│ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                             │c│
+│[│ [ ]           Players in Area are #% Delirious                                                         │c│
+│[│ [ ]           Waystones dropped in Area have #% increased quantity                                     │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│[│                                                                                                        │c│
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
+│ │                                                                                                        │ │
 │ │ 8 mods · 1 wanted · 0 unwanted                                                                 [Close] │ │
 │ ╰ Click the regex to copy · / search · Refresh updates data ─────────────────────────────────────────────╯ │
 │                                                                                                            │

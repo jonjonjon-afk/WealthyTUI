@@ -1,0 +1,34 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────────┐
+│╭ Gems · 3.30.0.4.3 ───────────────────────────╮│
+││   Vendor ▸ Gems   Map mods [Saved]       [⟳] ││
+││ ┌ Regex ───────────────────────────────────┐ ││
+││ │57/250                      [Copy] [Clear]│ ││
+││ │"nel s|^sacrifice s" "level: ([5-9]|10)"  │ ││
+││ │"quality: \+20%"                          │ ││
+││ │                                          │ ││
+││ └──────────────────────────────────────────┘ ││
+││ Gem filters ──────────────────────────────── ││
+└│ ▸Level    min [5]  max [10]                  │┘
+┌│ ▸Quality  min [20]  max [20]                 │┐
+││ ▸Skills  ▸Supports  Match ▸All  Awakened     ││
+││ Gems ─────────────────────────────────────── ││
+││ [Search: … ]                                 ││
+││ [x] ● Divine Sentinel Support                ││
+└│ [ ] ● Fireball                               │┘
+▸│ [ ] ● Awakened Added Lightning Damage Suppo… │ 
+ │ [ ] ● Firestorm                              │ 
+ │ [x] ● Sacrifice Support                      │ 
+ │                                              │ 
+ │                                              │ 
+[│                                              │ 
+[│                                              │ 
+[│                                              │]
+┌│                                              │┐
+││                                              ││
+││ 5 visible · 2 selected               [Close] ││
+└╰ Click a gem to select it · / search · wheel s╯┘
+WealthyTUI · source=poe1 · game=poe1 · league=Sta…

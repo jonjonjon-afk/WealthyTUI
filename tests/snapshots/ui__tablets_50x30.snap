@@ -1,0 +1,34 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────────┐
+│╭ Tablets · 0.5.5.10 ──────────────────────────╮│
+││ ▸ Tablets   Waystones   Vendor [Saved]   [⟳] ││
+││ ┌ Regex ───────────────────────────────────┐ ││
+││ │52/250                      [Copy] [Clear]│ ││
+││ │"y: r" "(tual)" "(1[0-8]) us"             │ ││
+││ │"(1[5-9]|20)\(.*rity$"                    │ ││
+││ │                                          │ ││
+││ └──────────────────────────────────────────┘ ││
+││ Tablet filters ───────────────────────────── ││
+││ Rarity  ▸Rare  Magic  Normal                 ││
+└│ Type    Irr  ▸Ritual  Delir  Breach  Abyss   │┘
+┌│ Temple  Overseer  Exp                        │┐
+││ Uses    [-]  10 [+]  Match ▸Any  All  R10    ││
+││ Modifiers ────────────────────────────────── ││
+││ ▸All  Gen  Exp  Ritual  Abyss                ││
+││ Delir  Boss  Incur  Breach                   ││
+└│ [Search: … ]                                 │┘
+▸│     Tag    Modifier                          │ 
+ │ [ ] Gener… Map has #% increased Monster Eff… │ 
+ │ [x] Gener… Map has #% increased Mon… [ 15 ]  │ 
+ │ [ ] Ritual Ritual Favours in Map have #% in… │ 
+[│                                              │ 
+[│                                              │ 
+[│                                              │]
+┌│                                              │┐
+││                                              ││
+││ 3 mods · 1 selected                  [Close] ││
+└╰ Click the regex to copy · / search · Refresh ╯┘
+WealthyTUI · source=mock · game=poe2 · league=For…
