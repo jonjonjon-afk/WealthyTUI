@@ -350,16 +350,21 @@ impl IconRuntime {
                 self.failed.insert(key);
                 continue;
             }
-            let worker = self.next_worker % self.job_txs.len();
-            self.next_worker = self.next_worker.wrapping_add(1);
-            if self.job_txs[worker]
-                .send(IconJob { key: key.clone() })
-                .is_ok()
-            {
-                self.loading.insert(key);
-            } else {
-                self.failed.insert(key);
-            }
+            self.dispatch(key);
+        }
+    }
+
+    /// Send one already-validated icon to a worker and remember whether it is in flight.
+    fn dispatch(&mut self, key: IconKey) {
+        let worker = self.next_worker % self.job_txs.len();
+        self.next_worker = self.next_worker.wrapping_add(1);
+        if self.job_txs[worker]
+            .send(IconJob { key: key.clone() })
+            .is_ok()
+        {
+            self.loading.insert(key);
+        } else {
+            self.failed.insert(key);
         }
     }
 
@@ -414,16 +419,7 @@ impl IconRuntime {
                 self.failed.insert(key);
                 continue;
             }
-            let worker = self.next_worker % self.job_txs.len();
-            self.next_worker = self.next_worker.wrapping_add(1);
-            if self.job_txs[worker]
-                .send(IconJob { key: key.clone() })
-                .is_ok()
-            {
-                self.loading.insert(key);
-            } else {
-                self.failed.insert(key);
-            }
+            self.dispatch(key);
         }
     }
 
