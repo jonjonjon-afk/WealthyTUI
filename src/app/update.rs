@@ -1,262 +1,40 @@
 use super::*;
 
+mod table;
+
 pub fn update(state: &mut AppState, action: Action) {
     match action {
         Action::Quit | Action::ScrollTarget => {}
-        Action::SetChartMode(mode) => {
-            state.chart_mode = mode;
-            state.hovered_chart = None;
-        }
-        Action::SetBreakdownMode(mode) => state.breakdown_mode = mode,
-        Action::HoverBreakdown(category) => state.hovered_breakdown = category,
-        Action::HoverChip(chip) => state.hovered_chip = chip,
-        Action::HoverChart(hover) => state.hovered_chart = hover,
-        Action::HoverPriceHistory(hover) => state.hovered_history = hover,
-        Action::FilterByCategory(category) => {
-            if state.filters.category.as_deref() == Some(category.as_str()) {
-                state.filters.category = None;
-                state.set_message("Showing all categories", state.now);
-            } else {
-                // "Every tracked item of that sort" means dropping the other narrowings:
-                // tab chip, search text, minimum value and tab filter.
-                state.filters.clear();
-                state.filters.category = Some(category.clone());
-                state.set_message(format!("Showing {category}"), state.now);
-            }
-            state.selected_tab = None;
-            state.search.clear();
-            state.search_focused = false;
-            state.view = ViewMode::Tabs;
-            state.scroll = 0;
-            state.row_cursor = 0;
-        }
-        Action::SetRange(range) => {
-            state.range = range;
-            state.hovered_chart = None;
-        }
-        Action::SetView(view) => {
-            state.view = view;
-            state.scroll = 0;
-            state.hovered_chart = None;
-        }
-        Action::SelectTab(tab) => {
-            state.selected_tab = tab;
-            state.filters.tab = None;
-            state.scroll = 0;
-            state.row_cursor = 0;
-            state.hovered_chart = None;
-        }
-        Action::CycleTab(delta) => {
-            let mut choices: Vec<Option<String>> = vec![None];
-            choices.extend(state.data.tabs.iter().map(|tab| Some(tab.name.clone())));
-            let next = next_choice(&choices, state.selected_tab.as_ref(), delta);
-            state.selected_tab = next;
-            state.filters.tab = None;
-            state.scroll = 0;
-            state.row_cursor = 0;
-            state.hovered_chart = None;
-        }
-        Action::Sort(column) => {
-            if state.sort.column == column {
-                state.sort.descending = !state.sort.descending;
-            } else {
-                state.sort = SortState {
-                    column,
-                    descending: column.numeric(),
-                };
-            }
-        }
-        Action::CycleSort => {
-            let next = match state.sort.column {
-                SortColumn::Name => SortColumn::Tab,
-                SortColumn::Tab => SortColumn::Quantity,
-                SortColumn::Quantity => SortColumn::Price,
-                SortColumn::Price => SortColumn::Total,
-                SortColumn::Total => SortColumn::Name,
-            };
-            state.sort = SortState {
-                column: next,
-                descending: next.numeric(),
-            };
-        }
-        Action::ReverseSort => state.sort.descending = !state.sort.descending,
-        Action::ToggleRow(name, tab) => {
-            let key = (name, tab);
-            if !state.excluded.remove(&key) {
-                state.excluded.insert(key);
-            }
-        }
-        Action::ToggleAll => {
-            let visible: Vec<(String, String)> = state
-                .visible_items()
-                .iter()
-                .map(|item| (item.name.clone(), item.tab.clone()))
-                .collect();
-            let all_included = visible.iter().all(|key| !state.excluded.contains(key));
-            for key in visible {
-                if all_included {
-                    state.excluded.insert(key);
-                } else {
-                    state.excluded.remove(&key);
-                }
-            }
-        }
-        Action::MoveCursor(delta) => {
-            if state.view == ViewMode::Snapshots {
-                let mut points: Vec<SnapshotPoint> = state
-                    .series()
-                    .iter()
-                    .filter(|point| point.taken_at <= state.now)
-                    .cloned()
-                    .collect();
-                points.sort_by_key(|point| point.taken_at);
-                if points.is_empty() {
-                    state.selected_snapshot = None;
-                } else {
-                    let current = state
-                        .selected_snapshot
-                        .and_then(|id| points.iter().position(|point| point.id == id))
-                        .unwrap_or(points.len() - 1);
-                    let next = (current as i32 + delta).clamp(0, points.len() as i32 - 1) as usize;
-                    state.selected_snapshot = Some(points[next].id);
-                }
-                return;
-            }
-            let len = state.visible_items().len();
-            if len == 0 {
-                state.row_cursor = 0;
-            } else {
-                let current = state.row_cursor as i32 + delta;
-                state.row_cursor = current.clamp(0, len as i32 - 1) as usize;
-                if state.row_cursor >= state.scroll + 10 {
-                    state.scroll = state.row_cursor.saturating_sub(9);
-                } else if state.row_cursor < state.scroll {
-                    state.scroll = state.row_cursor;
-                }
-            }
-        }
-        Action::ToggleCursor => {
-            if let Some(item) = state.visible_items().get(state.row_cursor) {
-                update(
-                    state,
-                    Action::ToggleRow(item.name.clone(), item.tab.clone()),
-                );
-            }
-        }
-        Action::SelectRow(index) => {
-            state.row_cursor = index;
-            if let Some(item) = state.visible_items().get(index) {
-                let name = item.name.clone();
-                state.pending_clipboard = Some(name.clone());
-                state.set_message(format!("Copied {name}"), state.now);
-            }
-        }
-        Action::OpenPriceHistory(index) => {
-            let items = state.visible_items();
-            let Some(item) = items.get(index) else {
-                return;
-            };
-            let league = state
-                .historical
-                .as_ref()
-                .map(|snapshot| snapshot.league.clone())
-                .unwrap_or_else(|| state.league.clone());
-            let request = crate::history::HistoryRequest {
-                game: state.game,
-                league,
-                item_name: item.name.clone(),
-                category: item.category.clone(),
-                unit_price_chaos: item.unit_price_chaos,
-                chaos_per_divine: state.view_rate(),
-                now: state.now,
-                reference: state.prices.history_for(&item.name).cloned(),
-            };
-            state.history_generation = state.history_generation.wrapping_add(1);
-            state.hovered_history = None;
-            let generation = state.history_generation;
-            let key = request.cache_key();
-            let cached = state
-                .history_cache
-                .get(&key)
-                .filter(|(fetched_at, _)| {
-                    state.now.saturating_sub(*fetched_at) < HISTORY_CACHE_TTL_MS
-                })
-                .map(|(_, history)| history.clone());
-            state.pending_history = None;
-            if let Some(history) = cached {
-                state.price_history = Some(PriceHistoryPopup {
-                    request,
-                    generation,
-                    phase: HistoryPhase::Loaded(history),
-                });
-            } else {
-                state.pending_history = Some(request.clone());
-                state.price_history = Some(PriceHistoryPopup {
-                    request,
-                    generation,
-                    phase: HistoryPhase::Loading,
-                });
-            }
-        }
-        Action::ClosePriceHistory => {
-            state.price_history = None;
-            state.pending_history = None;
-            state.hovered_history = None;
-        }
-        Action::RetryPriceHistory => {
-            let Some(popup) = state.price_history.as_ref() else {
-                return;
-            };
-            state.history_generation = state.history_generation.wrapping_add(1);
-            state.hovered_history = None;
-            let generation = state.history_generation;
-            let request = popup.request.clone();
-            state.price_history = Some(PriceHistoryPopup {
-                request: request.clone(),
-                generation,
-                phase: HistoryPhase::Loading,
-            });
-            state.pending_history = Some(request);
-        }
-        Action::ScrollBy(delta) => {
-            let len = state.visible_items().len();
-            let next = state.scroll as i32 + delta;
-            state.scroll = next.clamp(0, len.saturating_sub(1) as i32) as usize;
-        }
-        Action::ScrollTop => state.scroll = 0,
-        Action::ScrollBottom => {
-            state.scroll = state.visible_items().len().saturating_sub(1);
-        }
-        Action::FocusSearch => {
-            state.search_focused = true;
-            state.filters_open = false;
-        }
-        Action::BlurSearch => state.search_focused = false,
-        Action::SearchInput(character) => {
-            state.search.push(character);
-            state.scroll = 0;
-            state.row_cursor = 0;
-        }
-        Action::SearchBackspace => {
-            state.search.pop();
-            state.scroll = 0;
-            state.row_cursor = 0;
-        }
-        Action::ToggleFilters => {
-            state.filters_open = !state.filters_open;
-            state.search_focused = false;
-            if state.filters_open {
-                state.settings_open = false;
-                state.tracker_open = false;
-                state.league_picker_open = false;
-                state.regex_open = false;
-                state.filters.min_input = if state.filters.min_total_chaos > 0.0 {
-                    format!("{}", state.filters.min_total_chaos)
-                } else {
-                    String::new()
-                };
-            }
-        }
+        Action::SetChartMode(mode) => state.handle_set_chart_mode(mode),
+        Action::SetBreakdownMode(mode) => state.handle_set_breakdown_mode(mode),
+        Action::HoverBreakdown(category) => state.handle_hover_breakdown(category),
+        Action::HoverChip(chip) => state.handle_hover_chip(chip),
+        Action::HoverChart(hover) => state.handle_hover_chart(hover),
+        Action::HoverPriceHistory(hover) => state.handle_hover_price_history(hover),
+        Action::FilterByCategory(category) => state.handle_filter_by_category(category),
+        Action::SetRange(range) => state.handle_set_range(range),
+        Action::SetView(view) => state.handle_set_view(view),
+        Action::SelectTab(tab) => state.handle_select_tab(tab),
+        Action::CycleTab(delta) => state.handle_cycle_tab(delta),
+        Action::Sort(column) => state.handle_sort(column),
+        Action::CycleSort => state.handle_cycle_sort(),
+        Action::ReverseSort => state.handle_reverse_sort(),
+        Action::ToggleRow(name, tab) => state.handle_toggle_row(name, tab),
+        Action::ToggleAll => state.handle_toggle_all(),
+        Action::MoveCursor(delta) => state.handle_move_cursor(delta),
+        Action::ToggleCursor => state.handle_toggle_cursor(),
+        Action::SelectRow(index) => state.handle_select_row(index),
+        Action::OpenPriceHistory(index) => state.handle_open_price_history(index),
+        Action::ClosePriceHistory => state.handle_close_price_history(),
+        Action::RetryPriceHistory => state.handle_retry_price_history(),
+        Action::ScrollBy(delta) => state.handle_scroll_by(delta),
+        Action::ScrollTop => state.handle_scroll_top(),
+        Action::ScrollBottom => state.handle_scroll_bottom(),
+        Action::FocusSearch => state.handle_focus_search(),
+        Action::BlurSearch => state.handle_blur_search(),
+        Action::SearchInput(character) => state.handle_search_input(character),
+        Action::SearchBackspace => state.handle_search_backspace(),
+        Action::ToggleFilters => state.handle_toggle_filters(),
         Action::ToggleTabTracker => {
             if state.is_historical() {
                 state.set_message("Tracking is disabled while viewing a snapshot", state.now);
@@ -1240,7 +1018,7 @@ pub fn update(state: &mut AppState, action: Action) {
                 );
             }
         }
-        Action::HistoryNoop => {}
+        Action::HistoryNoop => state.handle_history_noop(),
         Action::OpenSessionPrompt => {
             // The Wealthy Exile browser prompt is archived; only the official source is live.
             state.set_message(
