@@ -2,6 +2,7 @@
 name = "wealthytui"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
 license = "MIT"
 
 [dependencies]
@@ -31,3 +32,8 @@ insta = "1.49.0"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
 wiremock = "0.6.5"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

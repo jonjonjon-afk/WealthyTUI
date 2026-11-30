@@ -77,7 +77,7 @@ fn apply_demo_shape(items: &mut [StashItem], progress: f64, taken_at: i64, start
         let base = (item.quantity as f64 * quantity_factor).round().max(1.0);
         let mut quantity = base;
         // A few deterministic drops, never on the final snapshot so `now` matches the provider.
-        if taken_at < end && day % 7 == 3 && (index + day as usize).is_multiple_of(9) {
+        if taken_at < end && day % 7 == 3 && (index + day as usize) % 9 == 0 {
             quantity += (base * 0.08).max(1.0).round();
         }
         item.quantity = quantity as u64;

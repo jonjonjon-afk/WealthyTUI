@@ -1,8 +1,8 @@
 //! The single place where money is converted and formatted.
 //!
 //! Internal unit: **chaos-equivalent** (`f64`) plus the divine rate in effect (`chaos` per divine).
-//! Nothing outside this module may format money. The rules come from `docs/SPEC.md` §6, and the
-//! golden screenshot examples win over the prose if they ever disagree.
+//! Nothing outside this module may format money. The golden screenshot examples are authoritative
+//! and win over the prose if they ever disagree.
 //!
 //! The one subtle rule: a value of exactly one divine is rendered as chaos (`394c`), because the
 //! golden row "Thunderstorm - 20/0 ... 394c | 394c" does exactly that at the implied 394c rate.
@@ -145,7 +145,7 @@ pub fn format_quantity(quantity: u64) -> String {
     let digits = quantity.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
             out.push(',');
         }
         out.push(digit);
