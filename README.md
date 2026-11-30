@@ -131,7 +131,9 @@ Item icons and loot-breakdown images use the terminal's native graphics protocol
 
 If the terminal does not support one of these, images are disabled for the session and the app uses
 coloured glyphs. Images are also disabled inside `tmux`; `--no-icons` forces text-only mode. A
-failed icon download falls back to a glyph, so the UI never blocks.
+failed icon download falls back to a glyph, so the UI never blocks. The PoE 1 Vendor regex page
+also uses the embedded socket/link art: chains are composited per row with the link drawn over the
+sockets, and text-only terminals keep the coloured glyph chain.
 
 ## Data, prices and privacy
 

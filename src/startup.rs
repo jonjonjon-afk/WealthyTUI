@@ -493,6 +493,8 @@ fn run_tui(mut setup: Launch) -> Result<ExitCode> {
             wealthytui::icons::IconSize::row(),
         );
     }
+    // Vendor socket chains are local, precomposed art; warm them before the popup opens.
+    wealthytui::poe1_socket_icons::preload(&mut icons);
     let mut session = terminal::Session::init().context("could not initialise the terminal")?;
     let result = tui::run(
         &mut session.terminal,

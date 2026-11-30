@@ -13,3 +13,16 @@ icons. This keeps the repository free of Path of Exile art assets while giving g
 terminals the real gem icons. Path of Exile item art is © Grinding Gear Games.
 
 Path of Exile item art is © Grinding Gear Games. poedb is an unofficial community site.
+
+## Socket and link art
+
+The PoE 1 Vendor regex page uses the user-provided socket art:
+
+- `red_sock33x35.png`, `green_sock33x35.png`, `blue_sock33x35.png`, `white_sock33x35.png`
+- `link24x18.png`
+
+They are small enough to be embedded in the binary with `include_bytes!`. The app composes a
+socket chain per toggle, draws the link on top of the sockets with about 25% overlap on each side,
+and falls back to coloured glyphs (`●`, `○`, `─`) when the terminal cannot display images.
+
+Path of Exile item art is © Grinding Gear Games.

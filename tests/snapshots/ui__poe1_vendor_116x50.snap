@@ -20,12 +20,12 @@ expression: screen
  U│ [ ] ●─●─○ r-r-*                     [ ] ●─●─●─●─● 5C                    [ ] Sword                            │  
 [T│ [ ] ●─●─○ g-g-*                     [ ] ●─●─●─●─●─● 6C                  [ ] Bow                              │  
 [ │ [ ] ●─●─○ b-b-*                     ≡ Any links                         [ ] Claw                             │c]
-┌ │ [x] ●─●─● r-r-g                     [ ] ●─● 2L                          [ ] Dagger                           │─┐
-│[│ [ ] ●─●─● r-r-b                     [ ] ●─●─● 3L                        [ ] Staff                            │ │
-│─│ [ ] ●─●─● g-g-r                     [ ] ●─●─●─● 4L                      [ ] Wand                             │─│
-│[│ [ ] ●─●─● g-g-b                     [ ] ●─●─●─●─● 5L                    [ ] Shield                           │d│
-│[│ [ ] ●─●─● b-b-r                     [ ] ●─●─●─●─●─● 6L                  Damage                               │d│
-│[│ [ ] ●─●─● b-b-g                     [x] ● ● ● ● ● ● Any 6 sockets       [ ] Physical damage                  │c│
+┌ │ [x] ●─●─● r-r-g                     [ ] ○─○ 2L                          [ ] Dagger                           │─┐
+│[│ [ ] ●─●─● r-r-b                     [ ] ○─○─○ 3L                        [ ] Staff                            │ │
+│─│ [ ] ●─●─● g-g-r                     [ ] ○─○─○─○ 4L                      [ ] Wand                             │─│
+│[│ [ ] ●─●─● g-g-b                     [ ] ○─○─○─○─○ 5L                    [ ] Shield                           │d│
+│[│ [ ] ●─●─● b-b-r                     [ ] ○─○─○─○─○─○ 6L                  Damage                               │d│
+│[│ [ ] ●─●─● b-b-g                     [x] ○ ○ ○ ○ ○ ○ Any 6 sockets       [ ] Physical damage                  │c│
 │[│ [ ] ●─●─● r-g-b                     ◉ Specific colours                  [ ] Fire damage over time            │c│
 │[│ [ ] ●─○─○ r-*-*                     [ ] ◉ Specific socket colours       [ ] Cold damage over time            │c│
 │[│ [ ] ●─○─○ g-*-*                     Movement speed                      [ ] Chaos damage over time           │c│

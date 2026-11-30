@@ -2365,6 +2365,31 @@ fn poe1_vendor_builder_snapshots() {
     }
 }
 
+#[test]
+fn poe1_vendor_socket_chains_use_images_when_the_terminal_supports_them() {
+    let state = poe1_vendor_state();
+    let mut icons = IconRuntime::with_picker(ratatui_image::picker::Picker::halfblocks(), None);
+    wealthytui::poe1_socket_icons::preload(&mut icons);
+    assert!(
+        icons.protocol_count() >= 32,
+        "all distinct socket chains should be preloaded"
+    );
+    let (screen, _) = render_with_icons(&state, 116, 50, &mut icons);
+    assert!(
+        screen.contains("3-link colours"),
+        "vendor controls missing: {screen}"
+    );
+    let widths: Vec<u16> = icons.drawn_rects().iter().map(|rect| rect.width).collect();
+    assert!(
+        widths.len() >= 5,
+        "expected several socket chain images, got {widths:?}"
+    );
+    assert!(
+        widths.iter().any(|width| *width >= 4),
+        "expected a multi-socket chain image, got {widths:?}"
+    );
+}
+
 fn poe1_gems_state() -> AppState {
     let mut state = poe1_regex_state();
     state.regex_mode = wealthytui::regex::RegexMode::Poe1Gems;

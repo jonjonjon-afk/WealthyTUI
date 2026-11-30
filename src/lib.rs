@@ -26,6 +26,7 @@ pub mod poe1_gem_icons;
 pub mod poe1_gems;
 pub mod poe1_maps;
 pub mod poe1_number;
+pub mod poe1_socket_icons;
 pub mod poe1_vendor;
 pub mod private_file;
 pub mod providers;

@@ -40,12 +40,12 @@ expression: screen
 │[│ [ ] ●─●─○ r-r-*                   [ ] ●─●─●─●─● 5C                  [ ] Sword                          │c│
 │[│ [ ] ●─●─○ g-g-*                   [ ] ●─●─●─●─●─● 6C                [ ] Bow                            │c│
 │[│ [ ] ●─●─○ b-b-*                   ≡ Any links                       [ ] Claw                           │c│
-│[│ [x] ●─●─● r-r-g                   [ ] ●─● 2L                        [ ] Dagger                         │c│
-│[│ [ ] ●─●─● r-r-b                   [ ] ●─●─● 3L                      [ ] Staff                          │c│
-│ │ [ ] ●─●─● g-g-r                   [ ] ●─●─●─● 4L                    [ ] Wand                           │ │
-│ │ [ ] ●─●─● g-g-b                   [ ] ●─●─●─●─● 5L                  [ ] Shield                         │ │
-│ │ [ ] ●─●─● b-b-r                   [ ] ●─●─●─●─●─● 6L                Damage                             │ │
-│ │ [ ] ●─●─● b-b-g                   [x] ● ● ● ● ● ● Any 6 sockets     [ ] Physical damage                │ │
+│[│ [x] ●─●─● r-r-g                   [ ] ○─○ 2L                        [ ] Dagger                         │c│
+│[│ [ ] ●─●─● r-r-b                   [ ] ○─○─○ 3L                      [ ] Staff                          │c│
+│ │ [ ] ●─●─● g-g-r                   [ ] ○─○─○─○ 4L                    [ ] Wand                           │ │
+│ │ [ ] ●─●─● g-g-b                   [ ] ○─○─○─○─○ 5L                  [ ] Shield                         │ │
+│ │ [ ] ●─●─● b-b-r                   [ ] ○─○─○─○─○─○ 6L                Damage                             │ │
+│ │ [ ] ●─●─● b-b-g                   [x] ○ ○ ○ ○ ○ ○ Any 6 sockets     [ ] Physical damage                │ │
 │ │ [ ] ●─●─● r-g-b                   ◉ Specific colours                [ ] Fire damage over time          │ │
 │ │ [ ] ●─○─○ r-*-*                   [ ] ◉ Specific socket colours     [ ] Cold damage over time          │ │
 │ │ [ ] ●─○─○ g-*-*                   Movement speed                    [ ] Chaos damage over time         │ │

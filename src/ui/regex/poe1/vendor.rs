@@ -4,9 +4,11 @@ use super::*;
 pub(in crate::ui::regex) fn render_poe1_vendor(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
+    icons: &mut IconRuntime,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
+    crate::poe1_socket_icons::preload(icons);
     let Some(inner) = regex_popup_shell(
         hits,
         frame,
@@ -84,9 +86,8 @@ pub(in crate::ui::regex) fn render_poe1_vendor(
                     render_vendor_toggle(
                         frame,
                         hits,
-                        x,
-                        y,
-                        col_width,
+                        icons,
+                        Rect::new(x, y, col_width, 1),
                         *toggle,
                         state.poe1_vendor_builder.is_set(*toggle),
                     );

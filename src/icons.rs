@@ -264,6 +264,47 @@ impl IconRuntime {
         self.show_column
     }
 
+    /// Whether this runtime can actually paint images. `glyph_column` and `disabled` return false,
+    /// even though `show_column` is true for the former.
+    pub fn images_available(&self) -> bool {
+        self.allow_images && self.picker.is_some()
+    }
+
+    /// Whether a protocol has already been encoded for `key` at `size`.
+    pub fn has_protocol(&self, key: &str, size: IconSize) -> bool {
+        self.protocols.contains_key(&IconKey::new(key, size))
+    }
+
+    /// Register a locally composed image (for example vendored socket art) for a cell size.
+    ///
+    /// This runs on the calling thread and is meant for small, precomputed art before the popup is
+    /// first drawn. It returns `false` when the terminal cannot draw images or encoding failed.
+    pub fn register_image(
+        &mut self,
+        key: impl Into<String>,
+        image: image::DynamicImage,
+        size: IconSize,
+    ) -> bool {
+        let Some(picker) = self.picker.as_ref() else {
+            return false;
+        };
+        let key = IconKey::new(&key.into(), size);
+        if self.protocols.contains_key(&key) {
+            return true;
+        }
+        match picker.new_protocol(image, Size::new(size.width, size.height), Resize::Fit(None)) {
+            Ok(protocol) => {
+                self.protocols.insert(key, protocol);
+                true
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, url = %key.url, "local icon could not be encoded");
+                self.failed.insert(key);
+                false
+            }
+        }
+    }
+
     pub fn protocol_type(&self) -> Option<ProtocolType> {
         self.picker.as_ref().map(Picker::protocol_type)
     }

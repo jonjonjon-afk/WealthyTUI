@@ -23,7 +23,7 @@ pub(super) fn render_regex(
         RegexMode::Tablets => render_tablets(state, hits, frame, area),
         RegexMode::Waystones => render_waystones(state, hits, frame, area),
         RegexMode::Vendor => render_vendor(state, hits, frame, area),
-        RegexMode::Poe1Vendor => render_poe1_vendor(state, hits, frame, area),
+        RegexMode::Poe1Vendor => render_poe1_vendor(state, hits, icons, frame, area),
         RegexMode::Poe1Gems => render_poe1_gems(state, hits, icons, frame, area),
         RegexMode::Poe1MapMods => render_poe1_maps(state, hits, frame, area),
     }

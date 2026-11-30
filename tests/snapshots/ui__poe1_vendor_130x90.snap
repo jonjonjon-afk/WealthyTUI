@@ -35,12 +35,12 @@ expression: screen
 │[x]  │ [ ] ●─●─○ r-r-*                       [ ] ●─●─●─●─● 5C                      [ ] Sword                              │ 267c│
 │[x]  │ [ ] ●─●─○ g-g-*                       [ ] ●─●─●─●─●─● 6C                    [ ] Bow                                │ 212c│
 │[x]  │ [ ] ●─●─○ b-b-*                       ≡ Any links                           [ ] Claw                               │ 137c│
-│[x]  │ [x] ●─●─● r-r-g                       [ ] ●─● 2L                            [ ] Dagger                             │ 103c│
-│[x]  │ [ ] ●─●─● r-r-b                       [ ] ●─●─● 3L                          [ ] Staff                              │ 100c│
-│[x]  │ [ ] ●─●─● g-g-r                       [ ] ●─●─●─● 4L                        [ ] Wand                               │ 100c│
-│[x]  │ [ ] ●─●─● g-g-b                       [ ] ●─●─●─●─● 5L                      [ ] Shield                             │  84c│
-│[x]  │ [ ] ●─●─● b-b-r                       [ ] ●─●─●─●─●─● 6L                    Damage                                 │  77c│
-│[x]  │ [ ] ●─●─● b-b-g                       [x] ● ● ● ● ● ● Any 6 sockets         [ ] Physical damage                    │  68c│
+│[x]  │ [x] ●─●─● r-r-g                       [ ] ○─○ 2L                            [ ] Dagger                             │ 103c│
+│[x]  │ [ ] ●─●─● r-r-b                       [ ] ○─○─○ 3L                          [ ] Staff                              │ 100c│
+│[x]  │ [ ] ●─●─● g-g-r                       [ ] ○─○─○─○ 4L                        [ ] Wand                               │ 100c│
+│[x]  │ [ ] ●─●─● g-g-b                       [ ] ○─○─○─○─○ 5L                      [ ] Shield                             │  84c│
+│[x]  │ [ ] ●─●─● b-b-r                       [ ] ○─○─○─○─○─○ 6L                    Damage                                 │  77c│
+│[x]  │ [ ] ●─●─● b-b-g                       [x] ○ ○ ○ ○ ○ ○ Any 6 sockets         [ ] Physical damage                    │  68c│
 │[x]  │ [ ] ●─●─● r-g-b                       ◉ Specific colours                    [ ] Fire damage over time              │  68c│
 │     │ [ ] ●─○─○ r-*-*                       [ ] ◉ Specific socket colours         [ ] Cold damage over time              │     │
 │     │ [ ] ●─○─○ g-*-*                       Movement speed                        [ ] Chaos damage over time             │     │
