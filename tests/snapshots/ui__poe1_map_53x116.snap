@@ -42,16 +42,16 @@ expression: screen
 │[│ └───────────────────────────────────────────┘ │d│
 │[│ Map filters ───────────────────────────────── │c│
 │[│ Yield ─────────────────────────────────────── │c│
-│[│ [ 80] Quantity         [   ] Pack size        │c│
-│[│ [   ] Maps             [   ] Rarity           │c│
-│[│ [   ] Currency         [   ] Threads          │c│
-│[│ [   ] Divination                              │c│
+│[│ [80] Quantity          [ ] Pack size          │c│
+│[│ [ ] Maps               [ ] Rarity             │c│
+│[│ [ ] Currency           [ ] Threads            │c│
+│[│ [ ] Divination                                │c│
 │[│ [ ] Optimize quantity  [ ] Optimize pack size │c│
 │[│ [ ] Any yield                                 │c│
 │[│ Quality ───────────────────────────────────── │c│
-│[│ [ 50] Item quality     [   ] Pack size        │c│
-│[│ [   ] Rarity           [   ] Currency         │c│
-│[│ [   ] Divination       [   ] Threads          │c│
+│[│ [50] Item quality      [ ] Pack size          │c│
+│[│ [ ] Rarity             [ ] Currency           │c│
+│[│ [ ] Divination         [ ] Threads            │c│
 │[│ [ ] Optimize quality   [x] Any quality        │c│
 │ │ State ─────────────────────────────────────── │ │
 │ │ [ ] Normal  [x] Magic  [ ] Rare               │ │

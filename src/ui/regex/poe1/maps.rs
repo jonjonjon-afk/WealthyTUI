@@ -560,12 +560,12 @@ fn render_map_number_grid(
         } else {
             state.poe1_number_text(*field)
         };
-        let boxed = if focused {
-            format!("[{:<3}]", value)
-        } else if value.is_empty() {
-            "[   ]".to_owned()
+        // Empty fields are one character wide; the box grows to 2 or 3 digits as they are typed.
+        // The label after it shifts, but the next grid cell stays anchored.
+        let boxed = if value.is_empty() {
+            "[ ]".to_owned()
         } else {
-            format!("[{value:>3}]")
+            format!("[{value}]")
         };
         let text = format!("{boxed} {label}");
         let style = if focused || !value.is_empty() {

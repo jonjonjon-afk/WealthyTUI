@@ -14,16 +14,16 @@ expression: screen
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Map filters ──────────────────────────────────────────────────────────────────────────────────────────────── │ │
 │1│ Yield ──────────────────────────────────────────────   State ─────────────────────────────────────────────── │ │
-│ │ [ 80] Quantity         [   ] Pack size                 [ ] Normal               [x] Magic                    │ │
-└─│ [   ] Maps             [   ] Rarity                    [ ] Rare                 [x] Rarity include           │─┘
-▸A│ [   ] Currency         [   ] Threads                   [ ] Corrupted            [x] Corrupted include        │  
- U│ [   ] Divination                                       [ ] Unidentified         [ ] Unidentified include     │  
+│ │ [80] Quantity          [ ] Pack size                   [ ] Normal               [x] Magic                    │ │
+└─│ [ ] Maps               [ ] Rarity                      [ ] Rare                 [x] Rarity include           │─┘
+▸A│ [ ] Currency           [ ] Threads                     [ ] Corrupted            [x] Corrupted include        │  
+ U│ [ ] Divination                                         [ ] Unidentified         [ ] Unidentified include     │  
 [T│ [ ] Optimize quantity  [ ] Optimize pack size          Types ─────────────────────────────────────────────── │  
 [ │ [ ] Any yield                                          [ ] Filter map types     [x] Nightmare mods           │c]
 ┌ │ Quality ────────────────────────────────────────────   [x] Shaper               [x] Elder                    │─┐
-│[│ [ 50] Item quality     [   ] Pack size                 [x] Conqueror            [x] Originator               │ │
-│─│ [   ] Rarity           [   ] Currency                  [x] Blighted             [x] Blight-ravaged           │─│
-│[│ [   ] Divination       [   ] Threads                   [ ] Shaper inc           [ ] Elder inc                │d│
+│[│ [50] Item quality      [ ] Pack size                   [x] Conqueror            [x] Originator               │ │
+│─│ [ ] Rarity             [ ] Currency                    [x] Blighted             [x] Blight-ravaged           │─│
+│[│ [ ] Divination         [ ] Threads                     [ ] Shaper inc           [ ] Elder inc                │d│
 │[│ [ ] Optimize quality   [x] Any quality                 [ ] Conqueror inc        [ ] Originator inc           │d│
 │[│                                                        [ ] Blighted inc         [ ] Blight-ravaged inc       │c│
 │[│ [Search: … ]                                                                                                 │c│

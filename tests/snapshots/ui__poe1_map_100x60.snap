@@ -14,23 +14,23 @@ expression: screen
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Map filters ──────────────────────────────────────────────────────────────────────────────── │ │
 │1│ Yield ──────────────────────────────────────   State ─────────────────────────────────────── │ │
-│ │ [ 80] Quantity                                 [ ] Normal                                    │ │
-└─│ [   ] Pack size                                [x] Magic                                     │─┘
-▸A│ [   ] Maps                                     [ ] Rare                                      │  
- G│ [   ] Rarity                                   [x] Rarity include                            │  
-[T│ [   ] Currency                                 [ ] Corrupted                                 │  
-[ │ [   ] Threads                                  [x] Corrupted include                         │c]
-┌ │ [   ] Divination                               [ ] Unidentified                              │─┐
+│ │ [80] Quantity                                  [ ] Normal                                    │ │
+└─│ [ ] Pack size                                  [x] Magic                                     │─┘
+▸A│ [ ] Maps                                       [ ] Rare                                      │  
+ G│ [ ] Rarity                                     [x] Rarity include                            │  
+[T│ [ ] Currency                                   [ ] Corrupted                                 │  
+[ │ [ ] Threads                                    [x] Corrupted include                         │c]
+┌ │ [ ] Divination                                 [ ] Unidentified                              │─┐
 │[│ [ ] Optimize quantity                          [ ] Unidentified include                      │ │
 │─│ [ ] Optimize pack size                         Types ─────────────────────────────────────── │─│
 │[│ [ ] Any yield                                  [ ] Filter map types                          │d│
 │[│ Quality ────────────────────────────────────   [x] Nightmare mods                            │d│
-│[│ [ 50] Item quality                             [x] Shaper                                    │c│
-│[│ [   ] Pack size                                [x] Elder                                     │c│
-│[│ [   ] Rarity                                   [x] Conqueror                                 │c│
-│[│ [   ] Currency                                 [x] Originator                                │c│
-│[│ [   ] Divination                               [x] Blighted                                  │c│
-│[│ [   ] Threads                                  [x] Blight-ravaged                            │c│
+│[│ [50] Item quality                              [x] Shaper                                    │c│
+│[│ [ ] Pack size                                  [x] Elder                                     │c│
+│[│ [ ] Rarity                                     [x] Conqueror                                 │c│
+│[│ [ ] Currency                                   [x] Originator                                │c│
+│[│ [ ] Divination                                 [x] Blighted                                  │c│
+│[│ [ ] Threads                                    [x] Blight-ravaged                            │c│
 │[│ [ ] Optimize quality                           [ ] Shaper inc                                │c│
 │[│ [x] Any quality                                [ ] Elder inc                                 │c│
 │[│                                                [ ] Conqueror inc                             │c│
