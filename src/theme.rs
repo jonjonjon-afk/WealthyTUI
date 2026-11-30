@@ -8,7 +8,7 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::widgets::{Block, BorderType, Widget};
+use ratatui::widgets::{Block, BorderType};
 
 /// Accent for interactive elements (buttons, the focused row, tracked chips).
 pub const ACCENT: Color = Color::Cyan;
@@ -164,10 +164,6 @@ pub fn begin(frame: &mut ratatui::Frame<'_>, area: Rect) {
     dim_backdrop(frame.buffer_mut(), area);
     clear(frame, area);
 }
-
-/// Draw the widget trait is imported for `frame.buffer_mut`; keeps the import honest in tests.
-#[allow(dead_code)]
-fn _assert_widget(_: &dyn Widget) {}
 
 #[cfg(test)]
 mod tests {
