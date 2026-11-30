@@ -562,7 +562,7 @@ mod tests {
                 game: Game::Poe2,
                 league: "Forbidden Rites".to_owned(),
                 database: PathBuf::from("/tmp/test.sqlite3"),
-                snapshot_id: 1,
+                snapshot_id: Some(1),
                 synced_at: clock.now(),
                 read_at: clock.now(),
                 now: clock.now(),

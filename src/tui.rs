@@ -177,11 +177,10 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
                 prices: Default::default(),
                 history: Default::default(),
             };
-            let id = snapshot.id.unwrap_or(0);
             (
                 data,
                 prices,
-                id,
+                snapshot.id,
                 snapshot.taken_at,
                 snapshot.taken_at,
                 snapshot.league,
@@ -200,7 +199,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
                 prices: Default::default(),
                 history: Default::default(),
             },
-            0,
+            None,
             now,
             now,
             league,
@@ -298,9 +297,9 @@ pub fn accept_pending_suspicion(state: &mut AppState, store: &mut Store, now: Ti
         false,
     ) {
         Ok(written) => {
-            state.snapshot_id = match written {
+            state.snapshot_id = Some(match written {
                 sync::SnapshotWrite::Written(id) | sync::SnapshotWrite::AlreadyCurrent(id) => id,
-            };
+            });
             state.league = league.clone();
             let history = crate::app::History {
                 all: store.points(game, &league).unwrap_or_default(),
@@ -522,7 +521,7 @@ pub fn run(
         if let Some(game) = state.pending_game.take() {
             let now = crate::SystemClock.now();
             let new_state = state_for_game(&*store, state, game, now);
-            let has_snapshot = new_state.snapshot_id != 0 || !new_state.data.items.is_empty();
+            let has_snapshot = new_state.snapshot_id.is_some() || !new_state.data.items.is_empty();
             let league = new_state.league.clone();
             let update_available = state.update_available.clone();
             let pending_update_check = state.pending_update_check;
@@ -697,7 +696,7 @@ pub fn run(
                             .unwrap_or_default(),
                     };
                     state.provider_warning = provider_warning;
-                    state.snapshot_id = snapshot_id;
+                    state.snapshot_id = Some(snapshot_id);
                     state.league = league;
                     state.apply_sync_success(
                         data,
@@ -869,7 +868,7 @@ mod tests {
                 game: Game::Poe1,
                 league: "Standard".to_owned(),
                 database,
-                snapshot_id: 0,
+                snapshot_id: None,
                 synced_at: NOW,
                 read_at: NOW,
                 now: NOW,
@@ -955,7 +954,7 @@ mod tests {
         let switched = state_for_game(&store, &prior, Game::Poe2, NOW + 2_000);
         assert_eq!(switched.game, Game::Poe2);
         assert_eq!(switched.league, "Forbidden Rites");
-        assert!(switched.snapshot_id > 0);
+        assert!(switched.snapshot_id.is_some());
         assert_eq!(switched.data.items[0].name, "PoE2 Orb");
         assert_eq!(switched.source, "live");
     }
@@ -1009,7 +1008,7 @@ mod tests {
         let switched = state_for_game(&store, &previous(path), Game::Poe2, NOW);
         assert_eq!(switched.game, Game::Poe2);
         assert_eq!(switched.league, "Forbidden Rites");
-        assert_eq!(switched.snapshot_id, 0);
+        assert_eq!(switched.snapshot_id, None);
         assert!(switched.data.items.is_empty());
     }
 

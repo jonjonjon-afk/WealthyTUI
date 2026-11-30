@@ -92,7 +92,7 @@ fn state_for(source: Source) -> AppState {
             game,
             league,
             database: format!("/tmp/wealthytui-evidence/{source}.sqlite3").into(),
-            snapshot_id: 30,
+            snapshot_id: Some(30),
             synced_at: NOW - 120_000,
             read_at: NOW - 60_000,
             now: NOW,

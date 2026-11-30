@@ -765,13 +765,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 prices: Default::default(),
                 history: Default::default(),
             };
-            let id = snapshot.id.unwrap_or(0);
             (
                 data,
                 prices,
                 snapshot.taken_at,
                 snapshot.taken_at,
-                id,
+                snapshot.id,
                 snapshot.league,
                 None,
             )
@@ -785,7 +784,15 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 ..
             } => {
                 let (synced_at, read_at) = (data.synced_at, data.read_at);
-                (data, prices, synced_at, read_at, snapshot_id, league, None)
+                (
+                    data,
+                    prices,
+                    synced_at,
+                    read_at,
+                    Some(snapshot_id),
+                    league,
+                    None,
+                )
             }
             SyncOutcome::NoNewData {
                 snapshot_id,
@@ -796,7 +803,15 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 ..
             } => {
                 let read_at = data.read_at;
-                (data, prices, taken_at, read_at, snapshot_id, league, None)
+                (
+                    data,
+                    prices,
+                    taken_at,
+                    read_at,
+                    Some(snapshot_id),
+                    league,
+                    None,
+                )
             }
             SyncOutcome::Failed(error) => (
                 StashData {
@@ -813,7 +828,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 },
                 now,
                 now,
-                0,
+                None,
                 league.clone(),
                 Some(error),
             ),
@@ -832,7 +847,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 },
                 now,
                 now,
-                0,
+                None,
                 league.clone(),
                 Some(SyncError::Suspicious),
             ),

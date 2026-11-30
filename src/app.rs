@@ -579,7 +579,7 @@ pub struct StateMeta {
     pub game: Game,
     pub league: String,
     pub database: PathBuf,
-    pub snapshot_id: i64,
+    pub snapshot_id: Option<i64>,
     /// Wealthy Exile's `lastSynced` (or the mock observation time).
     pub synced_at: Timestamp,
     /// When this process last read the provider.
@@ -785,7 +785,7 @@ pub struct AppState {
     /// `--no-site-sync` was passed.
     pub site_sync: bool,
     pub database: PathBuf,
-    pub snapshot_id: i64,
+    pub snapshot_id: Option<i64>,
     /// Wealthy Exile's `lastSynced` (or the mock observation time).
     pub synced_at: Timestamp,
     /// When this process last read the provider.
@@ -1432,7 +1432,7 @@ impl AppState {
     ) {
         self.synced_at = taken_at;
         self.read_at = data.read_at;
-        self.snapshot_id = snapshot_id;
+        self.snapshot_id = Some(snapshot_id);
         self.data = data;
         self.prices = prices;
         self.hovered_chart = None;
@@ -3242,7 +3242,7 @@ mod tests {
                 game: Game::Poe1,
                 league: "Standard".to_owned(),
                 database: PathBuf::from("/tmp/x.sqlite3"),
-                snapshot_id: 1,
+                snapshot_id: Some(1),
                 synced_at: 0,
                 read_at: 0,
                 now: 0,
@@ -3511,7 +3511,7 @@ mod tests {
             Some("no new data since 2027-01-15 07:00 (the stash has not changed)")
         );
         assert_eq!(state.visible_total_divines(), before);
-        assert_eq!(state.snapshot_id, 7);
+        assert_eq!(state.snapshot_id, Some(7));
         assert_eq!(state.synced_at, now - 3_600_000);
     }
 

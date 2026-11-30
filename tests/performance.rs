@@ -57,7 +57,7 @@ fn state_with(items: usize) -> AppState {
             game: Game::Poe2,
             league: "Forbidden Rites".to_owned(),
             database: PathBuf::from("/tmp/perf.sqlite3"),
-            snapshot_id: 2,
+            snapshot_id: Some(2),
             synced_at: NOW,
             read_at: NOW,
             now: NOW,

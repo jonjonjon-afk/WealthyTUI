@@ -52,7 +52,7 @@ fn render_status(status: String) -> String {
             game: Game::Poe1,
             league: "Standard".to_owned(),
             database: PathBuf::from("/tmp/secret-leak.sqlite3"),
-            snapshot_id: 0,
+            snapshot_id: Some(0),
             synced_at: now,
             read_at: now,
             now,
