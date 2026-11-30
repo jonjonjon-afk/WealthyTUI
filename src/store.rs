@@ -568,7 +568,7 @@ impl Store {
 
     /// Quantity-based hourly gains, valued with each snapshot's own stored item prices.
     ///
-    /// This is the "at constant prices" figure from `docs/SPEC.md`: unchanged holdings contribute
+    /// This is the "at constant prices" figure: unchanged holdings contribute
     /// nothing to the gain, so a divine-rate or poe.ninja move between two snapshots does not show
     /// up as farming progress. Items that disappeared are subtracted at the previous snapshot's
     /// price; items gained are valued at the end snapshot's price. The result for an interval never
