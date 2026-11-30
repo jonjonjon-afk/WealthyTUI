@@ -617,14 +617,13 @@ fn respond(stream: &mut TcpStream, status: u16, message: &str) {
 
 /// Open the authorization page in the user's default browser.
 ///
-/// Resolution order: `STASH_TUI_BROWSER`, `BROWSER`, then the platform's default opener
-/// (`xdg-open` and friends on Linux, `open` on macOS, `rundll32` on Windows, and `wslview` first
-/// under WSL). A failure is not fatal: the caller prints the URL so it can be opened manually.
+/// Resolution order: `WEALTHYTUI_BROWSER`, the legacy `STASH_TUI_BROWSER`, `BROWSER`, then the
+/// platform's default opener (`xdg-open` and friends on Linux, `open` on macOS, `rundll32` on
+/// Windows, and `wslview` first under WSL). A failure is not fatal: the caller prints the URL so it
+/// can be opened manually.
 pub fn open_in_browser(url: &str) -> Result<(), String> {
     let path_var = std::env::var_os("PATH");
-    let override_program = std::env::var_os(BROWSER_ENV)
-        .filter(|value| !value.is_empty())
-        .or_else(|| std::env::var_os("BROWSER").filter(|value| !value.is_empty()));
+    let override_program = configured_browser(|name| std::env::var_os(name));
     let wsl =
         std::env::var_os("WSL_DISTRO_NAME").is_some() || std::env::var_os("WSL_INTEROP").is_some();
     let command = browser_command_with(
@@ -637,7 +636,17 @@ pub fn open_in_browser(url: &str) -> Result<(), String> {
 }
 
 /// Explicit browser override. Setting it bypasses the platform's default-browser lookup.
-const BROWSER_ENV: &str = "STASH_TUI_BROWSER";
+const BROWSER_ENV: &str = "WEALTHYTUI_BROWSER";
+/// Name used by earlier builds; still honoured so existing scripts keep working.
+const LEGACY_BROWSER_ENV: &str = "STASH_TUI_BROWSER";
+
+fn configured_browser(
+    get: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<std::ffi::OsString> {
+    [BROWSER_ENV, LEGACY_BROWSER_ENV, "BROWSER"]
+        .into_iter()
+        .find_map(|name| get(name).filter(|value| !value.is_empty()))
+}
 
 /// A resolved browser launcher. `prefix_args` are inserted before the URL.
 #[derive(Debug)]
@@ -674,7 +683,7 @@ fn browser_command_with(
     if let Some(program) = override_program {
         let program = resolve_program(path_var, program).ok_or_else(|| {
             format!(
-                "the browser configured in {BROWSER_ENV} or BROWSER was not found: {}",
+                "the browser configured in {BROWSER_ENV}, {LEGACY_BROWSER_ENV} or BROWSER was not found: {}",
                 program.to_string_lossy()
             )
         })?;
@@ -1834,6 +1843,31 @@ mod tests {
             command.prefix_args,
             ["url.dll,FileProtocolHandler"].as_slice()
         );
+    }
+
+    #[test]
+    fn the_browser_override_prefers_the_new_name_and_accepts_the_legacy_one() {
+        let value = |name: &str| match name {
+            "WEALTHYTUI_BROWSER" => Some(std::ffi::OsString::from("new")),
+            "STASH_TUI_BROWSER" => Some(std::ffi::OsString::from("legacy")),
+            "BROWSER" => Some(std::ffi::OsString::from("generic")),
+            _ => None,
+        };
+        assert_eq!(
+            configured_browser(value),
+            Some(std::ffi::OsString::from("new"))
+        );
+        let legacy = |name: &str| match name {
+            "STASH_TUI_BROWSER" => Some(std::ffi::OsString::from("legacy")),
+            "BROWSER" => Some(std::ffi::OsString::from("generic")),
+            _ => None,
+        };
+        assert_eq!(
+            configured_browser(legacy),
+            Some(std::ffi::OsString::from("legacy"))
+        );
+        let empty = |_: &str| Some(std::ffi::OsString::new());
+        assert_eq!(configured_browser(empty), None);
     }
 
     #[test]
