@@ -54,8 +54,8 @@ pub fn value_regex(value: &str, round10: bool) -> String {
     format!("([{number}-9]|\\d..?)")
 }
 
-/// The site's `a(value)` for a three-digit minimum.
-fn three_digit(number: u32) -> String {
+/// The site's `a(value)` for a three-digit minimum. Shared with the PoE 2 tablet builder.
+pub(crate) fn three_digit(number: u32) -> String {
     let text = number.to_string();
     let bytes: Vec<char> = text.chars().collect();
     if bytes.len() < 3 {
@@ -216,6 +216,18 @@ mod tests {
         assert_eq!(value_regex("9", true), ".");
         assert_eq!(value_regex("15", true), "([1-9].|\\d..)");
         assert_eq!(value_regex("05", true), "");
+    }
+
+    #[test]
+    fn three_digit_values_match_the_site() {
+        for (value, expected) in [
+            (100, "[1-9].."),
+            (105, "(1(0[5-9]|[1-9].)|[2-9]..)"),
+            (150, "(1[5-9].|[2-9]..)"),
+            (999, "999"),
+        ] {
+            assert_eq!(three_digit(value), expected, "value {value}");
+        }
     }
 
     #[test]

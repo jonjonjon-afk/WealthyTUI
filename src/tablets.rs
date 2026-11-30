@@ -7,6 +7,8 @@
 
 use serde::Deserialize;
 
+use crate::poe1_number::three_digit;
+
 /// The game rejects search patterns longer than this; the site shows the same limit.
 pub const MAX_REGEX_LEN: usize = 250;
 
@@ -804,47 +806,6 @@ fn two_digit_range(min: u32, max: u32) -> Vec<String> {
         });
     }
     pieces
-}
-
-/// The site's `g(value)` for values of 100 or more.
-fn three_digit(value: u32) -> String {
-    let digits: Vec<char> = value.to_string().chars().collect();
-    if digits.len() < 3 {
-        return value.to_string();
-    }
-    let first = digits[0];
-    let second = digits[1];
-    let third = digits[2];
-    let first_number = first.to_digit(10).unwrap_or(0);
-    let second_number = second.to_digit(10).unwrap_or(0);
-    if second == '0' && third == '0' {
-        return if first_number == 9 {
-            format!("{first}..")
-        } else {
-            format!("[{first}-9]..")
-        };
-    }
-    let body = if third == '0' {
-        if second == '9' {
-            format!("{first}9.")
-        } else {
-            format!("{first}[{second}-9].")
-        }
-    } else if second == '0' {
-        format!("{first}(0[{third}-9]|[1-9].)")
-    } else if second == '9' && third == '9' {
-        format!("{first}99")
-    } else if second == '9' {
-        format!("{first}9[{third}-9]")
-    } else {
-        let next = second_number + 1;
-        format!("{first}({second}[{third}-9]|[{next}-9].)")
-    };
-    if first_number == 9 {
-        body
-    } else {
-        format!("({body}|[{}-9]..)", first_number + 1)
-    }
 }
 
 fn uses_regex(min_uses: u8) -> Option<String> {
