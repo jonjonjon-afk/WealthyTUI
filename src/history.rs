@@ -326,47 +326,14 @@ pub fn parse_poe1_item_details(
         .get("history")
         .and_then(Value::as_array)
         .ok_or(HistoryParseError::NoPoints)?;
-    let day = anchor_day(now);
-    let mut points = Vec::new();
-    for row in rows {
-        let days_ago = row.get("daysAgo").and_then(Value::as_i64);
-        let price = row.get("value").and_then(Value::as_f64);
-        let Some((days_ago, price)) = days_ago.zip(price) else {
-            continue;
-        };
-        if !price.is_finite() || price < 0.0 {
-            continue;
-        }
-        points.push(HistoryPoint {
-            value_chaos: price,
-            taken_at: day.saturating_sub(days_ago.max(0) * DAY_MS),
-            volume: row.get("count").and_then(Value::as_f64),
-        });
-    }
-    points = clean_points(points)?;
-    let latest = points.last().cloned();
-    let unit = item_unit(
-        points
-            .iter()
-            .map(|point| point.value_chaos)
-            .fold(0.0, f64::max),
-        chaos_per_divine,
-    );
-    Ok(PriceHistory {
+    item_history(
+        rows,
         item_name,
-        kind: HistoryKind::Item,
-        unit,
-        points,
-        exchange: None,
-        volume: latest
-            .and_then(|point| point.volume)
-            .map(|amount| VolumeSummary {
-                amount,
-                label: "Listings".to_owned(),
-                currency: None,
-            }),
-        icon_url: line.and_then(|line| icon_from(line.get("icon"))),
-    })
+        line.and_then(|line| icon_from(line.get("icon"))),
+        now,
+        chaos_per_divine,
+        1.0,
+    )
 }
 
 /// Parse a Path of Exile 2 `item/history` response (a bare array). Values are in the league's
@@ -381,12 +348,31 @@ pub fn parse_poe2_item_history(
     let rows = value.as_array().ok_or_else(|| {
         HistoryParseError::Malformed("item history: expected an array".to_owned())
     })?;
-    let day = anchor_day(now);
     let rate = if money::valid_rate(chaos_per_divine) {
         chaos_per_divine
     } else {
         1.0
     };
+    item_history(
+        rows,
+        item_name.to_owned(),
+        icon_url,
+        now,
+        chaos_per_divine,
+        rate,
+    )
+}
+
+/// Shared row loop for item history. `rate` converts the source's unit into chaos-equivalents.
+fn item_history(
+    rows: &[Value],
+    item_name: String,
+    icon_url: Option<String>,
+    now: Timestamp,
+    chaos_per_divine: f64,
+    rate: f64,
+) -> Result<PriceHistory, HistoryParseError> {
+    let day = anchor_day(now);
     let mut points = Vec::new();
     for row in rows {
         let days_ago = row.get("daysAgo").and_then(Value::as_i64);
@@ -413,7 +399,7 @@ pub fn parse_poe2_item_history(
         chaos_per_divine,
     );
     Ok(PriceHistory {
-        item_name: item_name.to_owned(),
+        item_name,
         kind: HistoryKind::Item,
         unit,
         points,
