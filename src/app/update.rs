@@ -1,6 +1,8 @@
 use super::*;
 
+mod regex;
 mod table;
+mod tablets;
 
 pub fn update(state: &mut AppState, action: Action) {
     match action {
@@ -57,148 +59,28 @@ pub fn update(state: &mut AppState, action: Action) {
                 }
             }
         }
-        Action::ToggleRegex => {
-            if state.regex_open {
-                commit_regex_editors(state);
-                close_saved_regex(state);
-                state.regex_open = false;
-            } else {
-                state.regex_open = true;
-                state.search_focused = false;
-                state.filters_open = false;
-                state.settings_open = false;
-                state.tracker_open = false;
-                state.league_picker_open = false;
-                if !RegexMode::for_game(state.game).contains(&state.regex_mode) {
-                    state.regex_mode = RegexMode::default_for_game(state.game);
-                }
-                if regex_data_missing(state) {
-                    begin_regex_load(state, false);
-                }
-            }
-        }
-        Action::RegexClose => {
-            commit_regex_editors(state);
-            close_saved_regex(state);
-            state.regex_open = false;
-        }
-        Action::RegexRetry => {
-            if state.tablet_loading {
-                return;
-            }
-            state.tablet_error = None;
-            begin_regex_load(state, false);
-        }
-        Action::RegexRefresh => {
-            if state.tablet_loading {
-                return;
-            }
-            state.tablet_error = None;
-            begin_regex_load(state, true);
-        }
-        Action::TabletFocusSearch => {
-            commit_tablet_value(state);
-            state.tablet_search_focused = true;
-        }
-        Action::TabletBlurSearch => state.tablet_search_focused = false,
-        Action::TabletSearchInput(character) => {
-            state.tablet_search.push(character);
-            state.tablet_scroll = 0;
-        }
-        Action::TabletSearchBackspace => {
-            state.tablet_search.pop();
-            state.tablet_scroll = 0;
-        }
-        Action::TabletSetTag(tag) => {
-            state.tablet_tag = tag;
-            state.tablet_scroll = 0;
-        }
-        Action::TabletToggleRarity(rarity) => state.tablet_builder.rarities.toggle(rarity),
-        Action::TabletToggleType(kind) => {
-            state.tablet_builder.types.toggle(kind);
-            state.tablet_scroll = 0;
-        }
-        Action::TabletToggleAffix(id) => {
-            commit_tablet_value(state);
-            state.tablet_builder.toggle_affix(id);
-            if !state.tablet_builder.is_selected(id) && state.tablet_value_focus == Some(id) {
-                state.tablet_value_focus = None;
-                state.tablet_value_input.clear();
-            }
-        }
-        Action::TabletSetMatchAll(all) => state.tablet_builder.match_all = all,
-        Action::TabletToggleRound10 => state.tablet_builder.round10 = !state.tablet_builder.round10,
-        Action::TabletUsesStep(delta) => {
-            state.tablet_builder.min_uses = match (state.tablet_builder.min_uses, delta.signum()) {
-                (None, 1) => Some(1),
-                (None, _) => Some(18),
-                (Some(1), -1) => None,
-                (Some(18), 1) => None,
-                (Some(value), 1) => Some((value + 1).min(18)),
-                (Some(value), -1) => Some(value.saturating_sub(1).max(1)),
-                (Some(value), _) => Some(value),
-            };
-        }
-        Action::TabletFocusValue(id) => {
-            commit_tablet_value(state);
-            let has_range = state
-                .tablet_catalog
-                .as_ref()
-                .and_then(|catalog| catalog.token(id))
-                .is_some_and(|token| !token.ranges.is_empty());
-            if has_range && state.tablet_builder.is_selected(id) {
-                state.tablet_search_focused = false;
-                state.tablet_value_input = state
-                    .tablet_builder
-                    .selection_mut(id)
-                    .and_then(|selection| selection.value)
-                    .map(|value| value.to_string())
-                    .unwrap_or_default();
-                state.tablet_value_focus = Some(id);
-            }
-        }
-        Action::TabletValueInput(character) => {
-            if state.tablet_value_focus.is_some()
-                && character.is_ascii_digit()
-                && state.tablet_value_input.len() < 3
-            {
-                state.tablet_value_input.push(character);
-            }
-        }
-        Action::TabletValueBackspace => {
-            if state.tablet_value_focus.is_some() {
-                state.tablet_value_input.pop();
-            }
-        }
-        Action::TabletValueCommit => commit_tablet_value(state),
-        Action::TabletValueCancel => {
-            state.tablet_value_focus = None;
-            state.tablet_value_input.clear();
-        }
-        Action::TabletClear => {
-            commit_tablet_value(state);
-            state.tablet_builder.reset();
-            state.tablet_search.clear();
-            state.tablet_search_focused = false;
-            state.tablet_tag = None;
-            state.tablet_scroll = 0;
-        }
-        Action::SetRegexMode(mode) => {
-            commit_regex_editors(state);
-            close_saved_regex(state);
-            if !RegexMode::for_game(state.game).contains(&mode) {
-                return;
-            }
-            state.regex_mode = mode;
-            state.tablet_search_focused = false;
-            state.waystone_search_focused = false;
-            state.vendor_search_focused = false;
-            state.poe1_gems_search_focused = false;
-            state.poe1_maps_search_focused = false;
-            if regex_data_missing(state) {
-                begin_regex_load(state, false);
-            }
-        }
+        Action::ToggleRegex => state.handle_toggle_regex(),
+        Action::RegexClose => state.handle_regex_close(),
+        Action::RegexRetry => state.handle_regex_retry(),
+        Action::RegexRefresh => state.handle_regex_refresh(),
+        Action::TabletFocusSearch => state.handle_tablet_focus_search(),
+        Action::TabletBlurSearch => state.handle_tablet_blur_search(),
+        Action::TabletSearchInput(character) => state.handle_tablet_search_input(character),
+        Action::TabletSearchBackspace => state.handle_tablet_search_backspace(),
+        Action::TabletSetTag(tag) => state.handle_tablet_set_tag(tag),
+        Action::TabletToggleRarity(rarity) => state.handle_tablet_toggle_rarity(rarity),
+        Action::TabletToggleType(kind) => state.handle_tablet_toggle_type(kind),
+        Action::TabletToggleAffix(id) => state.handle_tablet_toggle_affix(id),
+        Action::TabletSetMatchAll(all) => state.handle_tablet_set_match_all(all),
+        Action::TabletToggleRound10 => state.handle_tablet_toggle_round10(),
+        Action::TabletUsesStep(delta) => state.handle_tablet_uses_step(delta),
+        Action::TabletFocusValue(id) => state.handle_tablet_focus_value(id),
+        Action::TabletValueInput(character) => state.handle_tablet_value_input(character),
+        Action::TabletValueBackspace => state.handle_tablet_value_backspace(),
+        Action::TabletValueCommit => state.handle_tablet_value_commit(),
+        Action::TabletValueCancel => state.handle_tablet_value_cancel(),
+        Action::TabletClear => state.handle_tablet_clear(),
+        Action::SetRegexMode(mode) => state.handle_set_regex_mode(mode),
         Action::WaystoneFocusSearch => {
             commit_waystone_value(state);
             commit_waystone_number(state);
@@ -779,33 +661,10 @@ pub fn update(state: &mut AppState, action: Action) {
                 state.set_message("Opening the latest release…", state.now);
             }
         }
-        Action::RegexCopy => {
-            commit_regex_editors(state);
-            match state.current_regex() {
-                Some((regex, label)) if !regex.is_empty() => {
-                    copy_regex_text(state, &regex, label);
-                }
-                Some((_, label)) => {
-                    state.regex_copy_until = None;
-                    state.regex_copy_chars = None;
-                    state.set_message(
-                        format!("Choose at least one {label} filter or modifier first"),
-                        state.now,
-                    );
-                }
-                None => {
-                    state.set_message("Regex data is still loading", state.now);
-                }
-            }
-        }
-        Action::TabletScrollTarget => {}
-        Action::TabletScroll(delta) => {
-            let rows = state.visible_tablet_tokens().len();
-            let max = rows.saturating_sub(state.tablet_list_rows.max(1));
-            state.tablet_scroll =
-                (state.tablet_scroll as i32 + delta).clamp(0, max as i32) as usize;
-        }
-        Action::RegexNoop => {}
+        Action::RegexCopy => state.handle_regex_copy(),
+        Action::TabletScrollTarget => state.handle_tablet_scroll_target(),
+        Action::TabletScroll(delta) => state.handle_tablet_scroll(delta),
+        Action::RegexNoop => state.handle_regex_noop(),
         Action::TrackerMove(delta) => {
             state.tracker.move_cursor(delta);
             // The popup clamps to its real list height when it draws; this keeps the cursor sane
