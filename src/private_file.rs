@@ -2,6 +2,11 @@
 //!
 //! These are the parts of the old cookie-credential module that the live code still needs. The
 //! Wealthy Exile cookie flow itself is no longer shipped.
+//!
+//! On Unix, files are created with mode `0600` and the parent directory is fsynced after the
+//! atomic rename, so a crash cannot lose a freshly rotated refresh token. On Windows there is no
+//! `0600` equivalent: the file inherits the ACL of the user's profile directory, and the permission
+//! check is a no-op.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -89,6 +94,31 @@ pub fn save_private_file(path: &Path, contents: &str) -> Result<(), CredentialEr
             source,
         });
     }
+    if let Err(error) = sync_parent_directory(path) {
+        // The token is already safely renamed into place; a directory fsync failure is worth a
+        // warning but must not turn a successful save into an error.
+        tracing::warn!(
+            path = %path.display(),
+            %error,
+            "could not sync the credential directory"
+        );
+    }
+    Ok(())
+}
+
+/// Flush the directory entry created by the rename. Unix only; Windows has no directory handle to
+/// open and fsync, and the write itself was already flushed by [`write_private_temp`].
+#[cfg(unix)]
+fn sync_parent_directory(path: &Path) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::File::open(parent)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_parent_directory(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
@@ -198,6 +228,15 @@ mod tests {
             std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
             1
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_file_has_a_syncable_parent_directory() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("syncable/ggg-oauth.json");
+        save_private_file(&path, "{\"a\":1}").unwrap();
+        assert!(sync_parent_directory(&path).is_ok());
     }
 
     #[test]
