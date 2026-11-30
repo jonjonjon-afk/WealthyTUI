@@ -1498,7 +1498,10 @@ mod tests {
                 .and(header("authorization", "Bearer access-token-for-tests"))
                 .and(header(
                     "user-agent",
-                    "OAuth test-client/0.1.0 (contact: tester@example.invalid) wealthytui",
+                    format!(
+                        "OAuth test-client/{} (contact: tester@example.invalid) wealthytui",
+                        env!("CARGO_PKG_VERSION")
+                    ),
                 ))
                 .and(header("accept", "application/json"))
                 .respond_with(ResponseTemplate::new(200).set_body_string(
