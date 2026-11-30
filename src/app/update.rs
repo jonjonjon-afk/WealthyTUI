@@ -3,6 +3,8 @@ use super::*;
 mod regex;
 mod table;
 mod tablets;
+mod vendor;
+mod waystones;
 
 pub fn update(state: &mut AppState, action: Action) {
     match action {
@@ -81,261 +83,48 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::TabletValueCancel => state.handle_tablet_value_cancel(),
         Action::TabletClear => state.handle_tablet_clear(),
         Action::SetRegexMode(mode) => state.handle_set_regex_mode(mode),
-        Action::WaystoneFocusSearch => {
-            commit_waystone_value(state);
-            commit_waystone_number(state);
-            state.waystone_search_focused = true;
-            state.tablet_search_focused = false;
-        }
-        Action::WaystoneBlurSearch => state.waystone_search_focused = false,
-        Action::WaystoneSearchInput(character) => {
-            state.waystone_search.push(character);
-            state.waystone_scroll = 0;
-        }
-        Action::WaystoneSearchBackspace => {
-            state.waystone_search.pop();
-            state.waystone_scroll = 0;
-        }
-        Action::WaystoneToggleRarity(rarity) => state.waystone_builder.rarities.toggle(rarity),
-        Action::WaystoneToggleState(kind) => {
-            let current = match kind {
-                WaystoneState::Corrupted => state.waystone_builder.state.corrupted,
-                WaystoneState::Uncorrupted => state.waystone_builder.state.uncorrupted,
-                WaystoneState::Delirious => state.waystone_builder.state.delirious,
-            };
-            match kind {
-                WaystoneState::Corrupted => state.waystone_builder.state.corrupted = !current,
-                WaystoneState::Uncorrupted => state.waystone_builder.state.uncorrupted = !current,
-                WaystoneState::Delirious => state.waystone_builder.state.delirious = !current,
-            }
-        }
-        Action::WaystoneToggleRound10 => {
-            state.waystone_builder.round10 = !state.waystone_builder.round10
-        }
-        Action::WaystoneSetMatch(mode) => state.waystone_builder.wanted_match = mode,
-        Action::WaystoneSetTarget(target) => {
-            commit_waystone_value(state);
-            state.waystone_target = target;
-        }
-        Action::WaystoneToggleMod(id) => {
-            commit_waystone_value(state);
-            match state.waystone_target {
-                WaystoneTarget::Wanted => {
-                    if state.waystone_builder.is_wanted(id) {
-                        state.waystone_builder.remove_wanted(id);
-                    } else {
-                        state.waystone_builder.remove_unwanted(id);
-                        state.waystone_builder.toggle_wanted(id);
-                    }
-                }
-                WaystoneTarget::Unwanted => {
-                    if state.waystone_builder.is_unwanted(id) {
-                        state.waystone_builder.remove_unwanted(id);
-                    } else {
-                        state.waystone_builder.remove_wanted(id);
-                        state.waystone_builder.toggle_unwanted(id);
-                    }
-                }
-            }
-            let still_selected = match state.waystone_target {
-                WaystoneTarget::Wanted => state.waystone_builder.is_wanted(id),
-                WaystoneTarget::Unwanted => state.waystone_builder.is_unwanted(id),
-            };
-            if !still_selected && state.waystone_value_focus == Some((state.waystone_target, id)) {
-                state.waystone_value_focus = None;
-                state.waystone_value_input.clear();
-            }
-        }
-        Action::WaystoneFocusValue(id) => {
-            commit_waystone_value(state);
-            commit_waystone_number(state);
-            let target = state.waystone_target;
-            let selected = match target {
-                WaystoneTarget::Wanted => state.waystone_builder.is_wanted(id),
-                WaystoneTarget::Unwanted => state.waystone_builder.is_unwanted(id),
-            };
-            let has_range = state
-                .waystone_catalog
-                .as_ref()
-                .and_then(|catalog| catalog.token(id))
-                .is_some_and(|token| !token.ranges.is_empty());
-            if selected && has_range {
-                state.waystone_search_focused = false;
-                state.waystone_value_input = match target {
-                    WaystoneTarget::Wanted => state.waystone_builder.wanted_value(id),
-                    WaystoneTarget::Unwanted => state.waystone_builder.unwanted_value(id),
-                }
-                .map(|value| value.to_string())
-                .unwrap_or_default();
-                state.waystone_value_focus = Some((target, id));
-            }
-        }
-        Action::WaystoneValueInput(character) => {
-            if state.waystone_value_focus.is_some()
-                && character.is_ascii_digit()
-                && state.waystone_value_input.len() < 3
-            {
-                state.waystone_value_input.push(character);
-            }
-        }
-        Action::WaystoneValueBackspace => {
-            if state.waystone_value_focus.is_some() {
-                state.waystone_value_input.pop();
-            }
-        }
-        Action::WaystoneValueCommit => commit_waystone_value(state),
-        Action::WaystoneValueCancel => {
-            state.waystone_value_focus = None;
-            state.waystone_value_input.clear();
-        }
-        Action::WaystoneFocusNumber(field) => {
-            commit_waystone_value(state);
-            commit_waystone_number(state);
-            state.waystone_search_focused = false;
-            state.waystone_value_focus = None;
-            state.waystone_number_input = waystone_stat(&state.waystone_builder, field).clone();
-            state.waystone_number_focus = Some(field);
-        }
-        Action::WaystoneNumberInput(character) => {
-            if state.waystone_number_focus.is_some()
-                && character.is_ascii_digit()
-                && state.waystone_number_input.len() < 3
-            {
-                state.waystone_number_input.push(character);
-            }
-        }
-        Action::WaystoneNumberBackspace => {
-            if state.waystone_number_focus.is_some() {
-                state.waystone_number_input.pop();
-            }
-        }
-        Action::WaystoneNumberCommit => commit_waystone_number(state),
-        Action::WaystoneNumberCancel => {
-            state.waystone_number_focus = None;
-            state.waystone_number_input.clear();
-        }
-        Action::WaystoneTierStep(field, delta) => {
-            let min = state.waystone_builder.tier_min as i32;
-            let max = state.waystone_builder.tier_max as i32;
-            match field {
-                WaystoneTierField::Min => {
-                    state.waystone_builder.tier_min = (min + delta).clamp(1, max.max(1)) as u8;
-                }
-                WaystoneTierField::Max => {
-                    state.waystone_builder.tier_max =
-                        (max + delta).clamp(min.clamp(1, 16), 16) as u8;
-                }
-            }
-        }
-        Action::WaystoneReviveStep(field, delta) => {
-            let min = state.waystone_builder.revives_min as i32;
-            let max = state.waystone_builder.revives_max as i32;
-            match field {
-                WaystoneReviveField::Min => {
-                    state.waystone_builder.revives_min = (min + delta).clamp(0, max.max(0)) as u8;
-                }
-                WaystoneReviveField::Max => {
-                    state.waystone_builder.revives_max = (max + delta).clamp(min.max(0), 6) as u8;
-                }
-            }
-        }
-        Action::WaystoneClear => {
-            commit_waystone_value(state);
-            commit_waystone_number(state);
-            state.waystone_builder.reset();
-            state.waystone_search.clear();
-            state.waystone_search_focused = false;
-            state.waystone_target = WaystoneTarget::Wanted;
-            state.waystone_scroll = 0;
-        }
-        Action::WaystoneScrollTarget => {}
-        Action::WaystoneScroll(delta) => {
-            let rows = state.visible_waystone_tokens().len();
-            let max = rows.saturating_sub(state.waystone_list_rows.max(1));
-            state.waystone_scroll =
-                (state.waystone_scroll as i32 + delta).clamp(0, max as i32) as usize;
-        }
-        Action::VendorToggle(toggle) => {
-            let selected = toggle.is_set(state.vendor_builder.selected_group());
-            toggle.set(state.vendor_builder.selected_group_mut(), !selected);
-        }
-        Action::VendorSetCondition(condition) => {
-            state.vendor_builder.selected_group_mut().condition = condition;
-        }
-        Action::VendorSelectGroup(index) => {
-            commit_vendor_level(state);
-            state.vendor_builder.select(index);
-            state.vendor_scroll = 0;
-        }
-        Action::VendorAddGroup => {
-            commit_vendor_level(state);
-            state.vendor_builder.add_group();
-            state.vendor_scroll = 0;
-        }
-        Action::VendorRemoveGroup => {
-            commit_vendor_level(state);
-            state.vendor_builder.remove_group();
-            state.vendor_scroll = 0;
-        }
-        Action::VendorFocusLevel(field) => {
-            commit_vendor_level(state);
-            let value = vendor_level(&state.vendor_builder, field);
-            state.vendor_number_input = if value == 0 {
-                String::new()
-            } else {
-                value.to_string()
-            };
-            state.vendor_number_focus = Some(field);
-        }
-        Action::VendorLevelInput(character) => {
-            if state.vendor_number_focus.is_some()
-                && character.is_ascii_digit()
-                && state.vendor_number_input.len() < 2
-            {
-                state.vendor_number_input.push(character);
-            }
-        }
-        Action::VendorLevelBackspace => {
-            if state.vendor_number_focus.is_some() {
-                state.vendor_number_input.pop();
-            }
-        }
-        Action::VendorLevelCommit => commit_vendor_level(state),
-        Action::VendorLevelCancel => {
-            state.vendor_number_focus = None;
-            state.vendor_number_input.clear();
-        }
-        Action::VendorFocusSearch => {
-            commit_vendor_level(state);
-            state.vendor_number_focus = None;
-            state.vendor_search_focused = true;
-        }
-        Action::VendorBlurSearch => state.vendor_search_focused = false,
-        Action::VendorSearchInput(character) => {
-            state.vendor_search.push(character);
-            state.vendor_scroll = 0;
-        }
-        Action::VendorSearchBackspace => {
-            state.vendor_search.pop();
-            state.vendor_scroll = 0;
-        }
-        Action::VendorClear => {
-            commit_vendor_level(state);
-            state.vendor_builder.reset();
-            state.vendor_number_focus = None;
-            state.vendor_number_input.clear();
-            state.vendor_search.clear();
-            state.vendor_search_focused = false;
-            state.vendor_scroll = 0;
-        }
-        Action::VendorScrollTarget => {}
-        Action::VendorScroll(delta) => {
-            let max = state
-                .vendor_total_lines
-                .saturating_sub(state.vendor_list_rows.max(1));
-            state.vendor_scroll =
-                (state.vendor_scroll as i32 + delta).clamp(0, max as i32) as usize;
-        }
+        Action::WaystoneFocusSearch => state.handle_waystone_focus_search(),
+        Action::WaystoneBlurSearch => state.handle_waystone_blur_search(),
+        Action::WaystoneSearchInput(character) => state.handle_waystone_search_input(character),
+        Action::WaystoneSearchBackspace => state.handle_waystone_search_backspace(),
+        Action::WaystoneToggleRarity(rarity) => state.handle_waystone_toggle_rarity(rarity),
+        Action::WaystoneToggleState(kind) => state.handle_waystone_toggle_state(kind),
+        Action::WaystoneToggleRound10 => state.handle_waystone_toggle_round10(),
+        Action::WaystoneSetMatch(mode) => state.handle_waystone_set_match(mode),
+        Action::WaystoneSetTarget(target) => state.handle_waystone_set_target(target),
+        Action::WaystoneToggleMod(id) => state.handle_waystone_toggle_mod(id),
+        Action::WaystoneFocusValue(id) => state.handle_waystone_focus_value(id),
+        Action::WaystoneValueInput(character) => state.handle_waystone_value_input(character),
+        Action::WaystoneValueBackspace => state.handle_waystone_value_backspace(),
+        Action::WaystoneValueCommit => state.handle_waystone_value_commit(),
+        Action::WaystoneValueCancel => state.handle_waystone_value_cancel(),
+        Action::WaystoneFocusNumber(field) => state.handle_waystone_focus_number(field),
+        Action::WaystoneNumberInput(character) => state.handle_waystone_number_input(character),
+        Action::WaystoneNumberBackspace => state.handle_waystone_number_backspace(),
+        Action::WaystoneNumberCommit => state.handle_waystone_number_commit(),
+        Action::WaystoneNumberCancel => state.handle_waystone_number_cancel(),
+        Action::WaystoneTierStep(field, delta) => state.handle_waystone_tier_step(field, delta),
+        Action::WaystoneReviveStep(field, delta) => state.handle_waystone_revive_step(field, delta),
+        Action::WaystoneClear => state.handle_waystone_clear(),
+        Action::WaystoneScrollTarget => state.handle_waystone_scroll_target(),
+        Action::WaystoneScroll(delta) => state.handle_waystone_scroll(delta),
+        Action::VendorToggle(toggle) => state.handle_vendor_toggle(toggle),
+        Action::VendorSetCondition(condition) => state.handle_vendor_set_condition(condition),
+        Action::VendorSelectGroup(index) => state.handle_vendor_select_group(index),
+        Action::VendorAddGroup => state.handle_vendor_add_group(),
+        Action::VendorRemoveGroup => state.handle_vendor_remove_group(),
+        Action::VendorFocusLevel(field) => state.handle_vendor_focus_level(field),
+        Action::VendorLevelInput(character) => state.handle_vendor_level_input(character),
+        Action::VendorLevelBackspace => state.handle_vendor_level_backspace(),
+        Action::VendorLevelCommit => state.handle_vendor_level_commit(),
+        Action::VendorLevelCancel => state.handle_vendor_level_cancel(),
+        Action::VendorFocusSearch => state.handle_vendor_focus_search(),
+        Action::VendorBlurSearch => state.handle_vendor_blur_search(),
+        Action::VendorSearchInput(character) => state.handle_vendor_search_input(character),
+        Action::VendorSearchBackspace => state.handle_vendor_search_backspace(),
+        Action::VendorClear => state.handle_vendor_clear(),
+        Action::VendorScrollTarget => state.handle_vendor_scroll_target(),
+        Action::VendorScroll(delta) => state.handle_vendor_scroll(delta),
         Action::Poe1ToggleVendor(toggle) => state.poe1_vendor_builder.toggle(toggle),
         Action::Poe1ToggleGem(id) => {
             state.poe1_gems_builder.toggle(id);
