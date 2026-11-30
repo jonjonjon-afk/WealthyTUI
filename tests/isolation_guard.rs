@@ -27,23 +27,32 @@ fn the_test_process_resolves_config_and_home_under_a_temp_dir() {
     let data = require_temp("XDG_DATA_HOME");
     let _home = require_temp("HOME");
 
-    let config_dir = xdg.join("wealthytui");
-    for path in [wealthytui::oauth::default_token_path()]
-        .into_iter()
-        .flatten()
+    // `directories` resolves config/data from XDG on Linux, but from OS folders on Windows and
+    // macOS (known folders / Application Support), which environment variables cannot redirect.
+    // The env precondition above is still enforced everywhere; the path assertions are
+    // Linux-specific.
+    #[cfg(target_os = "linux")]
     {
-        assert!(
-            path.starts_with(&config_dir),
-            "{} is not under {}",
-            path.display(),
-            config_dir.display()
-        );
+        let config_dir = xdg.join("wealthytui");
+        for path in [wealthytui::oauth::default_token_path()]
+            .into_iter()
+            .flatten()
+        {
+            assert!(
+                path.starts_with(&config_dir),
+                "{} is not under {}",
+                path.display(),
+                config_dir.display()
+            );
+        }
+        if let Some(path) = wealthytui::paths::data_dir() {
+            assert!(
+                path.starts_with(&data),
+                "{} is not under XDG_DATA_HOME",
+                path.display()
+            );
+        }
     }
-    if let Some(path) = wealthytui::paths::data_dir() {
-        assert!(
-            path.starts_with(&data),
-            "{} is not under XDG_DATA_HOME",
-            path.display()
-        );
-    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (&xdg, &data);
 }

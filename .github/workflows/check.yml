@@ -1,0 +1,66 @@
+name: check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --check
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          cfg=$(mktemp -d)
+          data=$(mktemp -d)
+          home=$(mktemp -d)
+          trap 'rm -rf "$cfg" "$data" "$home"' EXIT
+          XDG_CONFIG_HOME="$cfg" XDG_DATA_HOME="$data" HOME="$home" cargo test
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = [System.IO.Path]::GetTempPath()
+          $cfg = Join-Path $root "wealthytui-config-$PID"
+          $data = Join-Path $root "wealthytui-data-$PID"
+          $home = Join-Path $root "wealthytui-home-$PID"
+          New-Item -ItemType Directory -Force -Path $cfg, $data, $home | Out-Null
+          $env:XDG_CONFIG_HOME = $cfg
+          $env:XDG_DATA_HOME = $data
+          $env:HOME = $home
+          cargo test
+          $code = $LASTEXITCODE
+          Remove-Item -Recurse -Force $cfg, $data, $home -ErrorAction SilentlyContinue
+          exit $code
