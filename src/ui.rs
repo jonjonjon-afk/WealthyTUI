@@ -774,6 +774,60 @@ struct BrailleArea<'a> {
     max_y: f64,
 }
 
+fn braille_value_at(values: &[(f64, f64)], column: f64, sub_width: usize) -> f64 {
+    let progress = if sub_width > 1 {
+        column / (sub_width - 1) as f64
+    } else {
+        0.0
+    };
+    sample_value(values, progress)
+}
+
+/// Per-cell slope strength, cross-faded over a few braille sub-columns. Shared by all braille
+/// charts so peaks and troughs use the same green/amber/red transition.
+fn braille_trends(
+    values: &[(f64, f64)],
+    width: usize,
+    sub_width: usize,
+    span: f64,
+    sub_height: usize,
+) -> Vec<f64> {
+    let fade = 5.0;
+    let unit = span / (sub_height - 1) as f64;
+    (0..width)
+        .map(|cell| {
+            let center = cell as f64 * 2.0 + 0.5;
+            let left = (center - fade).max(0.0);
+            let right = (center + fade).min((sub_width - 1) as f64);
+            let slope = (braille_value_at(values, right, sub_width)
+                - braille_value_at(values, left, sub_width))
+                / (right - left).max(1.0);
+            (slope / unit / 0.25).clamp(-1.0, 1.0)
+        })
+        .collect()
+}
+
+/// Turn the accumulated braille dots into cells. `brightness` is the vertical falloff for a row.
+fn paint_braille(
+    buf: &mut Buffer,
+    area: Rect,
+    width: usize,
+    dots: &[u8],
+    trends: &[f64],
+    brightness: impl Fn(usize) -> f64,
+) {
+    for (index, mask) in dots.iter().enumerate() {
+        if *mask == 0 {
+            continue;
+        }
+        let row = index / width;
+        let column = index % width;
+        let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
+        cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
+        cell.set_fg(trend_colour(trends[column], brightness(row)));
+    }
+}
+
 impl Widget for BrailleArea<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         if area.width == 0 || area.height == 0 || self.values.len() < 2 {
@@ -791,14 +845,7 @@ impl Widget for BrailleArea<'_> {
         };
         // Follow the line between the two surrounding samples, independent of how sparse the
         // snapshots are. The last sample lands on the right edge.
-        let value_at = |column: f64| -> f64 {
-            let progress = if sub_width > 1 {
-                column / (sub_width - 1) as f64
-            } else {
-                0.0
-            };
-            sample_value(self.values, progress)
-        };
+        let value_at = |column: f64| -> f64 { braille_value_at(self.values, column, sub_width) };
 
         let mut dots = vec![0u8; width * height];
         for column in 0..sub_width {
@@ -813,31 +860,11 @@ impl Widget for BrailleArea<'_> {
             }
         }
 
-        // A centred slope over a few sub-columns makes the colour cross-fade over roughly two
-        // cells around a peak or a trough instead of switching at a single column.
-        let fade = 5.0;
-        let unit = span / (sub_height - 1) as f64;
-        let trends: Vec<f64> = (0..width)
-            .map(|cell| {
-                let center = cell as f64 * 2.0 + 0.5;
-                let left = (center - fade).max(0.0);
-                let right = (center + fade).min((sub_width - 1) as f64);
-                let slope = (value_at(right) - value_at(left)) / (right - left).max(1.0);
-                (slope / unit / 0.25).clamp(-1.0, 1.0)
-            })
-            .collect();
-
+        let trends = braille_trends(self.values, width, sub_width, span, sub_height);
         let rows = height.saturating_sub(1).max(1) as f64;
-        for (index, mask) in dots.iter().enumerate() {
-            if *mask == 0 {
-                continue;
-            }
-            let row = index / width;
-            let column = index % width;
-            let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
-            cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
-            cell.set_fg(trend_colour(trends[column], 1.0 - row as f64 / rows));
-        }
+        paint_braille(buf, area, width, &dots, &trends, |row| {
+            1.0 - row as f64 / rows
+        });
     }
 }
 
@@ -864,14 +891,7 @@ impl Widget for BrailleLine<'_> {
                 .round()
                 .clamp(0.0, (sub_height - 1) as f64) as i32
         };
-        let value_at = |column: f64| -> f64 {
-            let progress = if sub_width > 1 {
-                column / (sub_width - 1) as f64
-            } else {
-                0.0
-            };
-            sample_value(self.values, progress)
-        };
+        let value_at = |column: f64| -> f64 { braille_value_at(self.values, column, sub_width) };
 
         let mut dots = vec![0u8; width * height];
         let mut previous: Option<i32> = None;
@@ -889,27 +909,8 @@ impl Widget for BrailleLine<'_> {
             previous = Some(y);
         }
 
-        let fade = 5.0;
-        let unit = span / (sub_height - 1) as f64;
-        let trends: Vec<f64> = (0..width)
-            .map(|cell| {
-                let center = cell as f64 * 2.0 + 0.5;
-                let left = (center - fade).max(0.0);
-                let right = (center + fade).min((sub_width - 1) as f64);
-                let slope = (value_at(right) - value_at(left)) / (right - left).max(1.0);
-                (slope / unit / 0.25).clamp(-1.0, 1.0)
-            })
-            .collect();
-        for (index, mask) in dots.iter().enumerate() {
-            if *mask == 0 {
-                continue;
-            }
-            let row = index / width;
-            let column = index % width;
-            let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
-            cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
-            cell.set_fg(trend_colour(trends[column], 1.0));
-        }
+        let trends = braille_trends(self.values, width, sub_width, span, sub_height);
+        paint_braille(buf, area, width, &dots, &trends, |_| 1.0);
     }
 }
 
@@ -986,16 +987,9 @@ impl Widget for BrailleColumns<'_> {
         }
 
         let rows = height.saturating_sub(1).max(1) as f64;
-        for (index, mask) in dots.iter().enumerate() {
-            if *mask == 0 {
-                continue;
-            }
-            let row = index / width;
-            let column = index % width;
-            let cell = &mut buf[(area.x + column as u16, area.y + row as u16)];
-            cell.set_char(char::from_u32(0x2800 + u32::from(*mask)).unwrap_or(' '));
-            cell.set_fg(trend_colour(trends[column], 1.0 - row as f64 / rows));
-        }
+        paint_braille(buf, area, width, &dots, &trends, |row| {
+            1.0 - row as f64 / rows
+        });
     }
 }
 
