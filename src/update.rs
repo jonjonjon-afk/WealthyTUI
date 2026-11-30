@@ -43,23 +43,55 @@ pub fn current_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-/// Parse a tag such as `v1.2.3` or `1.2`. Missing minor/patch parts count as zero.
-pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
+/// Strip the tag decorations this project publishes, then require a numeric version core.
+/// Missing minor/patch parts count as zero, so `1.2` becomes `1.2.0`.
+fn normalize_tag(text: &str) -> Option<String> {
     let text = text.trim();
-    let start = text.find(|character: char| character.is_ascii_digit())?;
-    let core = text[start..].split(['-', '+']).next()?;
-    let mut parts = core.split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next().unwrap_or("0").parse().ok()?;
-    let patch = parts.next().unwrap_or("0").parse().ok()?;
-    Some((major, minor, patch))
+    let text = text
+        .strip_prefix("wealthytui-v")
+        .or_else(|| text.strip_prefix("wealthytui-"))
+        .or_else(|| text.strip_prefix('v'))
+        .unwrap_or(text);
+    let (core, suffix) = match text.find(['-', '+']) {
+        Some(index) => (&text[..index], &text[index..]),
+        None => (text, ""),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    if parts.len() < 2
+        || parts.len() > 3
+        || parts
+            .iter()
+            .any(|part| part.is_empty() || !part.chars().all(|c| c.is_ascii_digit()))
+    {
+        return None;
+    }
+    let mut normalized = core.to_owned();
+    for _ in parts.len()..3 {
+        normalized.push_str(".0");
+    }
+    normalized.push_str(suffix);
+    Some(normalized)
 }
 
+/// Parse a release tag such as `v1.2.3`, `1.2`, `wealthytui-v0.2.0` or `v0.2.0-rc.1`.
+///
+/// The tag must begin with a recognised project prefix or a digit, and the numeric core must be
+/// `MAJOR.MINOR` or `MAJOR.MINOR.PATCH`; arbitrary strings such as `nightly` or
+/// `release-2026-01-01` are rejected instead of being read as a version.
+pub fn parse_version(text: &str) -> Option<semver::Version> {
+    semver::Version::parse(&normalize_tag(text)?).ok()
+}
+
+/// Stable builds ignore prerelease tags; prerelease builds may update to a newer prerelease.
 pub fn is_newer(latest: &str, current: &str) -> bool {
-    matches!(
-        (parse_version(latest), parse_version(current)),
-        (Some(latest), Some(current)) if latest > current
-    )
+    let (Some(latest), Some(current)) = (parse_version(latest), parse_version(current)) else {
+        return false;
+    };
+    if !latest.pre.is_empty() && current.pre.is_empty() {
+        return false;
+    }
+    // SemVer precedence ignores build metadata, unlike `Version`'s derived `Ord`.
+    latest.cmp_precedence(&current) == std::cmp::Ordering::Greater
 }
 
 /// Fetch the latest release and return it only when it is newer than this build.
@@ -108,6 +140,29 @@ mod tests {
         assert!(!is_newer("v0.1.0", "0.1.0"));
         assert!(!is_newer("0.0.9", "0.1.0"));
         assert!(!is_newer("nightly", "0.1.0"));
+    }
+
+    #[test]
+    fn version_tags_are_parsed_strictly() {
+        assert_eq!(
+            parse_version("1.2").map(|version| (version.major, version.minor, version.patch)),
+            Some((1, 2, 0))
+        );
+        assert!(parse_version("release-2026-01-01").is_none());
+        assert!(parse_version("2026-01-01").is_none());
+        assert!(parse_version("v1.2.3.4").is_none());
+        assert!(parse_version("v1.2.3foo").is_none());
+        assert!(parse_version("v").is_none());
+        assert!(parse_version("").is_none());
+    }
+
+    #[test]
+    fn prereleases_are_only_offered_to_prerelease_builds() {
+        assert!(!is_newer("v0.2.0-rc.1", "0.1.0"));
+        assert!(!is_newer("v0.2.0-rc.1", "0.2.0"));
+        assert!(is_newer("v0.2.0-rc.2", "0.2.0-rc.1"));
+        assert!(is_newer("v0.2.0", "0.2.0-rc.1"));
+        assert!(!is_newer("v0.2.0+build", "0.2.0"));
     }
 
     #[test]
