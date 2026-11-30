@@ -1,6 +1,8 @@
 use super::*;
 
+mod poe1;
 mod regex;
+mod saved;
 mod table;
 mod tablets;
 mod vendor;
@@ -125,325 +127,71 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::VendorClear => state.handle_vendor_clear(),
         Action::VendorScrollTarget => state.handle_vendor_scroll_target(),
         Action::VendorScroll(delta) => state.handle_vendor_scroll(delta),
-        Action::Poe1ToggleVendor(toggle) => state.poe1_vendor_builder.toggle(toggle),
-        Action::Poe1ToggleGem(id) => {
-            state.poe1_gems_builder.toggle(id);
-        }
-        Action::Poe1ToggleGemsLevel => {
-            state.poe1_gems_builder.level_enabled = !state.poe1_gems_builder.level_enabled;
-        }
-        Action::Poe1ToggleGemsQuality => {
-            state.poe1_gems_builder.quality_enabled = !state.poe1_gems_builder.quality_enabled;
-        }
-        Action::Poe1ToggleGemsSkills => {
-            state.poe1_gems_builder.show_skills = !state.poe1_gems_builder.show_skills;
-            state.poe1_gems_scroll = 0;
-        }
-        Action::Poe1ToggleGemsSupports => {
-            state.poe1_gems_builder.show_supports = !state.poe1_gems_builder.show_supports;
-            state.poe1_gems_scroll = 0;
-        }
-        Action::Poe1SetGemsSupportType(kind) => {
-            state.poe1_gems_builder.support_type = kind;
-            state.poe1_gems_scroll = 0;
-        }
-        Action::Poe1FocusNumber(field) => {
-            commit_poe1_number(state);
-            state.poe1_number_input = poe1_number_value(state, field);
-            state.poe1_number_focus = Some(field);
-        }
-        Action::Poe1NumberInput(character) => {
-            if state.poe1_number_focus.is_some()
-                && character.is_ascii_digit()
-                && state.poe1_number_input.len() < 3
-            {
-                state.poe1_number_input.push(character);
-            }
-        }
-        Action::Poe1NumberBackspace => {
-            if state.poe1_number_focus.is_some() {
-                state.poe1_number_input.pop();
-            }
-        }
-        Action::Poe1NumberCommit => commit_poe1_number(state),
-        Action::Poe1NumberCancel => {
-            state.poe1_number_focus = None;
-            state.poe1_number_input.clear();
-        }
-        Action::Poe1ToggleMapBad(id) => {
-            state.poe1_map_builder.toggle_bad(id);
-        }
-        Action::Poe1ToggleMapGood(id) => {
-            state.poe1_map_builder.toggle_good(id);
-        }
-        Action::Poe1ToggleMapAllGood => {
-            state.poe1_map_builder.all_good_mods = !state.poe1_map_builder.all_good_mods;
-        }
-        Action::Poe1ToggleMapNightmare => {
-            state.poe1_map_builder.display_nightmare_mods =
-                !state.poe1_map_builder.display_nightmare_mods;
-            state.poe1_maps_bad_scroll = 0;
-            state.poe1_maps_good_scroll = 0;
-        }
-        Action::Poe1ToggleMapRarity(kind) => {
-            let rarity = &mut state.poe1_map_builder.rarity;
-            match kind {
-                MapRarityKind::Normal => rarity.normal = !rarity.normal,
-                MapRarityKind::Magic => rarity.magic = !rarity.magic,
-                MapRarityKind::Rare => rarity.rare = !rarity.rare,
-            }
-        }
-        Action::Poe1ToggleMapRarityInclude => {
-            state.poe1_map_builder.rarity.include = !state.poe1_map_builder.rarity.include;
-        }
-        Action::Poe1ToggleMapCorrupted => {
-            let state_filter = &mut state.poe1_map_builder.corrupted;
-            state_filter.enabled = !state_filter.enabled;
-        }
-        Action::Poe1ToggleMapCorruptedInclude => {
-            state.poe1_map_builder.corrupted.include = !state.poe1_map_builder.corrupted.include;
-        }
-        Action::Poe1ToggleMapUnidentified => {
-            let state_filter = &mut state.poe1_map_builder.unidentified;
-            state_filter.enabled = !state_filter.enabled;
-        }
+        Action::Poe1ToggleVendor(toggle) => state.handle_poe1_toggle_vendor(toggle),
+        Action::Poe1ToggleGem(id) => state.handle_poe1_toggle_gem(id),
+        Action::Poe1ToggleGemsLevel => state.handle_poe1_toggle_gems_level(),
+        Action::Poe1ToggleGemsQuality => state.handle_poe1_toggle_gems_quality(),
+        Action::Poe1ToggleGemsSkills => state.handle_poe1_toggle_gems_skills(),
+        Action::Poe1ToggleGemsSupports => state.handle_poe1_toggle_gems_supports(),
+        Action::Poe1SetGemsSupportType(kind) => state.handle_poe1_set_gems_support_type(kind),
+        Action::Poe1FocusNumber(field) => state.handle_poe1_focus_number(field),
+        Action::Poe1NumberInput(character) => state.handle_poe1_number_input(character),
+        Action::Poe1NumberBackspace => state.handle_poe1_number_backspace(),
+        Action::Poe1NumberCommit => state.handle_poe1_number_commit(),
+        Action::Poe1NumberCancel => state.handle_poe1_number_cancel(),
+        Action::Poe1ToggleMapBad(id) => state.handle_poe1_toggle_map_bad(id),
+        Action::Poe1ToggleMapGood(id) => state.handle_poe1_toggle_map_good(id),
+        Action::Poe1ToggleMapAllGood => state.handle_poe1_toggle_map_all_good(),
+        Action::Poe1ToggleMapNightmare => state.handle_poe1_toggle_map_nightmare(),
+        Action::Poe1ToggleMapRarity(kind) => state.handle_poe1_toggle_map_rarity(kind),
+        Action::Poe1ToggleMapRarityInclude => state.handle_poe1_toggle_map_rarity_include(),
+        Action::Poe1ToggleMapCorrupted => state.handle_poe1_toggle_map_corrupted(),
+        Action::Poe1ToggleMapCorruptedInclude => state.handle_poe1_toggle_map_corrupted_include(),
+        Action::Poe1ToggleMapUnidentified => state.handle_poe1_toggle_map_unidentified(),
         Action::Poe1ToggleMapUnidentifiedInclude => {
-            state.poe1_map_builder.unidentified.include =
-                !state.poe1_map_builder.unidentified.include;
+            state.handle_poe1_toggle_map_unidentified_include()
         }
-        Action::Poe1ToggleMapAnyYield => {
-            state.poe1_map_builder.any_yield = !state.poe1_map_builder.any_yield;
-        }
-        Action::Poe1ToggleMapAnyQuality => {
-            state.poe1_map_builder.any_quality = !state.poe1_map_builder.any_quality;
-        }
-        Action::Poe1ToggleMapOptimizeQuantity => {
-            state.poe1_map_builder.optimize_quantity = !state.poe1_map_builder.optimize_quantity;
-        }
-        Action::Poe1ToggleMapOptimizePackSize => {
-            state.poe1_map_builder.optimize_pack_size = !state.poe1_map_builder.optimize_pack_size;
-        }
-        Action::Poe1ToggleMapOptimizeQuality => {
-            state.poe1_map_builder.optimize_quality = !state.poe1_map_builder.optimize_quality;
-        }
-        Action::Poe1ToggleMapTypesInRegex => {
-            state.poe1_map_builder.map_types_in_regex = !state.poe1_map_builder.map_types_in_regex;
-        }
-        Action::Poe1ToggleMapType(kind) => {
-            let state_type = state.poe1_map_builder.map_types.state_mut(kind);
-            state_type.enabled = !state_type.enabled;
-        }
-        Action::Poe1ToggleMapTypeInclude(kind) => {
-            let state_type = state.poe1_map_builder.map_types.state_mut(kind);
-            state_type.include = !state_type.include;
-        }
-        Action::Poe1FocusGemsSearch => {
-            commit_poe1_number(state);
-            state.poe1_gems_search_focused = true;
-            state.poe1_maps_search_focused = false;
-        }
-        Action::Poe1BlurGemsSearch => state.poe1_gems_search_focused = false,
-        Action::Poe1GemsSearchInput(character) => {
-            state.poe1_gems_search.push(character);
-            state.poe1_gems_scroll = 0;
-        }
-        Action::Poe1GemsSearchBackspace => {
-            state.poe1_gems_search.pop();
-            state.poe1_gems_scroll = 0;
-        }
-        Action::Poe1FocusMapsSearch => {
-            commit_poe1_number(state);
-            state.poe1_maps_search_focused = true;
-            state.poe1_gems_search_focused = false;
-        }
-        Action::Poe1BlurMapsSearch => state.poe1_maps_search_focused = false,
-        Action::Poe1MapsSearchInput(character) => {
-            state.poe1_maps_search.push(character);
-            state.poe1_maps_bad_scroll = 0;
-            state.poe1_maps_good_scroll = 0;
-        }
-        Action::Poe1MapsSearchBackspace => {
-            state.poe1_maps_search.pop();
-            state.poe1_maps_bad_scroll = 0;
-            state.poe1_maps_good_scroll = 0;
-        }
-        Action::Poe1GemsScrollTarget => {}
-        Action::Poe1GemsScroll(delta) => {
-            let columns = state.poe1_gems_columns.max(1);
-            let max = state
-                .visible_poe1_gems()
-                .len()
-                .saturating_sub(state.poe1_gems_list_rows.max(1) * columns);
-            state.poe1_gems_scroll = (state.poe1_gems_scroll as i32 + delta * columns as i32)
-                .clamp(0, max as i32) as usize;
-        }
-        Action::Poe1MapsBadScrollTarget => {}
-        Action::Poe1MapsBadScroll(delta) => {
-            let max = state
-                .visible_poe1_map_bad()
-                .len()
-                .saturating_sub(state.poe1_maps_list_rows.max(1));
-            state.poe1_maps_bad_scroll =
-                (state.poe1_maps_bad_scroll as i32 + delta).clamp(0, max as i32) as usize;
-        }
-        Action::Poe1MapsGoodScrollTarget => {}
-        Action::Poe1MapsGoodScroll(delta) => {
-            let max = state
-                .visible_poe1_map_good()
-                .len()
-                .saturating_sub(state.poe1_maps_list_rows.max(1));
-            state.poe1_maps_good_scroll =
-                (state.poe1_maps_good_scroll as i32 + delta).clamp(0, max as i32) as usize;
-        }
-        Action::Poe1VendorScrollTarget => {}
-        Action::Poe1VendorScroll(delta) => {
-            let rows = crate::poe1_vendor::POE1_VENDOR_COLUMNS
-                .iter()
-                .map(|column| column.len())
-                .max()
-                .unwrap_or(0);
-            let max = rows.saturating_sub(state.poe1_vendor_list_rows.max(1));
-            state.poe1_vendor_scroll =
-                (state.poe1_vendor_scroll as i32 + delta).clamp(0, max as i32) as usize;
-        }
-        Action::Poe1Clear => {
-            commit_poe1_number(state);
-            match state.regex_mode {
-                RegexMode::Poe1Vendor => {
-                    state.poe1_vendor_builder.reset();
-                    state.poe1_vendor_scroll = 0;
-                    state.poe1_number_focus = None;
-                    state.poe1_number_input.clear();
-                }
-                RegexMode::Poe1Gems => {
-                    state.poe1_gems_builder.reset();
-                    state.poe1_gems_search.clear();
-                    state.poe1_gems_search_focused = false;
-                    state.poe1_gems_scroll = 0;
-                }
-                RegexMode::Poe1MapMods => {
-                    state.poe1_map_builder.reset();
-                    state.poe1_maps_search.clear();
-                    state.poe1_maps_search_focused = false;
-                    state.poe1_maps_bad_scroll = 0;
-                    state.poe1_maps_good_scroll = 0;
-                }
-                _ => {}
-            }
-        }
-        Action::ToggleSavedRegex => {
-            if state.saved_regex_open {
-                close_saved_regex(state);
-            } else {
-                state.saved_regex_open = true;
-                state.saved_regex_naming = false;
-                state.saved_regex_name_input.clear();
-                state.saved_regex_draft = None;
-                state.saved_regex_error = None;
-                state.saved_regex_cursor = 0;
-                state.saved_regex_scroll = 0;
-                state.saved_regex_pending_load = true;
-                state.saved_regex_loading = true;
-            }
-        }
-        Action::SavedRegexClose => close_saved_regex(state),
-        Action::SavedRegexRetry => {
-            state.saved_regex_error = None;
-            state.saved_regex_pending_load = true;
-            state.saved_regex_loading = true;
-        }
-        Action::SavedRegexBeginSave => {
-            let Some((regex, _)) = state.current_regex() else {
-                state.set_message("Regex data is still loading", state.now);
-                return;
-            };
-            if regex.is_empty() {
-                state.set_message("Build a regex before saving it", state.now);
-                return;
-            }
-            state.saved_regex_draft = Some(regex);
-            state.saved_regex_naming = true;
-            state.saved_regex_name_input.clear();
-        }
-        Action::SavedRegexNameInput(character) => {
-            if state.saved_regex_naming && state.saved_regex_name_input.chars().count() < 40 {
-                state.saved_regex_name_input.push(character);
-            }
-        }
-        Action::SavedRegexNameBackspace => {
-            if state.saved_regex_naming {
-                state.saved_regex_name_input.pop();
-            }
-        }
-        Action::SavedRegexNameCommit => {
-            if !state.saved_regex_naming {
-                return;
-            }
-            let name = state.saved_regex_name_input.trim().to_owned();
-            if name.is_empty() {
-                state.set_message("Give the saved regex a name", state.now);
-                return;
-            }
-            if let Some(regex) = state.saved_regex_draft.take() {
-                state.saved_regex_pending_save = Some((name.clone(), regex));
-                state.saved_regex_naming = false;
-                state.saved_regex_name_input.clear();
-                state.saved_regex_loading = true;
-                state.set_message(format!("Saving '{name}'…"), state.now);
-            }
-        }
-        Action::SavedRegexNameCancel => {
-            state.saved_regex_naming = false;
-            state.saved_regex_name_input.clear();
-            state.saved_regex_draft = None;
-        }
-        Action::SavedRegexMove(delta) => {
-            if state.saved_regexes.is_empty() {
-                return;
-            }
-            let last = state.saved_regexes.len() - 1;
-            state.saved_regex_cursor =
-                (state.saved_regex_cursor as i32 + delta).clamp(0, last as i32) as usize;
-            clamp_saved_regex(state);
-        }
-        Action::SavedRegexSelect(index) => {
-            if index < state.saved_regexes.len() {
-                state.saved_regex_cursor = index;
-                clamp_saved_regex(state);
-            }
-        }
-        Action::SavedRegexDeleteCursor => {
-            if let Some(saved) = state.saved_regexes.get(state.saved_regex_cursor) {
-                let id = saved.id;
-                state.saved_regex_pending_delete = Some(id);
-                state.saved_regex_loading = true;
-                state.set_message("Deleting saved regex…", state.now);
-            }
-        }
-        Action::SavedRegexDeleteRow(id) => {
-            state.saved_regex_pending_delete = Some(id);
-            state.saved_regex_loading = true;
-            state.set_message("Deleting saved regex…", state.now);
-        }
-        Action::SavedRegexCopyCursor => {
-            let id = state
-                .saved_regexes
-                .get(state.saved_regex_cursor)
-                .map(|saved| saved.id);
-            if let Some(id) = id {
-                copy_saved_regex(state, id);
-            }
-        }
-        Action::SavedRegexCopyRow(id) => copy_saved_regex(state, id),
-        Action::SavedRegexScrollTarget => {}
-        Action::SavedRegexScroll(delta) => {
-            let max = state
-                .saved_regexes
-                .len()
-                .saturating_sub(SAVED_REGEX_VISIBLE_ROWS.max(1));
-            state.saved_regex_scroll =
-                (state.saved_regex_scroll as i32 + delta).clamp(0, max as i32) as usize;
-        }
+        Action::Poe1ToggleMapAnyYield => state.handle_poe1_toggle_map_any_yield(),
+        Action::Poe1ToggleMapAnyQuality => state.handle_poe1_toggle_map_any_quality(),
+        Action::Poe1ToggleMapOptimizeQuantity => state.handle_poe1_toggle_map_optimize_quantity(),
+        Action::Poe1ToggleMapOptimizePackSize => state.handle_poe1_toggle_map_optimize_pack_size(),
+        Action::Poe1ToggleMapOptimizeQuality => state.handle_poe1_toggle_map_optimize_quality(),
+        Action::Poe1ToggleMapTypesInRegex => state.handle_poe1_toggle_map_types_in_regex(),
+        Action::Poe1ToggleMapType(kind) => state.handle_poe1_toggle_map_type(kind),
+        Action::Poe1ToggleMapTypeInclude(kind) => state.handle_poe1_toggle_map_type_include(kind),
+        Action::Poe1FocusGemsSearch => state.handle_poe1_focus_gems_search(),
+        Action::Poe1BlurGemsSearch => state.handle_poe1_blur_gems_search(),
+        Action::Poe1GemsSearchInput(character) => state.handle_poe1_gems_search_input(character),
+        Action::Poe1GemsSearchBackspace => state.handle_poe1_gems_search_backspace(),
+        Action::Poe1FocusMapsSearch => state.handle_poe1_focus_maps_search(),
+        Action::Poe1BlurMapsSearch => state.handle_poe1_blur_maps_search(),
+        Action::Poe1MapsSearchInput(character) => state.handle_poe1_maps_search_input(character),
+        Action::Poe1MapsSearchBackspace => state.handle_poe1_maps_search_backspace(),
+        Action::Poe1GemsScrollTarget => state.handle_poe1_gems_scroll_target(),
+        Action::Poe1GemsScroll(delta) => state.handle_poe1_gems_scroll(delta),
+        Action::Poe1MapsBadScrollTarget => state.handle_poe1_maps_bad_scroll_target(),
+        Action::Poe1MapsBadScroll(delta) => state.handle_poe1_maps_bad_scroll(delta),
+        Action::Poe1MapsGoodScrollTarget => state.handle_poe1_maps_good_scroll_target(),
+        Action::Poe1MapsGoodScroll(delta) => state.handle_poe1_maps_good_scroll(delta),
+        Action::Poe1VendorScrollTarget => state.handle_poe1_vendor_scroll_target(),
+        Action::Poe1VendorScroll(delta) => state.handle_poe1_vendor_scroll(delta),
+        Action::Poe1Clear => state.handle_poe1_clear(),
+        Action::ToggleSavedRegex => state.handle_toggle_saved_regex(),
+        Action::SavedRegexClose => state.handle_saved_regex_close(),
+        Action::SavedRegexRetry => state.handle_saved_regex_retry(),
+        Action::SavedRegexBeginSave => state.handle_saved_regex_begin_save(),
+        Action::SavedRegexNameInput(character) => state.handle_saved_regex_name_input(character),
+        Action::SavedRegexNameBackspace => state.handle_saved_regex_name_backspace(),
+        Action::SavedRegexNameCommit => state.handle_saved_regex_name_commit(),
+        Action::SavedRegexNameCancel => state.handle_saved_regex_name_cancel(),
+        Action::SavedRegexMove(delta) => state.handle_saved_regex_move(delta),
+        Action::SavedRegexSelect(index) => state.handle_saved_regex_select(index),
+        Action::SavedRegexDeleteCursor => state.handle_saved_regex_delete_cursor(),
+        Action::SavedRegexDeleteRow(id) => state.handle_saved_regex_delete_row(id),
+        Action::SavedRegexCopyCursor => state.handle_saved_regex_copy_cursor(),
+        Action::SavedRegexCopyRow(id) => state.handle_saved_regex_copy_row(id),
+        Action::SavedRegexScrollTarget => state.handle_saved_regex_scroll_target(),
+        Action::SavedRegexScroll(delta) => state.handle_saved_regex_scroll(delta),
         Action::OpenUpdatePage => {
             if let Some(release) = &state.update_available {
                 state.pending_update_open = Some(release.url().to_owned());
