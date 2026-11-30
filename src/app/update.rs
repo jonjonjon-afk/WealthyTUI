@@ -1,8 +1,10 @@
 use super::*;
 
+mod misc;
 mod poe1;
 mod regex;
 mod saved;
+mod settings;
 mod table;
 mod tablets;
 mod tracker;
@@ -172,12 +174,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::SavedRegexCopyRow(id) => state.handle_saved_regex_copy_row(id),
         Action::SavedRegexScrollTarget => state.handle_saved_regex_scroll_target(),
         Action::SavedRegexScroll(delta) => state.handle_saved_regex_scroll(delta),
-        Action::OpenUpdatePage => {
-            if let Some(release) = &state.update_available {
-                state.pending_update_open = Some(release.url().to_owned());
-                state.set_message("Opening the latest release…", state.now);
-            }
-        }
+        Action::OpenUpdatePage => state.handle_open_update_page(),
         Action::RegexCopy => state.handle_regex_copy(),
         Action::TabletScrollTarget => state.handle_tablet_scroll_target(),
         Action::TabletScroll(delta) => state.handle_tablet_scroll(delta),
@@ -200,166 +197,22 @@ pub fn update(state: &mut AppState, action: Action) {
         // Registered only so wheel events can find the tracker list.
         Action::TrackerScrollTarget => state.handle_tracker_scroll_target(),
         Action::TrackerSelectLeague(league) => state.handle_tracker_select_league(league),
-        Action::ToggleSettings => {
-            state.settings_open = !state.settings_open;
-            state.search_focused = false;
-            if state.settings_open {
-                state.filters_open = false;
-                state.tracker_open = false;
-                state.league_picker_open = false;
-                state.regex_open = false;
-                state.settings_input = state
-                    .price_threshold
-                    .map(|value| format!("{value}"))
-                    .unwrap_or_default();
-                state.settings_error = None;
-            }
-        }
-        Action::SettingsInput(character) => {
-            if state.settings_input.len() < 12 {
-                state.settings_input.push(character);
-                state.settings_error = None;
-            }
-        }
-        Action::SettingsBackspace => {
-            state.settings_input.pop();
-            state.settings_error = None;
-        }
-        Action::SaveSettings => {
-            let text = state.settings_input.trim().to_owned();
-            if text.is_empty() {
-                state.price_threshold = None;
-            } else {
-                match text.parse::<f64>() {
-                    Ok(value) if value.is_finite() && value >= 0.0 => {
-                        state.price_threshold = Some(value);
-                    }
-                    _ => {
-                        state.settings_error =
-                            Some("Enter a number of chaos ≥ 0, or leave it blank".to_owned());
-                        return;
-                    }
-                }
-            }
-            state.pending_settings = true;
-            state.settings_open = false;
-            let message = match state.price_threshold {
-                Some(value) => {
-                    format!("Price threshold set to {value} chaos — applies on next Sync")
-                }
-                None => "Price threshold cleared — every item is included again".to_owned(),
-            };
-            state.set_message(message, state.now);
-        }
-        Action::ClearThreshold => {
-            state.settings_input.clear();
-            state.price_threshold = None;
-            state.settings_error = None;
-            state.pending_settings = true;
-            state.set_message(
-                "Price threshold cleared — every item is included again",
-                state.now,
-            );
-        }
-        Action::FilterMinInput(character) => {
-            if state.filters.min_input.len() < 12 {
-                state.filters.min_input.push(character);
-                state.filters.commit_min();
-            }
-        }
-        Action::FilterMinBackspace => {
-            state.filters.min_input.pop();
-            state.filters.commit_min();
-        }
-        Action::CycleFilterCategory(delta) => {
-            let mut choices: Vec<Option<String>> = vec![None];
-            choices.extend(state.categories().into_iter().map(Some));
-            state.filters.category = next_choice(&choices, state.filters.category.as_ref(), delta);
-            state.scroll = 0;
-        }
-        Action::CycleFilterTab(delta) => {
-            let mut choices: Vec<Option<String>> = vec![None];
-            choices.extend(state.data.tabs.iter().map(|tab| Some(tab.name.clone())));
-            state.filters.tab = next_choice(&choices, state.filters.tab.as_ref(), delta);
-            state.scroll = 0;
-        }
-        Action::ClearFilters => {
-            state.filters.clear();
-            state.scroll = 0;
-        }
-        Action::AcceptSuspicious => {
-            if state.suspicious.is_some() {
-                state.accept_suspicious = true;
-                state.set_message("Accepting suspicious result…", state.now);
-            } else {
-                state.set_message("No suspicious result to accept", state.now);
-            }
-        }
-        Action::SelectSnapshot(id) => {
-            state.pending_snapshot = Some(id);
-            state.set_message(format!("Loading snapshot {id}…"), state.now);
-        }
-        Action::ExitSnapshot => state.exit_snapshot(),
-        Action::SetGame(game) => {
-            if state.game == game {
-                state.set_message(format!("Already showing {}", game.as_str()), state.now);
-            } else if state.syncing {
-                state.set_message("Wait for the current sync to finish", state.now);
-            } else {
-                state.pending_game = Some(game);
-                state.set_message(
-                    format!("Switching to {}…", game.as_str().to_uppercase()),
-                    state.now,
-                );
-            }
-        }
+        Action::ToggleSettings => state.handle_toggle_settings(),
+        Action::SettingsInput(character) => state.handle_settings_input(character),
+        Action::SettingsBackspace => state.handle_settings_backspace(),
+        Action::SaveSettings => state.handle_save_settings(),
+        Action::ClearThreshold => state.handle_clear_threshold(),
+        Action::FilterMinInput(character) => state.handle_filter_min_input(character),
+        Action::FilterMinBackspace => state.handle_filter_min_backspace(),
+        Action::CycleFilterCategory(delta) => state.handle_cycle_filter_category(delta),
+        Action::CycleFilterTab(delta) => state.handle_cycle_filter_tab(delta),
+        Action::ClearFilters => state.handle_clear_filters(),
+        Action::AcceptSuspicious => state.handle_accept_suspicious(),
+        Action::SelectSnapshot(id) => state.handle_select_snapshot(id),
+        Action::ExitSnapshot => state.handle_exit_snapshot(),
+        Action::SetGame(game) => state.handle_set_game(game),
         Action::HistoryNoop => state.handle_history_noop(),
-        Action::OpenSessionPrompt => {
-            // The Wealthy Exile browser prompt is archived; only the official source is live.
-            state.set_message(
-                "Run `wealthytui auth oauth login` to sign in to Path of Exile",
-                state.now,
-            );
-        }
-        Action::Sync => {
-            if state.is_historical() {
-                state.set_message("Sync is disabled while viewing a snapshot", state.now);
-            } else if state.syncing {
-                state.set_message("A sync is already running", state.now);
-            } else {
-                let site_sync = state.is_live() && state.site_sync;
-                match state.sync_throttle.check_read(state.now) {
-                    Err(error) => state.set_message(error.status_text(), state.now),
-                    Ok(()) => {
-                        if site_sync {
-                            if let Err(error) = state.sync_throttle.check_post(state.now) {
-                                let message = match error {
-                                    SyncError::ThrottledLocal { wait } => {
-                                        format!("Next site sync in {wait}s")
-                                    }
-                                    other => other.status_text(),
-                                };
-                                state.set_message(message, state.now);
-                                return;
-                            }
-                            // Record the write before starting; the site's own server enforces
-                            // its full cooldown as well.
-                            state.sync_throttle.record_post(state.now);
-                        }
-                        state.pending_sync = true;
-                        state.syncing = true;
-                        state.status_error = None;
-                        let message = if site_sync {
-                            "Triggering a stash sync…"
-                        } else if state.is_live() {
-                            "Reading the stash…"
-                        } else {
-                            "Syncing…"
-                        };
-                        state.set_message(message, state.now);
-                    }
-                }
-            }
-        }
+        Action::OpenSessionPrompt => state.handle_open_session_prompt(),
+        Action::Sync => state.handle_sync(),
     }
 }
