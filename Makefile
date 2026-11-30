@@ -1,12 +1,10 @@
-.PHONY: check fmt lint test demo e2e live-smoke
+.PHONY: check fmt fmt-check lint test demo e2e live-smoke
 
 # Must be green before every commit.
-check:
+check: fmt-check lint test
+
+fmt-check:
 	cargo fmt --check
-	cargo clippy --all-targets -- -D warnings
-	@set -eu; cfg=$$(mktemp -d); data=$$(mktemp -d); home=$$(mktemp -d); \
-		trap 'rm -rf "$$cfg" "$$data" "$$home"' EXIT; \
-		XDG_CONFIG_HOME=$$cfg XDG_DATA_HOME=$$data HOME=$$home cargo test
 
 fmt:
 	cargo fmt
