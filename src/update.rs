@@ -78,6 +78,10 @@ fn normalize_tag(text: &str) -> Option<String> {
 /// The tag must begin with a recognised project prefix or a digit, and the numeric core must be
 /// `MAJOR.MINOR` or `MAJOR.MINOR.PATCH`; arbitrary strings such as `nightly` or
 /// `release-2026-01-01` are rejected instead of being read as a version.
+///
+/// Release tags for this project use `v<MAJOR>.<MINOR>.<PATCH>` (for example `v0.1.2`). The
+/// `wealthytui-` / `wealthytui-v` forms are accepted too, so a tag rename cannot silently disable
+/// the update button.
 pub fn parse_version(text: &str) -> Option<semver::Version> {
     semver::Version::parse(&normalize_tag(text)?).ok()
 }
@@ -155,6 +159,28 @@ mod tests {
         assert!(parse_version("v1.2.3foo").is_none());
         assert!(parse_version("v").is_none());
         assert!(parse_version("").is_none());
+    }
+
+    /// The release we publish must be readable by the parser; otherwise the update button would
+    /// silently never appear. `vX.Y.Z` is the documented tag format, with the prefixed forms kept
+    /// working for older conventions.
+    #[test]
+    fn the_published_release_tag_convention_is_accepted() {
+        for tag in ["v0.1.2", "0.1.2", "wealthytui-v0.1.2", "wealthytui-0.1.2"] {
+            assert_eq!(
+                parse_version(tag).map(|version| version.to_string()),
+                Some("0.1.2".to_owned()),
+                "tag {tag} must parse"
+            );
+            assert!(
+                is_newer(tag, "0.1.1"),
+                "tag {tag} must be offered to an older build"
+            );
+            assert!(
+                !is_newer(tag, "0.1.2"),
+                "tag {tag} must not be offered to itself"
+            );
+        }
     }
 
     #[test]

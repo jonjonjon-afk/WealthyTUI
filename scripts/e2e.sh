@@ -36,6 +36,7 @@ echo "e2e: demo history ok ($(grep -c snapshot "$demo_out") range lines in $demo
 
 if command -v python3 >/dev/null 2>&1; then
     python3 scripts/pty_smoke.py ./target/debug/wealthytui
+    python3 scripts/login_sigint.py ./target/debug/wealthytui
 else
     echo "e2e: python3 unavailable; PTY terminal-restore checks skipped" >&2
 fi

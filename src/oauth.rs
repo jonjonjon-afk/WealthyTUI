@@ -524,6 +524,9 @@ pub fn wait_for_callback_on(
 ) -> Result<String, OAuthError> {
     // Bound the number of short-lived reader threads a local client can create.
     const MAX_IN_FLIGHT: usize = 8;
+    // Every caller runs this on the main thread before the TUI enters raw mode, so Ctrl+C is
+    // still SIGINT and ends the wait immediately. A flood of wrong-state requests can only use
+    // up the remaining time until `deadline`; it can never extend the attempt past it.
     let deadline = Instant::now() + timeout;
     let (sender, receiver) = std::sync::mpsc::channel();
     let mut in_flight = 0usize;

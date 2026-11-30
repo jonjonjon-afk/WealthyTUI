@@ -657,6 +657,30 @@ mod tests {
     }
 
     #[test]
+    fn control_c_quits_from_every_view() {
+        let ctrl_c = || KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+        let mut state = state();
+        assert!(
+            handle_key(&mut state, ctrl_c()),
+            "Ctrl+C quits from the main view"
+        );
+        state.filters_open = true;
+        assert!(
+            handle_key(&mut state, ctrl_c()),
+            "Ctrl+C quits with a popup open"
+        );
+        state.regex_open = true;
+        assert!(
+            handle_key(&mut state, ctrl_c()),
+            "Ctrl+C quits with the regex popup open"
+        );
+        assert!(
+            !handle_key(&mut state, key(KeyCode::Char('c'))),
+            "a plain c is not a quit shortcut"
+        );
+    }
+
+    #[test]
     fn search_typing_and_escape_work() {
         let mut state = state();
         handle_key(&mut state, key(KeyCode::Char('/')));

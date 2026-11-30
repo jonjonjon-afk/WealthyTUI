@@ -265,6 +265,15 @@ care which source is active.
 Run `wealthytui --help` for advanced flags. Planning and evidence notes stay local under `docs/` and are
 not published.
 
+### Releasing
+
+Release tags use `v<MAJOR>.<MINOR>.<PATCH>` — for example `v0.1.2`. The launch check reads GitHub's
+`releases/latest` tag and accepts `v0.1.2`, `0.1.2`, `wealthytui-v0.1.2` and `wealthytui-0.1.2`;
+prefixed forms are kept so an older convention cannot silently disable the `[Update Available]`
+button. Prerelease tags are only offered to prerelease builds, and unrelated tags are ignored.
+Bump `Cargo.toml`'s version to match the tag before publishing: the check compares the release
+against the version compiled into the running binary.
+
 ## PoE2 and the legacy integration
 
 PoE2 is expected to use the same official API with a `poe2` realm. The client already builds
