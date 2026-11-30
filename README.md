@@ -111,9 +111,9 @@ For your real stash, just start the app:
 ./target/release/wealthytui
 ```
 
-On the first launch it asks for a contact email (used only in the GGG API `User-Agent`) and opens
-GGG's consent page in your browser. Later launches reuse the saved token and do not open a browser
-unless the session has expired.
+On the first launch it uses the project URL as the GGG API `User-Agent` contact (override it with
+`GGG_API_CONTACT` or `--oauth-contact`) and opens GGG's consent page in your browser. Later launches
+reuse the saved token and do not open a browser unless the session has expired.
 
 ## Connecting your account
 
@@ -134,8 +134,9 @@ the command-line flow, or need to sign in again later:
 ./target/release/wealthytui auth oauth logout
 ```
 
-The token is stored in `<config>/wealthytui/ggg-oauth.json` with mode `0600`. Access tokens last
-about 10 hours and refresh tokens about 7 days. Revoke the grant on your
+The token is stored in `<config>/wealthytui/ggg-oauth.json` with mode `0600` on Unix. On Windows it
+inherits the ACL of your user profile directory instead. Access tokens last about 10 hours and
+refresh tokens about 7 days. Revoke the grant on your
 [Path of Exile applications page](https://www.pathofexile.com/my-account/applications) if needed.
 
 If the default redirect (`http://localhost:8080`) is busy, register another local URI and pass
