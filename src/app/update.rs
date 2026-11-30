@@ -5,6 +5,7 @@ mod regex;
 mod saved;
 mod table;
 mod tablets;
+mod tracker;
 mod vendor;
 mod waystones;
 
@@ -41,28 +42,7 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::SearchInput(character) => state.handle_search_input(character),
         Action::SearchBackspace => state.handle_search_backspace(),
         Action::ToggleFilters => state.handle_toggle_filters(),
-        Action::ToggleTabTracker => {
-            if state.is_historical() {
-                state.set_message("Tracking is disabled while viewing a snapshot", state.now);
-            } else {
-                state.tracker_open = !state.tracker_open;
-                state.search_focused = false;
-                if state.tracker_open {
-                    state.filters_open = false;
-                    state.settings_open = false;
-                    state.regex_open = false;
-                    state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
-                    // A tracker built from a synced snapshot only knows the tracked tabs. Fetch
-                    // the league's full list when this session has not read it yet; after a fetch
-                    // (or within the same session) the list is already complete.
-                    if !state.tracker_fetched && !state.tracker_loading {
-                        state.tracker_refresh_requested = true;
-                    }
-                } else {
-                    state.league_picker_open = false;
-                }
-            }
-        }
+        Action::ToggleTabTracker => state.handle_toggle_tab_tracker(),
         Action::ToggleRegex => state.handle_toggle_regex(),
         Action::RegexClose => state.handle_regex_close(),
         Action::RegexRetry => state.handle_regex_retry(),
@@ -202,105 +182,24 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::TabletScrollTarget => state.handle_tablet_scroll_target(),
         Action::TabletScroll(delta) => state.handle_tablet_scroll(delta),
         Action::RegexNoop => state.handle_regex_noop(),
-        Action::TrackerMove(delta) => {
-            state.tracker.move_cursor(delta);
-            // The popup clamps to its real list height when it draws; this keeps the cursor sane
-            // between frames.
-            state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
-        }
-        Action::TrackerToggleCursor => match state.tracker.toggle_cursor() {
-            Some(crate::tabs::TrackError::Full) => {
-                state.set_message(TRACKER_FULL_MESSAGE, state.now);
-            }
-            Some(crate::tabs::TrackError::Cleared) => {}
-            None => {}
-        },
-        Action::TrackerToggleRow(index) => {
-            state.tracker.cursor_to(index);
-            state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
-            if let Some(crate::tabs::TrackError::Full) = state.tracker.toggle(index) {
-                state.set_message(TRACKER_FULL_MESSAGE, state.now);
-            }
-        }
-        Action::TrackerClear => {
-            state.tracker.clear();
-            state.set_message("Tracking cleared — syncs read no tabs now", state.now);
-        }
-        Action::TrackerSave => {
-            if state.tracker_open {
-                state.pending_tracker_save = true;
-                state.tracker_open = false;
-                let summary = state.tracker.summary();
-                state.set_message(format!("Saving tracked tabs ({summary})…"), state.now);
-            }
-        }
-        Action::TrackerRefresh => {
-            state.tracker_refresh_requested = true;
-            state.set_message("Reading your leagues and tabs…", state.now);
-        }
-        Action::ToggleLeaguePicker => {
-            if !state.tracker_open {
-                return;
-            }
-            state.league_picker_open = !state.league_picker_open;
-            if state.league_picker_open {
-                state.league_cursor = state
-                    .leagues
-                    .iter()
-                    .position(|league| league.id == state.league)
-                    .unwrap_or(0);
-                state.league_scroll = state
-                    .league_cursor
-                    .saturating_sub(LEAGUE_PICKER_VISIBLE_ROWS.saturating_sub(1));
-                if state.leagues.is_empty() && !state.tracker_loading {
-                    state.tracker_refresh_requested = true;
-                    state.set_message("Reading your leagues…", state.now);
-                }
-            }
-        }
-        Action::TrackerCloseLeaguePicker => state.league_picker_open = false,
-        Action::TrackerLeagueMove(delta) => {
-            if state.leagues.is_empty() {
-                state.league_cursor = 0;
-            } else {
-                let last = (state.leagues.len() - 1) as i32;
-                state.league_cursor = (state.league_cursor as i32 + delta).clamp(0, last) as usize;
-            }
-            clamp_league_picker_scroll(state);
-        }
-        Action::TrackerLeagueChooseCursor => {
-            if let Some(league) = state.leagues.get(state.league_cursor).cloned() {
-                choose_league(state, league.id);
-            }
-        }
-        Action::TrackerLeagueScroll(delta) => {
-            let max = state
-                .leagues
-                .len()
-                .saturating_sub(LEAGUE_PICKER_VISIBLE_ROWS) as i32;
-            state.league_scroll = (state.league_scroll as i32 + delta).clamp(0, max) as usize;
-        }
+        Action::TrackerMove(delta) => state.handle_tracker_move(delta),
+        Action::TrackerToggleCursor => state.handle_tracker_toggle_cursor(),
+        Action::TrackerToggleRow(index) => state.handle_tracker_toggle_row(index),
+        Action::TrackerClear => state.handle_tracker_clear(),
+        Action::TrackerSave => state.handle_tracker_save(),
+        Action::TrackerRefresh => state.handle_tracker_refresh(),
+        Action::ToggleLeaguePicker => state.handle_toggle_league_picker(),
+        Action::TrackerCloseLeaguePicker => state.handle_tracker_close_league_picker(),
+        Action::TrackerLeagueMove(delta) => state.handle_tracker_league_move(delta),
+        Action::TrackerLeagueChooseCursor => state.handle_tracker_league_choose_cursor(),
+        Action::TrackerLeagueScroll(delta) => state.handle_tracker_league_scroll(delta),
         // Registered only so wheel events can find the league picker.
-        Action::TrackerLeagueScrollTarget => {}
-        Action::TrackerToggleRemoveOnly => {
-            state.tracker.toggle_remove_only();
-            let message = if state.tracker.hide_remove_only {
-                format!(
-                    "Hiding {} remove-only tab(s) — use the popup button to show them",
-                    state.tracker.hidden_count()
-                )
-            } else {
-                "Showing remove-only tabs".to_owned()
-            };
-            state.set_message(message, state.now);
-            state.tracker.clamp_scroll(TRACKER_VISIBLE_ROWS);
-        }
-        Action::TrackerScroll(delta) => {
-            state.tracker.scroll_by(delta, TRACKER_VISIBLE_ROWS);
-        }
+        Action::TrackerLeagueScrollTarget => state.handle_tracker_league_scroll_target(),
+        Action::TrackerToggleRemoveOnly => state.handle_tracker_toggle_remove_only(),
+        Action::TrackerScroll(delta) => state.handle_tracker_scroll(delta),
         // Registered only so wheel events can find the tracker list.
-        Action::TrackerScrollTarget => {}
-        Action::TrackerSelectLeague(league) => choose_league(state, league),
+        Action::TrackerScrollTarget => state.handle_tracker_scroll_target(),
+        Action::TrackerSelectLeague(league) => state.handle_tracker_select_league(league),
         Action::ToggleSettings => {
             state.settings_open = !state.settings_open;
             state.search_focused = false;
