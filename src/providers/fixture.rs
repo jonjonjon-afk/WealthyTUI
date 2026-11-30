@@ -5,7 +5,7 @@
 //! It never touches the network and only works with `--game poe1`.
 
 use crate::clock::Clock;
-use crate::model::{Game, PriceData, StashData, StashItem, StashTab};
+use crate::model::{Game, PriceData, StashData, StashItem};
 
 use super::{LoadRequest, PriceProvider, ProviderError, StashProvider};
 
@@ -163,24 +163,7 @@ impl Poe1FixtureProvider {
                 icon_url: None,
             })
             .collect();
-        let tabs = TABS
-            .iter()
-            .enumerate()
-            .map(|(position, (name, colour))| {
-                let tab_items: Vec<&StashItem> =
-                    items.iter().filter(|item| item.tab == *name).collect();
-                StashTab {
-                    id: name.to_ascii_lowercase(),
-                    name: (*name).to_owned(),
-                    colour: Some((*colour).to_owned()),
-                    position: position as u32,
-                    item_count: tab_items.len() as u64,
-                    total_chaos: tab_items.iter().map(|item| item.total_chaos()).sum(),
-                    stale: false,
-                    kind: None,
-                }
-            })
-            .collect();
+        let tabs = super::build_tabs(&items, TABS, |_| None);
         StashData {
             items,
             tabs,

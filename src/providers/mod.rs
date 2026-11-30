@@ -17,7 +17,35 @@ pub use mock::MockProvider;
 pub use tablets::{LiveRegexSource, RegexLoad, RegexSource, SyntheticRegexSource};
 
 use crate::clock::Clock;
-use crate::model::{Game, PriceData, StashData};
+use crate::model::{Game, PriceData, StashData, StashItem, StashTab};
+
+/// Build tabs from a tab name/colour table and the items already assigned to those names.
+/// `kind_for` maps a tab name to the provider's stash type, or `None` when the source does not
+/// report one.
+pub(crate) fn build_tabs(
+    items: &[StashItem],
+    table: &[(&str, &str)],
+    kind_for: impl Fn(&str) -> Option<String>,
+) -> Vec<StashTab> {
+    table
+        .iter()
+        .enumerate()
+        .map(|(position, (name, colour))| {
+            let tab_items: Vec<&StashItem> =
+                items.iter().filter(|item| item.tab == *name).collect();
+            StashTab {
+                id: name.to_ascii_lowercase(),
+                name: (*name).to_owned(),
+                colour: Some((*colour).to_owned()),
+                position: position as u32,
+                item_count: tab_items.len() as u64,
+                total_chaos: tab_items.iter().map(|item| item.total_chaos()).sum(),
+                stale: false,
+                kind: kind_for(name),
+            }
+        })
+        .collect()
+}
 
 /// What a provider call needs besides the provider itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -293,6 +321,41 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("archived"), "{error}");
+    }
+
+    #[test]
+    fn the_shared_tab_builder_counts_items_and_assigns_kinds() {
+        let items = vec![
+            StashItem {
+                name: "Chaos Orb".to_owned(),
+                tab: "Currency Stash".to_owned(),
+                category: "Currency".to_owned(),
+                quantity: 10,
+                unit_price_chaos: 1.0,
+                icon_url: None,
+            },
+            StashItem {
+                name: "Strand Map".to_owned(),
+                tab: "Map Stash".to_owned(),
+                category: "Maps".to_owned(),
+                quantity: 2,
+                unit_price_chaos: 5.0,
+                icon_url: None,
+            },
+        ];
+        let tabs = build_tabs(
+            &items,
+            &[("Currency Stash", "#c9a227"), ("Map Stash", "#b45309")],
+            |name| (name == "Map Stash").then(|| "MapStash".to_owned()),
+        );
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(tabs[0].id, "currency stash");
+        assert_eq!(tabs[0].item_count, 1);
+        assert_eq!(tabs[0].total_chaos, 10.0);
+        assert_eq!(tabs[0].kind, None);
+        assert_eq!(tabs[1].item_count, 1);
+        assert_eq!(tabs[1].total_chaos, 10.0);
+        assert_eq!(tabs[1].kind.as_deref(), Some("MapStash"));
     }
 
     #[test]

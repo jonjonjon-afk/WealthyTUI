@@ -5,7 +5,7 @@
 //! here is **synthetic** and is labelled as such by the UI and the dump.
 
 use crate::clock::Clock;
-use crate::model::{Game, PriceData, StashData, StashItem, StashTab};
+use crate::model::{Game, PriceData, StashData, StashItem};
 
 use super::{LoadRequest, PriceProvider, ProviderError, StashProvider};
 
@@ -409,27 +409,6 @@ impl MockProvider {
             })
             .collect()
     }
-
-    fn build_tabs(items: &[StashItem]) -> Vec<StashTab> {
-        TAB_COLOURS
-            .iter()
-            .enumerate()
-            .map(|(position, (name, colour))| {
-                let tab_items: Vec<&StashItem> =
-                    items.iter().filter(|item| item.tab == *name).collect();
-                StashTab {
-                    id: name.to_ascii_lowercase(),
-                    name: (*name).to_owned(),
-                    colour: Some((*colour).to_owned()),
-                    position: position as u32,
-                    item_count: tab_items.len() as u64,
-                    total_chaos: tab_items.iter().map(|item| item.total_chaos()).sum(),
-                    stale: false,
-                    kind: Some(kind_for(name)),
-                }
-            })
-            .collect()
-    }
 }
 
 impl StashProvider for MockProvider {
@@ -448,7 +427,7 @@ impl StashProvider for MockProvider {
         }
         let now = clock.now();
         Ok(StashData {
-            tabs: Self::build_tabs(&items),
+            tabs: super::build_tabs(&items, TAB_COLOURS, |name| Some(kind_for(name))),
             items,
             // Pretend Wealthy Exile last synced 90 seconds ago.
             synced_at: now.saturating_sub(90_000),
