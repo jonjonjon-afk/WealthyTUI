@@ -42,7 +42,18 @@ mod tests {
     #[test]
     fn log_directory_is_under_a_data_directory() {
         if let Some(dir) = log_dir() {
-            assert!(dir.ends_with("wealthytui/logs"), "{}", dir.display());
+            assert_eq!(
+                dir.file_name(),
+                Some(std::ffi::OsStr::new("logs")),
+                "{}",
+                dir.display()
+            );
+            assert!(
+                dir.ancestors()
+                    .any(|parent| parent.file_name() == Some(std::ffi::OsStr::new("wealthytui"))),
+                "{}",
+                dir.display()
+            );
         }
     }
 }
