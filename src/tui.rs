@@ -143,12 +143,26 @@ fn sync_config_for_state(config: &SyncConfig, state: &AppState) -> SyncConfig {
 /// Build a fresh state for the other game from the same database. If no snapshot exists, the state
 /// starts empty and the caller triggers a sync with the new game.
 fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp) -> AppState {
-    let league = store
-        .latest_league(game)
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| game.default_league().to_owned());
-    let latest = store.latest_snapshot(game, &league).ok().flatten();
+    let mut load_error = None;
+    let league = match store.latest_league(game) {
+        Ok(Some(league)) => league,
+        Ok(None) => game.default_league().to_owned(),
+        Err(error) => {
+            tracing::warn!(%error, "could not read the latest league");
+            load_error = Some(format!("Could not load saved data: {error}"));
+            game.default_league().to_owned()
+        }
+    };
+    let latest = match store.latest_snapshot(game, &league) {
+        Ok(latest) => latest,
+        Err(error) => {
+            tracing::warn!(%error, "could not load the latest snapshot");
+            if load_error.is_none() {
+                load_error = Some(format!("Could not load saved data: {error}"));
+            }
+            None
+        }
+    };
     let (data, mut prices, snapshot_id, synced_at, read_at, league) = match latest {
         Some(snapshot) => {
             let data = StashData {
@@ -192,15 +206,41 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
             league,
         ),
     };
-    prices.history = store.price_history_refs(game, &league).unwrap_or_default();
+    prices.history = store
+        .price_history_refs(game, &league)
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not load price history references");
+            if load_error.is_none() {
+                load_error = Some(format!("Could not load saved data: {error}"));
+            }
+            Default::default()
+        });
     if prices.history.is_empty() && previous.source == "ggg" && !data.items.is_empty() {
         let provider = crate::providers::poeninja::PoeNinjaProvider::new(game, None);
         prices.history = provider.cached_history_refs(&data.items);
     }
     let history = History {
-        all: store.points(game, &league).unwrap_or_default(),
-        by_tab: store.tab_points(game, &league).unwrap_or_default(),
-        gains: store.hourly_gains(game, &league).unwrap_or_default(),
+        all: store.points(game, &league).unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not load saved points");
+            if load_error.is_none() {
+                load_error = Some(format!("Could not load saved data: {error}"));
+            }
+            Vec::new()
+        }),
+        by_tab: store.tab_points(game, &league).unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not load saved tab points");
+            if load_error.is_none() {
+                load_error = Some(format!("Could not load saved data: {error}"));
+            }
+            Default::default()
+        }),
+        gains: store.hourly_gains(game, &league).unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not load saved hourly gains");
+            if load_error.is_none() {
+                load_error = Some(format!("Could not load saved data: {error}"));
+            }
+            Default::default()
+        }),
     };
     let mut state = AppState::new(
         data,
@@ -228,8 +268,15 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
     let stored: Vec<String> = store
         .tracked_tabs(game, &state.league)
         .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect())
-        .unwrap_or_default();
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not load tracked tabs");
+            if load_error.is_none() {
+                load_error = Some(format!("Could not load saved data: {error}"));
+            }
+            Vec::new()
+        });
     state.tracker = crate::tabs::TabTracker::from_available(&available, &stored);
+    state.status_error = load_error;
     state
 }
 
@@ -964,5 +1011,21 @@ mod tests {
         assert_eq!(switched.league, "Forbidden Rites");
         assert_eq!(switched.snapshot_id, 0);
         assert!(switched.data.items.is_empty());
+    }
+
+    #[test]
+    fn a_broken_database_is_surfaced_instead_of_showing_an_empty_stash() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("switch-broken.sqlite3");
+        let store = Store::open(&path).unwrap();
+        {
+            let connection = rusqlite::Connection::open(&path).unwrap();
+            connection.execute_batch("DROP TABLE snapshots;").unwrap();
+        }
+        let switched = state_for_game(&store, &previous(path), Game::Poe2, NOW);
+        let error = switched
+            .status_error
+            .expect("a broken snapshot table must surface an error");
+        assert!(error.contains("Could not load saved data"), "{error}");
     }
 }
