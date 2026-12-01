@@ -299,6 +299,29 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_unique_tab_reads_zero_for_every_slot() {
+        // Ancient Augments is a unique-item tab: an empty fixed slot is ghost art, not one item.
+        let (mut frame, _) = synthetic_tab("socketables_augments");
+        let layout = assets::layout("socketables_augments").expect("layout");
+        for (offset, _) in layout.tracked_slots() {
+            let (x, y) = (40 + offset[0] as u32, 40 + offset[1] as u32);
+            for py in 12..70 {
+                for px in 12..70 {
+                    frame.put_pixel(x + px, y + py, image::Rgb([12, 11, 10]));
+                }
+            }
+        }
+        let reading = read_tab(&frame).expect("read");
+        assert_eq!(reading.tab, "socketables_augments");
+        assert_eq!(reading.unreadable, 0);
+        assert!(
+            reading.slots.iter().all(|slot| slot.quantity == Some(0)),
+            "{:?}",
+            reading.slots
+        );
+    }
+
+    #[test]
     fn a_blank_frame_is_not_visible() {
         let frame = RgbImage::from_pixel(1100, 1200, Rgb([7, 7, 7]));
         assert!(matches!(
