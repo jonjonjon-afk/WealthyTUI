@@ -1,0 +1,153 @@
+{
+ "name": "socketables_augments",
+ "display_name": "Ancient Augments",
+ "category": "Runes",
+ "kind": "RunesStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   153
+  ],
+  [
+   0,
+   459
+  ],
+  [
+   0,
+   612
+  ],
+  [
+   90,
+   0
+  ],
+  [
+   90,
+   153
+  ],
+  [
+   90,
+   459
+  ],
+  [
+   90,
+   612
+  ],
+  [
+   135,
+   306
+  ],
+  [
+   180,
+   0
+  ],
+  [
+   180,
+   153
+  ],
+  [
+   180,
+   459
+  ],
+  [
+   180,
+   612
+  ],
+  [
+   270,
+   0
+  ],
+  [
+   270,
+   153
+  ],
+  [
+   270,
+   459
+  ],
+  [
+   270,
+   612
+  ]
+ ],
+ "slots": {
+  "0,0": {
+   "name": null,
+   "tracked": false
+  },
+  "0,153": {
+   "name": null,
+   "tracked": false
+  },
+  "0,459": {
+   "name": "Emergent Vigour",
+   "tracked": true
+  },
+  "0,612": {
+   "name": null,
+   "tracked": false
+  },
+  "90,0": {
+   "name": null,
+   "tracked": false
+  },
+  "90,153": {
+   "name": null,
+   "tracked": false
+  },
+  "90,459": {
+   "name": "Emergent Possibility",
+   "tracked": true
+  },
+  "90,612": {
+   "name": null,
+   "tracked": false
+  },
+  "135,306": {
+   "name": null,
+   "tracked": false
+  },
+  "180,0": {
+   "name": null,
+   "tracked": false
+  },
+  "180,153": {
+   "name": null,
+   "tracked": false
+  },
+  "180,459": {
+   "name": "Emergent Protection",
+   "tracked": true
+  },
+  "180,612": {
+   "name": null,
+   "tracked": false
+  },
+  "270,0": {
+   "name": "Warding Rune of Salvaging",
+   "tracked": true
+  },
+  "270,153": {
+   "name": null,
+   "tracked": false
+  },
+  "270,459": {
+   "name": "Emergent Instinct",
+   "tracked": true
+  },
+  "270,612": {
+   "name": null,
+   "tracked": false
+  }
+ }
+}

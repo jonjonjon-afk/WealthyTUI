@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use crate::clock::Clock;
 use crate::model::{StashData, StashItem, StashTab};
-use crate::screen::{Capture, FixtureCapture, GameWindowCapture, ScreenError, read_currency};
+use crate::screen::{Capture, FixtureCapture, GameWindowCapture, ScreenError, read_tab};
 
 use super::{LoadRequest, ProviderError, StashProvider};
 
@@ -72,13 +72,12 @@ impl StashProvider for ScreenProvider {
                 provider: PROVIDER_NAME,
                 detail: error.to_string(),
             })?;
-        let reading = match read_currency(&frame) {
+        let reading = match read_tab(&frame) {
             Ok(reading) => reading,
             Err(ScreenError::NoCounts) => {
                 return Err(ProviderError::Malformed {
                     provider: PROVIDER_NAME,
-                    detail: "no Currency stack counts could be read; is the tab fully visible?"
-                        .to_owned(),
+                    detail: "no stack counts could be read; is the tab fully visible?".to_owned(),
                 });
             }
             Err(error) => {
@@ -106,16 +105,10 @@ impl StashProvider for ScreenProvider {
                 icon_url: None,
             });
         }
-        if items.is_empty() {
-            return Err(ProviderError::Empty {
-                provider: PROVIDER_NAME,
-            });
-        }
-
         let warning = (reading.unreadable > 0).then(|| {
             format!(
-                "{} filled Currency slot(s) could not be read; those stacks are excluded",
-                reading.unreadable
+                "{} filled {} slot(s) could not be read; those stacks are excluded",
+                reading.unreadable, reading.display_name
             )
         });
         self.set_warning(warning);
@@ -124,12 +117,12 @@ impl StashProvider for ScreenProvider {
         let tab = StashTab {
             id: reading.tab,
             name: reading.display_name,
-            colour: Some("#b06ad9".to_owned()),
-            position: 0,
+            colour: reading.colour,
+            position: reading.position,
             item_count: items.len() as u64,
             total_chaos: 0.0,
             stale: false,
-            kind: Some("CurrencyStash".to_owned()),
+            kind: reading.kind,
         };
         Ok(StashData {
             items,
@@ -150,7 +143,7 @@ mod tests {
     use super::*;
     use crate::clock::FakeClock;
     use crate::model::Game;
-    use crate::screen::fixtures::synthetic_currency;
+    use crate::screen::fixtures::synthetic_tab;
     use crate::screen::{Capture, StaticCapture};
     use image::{Rgb, RgbImage};
 
@@ -169,7 +162,7 @@ mod tests {
 
     #[test]
     fn synthetic_currency_becomes_priced_items() {
-        let (frame, expected) = synthetic_currency();
+        let (frame, expected) = synthetic_tab("currency");
         let provider = provider(frame);
         let clock = FakeClock::new(1_000);
         let stash = provider.load_stash(&request(), &clock).expect("stash");
@@ -194,11 +187,17 @@ mod tests {
 
     #[test]
     fn unreadable_counts_are_excluded_with_a_warning() {
-        let (mut frame, _) = synthetic_currency();
-        // Erase the first tracked slot's count: a filled cell with no digits is unreadable.
+        let (mut frame, _) = synthetic_tab("currency");
+        // Erase the first tracked slot's count, then paint a flat white block where a digit would
+        // be: it passes the component filter but cannot be classified, so the stack is unknown.
         for y in 48..82 {
             for x in 48..112 {
                 frame.put_pixel(x, y, Rgb([8, 7, 20]));
+            }
+        }
+        for y in 57..70 {
+            for x in 58..68 {
+                frame.put_pixel(x, y, Rgb([240, 240, 240]));
             }
         }
         let provider = provider(frame);

@@ -26,6 +26,13 @@ pub struct Layout {
     pub name: String,
     pub display_name: String,
     pub category: String,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub colour: Option<String>,
+    /// Frame ring the fixture draws for this tab (`currency`, `essence` or `large`).
+    #[serde(default)]
+    pub frame: Option<String>,
     pub cell: u32,
     pub resolution: [u32; 2],
     pub signature: Vec<[i32; 2]>,
@@ -76,6 +83,16 @@ pub struct FrameTemplate {
     coarse: TemplateView,
 }
 
+/// One candidate frame position before cross-template suppression.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Detection {
+    pub score: f64,
+    pub x: i32,
+    pub y: i32,
+    /// Width of the template that produced it (92, 85 or 154).
+    pub size: u32,
+}
+
 struct TemplateView {
     width: u32,
     height: u32,
@@ -99,14 +116,12 @@ impl FrameTemplate {
         }
     }
 
-    /// Detect the frame positions. Returned coordinates are top-left corners, sorted by y then x.
-    pub fn detect_cells(&self, frame: &GrayImage) -> Vec<(i32, i32)> {
-        let region_width = frame.width().min(SEARCH_WIDTH);
-        if region_width < self.width || frame.height() < self.height {
+    /// Score every plausible position of this frame ring in a search region. Coordinates are
+    /// relative to the region's top-left.
+    fn candidates(&self, region: &GrayImage, coarse_frame: &GrayImage) -> Vec<Detection> {
+        if region.width() < self.width || region.height() < self.height {
             return Vec::new();
         }
-        let region = imageops::crop_imm(frame, 0, 0, region_width, frame.height()).to_image();
-        let coarse_frame = downscale_gray(&region, 4);
         if coarse_frame.width() < self.coarse.width || coarse_frame.height() < self.coarse.height {
             return Vec::new();
         }
@@ -114,7 +129,7 @@ impl FrameTemplate {
         let mut candidates = Vec::new();
         for y in 0..=(coarse_frame.height() - self.coarse.height) {
             for x in 0..=(coarse_frame.width() - self.coarse.width) {
-                let score = ncc_at(&coarse_frame, x, y, &self.coarse);
+                let score = ncc_at(coarse_frame, x, y, &self.coarse);
                 if score >= 0.30 {
                     candidates.push((score, x as i32, y as i32));
                 }
@@ -133,7 +148,7 @@ impl FrameTemplate {
             }
         }
 
-        let mut refined: Vec<(f64, i32, i32)> = Vec::new();
+        let mut refined = Vec::new();
         for (_, coarse_x, coarse_y) in coarse_kept {
             let base_x = coarse_x * 4;
             let base_y = coarse_y * 4;
@@ -149,31 +164,75 @@ impl FrameTemplate {
                     {
                         continue;
                     }
-                    let score = ncc_at(&region, x as u32, y as u32, &self.full);
+                    let score = ncc_at(region, x as u32, y as u32, &self.full);
                     if score > best.0 {
                         best = (score, x, y);
                     }
                 }
             }
-            if best.0 >= 0.85 && has_dark_margin(&region, best.1, best.2) {
-                refined.push(best);
+            if best.0 >= 0.85 && has_dark_margin(region, best.1, best.2) {
+                refined.push(Detection {
+                    score: best.0,
+                    x: best.1,
+                    y: best.2,
+                    size: self.width,
+                });
             }
         }
-        refined.sort_by(|a, b| b.0.total_cmp(&a.0));
-
-        let full_min = (self.width as f64 * 0.55).max(1.0) as i32;
-        let mut cells: Vec<(i32, i32)> = Vec::new();
-        for (_, x, y) in refined {
-            if cells
-                .iter()
-                .all(|(kx, ky)| (x - kx).abs().max((y - ky).abs()) > full_min)
-            {
-                cells.push((x, y));
-            }
-        }
-        cells.sort_by_key(|(x, y)| (*y, *x));
-        cells
+        refined
     }
+}
+
+/// Detect the frame positions using every frame style, the way the reference does.
+///
+/// Each template scores its own positions; then duplicated positions from different templates
+/// keep the best score, and neighbours closer than 60% of the smaller frame are suppressed.
+/// Returned coordinates are top-left corners, sorted by y then x.
+pub fn detect_cells(templates: &[FrameTemplate], frame: &GrayImage) -> Vec<(i32, i32)> {
+    let region_width = frame.width().min(SEARCH_WIDTH);
+    if region_width == 0 || frame.height() == 0 {
+        return Vec::new();
+    }
+    let region = imageops::crop_imm(frame, 0, 0, region_width, frame.height()).to_image();
+    let coarse_frame = downscale_gray(&region, 4);
+
+    let mut detections = Vec::new();
+    for template in templates {
+        detections.extend(template.candidates(&region, &coarse_frame));
+    }
+
+    // Same position from several templates: keep the highest score.
+    detections.sort_by(|a, b| b.score.total_cmp(&a.score));
+    let mut distinct: Vec<Detection> = Vec::with_capacity(detections.len());
+    for detection in detections {
+        if distinct.iter().all(|kept| {
+            (detection.x - kept.x)
+                .abs()
+                .max((detection.y - kept.y).abs())
+                > 6
+        }) {
+            distinct.push(detection);
+        }
+    }
+
+    // Cross-template suppression; cell pitch is never under 72 px, so 60% of the smaller frame
+    // is safe.
+    let mut cells: Vec<Detection> = Vec::new();
+    for detection in distinct {
+        let clear = cells.iter().all(|kept| {
+            let limit = (f64::from(detection.size.min(kept.size)) * 0.6) as i32;
+            (detection.x - kept.x)
+                .abs()
+                .max((detection.y - kept.y).abs())
+                > limit
+        });
+        if clear {
+            cells.push(detection);
+        }
+    }
+    let mut positions: Vec<(i32, i32)> = cells.into_iter().map(|cell| (cell.x, cell.y)).collect();
+    positions.sort_by_key(|(x, y)| (*y, *x));
+    positions
 }
 
 impl TemplateView {
@@ -363,7 +422,7 @@ mod tests {
     use super::*;
 
     fn layout() -> Layout {
-        crate::screen::assets::currency_layout()
+        crate::screen::assets::layout("currency")
             .expect("layout")
             .clone()
     }
@@ -413,10 +472,10 @@ mod tests {
 
     #[test]
     fn detection_finds_a_known_frame() {
-        let template = crate::screen::assets::currency_frame().expect("frame");
+        let template = crate::screen::assets::frame("currency").expect("frame");
         let positions = [(40, 40), (130, 40), (220, 40), (40, 130), (130, 130)];
         let frame = synthetic_frame_with(template, &positions);
-        let cells = template.detect_cells(&frame);
+        let cells = detect_cells(std::slice::from_ref(template), &frame);
         for expected in positions {
             assert!(
                 cells

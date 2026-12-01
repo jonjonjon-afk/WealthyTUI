@@ -10,7 +10,8 @@
 //! 5. matches it against the ten-glyph atlas, requiring both a minimum score and a margin over the
 //!    runner-up.
 //!
-//! A low-confidence glyph makes the whole count unreadable; it is never guessed.
+//! A low-confidence glyph makes the whole count unreadable; it is never guessed. A filled slot with
+//! no painted number holds exactly one item (the game omits a `1` count), so that is `Some(1)`.
 
 use image::{GrayImage, Rgb, RgbImage};
 
@@ -126,8 +127,9 @@ pub fn read_count(frame: &RgbImage, x: i32, y: i32, atlas: &DigitAtlas) -> Optio
     let mask = white_mask(frame, region_x, region_y)?;
     let glyphs = glyph_run(&mask);
     if glyphs.is_empty() {
+        // PoE omits the count for a single item; a filled slot with no number is exactly 1.
         return if cell_is_filled(frame, x, y) {
-            None
+            Some(1)
         } else {
             Some(0)
         };
@@ -478,10 +480,10 @@ mod tests {
     }
 
     #[test]
-    fn a_filled_cell_without_digits_is_unreadable() {
+    fn a_filled_cell_without_digits_is_one_item() {
         let mut frame = canvas();
         filled_cell(&mut frame, 40, 40);
-        assert_eq!(read_count(&frame, 40, 40, &atlas()), None);
+        assert_eq!(read_count(&frame, 40, 40, &atlas()), Some(1));
     }
 
     #[test]
@@ -566,16 +568,19 @@ mod tests {
     }
 
     #[test]
-    fn tinted_icon_highlights_are_not_digits() {
+    fn tinted_icon_highlights_do_not_become_digits() {
+        let strip = native_strip();
         let mut frame = canvas();
         filled_cell(&mut frame, 40, 40);
-        // A bright but visibly blue highlight, like the S0 runes pages: neutral-white only.
+        // The real count `3`, then a bright but visibly blue highlight right next to it, like the
+        // S0 runes pages. Only neutral white pixels may become glyphs.
+        draw_glyph(&mut frame, &native_glyph(&strip, 3), 40 + 18, 40 + 17);
         for y in 57..70 {
-            for x in 58..68 {
+            for x in 67..77 {
                 frame.put_pixel(x, y, Rgb([238, 246, 255]));
             }
         }
-        assert_eq!(read_count(&frame, 40, 40, &atlas()), None);
+        assert_eq!(read_count(&frame, 40, 40, &atlas()), Some(3));
     }
 
     #[test]

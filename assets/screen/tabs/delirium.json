@@ -1,0 +1,273 @@
+{
+ "name": "delirium",
+ "display_name": "Delirium",
+ "category": "Delirium",
+ "kind": "DeliriumStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   189
+  ],
+  [
+   1,
+   391
+  ],
+  [
+   13,
+   598
+  ],
+  [
+   46,
+   279
+  ],
+  [
+   46,
+   481
+  ],
+  [
+   91,
+   189
+  ],
+  [
+   91,
+   391
+  ],
+  [
+   111,
+   598
+  ],
+  [
+   136,
+   279
+  ],
+  [
+   136,
+   481
+  ],
+  [
+   181,
+   189
+  ],
+  [
+   181,
+   391
+  ],
+  [
+   204,
+   598
+  ],
+  [
+   245,
+   0
+  ],
+  [
+   298,
+   90
+  ],
+  [
+   298,
+   238
+  ],
+  [
+   298,
+   328
+  ],
+  [
+   298,
+   418
+  ],
+  [
+   353,
+   0
+  ],
+  [
+   387,
+   598
+  ],
+  [
+   415,
+   189
+  ],
+  [
+   415,
+   391
+  ],
+  [
+   454,
+   481
+  ],
+  [
+   460,
+   279
+  ],
+  [
+   479,
+   598
+  ],
+  [
+   505,
+   189
+  ],
+  [
+   505,
+   391
+  ],
+  [
+   550,
+   279
+  ],
+  [
+   550,
+   481
+  ],
+  [
+   572,
+   598
+  ],
+  [
+   589,
+   391
+  ],
+  [
+   594,
+   189
+  ]
+ ],
+ "slots": {
+  "0,189": {
+   "name": "Diluted Liquid Ire",
+   "tracked": true
+  },
+  "1,391": {
+   "name": "Ancient Diluted Liquid Ire",
+   "tracked": true
+  },
+  "13,598": {
+   "name": "Potent Liquid Melancholy",
+   "tracked": true
+  },
+  "46,279": {
+   "name": "Liquid Paranoia",
+   "tracked": true
+  },
+  "46,481": {
+   "name": "Ancient Liquid Paranoia",
+   "tracked": true
+  },
+  "91,189": {
+   "name": "Diluted Liquid Guilt",
+   "tracked": true
+  },
+  "91,391": {
+   "name": "Ancient Diluted Liquid Guilt",
+   "tracked": true
+  },
+  "111,598": {
+   "name": "Potent Liquid Ferocity",
+   "tracked": true
+  },
+  "136,279": {
+   "name": "Liquid Envy",
+   "tracked": true
+  },
+  "136,481": {
+   "name": "Ancient Liquid Envy",
+   "tracked": true
+  },
+  "181,189": {
+   "name": "Diluted Liquid Greed",
+   "tracked": true
+  },
+  "181,391": {
+   "name": "Ancient Diluted Liquid Greed",
+   "tracked": true
+  },
+  "204,598": {
+   "name": "Potent Liquid Contempt",
+   "tracked": true
+  },
+  "245,0": {
+   "name": null,
+   "tracked": false
+  },
+  "298,90": {
+   "name": null,
+   "tracked": false
+  },
+  "298,238": {
+   "name": null,
+   "tracked": false
+  },
+  "298,328": {
+   "name": null,
+   "tracked": false
+  },
+  "298,418": {
+   "name": null,
+   "tracked": false
+  },
+  "353,0": {
+   "name": null,
+   "tracked": false
+  },
+  "387,598": {
+   "name": "Ancient Potent Liquid Melancholy",
+   "tracked": true
+  },
+  "415,189": {
+   "name": "Liquid Disgust",
+   "tracked": true
+  },
+  "415,391": {
+   "name": "Ancient Liquid Disgust",
+   "tracked": true
+  },
+  "454,481": {
+   "name": "Ancient Concentrated Liquid Suffering",
+   "tracked": true
+  },
+  "460,279": {
+   "name": "Concentrated Liquid Suffering",
+   "tracked": true
+  },
+  "479,598": {
+   "name": "Ancient Potent Liquid Ferocity",
+   "tracked": true
+  },
+  "505,189": {
+   "name": "Liquid Despair",
+   "tracked": true
+  },
+  "505,391": {
+   "name": "Ancient Liquid Despair",
+   "tracked": true
+  },
+  "550,279": {
+   "name": "Concentrated Liquid Isolation",
+   "tracked": true
+  },
+  "550,481": {
+   "name": "Ancient Concentrated Liquid Isolation",
+   "tracked": true
+  },
+  "572,598": {
+   "name": "Ancient Potent Liquid Contempt",
+   "tracked": true
+  },
+  "589,391": {
+   "name": "Ancient Concentrated Liquid Fear",
+   "tracked": true
+  },
+  "594,189": {
+   "name": "Concentrated Liquid Fear",
+   "tracked": true
+  }
+ }
+}

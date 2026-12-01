@@ -1,0 +1,265 @@
+{
+ "name": "socketables_idols",
+ "display_name": "Idols",
+ "category": "Idols",
+ "kind": "IdolsStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   45,
+   261
+  ],
+  [
+   45,
+   414
+  ],
+  [
+   90,
+   0
+  ],
+  [
+   90,
+   108
+  ],
+  [
+   135,
+   261
+  ],
+  [
+   135,
+   414
+  ],
+  [
+   180,
+   0
+  ],
+  [
+   180,
+   108
+  ],
+  [
+   225,
+   261
+  ],
+  [
+   225,
+   414
+  ],
+  [
+   225,
+   567
+  ],
+  [
+   270,
+   0
+  ],
+  [
+   270,
+   108
+  ],
+  [
+   315,
+   261
+  ],
+  [
+   315,
+   414
+  ],
+  [
+   315,
+   567
+  ],
+  [
+   360,
+   0
+  ],
+  [
+   360,
+   108
+  ],
+  [
+   405,
+   261
+  ],
+  [
+   405,
+   414
+  ],
+  [
+   405,
+   567
+  ],
+  [
+   450,
+   0
+  ],
+  [
+   450,
+   108
+  ],
+  [
+   495,
+   261
+  ],
+  [
+   495,
+   414
+  ],
+  [
+   540,
+   0
+  ],
+  [
+   540,
+   108
+  ],
+  [
+   585,
+   261
+  ],
+  [
+   585,
+   414
+  ],
+  [
+   630,
+   0
+  ]
+ ],
+ "slots": {
+  "0,0": {
+   "name": "Snake Idol",
+   "tracked": true
+  },
+  "45,261": {
+   "name": "Idol of Sirrius",
+   "tracked": true
+  },
+  "45,414": {
+   "name": "Idol of Greust",
+   "tracked": true
+  },
+  "90,0": {
+   "name": "Primate Idol",
+   "tracked": true
+  },
+  "90,108": {
+   "name": "Stag Idol",
+   "tracked": true
+  },
+  "135,261": {
+   "name": "Idol of Thruldana",
+   "tracked": true
+  },
+  "135,414": {
+   "name": "Idol of Yeena",
+   "tracked": true
+  },
+  "180,0": {
+   "name": "Owl Idol",
+   "tracked": true
+  },
+  "180,108": {
+   "name": "Rabbit Idol",
+   "tracked": true
+  },
+  "225,261": {
+   "name": "Idol of Grold",
+   "tracked": true
+  },
+  "225,414": {
+   "name": "Idol of Eramir",
+   "tracked": true
+  },
+  "225,567": {
+   "name": "Idol of the Sycophant",
+   "tracked": true
+  },
+  "270,0": {
+   "name": "Cat Idol",
+   "tracked": true
+  },
+  "270,108": {
+   "name": "Fox Idol",
+   "tracked": true
+  },
+  "315,261": {
+   "name": "Idol of Eeshta",
+   "tracked": true
+  },
+  "315,414": {
+   "name": "Idol of Oak",
+   "tracked": true
+  },
+  "315,567": {
+   "name": "Idol of the Martyr",
+   "tracked": true
+  },
+  "360,0": {
+   "name": "Wolf Idol",
+   "tracked": true
+  },
+  "360,108": {
+   "name": null,
+   "tracked": false
+  },
+  "405,261": {
+   "name": "Idol of Egrin",
+   "tracked": true
+  },
+  "405,414": {
+   "name": "Idol of Alira",
+   "tracked": true
+  },
+  "405,567": {
+   "name": "Idol of the Pharisee",
+   "tracked": true
+  },
+  "450,0": {
+   "name": "Boar Idol",
+   "tracked": true
+  },
+  "450,108": {
+   "name": "Stoat Idol",
+   "tracked": true
+  },
+  "495,261": {
+   "name": "Idol of Maxarius",
+   "tracked": true
+  },
+  "495,414": {
+   "name": "Idol of Kraityn",
+   "tracked": true
+  },
+  "540,0": {
+   "name": "Bear Idol",
+   "tracked": true
+  },
+  "540,108": {
+   "name": "Hawk Idol",
+   "tracked": true
+  },
+  "585,261": {
+   "name": "Idol of Ralakesh",
+   "tracked": true
+  },
+  "585,414": {
+   "name": "Idol of Silk",
+   "tracked": true
+  },
+  "630,0": {
+   "name": "Ox Idol",
+   "tracked": true
+  }
+ }
+}

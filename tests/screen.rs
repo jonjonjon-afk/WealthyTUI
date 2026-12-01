@@ -1,91 +1,118 @@
 //! Local calibration tests for the temporary PoE2 screen source.
 //!
-//! These are `#[ignore]` because they need either the user's real 2560x1440 screenshot or the game
+//! These are `#[ignore]` because they need either the user's real 2560x1440 screenshots or the game
 //! running. The committed, always-on coverage lives in `src/screen` (synthetic frame + digit atlas).
+//!
+//! Exact personal counts are private and must not be committed. Set `WEALTHYTUI_SCREEN_GOLDEN` to a
+//! local JSON file such as `{"currency": {"Divine Orb": 1167}}` to assert them; otherwise these tests
+//! assert that every tracked slot was readable on the screenshot.
 
 use std::collections::BTreeMap;
 
-use wealthytui::screen::{Capture, GameWindowCapture, read_currency};
+use wealthytui::screen::{Capture, GameWindowCapture, read_tab};
 
-const GOLDEN: &[(&str, u32)] = &[
-    ("Orb of Transmutation", 426),
-    ("Orb of Augmentation", 14),
-    ("Regal Orb", 1193),
-    ("Exalted Orb", 348),
-    ("Chaos Orb", 228),
-    ("Greater Orb of Transmutation", 621),
-    ("Greater Orb of Augmentation", 2146),
-    ("Greater Regal Orb", 247),
-    ("Greater Exalted Orb", 568),
-    ("Greater Chaos Orb", 47),
-    ("Perfect Orb of Transmutation", 261),
-    ("Perfect Orb of Augmentation", 13),
-    ("Perfect Regal Orb", 78),
-    ("Perfect Exalted Orb", 0),
-    ("Perfect Chaos Orb", 0),
-    ("Orb of Alchemy", 370),
-    ("Orb of Chance", 211),
-    ("Regal Shard", 7),
-    ("Vaal Orb", 26),
-    ("Orb of Annulment", 1),
-    ("Divine Orb", 1167),
-    ("Artificer's Shard", 7),
-    ("Arcanist's Etcher", 168),
-    ("Lesser Jeweller's Orb", 65),
-    ("Armourer's Scrap", 149),
-    ("Greater Jeweller's Orb", 3),
-    ("Perfect Jeweller's Orb", 5),
-    ("Artificer's Orb", 40),
-    ("Gemcutter's Prism", 305),
-    ("Scroll of Wisdom", 1254),
-    ("Mirror of Kalandra", 0),
-    ("Fracturing Orb", 0),
-    ("Hinekora's Lock", 0),
-    ("Chance Shard", 0),
-    ("Glassblower's Bauble", 0),
-    ("Blacksmith's Whetstone", 0),
-    ("Transmutation Shard", 0),
+const TABS: &[(&str, &str)] = &[
+    ("currency", "Currency"),
+    ("fragments", "Fragments"),
+    ("essence", "Essence"),
+    ("delirium", "Delirium"),
+    ("ritual", "Ritual"),
+    ("socketables_runes", "Runes"),
+    ("socketables_kalguuran", "Kalguuran Runes"),
+    ("socketables_soulcores", "Soul Cores"),
+    ("socketables_idols", "Idols"),
+    ("socketables_augments", "Ancient Augments"),
 ];
 
-fn assert_reading(frame: &image::RgbImage) {
-    let reading = read_currency(frame).expect("read currency");
-    assert_eq!(reading.tab, "currency");
-    assert_eq!(reading.slots.len(), GOLDEN.len());
-    assert_eq!(reading.untracked, 15);
-    assert_eq!(reading.unreadable, 0);
+fn golden(key: &str) -> BTreeMap<String, u32> {
+    let Some(path) = std::env::var_os("WEALTHYTUI_SCREEN_GOLDEN") else {
+        return BTreeMap::new();
+    };
+    let text = std::fs::read_to_string(path).expect("read WEALTHYTUI_SCREEN_GOLDEN");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("parse golden JSON");
+    value
+        .get(key)
+        .and_then(|tab| tab.as_object())
+        .map(|slots| {
+            slots
+                .iter()
+                .map(|(name, count)| (name.clone(), count.as_u64().expect("count") as u32))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn assert_screenshot(key: &str, display_name: &str, path: &std::path::Path) {
+    let frame = image::open(path)
+        .unwrap_or_else(|error| panic!("open {}: {error}", path.display()))
+        .to_rgb8();
+    let reading = read_tab(&frame).unwrap_or_else(|error| panic!("{key}: {error}"));
+    assert_eq!(reading.tab, key);
+    assert_eq!(reading.display_name, display_name);
+    assert!(reading.recall >= 0.80, "{key} recall {}", reading.recall);
+    let unreadable: Vec<String> = reading
+        .slots
+        .iter()
+        .filter(|slot| slot.quantity.is_none())
+        .map(|slot| slot.name.clone())
+        .collect();
+    assert!(
+        unreadable.is_empty(),
+        "{key}: unreadable slots {unreadable:?}"
+    );
     let actual: BTreeMap<_, _> = reading
         .slots
         .into_iter()
-        .map(|slot| (slot.name, slot.quantity))
+        .filter_map(|slot| slot.quantity.map(|quantity| (slot.name, quantity)))
         .collect();
-    for (name, expected) in GOLDEN {
+    assert!(
+        key == "socketables_augments" || actual.values().any(|count| *count > 0),
+        "{key}: no non-zero counts"
+    );
+    for (name, expected) in golden(key) {
         assert_eq!(
-            actual.get(*name),
-            Some(&Some(*expected)),
-            "{name} (reading: {actual:?})"
+            actual.get(&name),
+            Some(&expected),
+            "{key}: {name} (reading: {actual:?})"
         );
     }
 }
 
 #[test]
 #[ignore = "needs the real 2560x1440 Currency screenshot; set WEALTHYTUI_SCREEN_SCREENSHOT"]
-fn real_currency_screenshot_reads_golden_counts() {
+fn real_currency_screenshot_reads_every_tracked_slot() {
     let path = std::env::var("WEALTHYTUI_SCREEN_SCREENSHOT")
         .expect("set WEALTHYTUI_SCREEN_SCREENSHOT to the real Currency screenshot");
-    let frame = image::open(&path).expect("open screenshot").to_rgb8();
-    assert_reading(&frame);
+    assert_screenshot("currency", "Currency", std::path::Path::new(&path));
 }
 
 #[test]
-#[ignore = "needs Path of Exile 2 running under XWayland with the Currency tab open"]
-fn live_window_reads_currency() {
+#[ignore = "needs the user's real tab screenshots; set WEALTHYTUI_SCREEN_TABS=<folder>"]
+fn real_tab_screenshots_read_every_tracked_slot() {
+    let folder = std::env::var("WEALTHYTUI_SCREEN_TABS")
+        .expect("set WEALTHYTUI_SCREEN_TABS to the folder with <layout>.png captures");
+    for (key, display_name) in TABS {
+        let path = std::path::Path::new(&folder).join(format!("{key}.png"));
+        if !path.exists() {
+            eprintln!("skip {key}: {} is missing", path.display());
+            continue;
+        }
+        assert_screenshot(key, display_name, &path);
+    }
+}
+
+#[test]
+#[ignore = "needs Path of Exile 2 running under XWayland with a supported tab open"]
+fn live_window_reads_the_open_tab() {
     let frame = GameWindowCapture::default()
         .capture()
         .expect("capture the live game window");
-    let reading = read_currency(&frame).expect("read currency");
-    assert_eq!(reading.tab, "currency");
-    assert_eq!(reading.cells, 52);
-    assert!(reading.detected >= 50, "detected {}", reading.detected);
+    let reading = read_tab(&frame).expect("read the open tab");
+    assert!(
+        TABS.iter().any(|(key, _)| *key == reading.tab),
+        "unexpected tab {}",
+        reading.tab
+    );
     assert!(reading.recall >= 0.80, "recall {}", reading.recall);
-    assert!(reading.unreadable == 0, "unreadable {}", reading.unreadable);
+    assert_eq!(reading.unreadable, 0, "unreadable {}", reading.unreadable);
 }

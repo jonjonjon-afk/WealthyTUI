@@ -1,8 +1,9 @@
 //! Embedded, versioned screen-reading assets.
 //!
-//! The layout and frame ring come from `turlockmike/poe2-stash-tracker` (MIT); the digit atlas was
-//! calibrated from the user's 2560x1440 Currency screenshot on 2026-12-01 because the upstream
-//! templates do not match this game's rendered font. See `THIRD_PARTY.md`.
+//! The layout and frame rings come from `turlockmike/poe2-stash-tracker` (MIT), adapted by
+//! `scripts/screen_layouts.py`; the digit atlas was calibrated from the user's 2560x1440 captures
+//! by `scripts/screen_calibrate.py` because the upstream templates do not match this game's
+//! rendered font. See `THIRD_PARTY.md`.
 
 use std::sync::OnceLock;
 
@@ -12,38 +13,114 @@ use crate::screen::digits::DigitAtlas;
 use crate::screen::error::ScreenError;
 use crate::screen::layout::{FrameTemplate, Layout};
 
-const CURRENCY_LAYOUT: &[u8] = include_bytes!("../../assets/screen/currency.json");
-const CURRENCY_FRAME: &[u8] = include_bytes!("../../assets/screen/frames/currency.png");
+const LAYOUT_FILES: &[(&str, &[u8])] = &[
+    (
+        "currency",
+        include_bytes!("../../assets/screen/tabs/currency.json"),
+    ),
+    (
+        "fragments",
+        include_bytes!("../../assets/screen/tabs/fragments.json"),
+    ),
+    (
+        "essence",
+        include_bytes!("../../assets/screen/tabs/essence.json"),
+    ),
+    (
+        "delirium",
+        include_bytes!("../../assets/screen/tabs/delirium.json"),
+    ),
+    (
+        "ritual",
+        include_bytes!("../../assets/screen/tabs/ritual.json"),
+    ),
+    (
+        "socketables_runes",
+        include_bytes!("../../assets/screen/tabs/socketables_runes.json"),
+    ),
+    (
+        "socketables_kalguuran",
+        include_bytes!("../../assets/screen/tabs/socketables_kalguuran.json"),
+    ),
+    (
+        "socketables_soulcores",
+        include_bytes!("../../assets/screen/tabs/socketables_soulcores.json"),
+    ),
+    (
+        "socketables_idols",
+        include_bytes!("../../assets/screen/tabs/socketables_idols.json"),
+    ),
+    (
+        "socketables_augments",
+        include_bytes!("../../assets/screen/tabs/socketables_augments.json"),
+    ),
+];
+
+const FRAME_FILES: &[&[u8]] = &[
+    include_bytes!("../../assets/screen/frames/currency.png"),
+    include_bytes!("../../assets/screen/frames/essence.png"),
+    include_bytes!("../../assets/screen/frames/large.png"),
+];
 const DIGITS: &[u8] = include_bytes!("../../assets/screen/digits.png");
 #[cfg(test)]
 const NATIVE_DIGITS: &[u8] = include_bytes!("../../assets/screen/digits_native.png");
 
-static LAYOUT: OnceLock<Result<Layout, String>> = OnceLock::new();
-static FRAME: OnceLock<Result<FrameTemplate, String>> = OnceLock::new();
+static LAYOUTS: OnceLock<Result<Vec<Layout>, String>> = OnceLock::new();
+static FRAMES: OnceLock<Result<Vec<FrameTemplate>, String>> = OnceLock::new();
 static ATLAS: OnceLock<Result<DigitAtlas, String>> = OnceLock::new();
 #[cfg(test)]
 static NATIVE: OnceLock<Result<GrayImage, String>> = OnceLock::new();
 
-/// The named Currency slot map. The slots marked `tracked: false` are the variable/general slots
-/// the user does not want counted.
-pub fn currency_layout() -> Result<&'static Layout, ScreenError> {
-    match LAYOUT.get_or_init(|| {
-        serde_json::from_slice::<Layout>(CURRENCY_LAYOUT).map_err(|error| error.to_string())
+/// Every adapted fixed-tab layout the app can recognise.
+pub fn layouts() -> Result<&'static [Layout], ScreenError> {
+    match LAYOUTS.get_or_init(|| {
+        LAYOUT_FILES
+            .iter()
+            .map(|(key, bytes)| {
+                serde_json::from_slice::<Layout>(bytes)
+                    .map_err(|error| format!("{key} layout: {error}"))
+            })
+            .collect::<Result<Vec<_>, _>>()
     }) {
-        Ok(layout) => Ok(layout),
+        Ok(layouts) => Ok(layouts),
         Err(error) => Err(ScreenError::Assets(error.clone())),
     }
 }
 
-/// The 92x92 Currency frame ring and its mask.
-pub fn currency_frame() -> Result<&'static FrameTemplate, ScreenError> {
-    match FRAME.get_or_init(|| {
-        let image = decode_gray(CURRENCY_FRAME)?;
-        Ok(FrameTemplate::new(image))
+/// One layout by its stable key (`currency`, `fragments`, …).
+pub fn layout(key: &str) -> Result<&'static Layout, ScreenError> {
+    layouts()?
+        .iter()
+        .find(|layout| layout.name == key)
+        .ok_or_else(|| ScreenError::Assets(format!("unknown screen layout: {key}")))
+}
+
+/// The three frame ring styles (92x92, 85x85 and 154x154) and their masks.
+pub fn frames() -> Result<&'static [FrameTemplate], ScreenError> {
+    match FRAMES.get_or_init(|| {
+        FRAME_FILES
+            .iter()
+            .map(|bytes| decode_gray(bytes).map(FrameTemplate::new))
+            .collect::<Result<Vec<_>, _>>()
     }) {
-        Ok(template) => Ok(template),
+        Ok(frames) => Ok(frames),
         Err(error) => Err(ScreenError::Assets(error.clone())),
     }
+}
+
+/// One frame ring by its calibration key (`currency`, `essence`, `large`).
+pub fn frame(key: &str) -> Result<&'static FrameTemplate, ScreenError> {
+    let index = match key {
+        "currency" => 0,
+        "essence" => 1,
+        "large" => 2,
+        _ => {
+            return Err(ScreenError::Assets(format!("unknown screen frame: {key}")));
+        }
+    };
+    frames()?
+        .get(index)
+        .ok_or_else(|| ScreenError::Assets(format!("screen frame {key} is missing")))
 }
 
 /// The ten 14x22 digits calibrated for this render.
@@ -78,16 +155,30 @@ mod tests {
 
     #[test]
     fn assets_load() {
-        let layout = currency_layout().expect("layout");
-        assert_eq!(layout.name, "currency");
-        assert_eq!(layout.signature.len(), 52);
-        assert_eq!(layout.tracked_slots().count(), 37);
-        assert_eq!(layout.untracked_slots().count(), 15);
+        let layouts = layouts().expect("layouts");
+        assert_eq!(layouts.len(), 10);
+        let currency = layout("currency").expect("currency layout");
+        assert_eq!(currency.display_name, "Currency");
+        assert_eq!(currency.category, "Currency");
+        assert_eq!(currency.signature.len(), 52);
+        assert_eq!(currency.tracked_slots().count(), 37);
+        assert_eq!(currency.untracked_slots().count(), 15);
 
-        let frame = currency_frame().expect("frame");
-        assert_eq!(frame.image.dimensions(), (92, 92));
+        let frames = frames().expect("frames");
+        let sizes: Vec<u32> = frames.iter().map(|frame| frame.width).collect();
+        assert_eq!(sizes, [92, 85, 154]);
 
         let atlas = digit_atlas().expect("atlas");
         assert_eq!(atlas.digit_count(), 10);
+    }
+
+    #[test]
+    fn every_layout_has_a_display_name_category_and_slots() {
+        for layout in layouts().expect("layouts") {
+            assert!(!layout.display_name.is_empty(), "{}", layout.name);
+            assert!(!layout.category.is_empty(), "{}", layout.name);
+            assert!(layout.tracked_slots().count() > 0, "{}", layout.name);
+            assert_eq!(layout.parsed_slots().count(), layout.slots.len());
+        }
     }
 }

@@ -1,0 +1,577 @@
+{
+ "name": "socketables_runes",
+ "display_name": "Runes",
+ "category": "Runes",
+ "kind": "RunesStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   90
+  ],
+  [
+   0,
+   180
+  ],
+  [
+   0,
+   270
+  ],
+  [
+   0,
+   360
+  ],
+  [
+   0,
+   468
+  ],
+  [
+   0,
+   558
+  ],
+  [
+   0,
+   648
+  ],
+  [
+   81,
+   0
+  ],
+  [
+   81,
+   90
+  ],
+  [
+   81,
+   180
+  ],
+  [
+   81,
+   270
+  ],
+  [
+   81,
+   360
+  ],
+  [
+   90,
+   468
+  ],
+  [
+   90,
+   558
+  ],
+  [
+   90,
+   648
+  ],
+  [
+   162,
+   0
+  ],
+  [
+   162,
+   90
+  ],
+  [
+   162,
+   180
+  ],
+  [
+   162,
+   270
+  ],
+  [
+   162,
+   360
+  ],
+  [
+   180,
+   468
+  ],
+  [
+   180,
+   558
+  ],
+  [
+   180,
+   648
+  ],
+  [
+   270,
+   468
+  ],
+  [
+   270,
+   558
+  ],
+  [
+   270,
+   648
+  ],
+  [
+   279,
+   0
+  ],
+  [
+   279,
+   90
+  ],
+  [
+   279,
+   180
+  ],
+  [
+   279,
+   270
+  ],
+  [
+   279,
+   360
+  ],
+  [
+   360,
+   0
+  ],
+  [
+   360,
+   90
+  ],
+  [
+   360,
+   180
+  ],
+  [
+   360,
+   270
+  ],
+  [
+   360,
+   360
+  ],
+  [
+   360,
+   558
+  ],
+  [
+   360,
+   648
+  ],
+  [
+   441,
+   0
+  ],
+  [
+   441,
+   90
+  ],
+  [
+   441,
+   180
+  ],
+  [
+   441,
+   270
+  ],
+  [
+   441,
+   360
+  ],
+  [
+   450,
+   558
+  ],
+  [
+   450,
+   648
+  ],
+  [
+   540,
+   468
+  ],
+  [
+   540,
+   558
+  ],
+  [
+   540,
+   648
+  ],
+  [
+   558,
+   0
+  ],
+  [
+   558,
+   90
+  ],
+  [
+   558,
+   180
+  ],
+  [
+   558,
+   270
+  ],
+  [
+   558,
+   360
+  ],
+  [
+   630,
+   468
+  ],
+  [
+   630,
+   558
+  ],
+  [
+   630,
+   648
+  ],
+  [
+   639,
+   0
+  ],
+  [
+   639,
+   90
+  ],
+  [
+   639,
+   180
+  ],
+  [
+   639,
+   270
+  ],
+  [
+   639,
+   360
+  ],
+  [
+   720,
+   0
+  ],
+  [
+   720,
+   90
+  ],
+  [
+   720,
+   180
+  ],
+  [
+   720,
+   270
+  ],
+  [
+   720,
+   360
+  ],
+  [
+   720,
+   468
+  ],
+  [
+   720,
+   558
+  ],
+  [
+   720,
+   648
+  ]
+ ],
+ "slots": {
+  "0,0": {
+   "name": "Lesser Desert Rune",
+   "tracked": true
+  },
+  "0,90": {
+   "name": "Lesser Iron Rune",
+   "tracked": true
+  },
+  "0,180": {
+   "name": "Lesser Rebirth Rune",
+   "tracked": true
+  },
+  "0,270": {
+   "name": "Lesser Robust Rune",
+   "tracked": true
+  },
+  "0,360": {
+   "name": "Lesser Vision Rune",
+   "tracked": true
+  },
+  "0,468": {
+   "name": "Greater Rune of Leadership",
+   "tracked": true
+  },
+  "0,558": {
+   "name": "Thane Leld's Rune of Spring",
+   "tracked": true
+  },
+  "0,648": {
+   "name": "Saqawal's Rune of Erosion",
+   "tracked": true
+  },
+  "81,0": {
+   "name": "Desert Rune",
+   "tracked": true
+  },
+  "81,90": {
+   "name": "Iron Rune",
+   "tracked": true
+  },
+  "81,180": {
+   "name": "Rebirth Rune",
+   "tracked": true
+  },
+  "81,270": {
+   "name": "Robust Rune",
+   "tracked": true
+  },
+  "81,360": {
+   "name": "Vision Rune",
+   "tracked": true
+  },
+  "90,468": {
+   "name": "Greater Rune of Tithing",
+   "tracked": true
+  },
+  "90,558": {
+   "name": "Fenumus' Rune of Agony",
+   "tracked": true
+  },
+  "90,648": {
+   "name": "Saqawal's Rune of Memory",
+   "tracked": true
+  },
+  "162,0": {
+   "name": "Greater Desert Rune",
+   "tracked": true
+  },
+  "162,90": {
+   "name": "Greater Iron Rune",
+   "tracked": true
+  },
+  "162,180": {
+   "name": "Greater Rebirth Rune",
+   "tracked": true
+  },
+  "162,270": {
+   "name": "Greater Robust Rune",
+   "tracked": true
+  },
+  "162,360": {
+   "name": "Greater Vision Rune",
+   "tracked": true
+  },
+  "180,468": {
+   "name": "Greater Rune of Alacrity",
+   "tracked": true
+  },
+  "180,558": {
+   "name": "Thane Girt's Rune of Wildness",
+   "tracked": true
+  },
+  "180,648": {
+   "name": "The Greatwolf's Rune of Claws",
+   "tracked": true
+  },
+  "270,468": {
+   "name": "Greater Rune of Nobility",
+   "tracked": true
+  },
+  "270,558": {
+   "name": "Hedgewitch Assandra's Rune of Wisdom",
+   "tracked": true
+  },
+  "270,648": {
+   "name": "Courtesan Mannan's Rune of Cruelty",
+   "tracked": true
+  },
+  "279,0": {
+   "name": "Lesser Glacial Rune",
+   "tracked": true
+  },
+  "279,90": {
+   "name": "Lesser Body Rune",
+   "tracked": true
+  },
+  "279,180": {
+   "name": "Lesser Inspiration Rune",
+   "tracked": true
+  },
+  "279,270": {
+   "name": "Lesser Adept Rune",
+   "tracked": true
+  },
+  "279,360": {
+   "name": "Lesser Ward Rune",
+   "tracked": true
+  },
+  "360,0": {
+   "name": "Glacial Rune",
+   "tracked": true
+  },
+  "360,90": {
+   "name": "Body Rune",
+   "tracked": true
+  },
+  "360,180": {
+   "name": "Inspiration Rune",
+   "tracked": true
+  },
+  "360,270": {
+   "name": "Adept Rune",
+   "tracked": true
+  },
+  "360,360": {
+   "name": "Ward Rune",
+   "tracked": true
+  },
+  "360,558": {
+   "name": "Saqawal's Rune of the Sky",
+   "tracked": true
+  },
+  "360,648": {
+   "name": "Thane Grannell's Rune of Mastery",
+   "tracked": true
+  },
+  "441,0": {
+   "name": "Greater Glacial Rune",
+   "tracked": true
+  },
+  "441,90": {
+   "name": "Greater Body Rune",
+   "tracked": true
+  },
+  "441,180": {
+   "name": "Greater Inspiration Rune",
+   "tracked": true
+  },
+  "441,270": {
+   "name": "Greater Adept Rune",
+   "tracked": true
+  },
+  "441,360": {
+   "name": "Greater Ward Rune",
+   "tracked": true
+  },
+  "450,558": {
+   "name": "The Greatwolf's Rune of Willpower",
+   "tracked": true
+  },
+  "450,648": {
+   "name": "Fenumus' Rune of Spinning",
+   "tracked": true
+  },
+  "540,468": {
+   "name": "Farrul's Rune of the Hunt",
+   "tracked": true
+  },
+  "540,558": {
+   "name": "Craiceann's Rune of Recovery",
+   "tracked": true
+  },
+  "540,648": {
+   "name": "Fenumus' Rune of Draining",
+   "tracked": true
+  },
+  "558,0": {
+   "name": "Lesser Storm Rune",
+   "tracked": true
+  },
+  "558,90": {
+   "name": "Lesser Mind Rune",
+   "tracked": true
+  },
+  "558,180": {
+   "name": "Lesser Stone Rune",
+   "tracked": true
+  },
+  "558,270": {
+   "name": "Lesser Resolve Rune",
+   "tracked": true
+  },
+  "558,360": {
+   "name": "Warding Rune of Hollowing",
+   "tracked": true
+  },
+  "630,468": {
+   "name": "Thane Myrk's Rune of Summer",
+   "tracked": true
+  },
+  "630,558": {
+   "name": "Craiceann's Rune of Warding",
+   "tracked": true
+  },
+  "630,648": {
+   "name": "Farrul's Rune of Grace",
+   "tracked": true
+  },
+  "639,0": {
+   "name": "Storm Rune",
+   "tracked": true
+  },
+  "639,90": {
+   "name": "Mind Rune",
+   "tracked": true
+  },
+  "639,180": {
+   "name": "Rune of the Hunt",
+   "tracked": true
+  },
+  "639,270": {
+   "name": "Resolve Rune",
+   "tracked": true
+  },
+  "639,360": {
+   "name": "Charging Rune",
+   "tracked": true
+  },
+  "720,0": {
+   "name": "Greater Storm Rune",
+   "tracked": true
+  },
+  "720,90": {
+   "name": "Greater Mind Rune",
+   "tracked": true
+  },
+  "720,180": {
+   "name": "Greater Stone Rune",
+   "tracked": true
+  },
+  "720,270": {
+   "name": "Greater Resolve Rune",
+   "tracked": true
+  },
+  "720,360": {
+   "name": "Greater Charging Rune",
+   "tracked": true
+  },
+  "720,468": {
+   "name": "Lady Hestra's Rune of Winter",
+   "tracked": true
+  },
+  "720,558": {
+   "name": "Countess Seske's Rune of Archery",
+   "tracked": true
+  },
+  "720,648": {
+   "name": "Farrul's Rune of the Chase",
+   "tracked": true
+  }
+ }
+}

@@ -1,0 +1,193 @@
+{
+ "name": "fragments",
+ "display_name": "Fragments",
+ "category": "Fragments",
+ "kind": "FragmentsStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   412
+  ],
+  [
+   36,
+   117
+  ],
+  [
+   49,
+   211
+  ],
+  [
+   93,
+   416
+  ],
+  [
+   126,
+   117
+  ],
+  [
+   160,
+   412
+  ],
+  [
+   250,
+   412
+  ],
+  [
+   251,
+   0
+  ],
+  [
+   251,
+   547
+  ],
+  [
+   300,
+   211
+  ],
+  [
+   332,
+   0
+  ],
+  [
+   332,
+   117
+  ],
+  [
+   332,
+   547
+  ],
+  [
+   367,
+   412
+  ],
+  [
+   413,
+   0
+  ],
+  [
+   413,
+   547
+  ],
+  [
+   457,
+   412
+  ],
+  [
+   547,
+   412
+  ],
+  [
+   550,
+   49
+  ],
+  [
+   550,
+   211
+  ],
+  [
+   657,
+   942
+  ],
+  [
+   664,
+   412
+  ]
+ ],
+ "slots": {
+  "0,412": {
+   "name": "An Audience with the King",
+   "tracked": true
+  },
+  "36,117": {
+   "name": "Breach Splinter",
+   "tracked": true
+  },
+  "49,211": {
+   "name": null,
+   "tracked": false
+  },
+  "93,416": {
+   "name": null,
+   "tracked": false
+  },
+  "126,117": {
+   "name": null,
+   "tracked": false
+  },
+  "160,412": {
+   "name": null,
+   "tracked": false
+  },
+  "250,412": {
+   "name": "Call of the Shadows",
+   "tracked": true
+  },
+  "251,0": {
+   "name": "Ancient Crisis Fragment",
+   "tracked": true
+  },
+  "251,547": {
+   "name": "Deadly Fate",
+   "tracked": true
+  },
+  "300,211": {
+   "name": null,
+   "tracked": false
+  },
+  "332,0": {
+   "name": "Weathered Crisis Fragment",
+   "tracked": true
+  },
+  "332,117": {
+   "name": "Origin Spark",
+   "tracked": true
+  },
+  "332,547": {
+   "name": "Cowardly Fate",
+   "tracked": true
+  },
+  "367,412": {
+   "name": "Simulacrum Splinter",
+   "tracked": true
+  },
+  "413,0": {
+   "name": "Faded Crisis Fragment",
+   "tracked": true
+  },
+  "413,547": {
+   "name": "Victorious Fate",
+   "tracked": true
+  },
+  "457,412": {
+   "name": "Simulacrum",
+   "tracked": true
+  },
+  "547,412": {
+   "name": null,
+   "tracked": false
+  },
+  "550,49": {
+   "name": null,
+   "tracked": false
+  },
+  "550,211": {
+   "name": null,
+   "tracked": false
+  },
+  "657,942": {
+   "name": null,
+   "tracked": false
+  },
+  "664,412": {
+   "name": "Kulemak's Invitation",
+   "tracked": true
+  }
+ }
+}

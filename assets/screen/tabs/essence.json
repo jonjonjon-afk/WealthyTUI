@@ -1,0 +1,705 @@
+{
+ "name": "essence",
+ "display_name": "Essence",
+ "category": "Essences",
+ "kind": "EssenceStash",
+ "colour": "#b06ad9",
+ "frame": "essence",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   81
+  ],
+  [
+   0,
+   162
+  ],
+  [
+   0,
+   243
+  ],
+  [
+   0,
+   324
+  ],
+  [
+   0,
+   405
+  ],
+  [
+   0,
+   486
+  ],
+  [
+   0,
+   567
+  ],
+  [
+   0,
+   648
+  ],
+  [
+   0,
+   729
+  ],
+  [
+   72,
+   0
+  ],
+  [
+   72,
+   81
+  ],
+  [
+   72,
+   162
+  ],
+  [
+   72,
+   243
+  ],
+  [
+   72,
+   324
+  ],
+  [
+   72,
+   405
+  ],
+  [
+   72,
+   486
+  ],
+  [
+   72,
+   567
+  ],
+  [
+   72,
+   648
+  ],
+  [
+   72,
+   729
+  ],
+  [
+   144,
+   0
+  ],
+  [
+   144,
+   81
+  ],
+  [
+   144,
+   162
+  ],
+  [
+   144,
+   243
+  ],
+  [
+   144,
+   324
+  ],
+  [
+   144,
+   405
+  ],
+  [
+   144,
+   486
+  ],
+  [
+   144,
+   567
+  ],
+  [
+   144,
+   648
+  ],
+  [
+   144,
+   729
+  ],
+  [
+   221,
+   0
+  ],
+  [
+   221,
+   81
+  ],
+  [
+   221,
+   162
+  ],
+  [
+   221,
+   243
+  ],
+  [
+   221,
+   324
+  ],
+  [
+   221,
+   405
+  ],
+  [
+   221,
+   486
+  ],
+  [
+   221,
+   567
+  ],
+  [
+   221,
+   648
+  ],
+  [
+   221,
+   729
+  ],
+  [
+   315,
+   324
+  ],
+  [
+   315,
+   405
+  ],
+  [
+   315,
+   567
+  ],
+  [
+   315,
+   648
+  ],
+  [
+   315,
+   729
+  ],
+  [
+   387,
+   324
+  ],
+  [
+   387,
+   405
+  ],
+  [
+   387,
+   567
+  ],
+  [
+   387,
+   648
+  ],
+  [
+   387,
+   729
+  ],
+  [
+   481,
+   0
+  ],
+  [
+   481,
+   81
+  ],
+  [
+   481,
+   162
+  ],
+  [
+   481,
+   243
+  ],
+  [
+   481,
+   324
+  ],
+  [
+   481,
+   405
+  ],
+  [
+   481,
+   486
+  ],
+  [
+   481,
+   567
+  ],
+  [
+   481,
+   648
+  ],
+  [
+   553,
+   0
+  ],
+  [
+   553,
+   81
+  ],
+  [
+   553,
+   162
+  ],
+  [
+   553,
+   243
+  ],
+  [
+   553,
+   324
+  ],
+  [
+   553,
+   405
+  ],
+  [
+   553,
+   486
+  ],
+  [
+   553,
+   567
+  ],
+  [
+   553,
+   648
+  ],
+  [
+   621,
+   0
+  ],
+  [
+   621,
+   81
+  ],
+  [
+   621,
+   162
+  ],
+  [
+   621,
+   243
+  ],
+  [
+   621,
+   324
+  ],
+  [
+   621,
+   405
+  ],
+  [
+   621,
+   486
+  ],
+  [
+   621,
+   567
+  ],
+  [
+   621,
+   648
+  ],
+  [
+   701,
+   0
+  ],
+  [
+   701,
+   81
+  ],
+  [
+   701,
+   162
+  ],
+  [
+   701,
+   243
+  ],
+  [
+   701,
+   324
+  ],
+  [
+   701,
+   405
+  ],
+  [
+   701,
+   486
+  ],
+  [
+   701,
+   567
+  ],
+  [
+   701,
+   648
+  ]
+ ],
+ "slots": {
+  "0,0": {
+   "name": "Lesser Essence of the Body",
+   "tracked": true
+  },
+  "0,81": {
+   "name": "Lesser Essence of the Mind",
+   "tracked": true
+  },
+  "0,162": {
+   "name": "Lesser Essence of Enhancement",
+   "tracked": true
+  },
+  "0,243": {
+   "name": "Lesser Essence of Flames",
+   "tracked": true
+  },
+  "0,324": {
+   "name": "Lesser Essence of Insulation",
+   "tracked": true
+  },
+  "0,405": {
+   "name": "Lesser Essence of Ice",
+   "tracked": true
+  },
+  "0,486": {
+   "name": "Lesser Essence of Thawing",
+   "tracked": true
+  },
+  "0,567": {
+   "name": "Lesser Essence of Electricity",
+   "tracked": true
+  },
+  "0,648": {
+   "name": "Lesser Essence of Grounding",
+   "tracked": true
+  },
+  "0,729": {
+   "name": "Lesser Essence of Ruin",
+   "tracked": true
+  },
+  "72,0": {
+   "name": "Essence of the Body",
+   "tracked": true
+  },
+  "72,81": {
+   "name": "Essence of the Mind",
+   "tracked": true
+  },
+  "72,162": {
+   "name": "Essence of Enhancement",
+   "tracked": true
+  },
+  "72,243": {
+   "name": "Essence of Flames",
+   "tracked": true
+  },
+  "72,324": {
+   "name": "Essence of Insulation",
+   "tracked": true
+  },
+  "72,405": {
+   "name": "Essence of Ice",
+   "tracked": true
+  },
+  "72,486": {
+   "name": "Essence of Thawing",
+   "tracked": true
+  },
+  "72,567": {
+   "name": "Essence of Electricity",
+   "tracked": true
+  },
+  "72,648": {
+   "name": "Essence of Grounding",
+   "tracked": true
+  },
+  "72,729": {
+   "name": "Essence of Ruin",
+   "tracked": true
+  },
+  "144,0": {
+   "name": "Greater Essence of the Body",
+   "tracked": true
+  },
+  "144,81": {
+   "name": "Greater Essence of the Mind",
+   "tracked": true
+  },
+  "144,162": {
+   "name": "Greater Essence of Enhancement",
+   "tracked": true
+  },
+  "144,243": {
+   "name": "Greater Essence of Flames",
+   "tracked": true
+  },
+  "144,324": {
+   "name": "Greater Essence of Insulation",
+   "tracked": true
+  },
+  "144,405": {
+   "name": "Greater Essence of Ice",
+   "tracked": true
+  },
+  "144,486": {
+   "name": "Greater Essence of Thawing",
+   "tracked": true
+  },
+  "144,567": {
+   "name": "Greater Essence of Electricity",
+   "tracked": true
+  },
+  "144,648": {
+   "name": "Greater Essence of Grounding",
+   "tracked": true
+  },
+  "144,729": {
+   "name": "Greater Essence of Ruin",
+   "tracked": true
+  },
+  "221,0": {
+   "name": "Perfect Essence of the Body",
+   "tracked": true
+  },
+  "221,81": {
+   "name": "Perfect Essence of the Mind",
+   "tracked": true
+  },
+  "221,162": {
+   "name": "Perfect Essence of Enhancement",
+   "tracked": true
+  },
+  "221,243": {
+   "name": "Perfect Essence of Flames",
+   "tracked": true
+  },
+  "221,324": {
+   "name": "Perfect Essence of Insulation",
+   "tracked": true
+  },
+  "221,405": {
+   "name": "Perfect Essence of Ice",
+   "tracked": true
+  },
+  "221,486": {
+   "name": "Perfect Essence of Thawing",
+   "tracked": true
+  },
+  "221,567": {
+   "name": "Perfect Essence of Electricity",
+   "tracked": true
+  },
+  "221,648": {
+   "name": "Perfect Essence of Grounding",
+   "tracked": true
+  },
+  "221,729": {
+   "name": "Perfect Essence of Ruin",
+   "tracked": true
+  },
+  "315,324": {
+   "name": null,
+   "tracked": false
+  },
+  "315,405": {
+   "name": null,
+   "tracked": false
+  },
+  "315,567": {
+   "name": "Essence of Hysteria",
+   "tracked": true
+  },
+  "315,648": {
+   "name": "Essence of Delirium",
+   "tracked": true
+  },
+  "315,729": {
+   "name": "Essence of the Abyss",
+   "tracked": true
+  },
+  "387,324": {
+   "name": null,
+   "tracked": false
+  },
+  "387,405": {
+   "name": null,
+   "tracked": false
+  },
+  "387,567": {
+   "name": "Essence of Horror",
+   "tracked": true
+  },
+  "387,648": {
+   "name": "Essence of Insanity",
+   "tracked": true
+  },
+  "387,729": {
+   "name": "Essence of the Breach",
+   "tracked": true
+  },
+  "481,0": {
+   "name": "Lesser Essence of Command",
+   "tracked": true
+  },
+  "481,81": {
+   "name": "Lesser Essence of Abrasion",
+   "tracked": true
+  },
+  "481,162": {
+   "name": "Lesser Essence of Sorcery",
+   "tracked": true
+  },
+  "481,243": {
+   "name": "Lesser Essence of Haste",
+   "tracked": true
+  },
+  "481,324": {
+   "name": "Lesser Essence of Alacrity",
+   "tracked": true
+  },
+  "481,405": {
+   "name": "Lesser Essence of Seeking",
+   "tracked": true
+  },
+  "481,486": {
+   "name": "Lesser Essence of Battle",
+   "tracked": true
+  },
+  "481,567": {
+   "name": "Lesser Essence of the Infinite",
+   "tracked": true
+  },
+  "481,648": {
+   "name": "Lesser Essence of Opulence",
+   "tracked": true
+  },
+  "553,0": {
+   "name": "Essence of Command",
+   "tracked": true
+  },
+  "553,81": {
+   "name": "Essence of Abrasion",
+   "tracked": true
+  },
+  "553,162": {
+   "name": "Essence of Sorcery",
+   "tracked": true
+  },
+  "553,243": {
+   "name": "Essence of Haste",
+   "tracked": true
+  },
+  "553,324": {
+   "name": "Essence of Alacrity",
+   "tracked": true
+  },
+  "553,405": {
+   "name": "Essence of Seeking",
+   "tracked": true
+  },
+  "553,486": {
+   "name": "Essence of Battle",
+   "tracked": true
+  },
+  "553,567": {
+   "name": "Essence of the Infinite",
+   "tracked": true
+  },
+  "553,648": {
+   "name": "Essence of Opulence",
+   "tracked": true
+  },
+  "621,0": {
+   "name": "Greater Essence of Command",
+   "tracked": true
+  },
+  "621,81": {
+   "name": "Greater Essence of Abrasion",
+   "tracked": true
+  },
+  "621,162": {
+   "name": "Greater Essence of Sorcery",
+   "tracked": true
+  },
+  "621,243": {
+   "name": "Greater Essence of Haste",
+   "tracked": true
+  },
+  "621,324": {
+   "name": "Greater Essence of Alacrity",
+   "tracked": true
+  },
+  "621,405": {
+   "name": "Greater Essence of Seeking",
+   "tracked": true
+  },
+  "621,486": {
+   "name": "Greater Essence of Battle",
+   "tracked": true
+  },
+  "621,567": {
+   "name": "Greater Essence of the Infinite",
+   "tracked": true
+  },
+  "621,648": {
+   "name": "Greater Essence of Opulence",
+   "tracked": true
+  },
+  "701,0": {
+   "name": "Perfect Essence of Command",
+   "tracked": true
+  },
+  "701,81": {
+   "name": "Perfect Essence of Abrasion",
+   "tracked": true
+  },
+  "701,162": {
+   "name": "Perfect Essence of Sorcery",
+   "tracked": true
+  },
+  "701,243": {
+   "name": "Perfect Essence of Haste",
+   "tracked": true
+  },
+  "701,324": {
+   "name": "Perfect Essence of Alacrity",
+   "tracked": true
+  },
+  "701,405": {
+   "name": "Perfect Essence of Seeking",
+   "tracked": true
+  },
+  "701,486": {
+   "name": "Perfect Essence of Battle",
+   "tracked": true
+  },
+  "701,567": {
+   "name": "Perfect Essence of the Infinite",
+   "tracked": true
+  },
+  "701,648": {
+   "name": "Perfect Essence of Opulence",
+   "tracked": true
+  }
+ }
+}

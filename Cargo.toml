@@ -37,3 +37,11 @@ wiremock = "0.6.5"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# The screen-reader tests run template matching over full 2560x1440-sized synthetic frames.
+# Optimising test builds keeps `make check` fast without touching the shipped binary.
+[profile.test]
+opt-level = 2
+
+[profile.test.package."*"]
+opt-level = 2

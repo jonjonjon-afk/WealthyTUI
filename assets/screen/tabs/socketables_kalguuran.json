@@ -1,0 +1,481 @@
+{
+ "name": "socketables_kalguuran",
+ "display_name": "Kalguuran Runes",
+ "category": "Runes",
+ "kind": "RunesStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   279
+  ],
+  [
+   0,
+   369
+  ],
+  [
+   0,
+   459
+  ],
+  [
+   0,
+   648
+  ],
+  [
+   90,
+   279
+  ],
+  [
+   90,
+   369
+  ],
+  [
+   90,
+   459
+  ],
+  [
+   90,
+   558
+  ],
+  [
+   90,
+   648
+  ],
+  [
+   135,
+   0
+  ],
+  [
+   135,
+   90
+  ],
+  [
+   180,
+   180
+  ],
+  [
+   180,
+   279
+  ],
+  [
+   180,
+   369
+  ],
+  [
+   180,
+   459
+  ],
+  [
+   180,
+   558
+  ],
+  [
+   180,
+   648
+  ],
+  [
+   225,
+   0
+  ],
+  [
+   225,
+   90
+  ],
+  [
+   270,
+   180
+  ],
+  [
+   270,
+   279
+  ],
+  [
+   270,
+   369
+  ],
+  [
+   270,
+   459
+  ],
+  [
+   270,
+   558
+  ],
+  [
+   270,
+   648
+  ],
+  [
+   315,
+   0
+  ],
+  [
+   315,
+   90
+  ],
+  [
+   360,
+   180
+  ],
+  [
+   360,
+   279
+  ],
+  [
+   360,
+   459
+  ],
+  [
+   360,
+   558
+  ],
+  [
+   360,
+   648
+  ],
+  [
+   405,
+   0
+  ],
+  [
+   405,
+   90
+  ],
+  [
+   450,
+   180
+  ],
+  [
+   450,
+   279
+  ],
+  [
+   450,
+   369
+  ],
+  [
+   450,
+   459
+  ],
+  [
+   450,
+   558
+  ],
+  [
+   450,
+   648
+  ],
+  [
+   495,
+   0
+  ],
+  [
+   495,
+   90
+  ],
+  [
+   540,
+   180
+  ],
+  [
+   540,
+   279
+  ],
+  [
+   540,
+   369
+  ],
+  [
+   540,
+   459
+  ],
+  [
+   540,
+   558
+  ],
+  [
+   540,
+   648
+  ],
+  [
+   585,
+   0
+  ],
+  [
+   585,
+   90
+  ],
+  [
+   630,
+   279
+  ],
+  [
+   630,
+   369
+  ],
+  [
+   630,
+   459
+  ],
+  [
+   630,
+   558
+  ],
+  [
+   720,
+   279
+  ],
+  [
+   720,
+   369
+  ],
+  [
+   720,
+   459
+  ],
+  [
+   720,
+   648
+  ]
+ ],
+ "slots": {
+  "0,279": {
+   "name": "Ancient Rune of Splinters",
+   "tracked": true
+  },
+  "0,369": {
+   "name": "Ancient Rune of the Horde",
+   "tracked": true
+  },
+  "0,459": {
+   "name": "Rune of Renown",
+   "tracked": true
+  },
+  "0,648": {
+   "name": "Uhtred's Sidereus",
+   "tracked": true
+  },
+  "90,279": {
+   "name": "Ancient Rune of Dueling",
+   "tracked": true
+  },
+  "90,369": {
+   "name": "Ancient Rune of Animosity",
+   "tracked": true
+  },
+  "90,459": {
+   "name": "Rune of Accumulation",
+   "tracked": true
+  },
+  "90,558": {
+   "name": "Passion of Aldur",
+   "tracked": true
+  },
+  "90,648": {
+   "name": "Kolr's Hunt",
+   "tracked": true
+  },
+  "135,0": {
+   "name": "Warding Rune of Reinforcement",
+   "tracked": true
+  },
+  "135,90": {
+   "name": "Warding Rune of Symbiosis",
+   "tracked": true
+  },
+  "180,180": {
+   "name": "Warding Rune of Armature",
+   "tracked": true
+  },
+  "180,279": {
+   "name": "Ancient Rune of the Titan",
+   "tracked": true
+  },
+  "180,369": {
+   "name": "Ancient Rune of Detonation",
+   "tracked": true
+  },
+  "180,459": {
+   "name": "Rune of Foundations",
+   "tracked": true
+  },
+  "180,558": {
+   "name": "Breath of Aldur",
+   "tracked": true
+  },
+  "180,648": {
+   "name": "Vorana's Carnage",
+   "tracked": true
+  },
+  "225,0": {
+   "name": "Warding Rune of Protection",
+   "tracked": true
+  },
+  "225,90": {
+   "name": "Warding Rune of Stability",
+   "tracked": true
+  },
+  "270,180": {
+   "name": "Warding Rune of Obsession",
+   "tracked": true
+  },
+  "270,279": {
+   "name": "Ancient Rune of Shattering",
+   "tracked": true
+  },
+  "270,369": {
+   "name": "Ancient Rune of Retaliation",
+   "tracked": true
+  },
+  "270,459": {
+   "name": "Rune of the Prism",
+   "tracked": true
+  },
+  "270,558": {
+   "name": "Ire of Aldur",
+   "tracked": true
+  },
+  "270,648": {
+   "name": "Thrud's Might",
+   "tracked": true
+  },
+  "315,0": {
+   "name": "Warding Rune of Disintegration",
+   "tracked": true
+  },
+  "315,90": {
+   "name": "Warding Rune of Glancing",
+   "tracked": true
+  },
+  "360,180": {
+   "name": "Warding Rune of Equinox",
+   "tracked": true
+  },
+  "360,279": {
+   "name": "Ancient Rune of Prowess",
+   "tracked": true
+  },
+  "360,459": {
+   "name": "Rune of the Blossom",
+   "tracked": true
+  },
+  "360,558": {
+   "name": "Betrayal of Aldur",
+   "tracked": true
+  },
+  "360,648": {
+   "name": "Medved's Tending",
+   "tracked": true
+  },
+  "405,0": {
+   "name": "Warding Rune of Desperation",
+   "tracked": true
+  },
+  "405,90": {
+   "name": "Warding Rune of Heart",
+   "tracked": true
+  },
+  "450,180": {
+   "name": "Warding Rune of Bodyguards",
+   "tracked": true
+  },
+  "450,279": {
+   "name": "Ancient Rune of Control",
+   "tracked": true
+  },
+  "450,369": {
+   "name": "Rune of Vitality",
+   "tracked": true
+  },
+  "450,459": {
+   "name": "Rune of Consistency",
+   "tracked": true
+  },
+  "450,558": {
+   "name": "Serle's Triumph",
+   "tracked": true
+  },
+  "450,648": {
+   "name": "Katla's Gloom",
+   "tracked": true
+  },
+  "495,0": {
+   "name": "Warding Rune of Courage",
+   "tracked": true
+  },
+  "495,90": {
+   "name": "Warding Rune of Annihilation",
+   "tracked": true
+  },
+  "540,180": {
+   "name": "Warding Rune of Hollowing",
+   "tracked": true
+  },
+  "540,279": {
+   "name": "Ancient Rune of Discovery",
+   "tracked": true
+  },
+  "540,369": {
+   "name": "Rune of the Hunt",
+   "tracked": true
+  },
+  "540,459": {
+   "name": "Rune of Reach",
+   "tracked": true
+  },
+  "540,558": {
+   "name": "Cadigan's Epiphany",
+   "tracked": true
+  },
+  "540,648": {
+   "name": "Masterwork Rune",
+   "tracked": true
+  },
+  "585,0": {
+   "name": "Warding Rune of Nourishment",
+   "tracked": true
+  },
+  "585,90": {
+   "name": "Warding Rune of Salvaging",
+   "tracked": true
+  },
+  "630,279": {
+   "name": "Ancient Rune of Decay",
+   "tracked": true
+  },
+  "630,369": {
+   "name": "Rune of Acrobatics",
+   "tracked": true
+  },
+  "630,459": {
+   "name": "Rune of Vital Flame",
+   "tracked": true
+  },
+  "630,558": {
+   "name": "Astrid's Creativity",
+   "tracked": true
+  },
+  "720,279": {
+   "name": "Ancient Rune of Witchcraft",
+   "tracked": true
+  },
+  "720,369": {
+   "name": "Rune of Culmination",
+   "tracked": true
+  },
+  "720,459": {
+   "name": "Rune of Confrontation",
+   "tracked": true
+  },
+  "720,648": {
+   "name": "Aldur's Legacy",
+   "tracked": true
+  }
+ }
+}

@@ -1,0 +1,393 @@
+{
+ "name": "socketables_soulcores",
+ "display_name": "Soul Cores",
+ "category": "SoulCores",
+ "kind": "SoulCoresStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   207
+  ],
+  [
+   45,
+   90
+  ],
+  [
+   45,
+   297
+  ],
+  [
+   45,
+   414
+  ],
+  [
+   90,
+   0
+  ],
+  [
+   90,
+   207
+  ],
+  [
+   90,
+   504
+  ],
+  [
+   135,
+   90
+  ],
+  [
+   135,
+   297
+  ],
+  [
+   135,
+   414
+  ],
+  [
+   180,
+   0
+  ],
+  [
+   180,
+   207
+  ],
+  [
+   180,
+   504
+  ],
+  [
+   180,
+   621
+  ],
+  [
+   225,
+   90
+  ],
+  [
+   225,
+   297
+  ],
+  [
+   225,
+   414
+  ],
+  [
+   270,
+   0
+  ],
+  [
+   270,
+   207
+  ],
+  [
+   270,
+   504
+  ],
+  [
+   270,
+   621
+  ],
+  [
+   315,
+   90
+  ],
+  [
+   315,
+   297
+  ],
+  [
+   315,
+   414
+  ],
+  [
+   360,
+   0
+  ],
+  [
+   360,
+   207
+  ],
+  [
+   360,
+   504
+  ],
+  [
+   360,
+   621
+  ],
+  [
+   405,
+   90
+  ],
+  [
+   405,
+   297
+  ],
+  [
+   405,
+   414
+  ],
+  [
+   450,
+   0
+  ],
+  [
+   450,
+   207
+  ],
+  [
+   450,
+   504
+  ],
+  [
+   450,
+   621
+  ],
+  [
+   495,
+   90
+  ],
+  [
+   495,
+   297
+  ],
+  [
+   495,
+   414
+  ],
+  [
+   540,
+   0
+  ],
+  [
+   540,
+   207
+  ],
+  [
+   540,
+   504
+  ],
+  [
+   585,
+   90
+  ],
+  [
+   585,
+   297
+  ],
+  [
+   585,
+   414
+  ],
+  [
+   630,
+   0
+  ],
+  [
+   630,
+   207
+  ]
+ ],
+ "slots": {
+  "0,0": {
+   "name": "Soul Core of Topotante",
+   "tracked": true
+  },
+  "0,207": {
+   "name": "Atmohua's Soul Core of Retreat",
+   "tracked": true
+  },
+  "45,90": {
+   "name": "Soul Core of Xopec",
+   "tracked": true
+  },
+  "45,297": {
+   "name": "Opiloti's Soul Core of Assault",
+   "tracked": true
+  },
+  "45,414": {
+   "name": "Jiquani's Soul Core of Automation",
+   "tracked": true
+  },
+  "90,0": {
+   "name": "Soul Core of Tacati",
+   "tracked": true
+  },
+  "90,207": {
+   "name": "Hayoxi's Soul Core of Heatproofing",
+   "tracked": true
+  },
+  "90,504": {
+   "name": "Jiquani's Soul Core of Quaking",
+   "tracked": true
+  },
+  "135,90": {
+   "name": "Soul Core of Quipolatl",
+   "tracked": true
+  },
+  "135,297": {
+   "name": "Guatelitzi's Soul Core of Endurance",
+   "tracked": true
+  },
+  "135,414": {
+   "name": "Jiquani's Soul Core of Malediction",
+   "tracked": true
+  },
+  "180,0": {
+   "name": "Soul Core of Opiloti",
+   "tracked": true
+  },
+  "180,207": {
+   "name": "Zalatl's Soul Core of Insulation",
+   "tracked": true
+  },
+  "180,504": {
+   "name": "Jiquani's Soul Core of Munitions",
+   "tracked": true
+  },
+  "180,621": {
+   "name": "Atziri's Soul Core of Devotion",
+   "tracked": true
+  },
+  "225,90": {
+   "name": "Soul Core of Ticaba",
+   "tracked": true
+  },
+  "225,297": {
+   "name": "Xopec's Soul Core of Power",
+   "tracked": true
+  },
+  "225,414": {
+   "name": "Jiquani's Soul Core of Targeting",
+   "tracked": true
+  },
+  "270,0": {
+   "name": "Soul Core of Jiquani",
+   "tracked": true
+  },
+  "270,207": {
+   "name": "Topotante's Soul Core of Dampening",
+   "tracked": true
+  },
+  "270,504": {
+   "name": "Jiquani's Soul Core of Snares",
+   "tracked": true
+  },
+  "270,621": {
+   "name": "Atziri's Soul Core of Vitality",
+   "tracked": true
+  },
+  "315,90": {
+   "name": "Soul Core of Atmohua",
+   "tracked": true
+  },
+  "315,297": {
+   "name": "Estazunti's Soul Core of Convalescence",
+   "tracked": true
+  },
+  "315,414": {
+   "name": "Jiquani's Soul Core of Rallying",
+   "tracked": true
+  },
+  "360,0": {
+   "name": "Soul Core of Zalatl",
+   "tracked": true
+  },
+  "360,207": {
+   "name": "Cholotl's Soul Core of War",
+   "tracked": true
+  },
+  "360,504": {
+   "name": "Jiquani's Soul Core of Abundance",
+   "tracked": true
+  },
+  "360,621": {
+   "name": "Atziri's Soul Core of Alacrity",
+   "tracked": true
+  },
+  "405,90": {
+   "name": "Soul Core of Cholotl",
+   "tracked": true
+  },
+  "405,297": {
+   "name": "Tacati's Soul Core of Affliction",
+   "tracked": true
+  },
+  "405,414": {
+   "name": "Jiquani's Soul Core of Radiance",
+   "tracked": true
+  },
+  "450,0": {
+   "name": "Soul Core of Citaqualotl",
+   "tracked": true
+  },
+  "450,207": {
+   "name": "Quipolatl's Soul Core of Flow",
+   "tracked": true
+  },
+  "450,504": {
+   "name": "Jiquani's Soul Core of Squalls",
+   "tracked": true
+  },
+  "450,621": {
+   "name": "Atziri's Soul Core of Inoculation",
+   "tracked": true
+  },
+  "495,90": {
+   "name": "Soul Core of Zantipi",
+   "tracked": true
+  },
+  "495,297": {
+   "name": "Xipocado's Soul Core of Dominion",
+   "tracked": true
+  },
+  "495,414": {
+   "name": "Jiquani's Soul Core of Severing",
+   "tracked": true
+  },
+  "540,0": {
+   "name": "Soul Core of Puhuarte",
+   "tracked": true
+  },
+  "540,207": {
+   "name": "Tzamoto's Soul Core of Ferocity",
+   "tracked": true
+  },
+  "540,504": {
+   "name": "Jiquani's Soul Core of Thundering",
+   "tracked": true
+  },
+  "585,90": {
+   "name": "Soul Core of Azcapa",
+   "tracked": true
+  },
+  "585,297": {
+   "name": "Citaqualotl's Soul Core of Foulness",
+   "tracked": true
+  },
+  "585,414": {
+   "name": "Jiquani's Soul Core of Rippling",
+   "tracked": true
+  },
+  "630,0": {
+   "name": "Soul Core of Tzamoto",
+   "tracked": true
+  },
+  "630,207": {
+   "name": "Uromoti's Soul Core of Attenuation",
+   "tracked": true
+  }
+ }
+}

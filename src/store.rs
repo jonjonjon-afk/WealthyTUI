@@ -50,8 +50,8 @@ pub struct HourlyGains {
 
 /// `(quantity, unit price in chaos)` for one item keyed by `(name, tab)`.
 type SnapshotItemMap = BTreeMap<(String, String), (f64, f64)>;
-/// One snapshot while computing gains: `(taken_at, total_chaos, items)`.
-type GainSnapshot = (Timestamp, f64, SnapshotItemMap);
+/// One snapshot while computing gains: `(taken_at, total_chaos, items, baseline tabs)`.
+type GainSnapshot = (Timestamp, f64, SnapshotItemMap, BTreeSet<String>);
 
 /// Add one interval's quantity-based gain, freezing the prices at the interval's end snapshot.
 fn add_gain(gains: &mut HourlyGains, previous: &GainSnapshot, current: &GainSnapshot) {
@@ -72,6 +72,10 @@ fn add_gain(gains: &mut HourlyGains, previous: &GainSnapshot, current: &GainSnap
     keys.extend(previous.2.keys());
     keys.extend(current.2.keys());
     for key in keys {
+        // A tab seen for the first time is a baseline: its holdings are not a gain.
+        if current.3.contains(&key.1) {
+            continue;
+        }
         let (previous_qty, previous_price) = previous.2.get(key).copied().unwrap_or((0.0, 0.0));
         let (current_qty, current_price) =
             current.2.get(key).copied().unwrap_or((0.0, previous_price));
@@ -241,6 +245,14 @@ const MIGRATIONS: &[&str] = &[
         UNIQUE(game, name)
     );
     CREATE INDEX idx_saved_regexes_lookup ON saved_regexes(game, created_at DESC, name);
+    "#,
+    // v10 — tabs first sighted by the screen source. Their items are a baseline, not a gain.
+    r#"
+    CREATE TABLE snapshot_baseline_tabs (
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+        tab TEXT NOT NULL,
+        PRIMARY KEY (snapshot_id, tab)
+    );
     "#,
 ];
 
@@ -540,6 +552,28 @@ impl Store {
         Ok(id)
     }
 
+    /// Record which tabs were first sighted in this snapshot, so their items are a baseline and do
+    /// not appear as a one-off gain in the next interval.
+    pub fn save_baseline_tabs(
+        &mut self,
+        snapshot_id: i64,
+        tabs: &[String],
+    ) -> Result<(), StoreError> {
+        let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "DELETE FROM snapshot_baseline_tabs WHERE snapshot_id = ?1",
+            params![snapshot_id],
+        )?;
+        for tab in tabs {
+            transaction.execute(
+                "INSERT OR IGNORE INTO snapshot_baseline_tabs(snapshot_id, tab) VALUES (?1, ?2)",
+                params![snapshot_id, tab],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Insert many snapshots in one transaction (used by `--demo-history`).
     pub fn save_snapshots(&mut self, snapshots: &[Snapshot]) -> Result<usize, StoreError> {
         let transaction = self.conn.transaction()?;
@@ -574,6 +608,20 @@ impl Store {
     /// price; items gained are valued at the end snapshot's price. The result for an interval never
     /// changes when the market moves later.
     pub fn hourly_gains(&self, game: Game, league: &str) -> Result<HourlyGains, StoreError> {
+        // Baseline tabs per snapshot: the screen source marks the first sighting of a tab there.
+        let mut baselines: BTreeMap<i64, BTreeSet<String>> = BTreeMap::new();
+        {
+            let mut baseline_statement = self.conn.prepare(
+                "SELECT snapshot_id, tab FROM snapshot_baseline_tabs ORDER BY snapshot_id, tab",
+            )?;
+            let rows = baseline_statement.query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for row in rows {
+                let (snapshot_id, tab) = row?;
+                baselines.entry(snapshot_id).or_default().insert(tab);
+            }
+        }
         let mut statement = self.conn.prepare(
             r#"
             SELECT s.id, s.taken_at, s.total_chaos,
@@ -591,7 +639,7 @@ impl Store {
         let mut current: Option<SnapshotGroup> = None;
         let mut rows = statement.query(params![game.as_str(), league])?;
         while let Some(row) = rows.next()? {
-            let _: i64 = row.get(0)?;
+            let snapshot_id: i64 = row.get(0)?;
             let taken_at: Timestamp = row.get(1)?;
             let total_chaos: f64 = row.get(2)?;
             let name: Option<String> = row.get(3)?;
@@ -601,18 +649,23 @@ impl Store {
 
             let start_new = current
                 .as_ref()
-                .is_none_or(|(current_at, _, _)| *current_at != taken_at);
+                .is_none_or(|(current_at, _, _, _)| *current_at != taken_at);
             if start_new {
                 if let Some(finished) = current.take()
                     && let Some(previous) = previous.replace(finished.clone())
                 {
                     add_gain(&mut gains, &previous, &finished);
                 }
-                current = Some((taken_at, total_chaos, SnapshotItems::new()));
+                current = Some((
+                    taken_at,
+                    total_chaos,
+                    SnapshotItems::new(),
+                    baselines.get(&snapshot_id).cloned().unwrap_or_default(),
+                ));
             }
             if let (Some(name), Some(tab), Some(quantity), Some(price)) =
                 (name, tab, quantity, price)
-                && let Some((_, _, items)) = current.as_mut()
+                && let Some((_, _, items, _)) = current.as_mut()
             {
                 items.insert(
                     (name, tab),
@@ -1470,6 +1523,95 @@ mod tests {
         );
         let by_tab = gains.get(Some("$$$"), START + 7_200_000).expect("tab gain");
         assert_eq!(by_tab, 30.0 + 5.0 * 200.0 + 10.0 * 5.0);
+    }
+
+    #[test]
+    fn a_first_sighting_baseline_tab_is_not_counted_as_a_gain() {
+        fn tabbed(taken_at: Timestamp, items: Vec<StashItem>) -> Snapshot {
+            let mut tabs: Vec<StashTab> = Vec::new();
+            for item in &items {
+                if let Some(tab) = tabs.iter_mut().find(|tab| tab.name == item.tab) {
+                    tab.item_count += 1;
+                    tab.total_chaos += item.total_chaos();
+                } else {
+                    tabs.push(StashTab {
+                        id: item.tab.clone(),
+                        name: item.tab.clone(),
+                        colour: None,
+                        position: tabs.len() as u32,
+                        item_count: 1,
+                        total_chaos: item.total_chaos(),
+                        stale: false,
+                        kind: None,
+                    });
+                }
+            }
+            let mut snapshot = snapshot(taken_at, 10.0, items);
+            snapshot.tabs = tabs;
+            snapshot
+        }
+        let (_dir, mut store) = store();
+        const START: Timestamp = 1_700_000_000_000;
+        store
+            .save_snapshot(&tabbed(
+                START,
+                vec![StashItem {
+                    name: "Chaos Orb".to_owned(),
+                    tab: "Currency".to_owned(),
+                    ..item("Chaos Orb", 10, 1.0)
+                }],
+            ))
+            .unwrap();
+        // The Essence tab is seen for the first time here: its 50 chaos is a baseline.
+        let second = tabbed(
+            START + 3_600_000,
+            vec![
+                StashItem {
+                    name: "Chaos Orb".to_owned(),
+                    tab: "Currency".to_owned(),
+                    ..item("Chaos Orb", 12, 1.0)
+                },
+                StashItem {
+                    name: "Perfect Essence of Ice".to_owned(),
+                    tab: "Essence".to_owned(),
+                    ..item("Perfect Essence of Ice", 5, 10.0)
+                },
+            ],
+        );
+        let second_id = store.save_snapshot(&second).unwrap();
+        store
+            .save_baseline_tabs(second_id, &["Essence".to_owned()])
+            .unwrap();
+
+        let gains = store.hourly_gains(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(
+            gains.get(None, START + 3_600_000),
+            Some(2.0),
+            "only the two new Chaos Orbs count; the new tab is a baseline"
+        );
+        assert_eq!(gains.get(Some("Essence"), START + 3_600_000), Some(0.0));
+
+        // On the next interval the Essence tab is already known, so its growth counts.
+        store
+            .save_snapshot(&tabbed(
+                START + 7_200_000,
+                vec![
+                    StashItem {
+                        name: "Chaos Orb".to_owned(),
+                        tab: "Currency".to_owned(),
+                        ..item("Chaos Orb", 12, 1.0)
+                    },
+                    StashItem {
+                        name: "Perfect Essence of Ice".to_owned(),
+                        tab: "Essence".to_owned(),
+                        ..item("Perfect Essence of Ice", 8, 10.0)
+                    },
+                ],
+            ))
+            .unwrap();
+        let gains = store.hourly_gains(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(gains.get(None, START + 7_200_000), Some(30.0));
+        assert_eq!(gains.get(Some("Essence"), START + 7_200_000), Some(30.0));
     }
 
     #[test]

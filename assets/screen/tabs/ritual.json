@@ -1,0 +1,265 @@
+{
+ "name": "ritual",
+ "display_name": "Ritual",
+ "category": "Ritual",
+ "kind": "RitualStash",
+ "colour": "#b06ad9",
+ "frame": "currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   252
+  ],
+  [
+   0,
+   702
+  ],
+  [
+   40,
+   333
+  ],
+  [
+   81,
+   252
+  ],
+  [
+   81,
+   702
+  ],
+  [
+   103,
+   450
+  ],
+  [
+   103,
+   567
+  ],
+  [
+   121,
+   333
+  ],
+  [
+   126,
+   135
+  ],
+  [
+   127,
+   0
+  ],
+  [
+   162,
+   252
+  ],
+  [
+   162,
+   702
+  ],
+  [
+   225,
+   0
+  ],
+  [
+   279,
+   252
+  ],
+  [
+   279,
+   333
+  ],
+  [
+   279,
+   702
+  ],
+  [
+   296,
+   0
+  ],
+  [
+   301,
+   450
+  ],
+  [
+   320,
+   135
+  ],
+  [
+   360,
+   252
+  ],
+  [
+   360,
+   333
+  ],
+  [
+   360,
+   702
+  ],
+  [
+   395,
+   0
+  ],
+  [
+   401,
+   135
+  ],
+  [
+   418,
+   450
+  ],
+  [
+   441,
+   252
+  ],
+  [
+   441,
+   333
+  ],
+  [
+   441,
+   702
+  ],
+  [
+   499,
+   450
+  ],
+  [
+   522,
+   333
+  ],
+  [
+   522,
+   702
+  ]
+ ],
+ "slots": {
+  "0,252": {
+   "name": "Omen of Sinistral Exaltation",
+   "tracked": true
+  },
+  "0,702": {
+   "name": "Omen of Resurgence",
+   "tracked": true
+  },
+  "40,333": {
+   "name": null,
+   "tracked": false
+  },
+  "81,252": {
+   "name": "Omen of Dextral Exaltation",
+   "tracked": true
+  },
+  "81,702": {
+   "name": "Omen of Amelioration",
+   "tracked": true
+  },
+  "103,450": {
+   "name": "Omen of Dextral Annulment",
+   "tracked": true
+  },
+  "103,567": {
+   "name": "Omen of Sinistral Crystallisation",
+   "tracked": true
+  },
+  "121,333": {
+   "name": "Omen of Catalysing Exaltation",
+   "tracked": true
+  },
+  "126,135": {
+   "name": null,
+   "tracked": false
+  },
+  "127,0": {
+   "name": "An Audience with the King",
+   "tracked": true
+  },
+  "162,252": {
+   "name": "Omen of Greater Exaltation",
+   "tracked": true
+  },
+  "162,702": {
+   "name": "Omen of Refreshment",
+   "tracked": true
+  },
+  "225,0": {
+   "name": null,
+   "tracked": false
+  },
+  "279,252": {
+   "name": "Omen of Sinistral Erasure",
+   "tracked": true
+  },
+  "279,333": {
+   "name": "Omen of Chaotic Rarity",
+   "tracked": true
+  },
+  "279,702": {
+   "name": "Omen of the Hunt",
+   "tracked": true
+  },
+  "296,0": {
+   "name": null,
+   "tracked": false
+  },
+  "301,450": {
+   "name": "Omen of the Ancients",
+   "tracked": true
+  },
+  "320,135": {
+   "name": "Omen of Gambling",
+   "tracked": true
+  },
+  "360,252": {
+   "name": "Omen of Dextral Erasure",
+   "tracked": true
+  },
+  "360,333": {
+   "name": "Omen of Chaotic Quantity",
+   "tracked": true
+  },
+  "360,702": {
+   "name": "Omen of Answered Prayers",
+   "tracked": true
+  },
+  "395,0": {
+   "name": null,
+   "tracked": false
+  },
+  "401,135": {
+   "name": "Omen of Bartering",
+   "tracked": true
+  },
+  "418,450": {
+   "name": "Omen of the Blessed",
+   "tracked": true
+  },
+  "441,252": {
+   "name": "Omen of Whittling",
+   "tracked": true
+  },
+  "441,333": {
+   "name": "Omen of Chaotic Monsters",
+   "tracked": true
+  },
+  "441,702": {
+   "name": "Omen of Secret Compartments",
+   "tracked": true
+  },
+  "499,450": {
+   "name": "Omen of Sanctification",
+   "tracked": true
+  },
+  "522,333": {
+   "name": "Omen of Chaotic Effectiveness",
+   "tracked": true
+  },
+  "522,702": {
+   "name": "Omen of Reinforcements",
+   "tracked": true
+  }
+ }
+}

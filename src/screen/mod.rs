@@ -1,9 +1,10 @@
 //! Temporary Path of Exile 2 screen reader.
 //!
 //! The official PoE2 stash realm is still unavailable (HTTP 404 on 2026-11-28), so this module reads
-//! the fixed Currency tab from the game window instead. It is deliberately narrow:
+//! the fixed premium stash tabs from the game window instead. It is deliberately narrow:
 //!
-//! - Currency only, at 2560x1440 and 100% UI scale (the calibration the user has);
+//! - the ten fixed tabs the user owns, at 2560x1440 and 100% UI scale (the calibration the user
+//!   has); Expedition/Breach/Abyss and the paged tabs are out of scope;
 //! - manual reads only (the TUI's Sync action), no background watcher;
 //! - no input injection and no game-memory access — a screenshot and a digit atlas;
 //! - the variable/general slots the user does not want counted are marked `tracked: false`;
@@ -22,8 +23,9 @@ use image::RgbImage;
 
 pub use capture::{Capture, CaptureError, FixtureCapture, GameWindowCapture, StaticCapture};
 pub use error::ScreenError;
+use layout::Layout;
 
-/// One fixed Currency slot after a read.
+/// One fixed slot after a read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SlotCount {
     pub name: String,
@@ -31,13 +33,18 @@ pub struct SlotCount {
     pub quantity: Option<u32>,
 }
 
-/// A complete Currency-tab observation.
+/// A complete observation of one fixed tab.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScreenReading {
+    /// Stable layout key (`currency`, `fragments`, …).
     pub tab: String,
     pub display_name: String,
     pub category: String,
-    /// Cells in the Currency layout (52), including the variable/general slots.
+    pub kind: Option<String>,
+    pub colour: Option<String>,
+    /// Stable position of the tab in the screen source's chip order.
+    pub position: u32,
+    /// Cells in the layout, including the variable/general slots.
     pub cells: usize,
     /// Frame cells actually detected in this frame.
     pub detected: usize,
@@ -49,21 +56,29 @@ pub struct ScreenReading {
     pub unreadable: usize,
 }
 
-/// Read the fixed Currency slots from one frame.
-pub fn read_currency(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
+/// Read whichever supported fixed tab is open in one frame.
+pub fn read_tab(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
     if frame.width() < 900 || frame.height() < 720 {
         return Err(ScreenError::TooSmall {
             width: frame.width(),
             height: frame.height(),
         });
     }
-    let layout = assets::currency_layout()?;
-    let template = assets::currency_frame()?;
+    let layouts = assets::layouts()?;
+    let frames = assets::frames()?;
     let atlas = assets::digit_atlas()?;
 
     let gray = image::DynamicImage::ImageRgb8(frame.clone()).to_luma8();
-    let cells = template.detect_cells(&gray);
-    let Some((dx, dy, recall)) = layout::match_layout(&cells, layout) else {
+    // Most fixed tabs use the 92 px ring. Try that alone first; only fall back to all three ring
+    // styles when no layout matches (the essence tab uses the 85 px ring).
+    let primary = assets::frame("currency")?;
+    let mut cells = layout::detect_cells(std::slice::from_ref(primary), &gray);
+    let mut best = best_layout(layouts, &cells);
+    if best.is_none_or(|(_, _, _, recall)| recall + f64::EPSILON < layout::MIN_RECALL) {
+        cells = layout::detect_cells(frames, &gray);
+        best = best_layout(layouts, &cells);
+    }
+    let Some((layout, dx, dy, recall)) = best else {
         return Err(ScreenError::NotVisible { recall: 0 });
     };
     if recall + f64::EPSILON < layout::MIN_RECALL {
@@ -84,13 +99,19 @@ pub fn read_currency(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
             quantity,
         });
     }
-    if slots.iter().all(|slot| slot.quantity.unwrap_or(0) == 0) {
+    if slots.iter().all(|slot| slot.quantity.is_none()) {
         return Err(ScreenError::NoCounts);
     }
     Ok(ScreenReading {
         tab: layout.name.clone(),
         display_name: layout.display_name.clone(),
         category: layout.category.clone(),
+        kind: layout.kind.clone(),
+        colour: layout.colour.clone(),
+        position: layouts
+            .iter()
+            .position(|candidate| candidate.name == layout.name)
+            .unwrap_or(0) as u32,
         cells: layout.signature.len(),
         detected: cells.len(),
         recall,
@@ -100,19 +121,44 @@ pub fn read_currency(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
     })
 }
 
+/// Pick the layout with the highest recall; a tie goes to the more specific (larger) grid.
+fn best_layout<'a>(
+    layouts: &'a [Layout],
+    cells: &[(i32, i32)],
+) -> Option<(&'a Layout, i32, i32, f64)> {
+    let mut best: Option<(&Layout, i32, i32, f64)> = None;
+    for candidate in layouts {
+        let Some((dx, dy, recall)) = layout::match_layout(cells, candidate) else {
+            continue;
+        };
+        let better = match best {
+            None => true,
+            Some((current, _, _, current_recall)) => {
+                recall > current_recall + 1e-9
+                    || ((recall - current_recall).abs() <= 1e-9
+                        && candidate.signature.len() > current.signature.len())
+            }
+        };
+        if better {
+            best = Some((candidate, dx, dy, recall));
+        }
+    }
+    best
+}
+
 #[cfg(test)]
 pub(crate) mod fixtures {
     use super::*;
     use image::{Rgb, imageops};
 
-    /// A deterministic stand-in for a Currency screenshot: the real frame ring, a navy interior for
+    /// A deterministic stand-in for one tab's screenshot: the real frame ring, a navy interior for
     /// tracked slots and real digit glyph shapes. The expected counts are chosen by the caller.
-    pub(crate) fn synthetic_currency() -> (RgbImage, Vec<(String, u32)>) {
-        let layout = assets::currency_layout().expect("layout");
-        let frame = assets::currency_frame().expect("frame");
+    pub(crate) fn synthetic_tab(key: &str) -> (RgbImage, Vec<(String, u32)>) {
+        let layout = assets::layout(key).expect("layout");
+        let frame = assets::frame(layout.frame.as_deref().unwrap_or("currency")).expect("frame");
         let native = assets::native_digits().expect("native digits");
         let origin = (40i64, 40i64);
-        let mut canvas = RgbImage::from_pixel(1000, 900, Rgb([7, 7, 7]));
+        let mut canvas = RgbImage::from_pixel(1100, 1200, Rgb([7, 7, 7]));
 
         for offset in &layout.signature {
             let x = origin.0 + i64::from(offset[0]);
@@ -135,8 +181,10 @@ pub(crate) mod fixtures {
         for (index, (offset, name)) in layout.tracked_slots().enumerate() {
             let cell_x = origin.0 as u32 + offset[0] as u32;
             let cell_y = origin.1 as u32 + offset[1] as u32;
-            for py in 12..80 {
-                for px in 12..80 {
+            // Stay inside the smallest cell pitch (essence frames are 85 px on a 72 px grid) so
+            // the navy interior never paints over the neighbouring frame ring.
+            for py in 12..70 {
+                for px in 12..70 {
                     canvas.put_pixel(cell_x + px, cell_y + py, Rgb([8, 7, 20]));
                 }
             }
@@ -173,14 +221,27 @@ pub(crate) mod fixtures {
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::synthetic_currency;
+    use super::fixtures::synthetic_tab;
     use super::*;
     use image::Rgb;
 
+    const TABS: &[&str] = &[
+        "currency",
+        "fragments",
+        "essence",
+        "delirium",
+        "ritual",
+        "socketables_runes",
+        "socketables_kalguuran",
+        "socketables_soulcores",
+        "socketables_idols",
+        "socketables_augments",
+    ];
+
     #[test]
     fn synthetic_currency_reads_every_fixed_slot() {
-        let (frame, expected) = synthetic_currency();
-        let reading = read_currency(&frame).expect("read");
+        let (frame, expected) = synthetic_tab("currency");
+        let reading = read_tab(&frame).expect("read");
         assert_eq!(reading.tab, "currency");
         assert_eq!(reading.cells, 52);
         assert!(reading.detected >= 40, "detected {}", reading.detected);
@@ -203,10 +264,39 @@ mod tests {
     }
 
     #[test]
+    fn every_supported_layout_is_recognised_and_read() {
+        for key in TABS {
+            let (frame, expected) = synthetic_tab(key);
+            let reading = read_tab(&frame).unwrap_or_else(|error| panic!("{key}: {error}"));
+            assert_eq!(reading.tab, *key);
+            assert!(reading.recall >= layout::MIN_RECALL, "{key} recall");
+            assert_eq!(reading.unreadable, 0, "{key}");
+            let actual: std::collections::BTreeMap<_, _> = reading
+                .slots
+                .into_iter()
+                .map(|slot| (slot.name, slot.quantity))
+                .collect();
+            for (name, value) in expected {
+                assert_eq!(actual.get(&name), Some(&Some(value)), "{key}: {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_reading_carries_the_layout_metadata() {
+        let (frame, _) = synthetic_tab("socketables_kalguuran");
+        let reading = read_tab(&frame).expect("read");
+        assert_eq!(reading.display_name, "Kalguuran Runes");
+        assert_eq!(reading.category, "Runes");
+        assert_eq!(reading.kind.as_deref(), Some("RunesStash"));
+        assert_eq!(reading.colour.as_deref(), Some("#b06ad9"));
+    }
+
+    #[test]
     fn a_blank_frame_is_not_visible() {
-        let frame = RgbImage::from_pixel(1000, 900, Rgb([7, 7, 7]));
+        let frame = RgbImage::from_pixel(1100, 1200, Rgb([7, 7, 7]));
         assert!(matches!(
-            read_currency(&frame),
+            read_tab(&frame),
             Err(ScreenError::NotVisible { .. })
         ));
     }
@@ -215,7 +305,7 @@ mod tests {
     fn a_tiny_frame_is_rejected() {
         let frame = RgbImage::from_pixel(320, 200, Rgb([0, 0, 0]));
         assert!(matches!(
-            read_currency(&frame),
+            read_tab(&frame),
             Err(ScreenError::TooSmall { .. })
         ));
     }
