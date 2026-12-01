@@ -5,8 +5,10 @@
 //!
 //! 1. keeps only neutral-white pixels (rejects gold/blue icon art),
 //! 2. finds left-aligned glyph components on the count baseline,
-//! 3. resizes each glyph to the calibrated 14x22 cell, and
-//! 4. matches it against the ten-glyph atlas.
+//! 3. merges the fragments of one glyph (a `7` can be drawn as a bar plus a detached diagonal),
+//! 4. resizes each glyph to the calibrated 14x22 cell, and
+//! 5. matches it against the ten-glyph atlas, requiring both a minimum score and a margin over the
+//!    runner-up.
 //!
 //! A low-confidence glyph makes the whole count unreadable; it is never guessed.
 
@@ -19,8 +21,24 @@ const GLYPH_HEIGHT: u32 = 22;
 const COUNT_WIDTH: u32 = 64;
 const COUNT_HEIGHT: u32 = 34;
 const COUNT_OFFSET: i32 = 8;
-/// Minimum template score for a confident digit.
-const MIN_SCORE: f64 = 0.72;
+/// The count text is neutral white; item-art highlights are tinted. The reference used a looser
+/// pair (190/30), which let bright icon art into the mask on the runes pages.
+const WHITE_MIN: u8 = 170;
+const WHITE_CHROMA: u8 = 8;
+/// Minimum template score and lead over the second-best digit for a confident glyph.
+const MIN_SCORE: f64 = 0.75;
+const MIN_MARGIN: f64 = 0.10;
+/// Real glyphs are 13-15 px tall and 4-10 px wide; these bounds reject icon fragments.
+const MIN_HEIGHT: u32 = 12;
+const MAX_HEIGHT: u32 = 16;
+const MIN_BASELINE: u32 = 8;
+const MAX_BASELINE: u32 = 12;
+const MIN_WIDTH: u32 = 3;
+const MAX_WIDTH: u32 = 11;
+const MIN_AREA: u32 = 12;
+const MAX_LEFT: u32 = 40;
+/// The reference never reads more than six digits.
+const MAX_GLYPHS: usize = 6;
 /// A filled cell with no readable digits is "unknown", not zero.
 const FILLED_TINT: f64 = 0.15;
 
@@ -58,6 +76,7 @@ impl DigitAtlas {
         self.glyphs.len()
     }
 
+    #[cfg(test)]
     fn best(&self, glyph: &[f64]) -> Option<(usize, f64)> {
         let mut best: Option<(usize, f64)> = None;
         for (digit, template) in self.glyphs.iter().enumerate() {
@@ -67,6 +86,29 @@ impl DigitAtlas {
             }
         }
         best
+    }
+
+    /// Best digit, or `None` when the score or the lead over the runner-up is too small.
+    fn classify(&self, glyph: &[f64]) -> Option<usize> {
+        let mut ranked: Option<(usize, f64)> = None;
+        let mut second = f64::MIN;
+        for (digit, template) in self.glyphs.iter().enumerate() {
+            let score = ncc(glyph, template);
+            match ranked {
+                Some((_, best)) if score > best => {
+                    second = best;
+                    ranked = Some((digit, score));
+                }
+                Some(_) => second = second.max(score),
+                None => ranked = Some((digit, score)),
+            }
+        }
+        let (digit, score) = ranked?;
+        if score + f64::EPSILON < MIN_SCORE || score - second < MIN_MARGIN {
+            None
+        } else {
+            Some(digit)
+        }
     }
 
     #[cfg(test)]
@@ -90,16 +132,13 @@ pub fn read_count(frame: &RgbImage, x: i32, y: i32, atlas: &DigitAtlas) -> Optio
             Some(0)
         };
     }
-    if glyphs.len() > 6 {
+    if glyphs.len() > MAX_GLYPHS {
         return None;
     }
     let mut digits = String::with_capacity(glyphs.len());
     for glyph in glyphs {
         let resized = resample(&mask, COUNT_WIDTH, glyph)?;
-        let (digit, score) = atlas.best(&resized)?;
-        if score < MIN_SCORE {
-            return None;
-        }
+        let digit = atlas.classify(&resized)?;
         digits.push(char::from(b'0' + digit as u8));
     }
     digits.parse::<u32>().ok()
@@ -127,8 +166,7 @@ fn white_mask(frame: &RgbImage, region_x: i32, region_y: i32) -> Option<Vec<bool
             let Rgb([red, green, blue]) = *frame.get_pixel(region_x + x, region_y + y);
             let min = red.min(green).min(blue);
             let max = red.max(green).max(blue);
-            mask[(y * COUNT_WIDTH + x) as usize] =
-                min > 140 && u32::from(max) - u32::from(min) < 30;
+            mask[(y * COUNT_WIDTH + x) as usize] = min > WHITE_MIN && max - min < WHITE_CHROMA;
         }
     }
     Some(mask)
@@ -137,17 +175,18 @@ fn white_mask(frame: &RgbImage, region_x: i32, region_y: i32) -> Option<Vec<bool
 fn glyph_run(mask: &[bool]) -> Vec<Glyph> {
     let mut components = components(mask);
     components.retain(|glyph| {
-        (12..=16).contains(&glyph.height)
-            && (8..=12).contains(&glyph.y)
-            && glyph.width >= 3
-            && glyph.width <= 12
-            && glyph.x <= 40
-            && area(mask, glyph) >= 20
+        (MIN_HEIGHT..=MAX_HEIGHT).contains(&glyph.height)
+            && (MIN_BASELINE..=MAX_BASELINE).contains(&glyph.y)
+            && (MIN_WIDTH..=MAX_WIDTH).contains(&glyph.width)
+            && glyph.x <= MAX_LEFT
+            && area(mask, glyph) >= MIN_AREA
     });
     components.sort_by_key(|glyph| glyph.x);
+    merge_fragments(&mut components);
+    let merged = components;
 
     let mut run: Vec<Glyph> = Vec::new();
-    for glyph in components {
+    for glyph in merged {
         match run.last() {
             None => {
                 if glyph.x > 22 {
@@ -156,7 +195,7 @@ fn glyph_run(mask: &[bool]) -> Vec<Glyph> {
                 run.push(glyph);
             }
             Some(previous) => {
-                if glyph.x <= previous.x + previous.width + 6 {
+                if glyph.x <= previous.x + previous.width + 4 {
                     run.push(glyph);
                 } else {
                     break;
@@ -210,6 +249,28 @@ fn components(mask: &[bool]) -> Vec<Glyph> {
         });
     }
     out
+}
+
+/// A glyph can be split into overlapping fragments (the `7` in the S0 captures is a top bar plus
+/// a detached diagonal). Merge them back before applying the left-aligned run rule.
+fn merge_fragments(components: &mut Vec<Glyph>) {
+    let mut merged: Vec<Glyph> = Vec::with_capacity(components.len());
+    for glyph in components.drain(..) {
+        if let Some(previous) = merged.last_mut()
+            && glyph.x < previous.x + previous.width
+            && glyph.y.abs_diff(previous.y) <= 4
+        {
+            let right = (previous.x + previous.width).max(glyph.x + glyph.width);
+            let bottom = (previous.y + previous.height).max(glyph.y + glyph.height);
+            previous.x = previous.x.min(glyph.x);
+            previous.y = previous.y.min(glyph.y);
+            previous.width = right - previous.x;
+            previous.height = bottom - previous.y;
+        } else {
+            merged.push(glyph);
+        }
+    }
+    *components = merged;
 }
 
 fn area(mask: &[bool], glyph: &Glyph) -> u32 {
@@ -453,5 +514,80 @@ mod tests {
             x += tight_width(&glyph) + 1;
         }
         assert_eq!(read_count(&frame, 40, 40, &atlas), Some(1254));
+    }
+
+    #[test]
+    fn overlapping_fragments_merge_into_one_glyph() {
+        let mut fragments = vec![
+            Glyph {
+                x: 10,
+                y: 10,
+                width: 6,
+                height: 13,
+            },
+            Glyph {
+                x: 14,
+                y: 11,
+                width: 6,
+                height: 12,
+            },
+        ];
+        merge_fragments(&mut fragments);
+        assert_eq!(fragments.len(), 1);
+        assert_eq!(
+            (
+                fragments[0].x,
+                fragments[0].y,
+                fragments[0].width,
+                fragments[0].height
+            ),
+            (10, 10, 10, 13)
+        );
+    }
+
+    #[test]
+    fn adjacent_digits_are_not_merged() {
+        let mut digits = vec![
+            Glyph {
+                x: 10,
+                y: 10,
+                width: 4,
+                height: 13,
+            },
+            Glyph {
+                x: 16,
+                y: 10,
+                width: 7,
+                height: 14,
+            },
+        ];
+        merge_fragments(&mut digits);
+        assert_eq!(digits.len(), 2);
+    }
+
+    #[test]
+    fn tinted_icon_highlights_are_not_digits() {
+        let mut frame = canvas();
+        filled_cell(&mut frame, 40, 40);
+        // A bright but visibly blue highlight, like the S0 runes pages: neutral-white only.
+        for y in 57..70 {
+            for x in 58..68 {
+                frame.put_pixel(x, y, Rgb([238, 246, 255]));
+            }
+        }
+        assert_eq!(read_count(&frame, 40, 40, &atlas()), None);
+    }
+
+    #[test]
+    fn an_ambiguous_glyph_is_not_guessed() {
+        let atlas = atlas();
+        let zero = atlas.glyph(0);
+        let eight = atlas.glyph(8);
+        let blend: Vec<f64> = zero
+            .iter()
+            .zip(eight)
+            .map(|(left, right)| (left + right) / 2.0)
+            .collect();
+        assert_eq!(atlas.classify(&blend), None);
     }
 }
