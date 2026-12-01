@@ -454,7 +454,7 @@ impl TypeSet {
 pub use crate::selection::Selection as TabletSelection;
 
 /// The builder's configuration. Everything here is pure and unit-tested.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabletBuilder {
     pub rarities: RaritySet,
     pub types: TypeSet,
@@ -463,6 +463,20 @@ pub struct TabletBuilder {
     pub round10: bool,
     /// Selection order is preserved so the generated string is stable and matches click order.
     pub selected: SelectionList,
+}
+
+impl Default for TabletBuilder {
+    fn default() -> Self {
+        Self {
+            rarities: RaritySet::default(),
+            types: TypeSet::default(),
+            // The site starts the Uses stepper at 10; it is a real filter, not just a display.
+            min_uses: Some(10),
+            match_all: false,
+            round10: false,
+            selected: SelectionList::new(),
+        }
+    }
 }
 
 impl TabletBuilder {
@@ -916,7 +930,13 @@ mod tests {
     }
 
     fn builder() -> TabletBuilder {
-        TabletBuilder::default()
+        // Most generator tests exercise one control at a time; the default Uses=10 would add its
+        // own part to every expected string. Tests that care about the default use
+        // `TabletBuilder::default()` directly.
+        TabletBuilder {
+            min_uses: None,
+            ..TabletBuilder::default()
+        }
     }
 
     #[test]
@@ -1048,6 +1068,13 @@ mod tests {
     }
 
     #[test]
+    fn the_default_uses_filter_is_ten() {
+        let builder = TabletBuilder::default();
+        assert_eq!(builder.min_uses, Some(10));
+        assert_eq!(builder.build_regex(&catalog()), "\"(1[0-8]) us\"");
+    }
+
+    #[test]
     fn affixes_join_with_any_or_all_and_preserve_selection_order() {
         let catalog = catalog();
         let mut builder = builder();
@@ -1100,13 +1127,13 @@ mod tests {
     #[test]
     fn selected_values_are_placed_before_or_after_the_text_fragment() {
         let catalog = catalog();
-        let mut builder = builder();
+        let mut builder = self::builder();
 
         builder.toggle_affix(-2044629037); // rity$ -> value after the text
         builder.selection_mut(-2044629037).unwrap().value = Some(15);
         assert_eq!(builder.build_regex(&catalog), "\"(1[5-9]|20)\\(.*rity$\"");
 
-        builder.reset();
+        let mut builder = self::builder();
         builder.toggle_affix(-1784287093); // ^breache -> value before the text
         builder.selection_mut(-1784287093).unwrap().value = Some(5);
         assert_eq!(
@@ -1116,13 +1143,13 @@ mod tests {
 
         // A fragment containing a space does not match the `|`-joined name, exactly like the
         // site's matcher; the value is then ignored.
-        builder.reset();
+        let mut builder = self::builder();
         builder.toggle_affix(-2005637209);
         builder.selection_mut(-2005637209).unwrap().value = Some(35);
         assert_eq!(builder.build_regex(&catalog), "\"l fa\"");
 
         // No range, no value pattern.
-        builder.reset();
+        let mut builder = self::builder();
         builder.toggle_affix(-1617113142);
         builder.selection_mut(-1617113142).unwrap().value = Some(2);
         assert_eq!(builder.build_regex(&catalog), "\"n additional a\"");

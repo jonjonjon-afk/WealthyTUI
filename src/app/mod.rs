@@ -2697,11 +2697,7 @@ mod tests {
             &mut state,
             Action::TabletToggleType(crate::tablets::TabletType::Ritual),
         );
-        update(&mut state, Action::TabletUsesStep(1)); // off -> 1
-        for _ in 0..8 {
-            update(&mut state, Action::TabletUsesStep(1)); // -> 9
-        }
-        update(&mut state, Action::TabletUsesStep(1)); // -> 10
+        // Uses defaults to 10; no stepping is needed for the default part.
         update(&mut state, Action::TabletToggleAffix(-2044629037));
         let regex = state
             .tablet_builder
@@ -2739,6 +2735,7 @@ mod tests {
     #[test]
     fn tablet_value_editor_commits_and_clears() {
         let mut state = tablet_state();
+        state.tablet_builder.min_uses = None;
         update(&mut state, Action::TabletToggleAffix(-2044629037));
         update(&mut state, Action::TabletFocusValue(-2044629037));
         assert_eq!(state.tablet_value_focus, Some(-2044629037));
@@ -2762,6 +2759,7 @@ mod tests {
     #[test]
     fn tablet_copy_requests_the_clipboard_and_reports_the_length() {
         let mut state = tablet_state();
+        state.tablet_builder.min_uses = None;
         update(&mut state, Action::TabletToggleAffix(-2044629037));
         update(&mut state, Action::RegexCopy);
         assert_eq!(state.pending_clipboard.as_deref(), Some("\"rity$\""));
@@ -2776,6 +2774,11 @@ mod tests {
         state.now += super::REGEX_COPY_FLASH_MS + 1;
         assert!(state.regex_copy_flash().is_none());
         update(&mut state, Action::TabletClear);
+        // Clear restores the Uses=10 default, so the output is non-empty again.
+        update(&mut state, Action::RegexCopy);
+        assert_eq!(state.pending_clipboard.as_deref(), Some("\"(1[0-8]) us\""));
+        // The empty-output path is still reachable by stepping Uses below 1.
+        state.tablet_builder.min_uses = None;
         update(&mut state, Action::RegexCopy);
         assert!(
             state
@@ -2982,6 +2985,7 @@ mod tests {
     fn switching_modes_keeps_each_builder() {
         let mut state = waystone_state();
         state.tablet_catalog = Some(tablet_catalog());
+        state.tablet_builder.min_uses = None;
         update(
             &mut state,
             Action::TabletToggleRarity(crate::tablets::TabletRarity::Rare),
@@ -3433,6 +3437,7 @@ mod tests {
     #[test]
     fn saving_a_regex_records_a_pending_save_and_delete() {
         let mut state = tablet_state();
+        state.tablet_builder.min_uses = None;
         update(&mut state, Action::TabletToggleAffix(-2044629037));
         update(&mut state, Action::ToggleSavedRegex);
         assert!(state.saved_regex_open);
