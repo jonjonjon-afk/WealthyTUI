@@ -108,6 +108,10 @@ fn live_window_reads_the_open_tab() {
         .capture()
         .expect("capture the live game window");
     let reading = read_tab(&frame).expect("read the open tab");
+    eprintln!(
+        "live tab: {} ({}), detected {}, recall {:.3}, unreadable {}",
+        reading.tab, reading.display_name, reading.detected, reading.recall, reading.unreadable
+    );
     assert!(
         TABS.iter().any(|(key, _)| *key == reading.tab),
         "unexpected tab {}",

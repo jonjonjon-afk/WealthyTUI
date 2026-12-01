@@ -418,19 +418,19 @@ fn observation_time(provider_name: &str, data: &StashData, now: Timestamp) -> Ti
 }
 
 /// The merged observation produced by one screen sync.
-struct ScreenMerge {
-    data: StashData,
+pub struct ScreenMerge {
+    pub data: StashData,
     /// Tabs seen for the first time in this sync; their holding size is a baseline, not a gain.
-    baseline_tabs: Vec<String>,
+    pub baseline_tabs: Vec<String>,
     /// Tabs carried forward from the previous snapshot because this sync read a different tab.
-    stale_tabs: Vec<String>,
+    pub stale_tabs: Vec<String>,
 }
 
 /// Fold the one tab the screen source just read into the previous snapshot.
 ///
 /// The read tab replaces its previous version; every other tab keeps its items and is marked
 /// stale. The new tab's `position` (set from the layout order) keeps the chips stable.
-fn merge_screen(previous: Option<&Snapshot>, data: StashData) -> ScreenMerge {
+pub fn merge_screen(previous: Option<&Snapshot>, data: StashData) -> ScreenMerge {
     let Some(previous) = previous else {
         return ScreenMerge {
             data,

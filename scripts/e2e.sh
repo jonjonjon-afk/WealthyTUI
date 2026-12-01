@@ -34,6 +34,23 @@ echo "e2e: dump ok ($(wc -l <"$out") lines in $out)"
 grep -q "49 snapshots" "$demo_out"
 echo "e2e: demo history ok ($(grep -c snapshot "$demo_out") range lines in $demo_out)"
 
+# M70: the screen source runs offline from the committed synthetic fixture.
+screen_out="docs/evidence/M70-screen-dump.txt"
+./target/debug/wealthytui --source screen --game poe2 \
+    --screen-fixture tests/fixtures/screen/currency.png \
+    --db "$scratch/screen.sqlite3" --dump >"$screen_out"
+grep -q "source=screen" "$screen_out"
+grep -q "items=37" "$screen_out"
+grep -q "Currency" "$screen_out"
+grep -q "ranges:" "$screen_out"
+# A second sync of a different tab merges into the same snapshot and carries Currency forward.
+./target/debug/wealthytui --source screen --game poe2 \
+    --screen-fixture tests/fixtures/screen/essence.png \
+    --db "$scratch/screen.sqlite3" --dump >>"$screen_out"
+grep -q "items across 2 tabs" "$screen_out"
+grep -q "Essence" "$screen_out"
+echo "e2e: screen dump ok ($(wc -l <"$screen_out") lines in $screen_out)"
+
 if command -v python3 >/dev/null 2>&1; then
     python3 scripts/pty_smoke.py ./target/debug/wealthytui
     python3 scripts/login_sigint.py ./target/debug/wealthytui
@@ -79,6 +96,32 @@ if command -v tmux >/dev/null 2>&1; then
     capture_tmux stash-e2e-fixture "110" "100" \
         "--source poe1 --game poe1 --db target/e2e/tmux-fixture.sqlite3" \
         "docs/evidence/M3-tmux-fixture-110x100.txt"
+
+    # M70: the screen source in the TUI, driven by the synthetic fixture and a manual `s`.
+    tmux kill-session -t stash-e2e-screen 2>/dev/null || true
+    tmux new-session -d -s stash-e2e-screen -x 110 -y 100 \
+        "exec $PWD/target/debug/wealthytui --no-icons --source screen --game poe2 --screen-fixture $PWD/tests/fixtures/screen/currency.png --db $PWD/target/e2e/tmux-screen.sqlite3"
+    tmux set-option -t stash-e2e-screen status off
+    sleep 1
+    tmux send-keys -t stash-e2e-screen s
+    screen_capture="docs/evidence/M70-screen-110x100.txt"
+    screen_tries=0
+    while [ "$screen_tries" -lt 60 ]; do
+        tmux capture-pane -p -t stash-e2e-screen >"$screen_capture"
+        if grep -q "Items 37" "$screen_capture"; then
+            break
+        fi
+        screen_tries=$((screen_tries + 1))
+        sleep 0.5
+    done
+    tmux capture-pane -p -t stash-e2e-screen >"$screen_capture"
+    grep -qE "WealthyTUI|Synced just now" "$screen_capture"
+    grep -q "Items 37" "$screen_capture"
+    grep -q "Currency" "$screen_capture"
+    echo "e2e: screen 110x100 capture ok ($(wc -l <"$screen_capture") lines in $screen_capture)"
+    tmux send-keys -t stash-e2e-screen q
+    sleep 0.2
+    tmux kill-session -t stash-e2e-screen 2>/dev/null || true
 
     # M4: real SGR mouse clicks and wheel scrolling.
     tmux kill-session -t stash-e2e-m4 2>/dev/null || true

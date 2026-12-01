@@ -313,11 +313,21 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
         ..setup.request.clone()
     };
     let prices = providers.prices.load_prices(&price_request)?;
+    let mut store = Store::open(&setup.database)?;
+    let mut baseline_tabs = Vec::new();
+    let mut stale_tabs = Vec::new();
+    if setup.source == Source::Screen {
+        // Mirror the TUI sync: read one tab, merge it into the last snapshot, keep the others.
+        let previous = store.latest_snapshot(setup.game, &league)?;
+        let merged = sync::merge_screen(previous.as_ref(), stash);
+        stash = merged.data;
+        baseline_tabs = merged.baseline_tabs;
+        stale_tabs = merged.stale_tabs;
+    }
     if matches!(setup.source, Source::Screen | Source::Ggg) {
         // These providers report quantities and let the sync path attach poe.ninja prices.
         sync::apply_prices(&mut stash, &prices);
     }
-    let mut store = Store::open(&setup.database)?;
     if let Some(days) = setup.cli.demo_history {
         let mock = MockProvider::with_options(
             setup.cli.seed,
@@ -334,9 +344,15 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
         &stash,
         &prices,
         live,
-        setup.game,
-        &league,
-        snapshot_at,
+        SnapshotTarget {
+            game: setup.game,
+            league: &league,
+            taken_at: snapshot_at,
+        },
+        sync::SnapshotExtras {
+            partial: !stale_tabs.is_empty(),
+            baseline_tabs: &baseline_tabs,
+        },
     )?;
     let points = store.points(setup.game, &league)?;
     let observed_at = stash.read_at;
@@ -387,14 +403,19 @@ fn print_no_tracked_tabs(setup: &Launch) -> Result<ExitCode> {
 }
 
 /// Persist one dump observation and return its id plus an optional "nothing new" note.
+struct SnapshotTarget<'a> {
+    game: Game,
+    league: &'a str,
+    taken_at: Timestamp,
+}
+
 fn record_snapshot(
     store: &mut Store,
     stash: &StashData,
     prices: &PriceData,
     live: bool,
-    game: Game,
-    league: &str,
-    snapshot_at: Timestamp,
+    target: SnapshotTarget<'_>,
+    extras: sync::SnapshotExtras<'_>,
 ) -> Result<(i64, Option<String>)> {
     if live {
         return Ok(
@@ -402,36 +423,31 @@ fn record_snapshot(
                 store,
                 stash,
                 prices,
-                snapshot_at,
-                game,
-                league,
-                false,
+                target.taken_at,
+                target.game,
+                target.league,
+                extras.partial,
             )? {
                 sync::SnapshotWrite::Written(id) => (id, None),
                 sync::SnapshotWrite::AlreadyCurrent(id) => (
                     id,
                     Some(format!(
                         "no new data from Wealthy Exile since {}",
-                        wealthytui::timefmt::format_utc(snapshot_at)
+                        wealthytui::timefmt::format_utc(target.taken_at)
                     )),
                 ),
             },
         );
     }
-    let snapshot = Snapshot {
-        id: None,
-        taken_at: snapshot_at,
-        game,
-        league: league.to_owned(),
-        divine_rate_chaos: prices.chaos_per_divine,
-        items: stash.items.clone(),
-        tabs: stash.tabs.clone(),
-        partial: false,
-    };
-    let id = store.save_snapshot(&snapshot)?;
-    if let Err(error) = store.replace_price_history_refs(game, league, &prices.history) {
-        tracing::warn!(%error, "could not store price-history metadata");
-    }
+    let id = sync::write_snapshot(
+        store,
+        stash,
+        prices,
+        target.taken_at,
+        target.game,
+        target.league,
+        extras,
+    )?;
     Ok((id, None))
 }
 
