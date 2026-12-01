@@ -152,6 +152,17 @@ if command -v tmux >/dev/null 2>&1; then
     fi
     tmux kill-session -t stash-e2e-poe1-default 2>/dev/null || true
 
+    # M68: the PoE 2 Tablets/Waystones/Vendor pages at the same 116x50 terminal.
+    tmux kill-session -t stash-e2e-poe2-default 2>/dev/null || true
+    tmux new-session -d -s stash-e2e-poe2-default -x 116 -y 50 \
+        "exec $PWD/target/debug/wealthytui --no-icons --source mock --game poe2 --regex-data $PWD/target/e2e/regex-data --db $PWD/target/e2e/tmux-poe2-default.sqlite3 --demo-history 30d"
+    tmux set-option -t stash-e2e-poe2-default status off
+    if ! python3 scripts/tmux_poe2_regex_default.py stash-e2e-poe2-default docs/evidence; then
+        tmux kill-session -t stash-e2e-poe2-default 2>/dev/null || true
+        exit 1
+    fi
+    tmux kill-session -t stash-e2e-poe2-default 2>/dev/null || true
+
     # M5: every injected fault shows a readable error while keeping the last good data.
     if ! python3 scripts/tmux_faults.py docs/evidence "$PWD/target/debug/wealthytui"; then
         exit 1

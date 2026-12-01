@@ -33,19 +33,19 @@ expression: screen
 │[│ │                                                                                                    │ │d│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
 │[│ Tablet filters ─────────────────────────────────────────────────────────────────────────────────────── │d│
-│[│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                │d│
-│[│ Type    [ ] Irr  [x] Ritual  [ ] Delir  [ ] Breach  [ ] Abyss  [ ] Temple  [ ] Overseer  [ ] Exp       │d│
-│[│ Uses    [-]  10 [+]                                                                                    │d│
-│[│ Match   [x] Any  [ ] All  [ ] R10                                                                      │d│
+│[│ Rarity ──────────────────────────────────────────   Uses ───────────────────────────────────────────── │d│
+│[│ [x] Rare     [ ] Magic    [ ] Normal                [-]  10 [+]                                        │d│
+│[│ Type ────────────────────────────────────────────   Match ──────────────────────────────────────────── │d│
+│[│ [ ] Irr      [x] Ritual   [ ] Delir                 [x] Any      [ ] All      [ ] R10                  │d│
+│[│ [ ] Breach   [ ] Abyss    [ ] Temple                                                                   │d│
+│[│ [ ] Overseer [ ] Exp                                                                                   │d│
 │[│ Modifiers ──────────────────────────────────────────────────────────────────────────────────────────── │d│
 │[│ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual  [ ] Abyss  [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach           │d│
 │[│ [Search: … ]                                                                                           │d│
 │[│     Tag        Modifier                                                                                │d│
 │[│ [ ] General    Map has #% increased Monster Effectiveness                                              │d│
 │[│ [x] General    Map has #% increased Monster Rarity                                             [ 15 ]  │d│
-│[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                              │d│
-│[│                                                                                                        │d│
-│[│                                                                                                        │c│
+│[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                              │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│

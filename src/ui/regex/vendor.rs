@@ -1,5 +1,16 @@
 use super::*;
 
+/// Fixed group-selector cell: `[x] 10` is 7 columns plus one gap.
+const VENDOR_GROUP_CELL: u16 = 8;
+/// Fixed level-field cell: `[10] iLvl min` is 13 columns plus a gap.
+const VENDOR_LEVEL_CELL: u16 = 16;
+
+/// The top controls block, including its section heading and the Levels title.
+pub(in crate::ui) fn vendor_controls_height(width: u16) -> u16 {
+    let level_rows = if width >= 4 * VENDOR_LEVEL_CELL { 1 } else { 2 };
+    1 + 1 + 1 + 1 + level_rows
+}
+
 pub(super) fn vendor_section_colour(section: VendorSection) -> Color {
     match section {
         VendorSection::Properties => Color::LightCyan,
@@ -19,28 +30,17 @@ pub(super) fn render_vendor(
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
-    hits.push(area, Action::RegexClose);
-    let rect = tablets_popup_rect(area);
-    hits.push(rect, Action::RegexNoop);
-    let inner = crate::theme::Popup::new("Vendor")
-        .with_hint("Click the regex to copy · / search")
-        .draw(frame, rect);
-    if inner.width < 20 || inner.height < 8 {
-        return;
-    }
-    let bottom = inner.y + inner.height - 1;
-    let close = crate::theme::button(
+    let Some(inner) = regex_popup_shell(
+        hits,
         frame,
-        inner,
-        inner.x + inner.width.saturating_sub(7),
-        bottom,
-        "[Close]",
-    );
-    hits.push(close, Action::RegexClose);
+        area,
+        "Vendor",
+        "Click the regex to copy · / search",
+    ) else {
+        return;
+    };
 
-    let wide = inner.width >= 80;
-    // Heading plus three group rows wide, four when the level fields stack.
-    let controls_height = if wide { 4 } else { 5 };
+    let controls_height = vendor_controls_height(inner.width);
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
@@ -62,14 +62,17 @@ pub(super) fn render_vendor(
         Action::VendorClear,
     );
 
-    // Group selector and condition.
+    // Group selector, condition and level controls.
     let controls = regex_section(frame, chunks[2], "Vendor groups");
     let x = controls.x;
     let mut y = controls.y;
     let width = controls.width;
     let controls_x = x + 8;
+    let label_style = Style::default()
+        .fg(crate::theme::TITLE)
+        .add_modifier(Modifier::BOLD);
     frame.render_widget(
-        Paragraph::new("Group").style(Style::default().fg(crate::theme::MUTED)),
+        Paragraph::new("Group").style(label_style),
         Rect::new(x, y, 5, 1),
     );
     let mut gx = controls_x;
@@ -78,10 +81,10 @@ pub(super) fn render_vendor(
             &(index + 1).to_string(),
             index == state.vendor_builder.selected,
         );
-        let label_width = display_width(&label) as u16;
-        if gx + label_width > x + width {
+        if gx + VENDOR_GROUP_CELL > x + width {
             break;
         }
+        let label_width = display_width(&label) as u16;
         let style = if index == state.vendor_builder.selected {
             Style::default()
                 .fg(crate::theme::ACCENT)
@@ -91,13 +94,13 @@ pub(super) fn render_vendor(
         };
         frame.render_widget(
             Paragraph::new(label).style(style),
-            Rect::new(gx, y, label_width, 1),
+            Rect::new(gx, y, VENDOR_GROUP_CELL, 1),
         );
         hits.push(
-            Rect::new(gx, y, label_width, 1),
+            Rect::new(gx, y, label_width.min(VENDOR_GROUP_CELL), 1),
             Action::VendorSelectGroup(index),
         );
-        gx += label_width + 1;
+        gx += VENDOR_GROUP_CELL;
     }
     let add = crate::theme::button(frame, controls, gx, y, "[+ Add]");
     hits.push(add, Action::VendorAddGroup);
@@ -106,7 +109,7 @@ pub(super) fn render_vendor(
     y += 1;
 
     frame.render_widget(
-        Paragraph::new("Within").style(Style::default().fg(crate::theme::MUTED)),
+        Paragraph::new("Within").style(label_style),
         Rect::new(x, y, 6, 1),
     );
     let condition_items = vec![
@@ -131,43 +134,9 @@ pub(super) fn render_vendor(
     );
     y += 1;
 
-    if wide {
-        let mut fx = controls_x;
-        for field in [
-            VendorNumberField::ItemLevelMin,
-            VendorNumberField::ItemLevelMax,
-        ] {
-            fx += draw_vendor_level(state, hits, frame, fx, y, field);
-        }
-        frame.render_widget(
-            Paragraph::new("  ").style(Style::default()),
-            Rect::new(fx, y, 2, 1),
-        );
-        fx += 2;
-        for field in [
-            VendorNumberField::CharacterLevelMin,
-            VendorNumberField::CharacterLevelMax,
-        ] {
-            fx += draw_vendor_level(state, hits, frame, fx, y, field);
-        }
-    } else {
-        let mut fx = controls_x;
-        for field in [
-            VendorNumberField::ItemLevelMin,
-            VendorNumberField::ItemLevelMax,
-        ] {
-            fx += draw_vendor_level(state, hits, frame, fx, y, field);
-        }
-        y += 1;
-        let mut fx = controls_x;
-        for field in [
-            VendorNumberField::CharacterLevelMin,
-            VendorNumberField::CharacterLevelMax,
-        ] {
-            fx += draw_vendor_level(state, hits, frame, fx, y, field);
-        }
-        let _ = fx;
-    }
+    regex_group_title(frame, Rect::new(x, y, width, 1), "Levels");
+    y += 1;
+    render_vendor_levels(state, hits, frame, x, y, width);
 
     // Condition list: heading, search, then the scrollable rows.
     let list_area = regex_section(frame, chunks[3], "Conditions");
@@ -250,54 +219,59 @@ pub(super) fn render_vendor(
     );
 }
 
-pub(super) fn draw_vendor_level(
+fn render_vendor_levels(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
     frame: &mut Frame<'_>,
     x: u16,
     y: u16,
-    field: VendorNumberField,
+    width: u16,
 ) -> u16 {
-    let label = field.label();
-    let label_width = display_width(label) as u16 + 1;
-    frame.render_widget(
-        Paragraph::new(format!("{label} ")).style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, label_width, 1),
-    );
-    let value = match field {
-        VendorNumberField::ItemLevelMin => state.vendor_builder.selected_group().item_level_min,
-        VendorNumberField::ItemLevelMax => state.vendor_builder.selected_group().item_level_max,
-        VendorNumberField::CharacterLevelMin => {
-            state.vendor_builder.selected_group().character_level_min
-        }
-        VendorNumberField::CharacterLevelMax => {
-            state.vendor_builder.selected_group().character_level_max
-        }
-    };
-    let focused = state.vendor_number_focus == Some(field);
-    let text = if focused {
-        format!("[{:<2}_]", state.vendor_number_input)
-    } else if value == 0 {
-        "[  ]".to_owned()
-    } else {
-        format!("[{value:>2}]")
-    };
-    let style = if focused || value > 0 {
-        Style::default()
-            .fg(crate::theme::ACCENT)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(crate::theme::MUTED)
-    };
-    frame.render_widget(
-        Paragraph::new(text).style(style),
-        Rect::new(x + label_width, y, 4, 1),
-    );
-    hits.push(
-        Rect::new(x + label_width, y, 4, 1),
-        Action::VendorFocusLevel(field),
-    );
-    label_width + 5
+    let fields = [
+        VendorNumberField::ItemLevelMin,
+        VendorNumberField::ItemLevelMax,
+        VendorNumberField::CharacterLevelMin,
+        VendorNumberField::CharacterLevelMax,
+    ];
+    let columns = if width >= 4 * VENDOR_LEVEL_CELL { 4 } else { 2 };
+    for (index, field) in fields.iter().enumerate() {
+        let column = index % columns;
+        let row = index / columns;
+        let fx = x + column as u16 * VENDOR_LEVEL_CELL;
+        let fy = y + row as u16;
+        let value = match field {
+            VendorNumberField::ItemLevelMin => state.vendor_builder.selected_group().item_level_min,
+            VendorNumberField::ItemLevelMax => state.vendor_builder.selected_group().item_level_max,
+            VendorNumberField::CharacterLevelMin => {
+                state.vendor_builder.selected_group().character_level_min
+            }
+            VendorNumberField::CharacterLevelMax => {
+                state.vendor_builder.selected_group().character_level_max
+            }
+        };
+        let focused = state.vendor_number_focus == Some(*field);
+        let boxed = if focused {
+            format!("[{:<2}_]", state.vendor_number_input)
+        } else if value == 0 {
+            "[  ]".to_owned()
+        } else {
+            format!("[{value:>2}]")
+        };
+        let text = format!("{boxed} {}", field.label());
+        let style = if focused || value > 0 {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(crate::theme::MUTED)
+        };
+        frame.render_widget(
+            Paragraph::new(text).style(style),
+            Rect::new(fx, fy, VENDOR_LEVEL_CELL, 1),
+        );
+        hits.push(Rect::new(fx, fy, 4, 1), Action::VendorFocusLevel(*field));
+    }
+    fields.len().div_ceil(columns) as u16
 }
 
 #[derive(Debug, Clone)]

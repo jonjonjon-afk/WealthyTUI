@@ -1,14 +1,56 @@
 use super::*;
 
-pub(super) fn render_waystones(
+/// Fixed checkbox cell: `[ ] Unwanted` is 12 columns. A single width keeps every group's
+/// `[x]`/`[ ]` on the same grid.
+const WAYSTONE_CELL: u16 = 12;
+/// Fixed yield-field cell: `[    ] Drop` is 11 columns. The box comes first and the label follows.
+const WAYSTONE_STAT_CELL: u16 = 12;
+/// Two columns start at 80 inner columns. Terminal width 88 is the first wide terminal.
+const WAYSTONE_WIDE_MIN: u16 = 80;
+const COLUMN_GAP: u16 = 3;
+
+/// The controls block height, including its section heading. Shared by the renderer and the
+/// scroll-bound calculator so the list can never scroll under a clipped control.
+pub(in crate::ui) fn waystone_controls_height(width: u16) -> u16 {
+    let wide = width >= WAYSTONE_WIDE_MIN;
+    let (left_width, right_width) = if wide {
+        column_widths(width)
+    } else {
+        (width, width)
+    };
+    let rarity_rows = regex_toggle_grid_rows(3, left_width, WAYSTONE_CELL);
+    let state_rows = regex_toggle_grid_rows(4, left_width, WAYSTONE_CELL);
+    let stat_rows = regex_toggle_grid_rows(5, right_width, WAYSTONE_STAT_CELL);
+    let target_rows = regex_toggle_grid_rows(2, right_width, WAYSTONE_CELL);
+    let match_rows = regex_toggle_grid_rows(2, right_width, WAYSTONE_CELL);
+    if wide {
+        let left = (1 + rarity_rows) + (1 + state_rows) + 2 + 2;
+        let right = (1 + stat_rows) + (1 + target_rows) + (1 + match_rows);
+        1 + left.max(right)
+    } else {
+        // Rarity, state, tier, revives, yield, mods, match.
+        1 + (1 + rarity_rows)
+            + (1 + state_rows)
+            + 2
+            + 2
+            + (1 + stat_rows)
+            + (1 + target_rows)
+            + (1 + match_rows)
+    }
+}
+
+fn column_widths(width: u16) -> (u16, u16) {
+    let left = width.saturating_sub(COLUMN_GAP) / 2;
+    let right = width.saturating_sub(left + COLUMN_GAP);
+    (left, right)
+}
+
+pub(in crate::ui::regex) fn render_waystones(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
-    hits.push(area, Action::RegexClose);
-    let rect = tablets_popup_rect(area);
-    hits.push(rect, Action::RegexNoop);
     let title = match &state.waystone_catalog {
         Some(catalog) if catalog.patch == "local" => "Waystones · local data".to_owned(),
         Some(catalog) => format!("Waystones · {}", catalog.patch),
@@ -21,21 +63,10 @@ pub(super) fn render_waystones(
     } else {
         "Click the regex to copy · / search · Refresh updates data"
     };
-    let inner = crate::theme::Popup::new(title)
-        .with_hint(hint)
-        .draw(frame, rect);
-    if inner.width < 20 || inner.height < 8 {
+    let Some(inner) = regex_popup_shell(hits, frame, area, &title, hint) else {
         return;
-    }
+    };
     let bottom = inner.y + inner.height - 1;
-    let close = crate::theme::button(
-        frame,
-        inner,
-        inner.x + inner.width.saturating_sub(7),
-        bottom,
-        "[Close]",
-    );
-    hits.push(close, Action::RegexClose);
 
     if let Some(error) = &state.tablet_error {
         frame.render_widget(
@@ -63,7 +94,7 @@ pub(super) fn render_waystones(
         return;
     };
 
-    let wide = inner.width >= 80;
+    let wide = inner.width >= WAYSTONE_WIDE_MIN;
     let rarity_items = vec![
         (
             "Rare".to_owned(),
@@ -127,15 +158,15 @@ pub(super) fn render_waystones(
             Action::WaystoneSetMatch(crate::waystones::WaystoneMatch::All),
         ),
     ];
-    let content_width = inner.width.saturating_sub(8);
-    let rarity_rows = regex_toggle_row_ranges(&rarity_items, content_width).len() as u16;
-    let state_rows = regex_toggle_row_ranges(&state_items, content_width).len() as u16;
-    let target_rows = regex_toggle_row_ranges(&target_items, content_width).len() as u16;
-    let match_rows = regex_toggle_row_ranges(&match_items, content_width).len() as u16;
-    let yield_rows = if wide { 1 } else { 2 };
-    // heading + rarity + state + tier + revives + yield + mods + match
-    let controls_height =
-        1 + rarity_rows + state_rows + 1 + 1 + yield_rows + target_rows + match_rows;
+    let stats = [
+        (WaystoneNumberField::ItemRarity, "IIR"),
+        (WaystoneNumberField::PackSize, "Pack"),
+        (WaystoneNumberField::MonsterRarity, "Rar"),
+        (WaystoneNumberField::MonsterEffectiveness, "Eff"),
+        (WaystoneNumberField::WaystoneDropChance, "Drop"),
+    ];
+
+    let controls_height = waystone_controls_height(inner.width);
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
@@ -160,143 +191,199 @@ pub(super) fn render_waystones(
 
     // Controls.
     let controls = regex_section(frame, chunks[2], "Waystone filters");
-    let x = controls.x;
-    let mut y = controls.y;
-    let width = controls.width;
-    // One label column keeps every filter group starting at the same x.
-    let controls_x = x + 8;
-
-    frame.render_widget(
-        Paragraph::new("Rarity").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 6, 1),
-    );
-    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &rarity_items);
-
-    frame.render_widget(
-        Paragraph::new("State").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 5, 1),
-    );
-    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &state_items);
-
-    // Tier and revives are two compact steppers.
-    frame.render_widget(
-        Paragraph::new("Tier").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 4, 1),
-    );
-    let mut sx = controls_x;
-    sx += draw_stepper(
-        frame,
-        hits,
-        controls,
-        (sx, y),
-        state.waystone_builder.tier_min,
-        Action::WaystoneTierStep(WaystoneTierField::Min, -1),
-        Action::WaystoneTierStep(WaystoneTierField::Min, 1),
-    );
-    frame.render_widget(
-        Paragraph::new("to").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(sx + 1, y, 2, 1),
-    );
-    sx += 4;
-    let _ = draw_stepper(
-        frame,
-        hits,
-        controls,
-        (sx, y),
-        state.waystone_builder.tier_max,
-        Action::WaystoneTierStep(WaystoneTierField::Max, -1),
-        Action::WaystoneTierStep(WaystoneTierField::Max, 1),
-    );
-    y += 1;
-
-    frame.render_widget(
-        Paragraph::new("Revives").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 7, 1),
-    );
-    sx = controls_x;
-    sx += draw_stepper(
-        frame,
-        hits,
-        controls,
-        (sx, y),
-        state.waystone_builder.revives_min,
-        Action::WaystoneReviveStep(WaystoneReviveField::Min, -1),
-        Action::WaystoneReviveStep(WaystoneReviveField::Min, 1),
-    );
-    frame.render_widget(
-        Paragraph::new("to").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(sx + 1, y, 2, 1),
-    );
-    sx += 4;
-    let _ = draw_stepper(
-        frame,
-        hits,
-        controls,
-        (sx, y),
-        state.waystone_builder.revives_max,
-        Action::WaystoneReviveStep(WaystoneReviveField::Max, -1),
-        Action::WaystoneReviveStep(WaystoneReviveField::Max, 1),
-    );
-    y += 1;
-
-    // Yield fields.
-    frame.render_widget(
-        Paragraph::new("Yield").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 5, 1),
-    );
-    let stats = [
-        (WaystoneNumberField::ItemRarity, "IIR"),
-        (WaystoneNumberField::PackSize, "Pack"),
-        (WaystoneNumberField::MonsterRarity, "Rar"),
-        (WaystoneNumberField::MonsterEffectiveness, "Eff"),
-        (WaystoneNumberField::WaystoneDropChance, "Drop"),
-    ];
     if wide {
-        draw_stat_row(
+        let (left_width, right_width) = column_widths(controls.width);
+        let right_x = controls.x + left_width + COLUMN_GAP;
+
+        let mut y = controls.y;
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Rarity");
+        y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            left_width,
+            WAYSTONE_CELL,
+            &rarity_items,
+        );
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "State");
+        y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            left_width,
+            WAYSTONE_CELL,
+            &state_items,
+        );
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Tier");
+        y += 1;
+        render_stepper_pair(
+            frame,
+            hits,
+            controls,
+            controls.x,
+            y,
+            StepperPair {
+                min: state.waystone_builder.tier_min,
+                max: state.waystone_builder.tier_max,
+                min_minus: Action::WaystoneTierStep(WaystoneTierField::Min, -1),
+                min_plus: Action::WaystoneTierStep(WaystoneTierField::Min, 1),
+                max_minus: Action::WaystoneTierStep(WaystoneTierField::Max, -1),
+                max_plus: Action::WaystoneTierStep(WaystoneTierField::Max, 1),
+            },
+        );
+        y += 1;
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Revives");
+        y += 1;
+        render_stepper_pair(
+            frame,
+            hits,
+            controls,
+            controls.x,
+            y,
+            StepperPair {
+                min: state.waystone_builder.revives_min,
+                max: state.waystone_builder.revives_max,
+                min_minus: Action::WaystoneReviveStep(WaystoneReviveField::Min, -1),
+                min_plus: Action::WaystoneReviveStep(WaystoneReviveField::Min, 1),
+                max_minus: Action::WaystoneReviveStep(WaystoneReviveField::Max, -1),
+                max_plus: Action::WaystoneReviveStep(WaystoneReviveField::Max, 1),
+            },
+        );
+
+        let mut y = controls.y;
+        regex_group_title(frame, Rect::new(right_x, y, right_width, 1), "Yield");
+        y += 1;
+        y += render_waystone_stat_grid(
             state,
             hits,
             frame,
-            controls_x,
-            y,
-            width.saturating_sub(8),
+            Rect::new(right_x, y, right_width, 1),
+            WAYSTONE_STAT_CELL,
             &stats,
         );
+        regex_group_title(frame, Rect::new(right_x, y, right_width, 1), "Mods");
         y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            right_x,
+            y,
+            right_width,
+            WAYSTONE_CELL,
+            &target_items,
+        );
+        regex_group_title(frame, Rect::new(right_x, y, right_width, 1), "Match");
+        y += 1;
+        render_regex_toggle_grid(
+            frame,
+            hits,
+            right_x,
+            y,
+            right_width,
+            WAYSTONE_CELL,
+            &match_items,
+        );
     } else {
-        draw_stat_row(
+        let mut y = controls.y;
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Rarity");
+        y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            WAYSTONE_CELL,
+            &rarity_items,
+        );
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "State");
+        y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            WAYSTONE_CELL,
+            &state_items,
+        );
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Tier");
+        y += 1;
+        render_stepper_pair(
+            frame,
+            hits,
+            controls,
+            controls.x,
+            y,
+            StepperPair {
+                min: state.waystone_builder.tier_min,
+                max: state.waystone_builder.tier_max,
+                min_minus: Action::WaystoneTierStep(WaystoneTierField::Min, -1),
+                min_plus: Action::WaystoneTierStep(WaystoneTierField::Min, 1),
+                max_minus: Action::WaystoneTierStep(WaystoneTierField::Max, -1),
+                max_plus: Action::WaystoneTierStep(WaystoneTierField::Max, 1),
+            },
+        );
+        y += 1;
+        regex_group_title(
+            frame,
+            Rect::new(controls.x, y, controls.width, 1),
+            "Revives",
+        );
+        y += 1;
+        render_stepper_pair(
+            frame,
+            hits,
+            controls,
+            controls.x,
+            y,
+            StepperPair {
+                min: state.waystone_builder.revives_min,
+                max: state.waystone_builder.revives_max,
+                min_minus: Action::WaystoneReviveStep(WaystoneReviveField::Min, -1),
+                min_plus: Action::WaystoneReviveStep(WaystoneReviveField::Min, 1),
+                max_minus: Action::WaystoneReviveStep(WaystoneReviveField::Max, -1),
+                max_plus: Action::WaystoneReviveStep(WaystoneReviveField::Max, 1),
+            },
+        );
+        y += 1;
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Yield");
+        y += 1;
+        y += render_waystone_stat_grid(
             state,
             hits,
             frame,
-            controls_x,
-            y,
-            width.saturating_sub(8),
-            &stats[..3],
+            Rect::new(controls.x, y, controls.width, 1),
+            WAYSTONE_STAT_CELL,
+            &stats,
         );
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Mods");
         y += 1;
-        draw_stat_row(
-            state,
-            hits,
+        y += render_regex_toggle_grid(
             frame,
-            controls_x,
+            hits,
+            controls.x,
             y,
-            width.saturating_sub(8),
-            &stats[3..],
+            controls.width,
+            WAYSTONE_CELL,
+            &target_items,
         );
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Match");
         y += 1;
+        render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            WAYSTONE_CELL,
+            &match_items,
+        );
     }
-
-    // Wanted/unwanted target and match mode are separate rows so the checkboxes align.
-    frame.render_widget(
-        Paragraph::new("Mods").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 4, 1),
-    );
-    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &target_items);
-
-    frame.render_widget(
-        Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 5, 1),
-    );
-    render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &match_items);
 
     // Search sits directly above the list it filters.
     let searcharea = chunks[3];
@@ -473,6 +560,49 @@ pub(in crate::ui) fn waystone_tier_colour(tags: &[String]) -> Color {
     }
 }
 
+struct StepperPair {
+    min: u8,
+    max: u8,
+    min_minus: Action,
+    min_plus: Action,
+    max_minus: Action,
+    max_plus: Action,
+}
+
+fn render_stepper_pair(
+    frame: &mut Frame<'_>,
+    hits: &mut HitRegistry<Action>,
+    area: Rect,
+    x: u16,
+    y: u16,
+    pair: StepperPair,
+) {
+    let mut sx = x;
+    sx += draw_stepper(
+        frame,
+        hits,
+        area,
+        (sx, y),
+        pair.min,
+        pair.min_minus,
+        pair.min_plus,
+    );
+    frame.render_widget(
+        Paragraph::new("to").style(Style::default().fg(crate::theme::MUTED)),
+        Rect::new(sx + 1, y, 2, 1),
+    );
+    sx += 4;
+    let _ = draw_stepper(
+        frame,
+        hits,
+        area,
+        (sx, y),
+        pair.max,
+        pair.max_minus,
+        pair.max_plus,
+    );
+}
+
 pub(super) fn draw_stepper(
     frame: &mut Frame<'_>,
     hits: &mut HitRegistry<Action>,
@@ -498,35 +628,39 @@ pub(super) fn draw_stepper(
     10
 }
 
-pub(super) fn draw_stat_row(
+/// Yield fields with the value box on the left: `[ 80] IIR`. The fixed cell keeps the boxes on a
+/// grid and makes neighbouring cells independent of how many digits are typed.
+fn render_waystone_stat_grid(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
     frame: &mut Frame<'_>,
-    x: u16,
-    y: u16,
-    max_width: u16,
+    start: Rect,
+    cell: u16,
     fields: &[(WaystoneNumberField, &str)],
-) {
-    let mut cursor = x;
-    for (field, label) in fields {
-        let label_width = display_width(label) as u16 + 1;
-        if cursor + label_width + 6 > x + max_width {
-            break;
-        }
-        frame.render_widget(
-            Paragraph::new(format!("{label} ")).style(Style::default().fg(crate::theme::MUTED)),
-            Rect::new(cursor, y, label_width, 1),
-        );
-        cursor += label_width;
+) -> u16 {
+    if fields.is_empty() {
+        return 0;
+    }
+    let columns = regex_toggle_grid_columns(start.width, cell);
+    if columns == 0 {
+        return 0;
+    }
+    let stride = cell.saturating_add(1);
+    for (index, (field, label)) in fields.iter().enumerate() {
+        let column = index % columns;
+        let row = index / columns;
+        let x = start.x + column as u16 * stride;
+        let y = start.y + row as u16;
         let focused = state.waystone_number_focus == Some(*field);
         let value = waystone_stat_text(state, *field);
-        let text = if focused {
+        let boxed = if focused {
             format!("[{:<3}_]", state.waystone_number_input)
         } else if value.is_empty() {
             "[    ]".to_owned()
         } else {
             format!("[{value:>3} ]")
         };
+        let text = format!("{boxed} {label}");
         let style = if focused || !value.is_empty() {
             Style::default()
                 .fg(crate::theme::ACCENT)
@@ -534,16 +668,10 @@ pub(super) fn draw_stat_row(
         } else {
             Style::default().fg(crate::theme::MUTED)
         };
-        frame.render_widget(
-            Paragraph::new(text).style(style),
-            Rect::new(cursor, y, 6, 1),
-        );
-        hits.push(
-            Rect::new(cursor, y, 6, 1),
-            Action::WaystoneFocusNumber(*field),
-        );
-        cursor += 7;
+        frame.render_widget(Paragraph::new(text).style(style), Rect::new(x, y, cell, 1));
+        hits.push(Rect::new(x, y, 6, 1), Action::WaystoneFocusNumber(*field));
     }
+    fields.len().div_ceil(columns) as u16
 }
 
 pub(super) fn waystone_stat_text(state: &AppState, field: WaystoneNumberField) -> String {

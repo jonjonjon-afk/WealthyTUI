@@ -13,19 +13,19 @@ expression: screen
 │ │ │                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Tablet filters ───────────────────────────────────────────────────────────────────────────── │ │
-│5│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                      │ │
-│ │ Type    [ ] Irr  [x] Ritual  [ ] Delir  [ ] Breach  [ ] Abyss  [ ] Temple  [ ] Overseer      │ │
-└─│         [ ] Exp                                                                              │─┘
-▸A│ Uses    [-]  10 [+]                                                                          │  
- U│ Match   [x] Any  [ ] All  [ ] R10                                                            │  
-[T│ Modifiers ────────────────────────────────────────────────────────────────────────────────── │] 
-[ │ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual  [ ] Abyss  [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach │c]
-┌ │ [Search: … ]                                                                                 │─┐
-│[│     Tag        Modifier                                                                      │ │
-│─│ [ ] General    Map has #% increased Monster Effectiveness                                    │─│
+│5│ Rarity ─────────────────────────────────────   Uses ──────────────────────────────────────── │ │
+│ │ [x] Rare     [ ] Magic    [ ] Normal           [-]  10 [+]                                   │ │
+└─│ Type ───────────────────────────────────────   Match ─────────────────────────────────────── │─┘
+▸A│ [ ] Irr      [x] Ritual   [ ] Delir            [x] Any      [ ] All      [ ] R10             │  
+ U│ [ ] Breach   [ ] Abyss    [ ] Temple                                                         │  
+[T│ [ ] Overseer [ ] Exp                                                                         │] 
+[ │ Modifiers ────────────────────────────────────────────────────────────────────────────────── │c]
+┌ │ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual  [ ] Abyss  [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach │─┐
+│[│ [Search: … ]                                                                                 │ │
+│─│     Tag        Modifier                                                                      │─│
+│[│ [ ] General    Map has #% increased Monster Effectiveness                                    │d│
 │[│ [x] General    Map has #% increased Monster Rarity                                   [ 15 ]  │d│
 │[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                    │d│
-│[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│        ╭ Saved regexes · PoE 2 ─────────────────────────────────────────────────────╮        │d│

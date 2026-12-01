@@ -299,14 +299,14 @@ pub fn regex_scroll_bounds(state: &AppState, width: u16, height: u16) -> RegexSc
     // Checkbox rows wrap, so these are conservative (worst-case) control heights at the
     // narrowest width of each branch. A smaller list height only allows extra scroll range;
     // the renderer clamps the visible rows.
-    let tablet_controls = if wide { 6 } else { 7 };
+    let tablet_controls = self::regex::tablets::tablet_controls_height(inner.width);
     let tablet_tags = if wide { 1 } else { 2 };
     // tabs + output + filters + list heading + tag chips + search + column header + footer
     let tablet_rows = rows_for(1 + 6 + tablet_controls + 1 + tablet_tags + 1 + 1 + 1);
-    let waystone_controls = if wide { 8 } else { 10 };
+    let waystone_controls = self::regex::waystones::waystone_controls_height(inner.width);
     // ... + search + list heading + inner column header + footer
     let waystone_rows = rows_for(1 + 6 + waystone_controls + 1 + 1 + 1 + 1);
-    let vendor_controls = if wide { 4 } else { 5 };
+    let vendor_controls = self::regex::vendor::vendor_controls_height(inner.width);
     // ... + list heading + search + footer
     let vendor_rows = rows_for(1 + 6 + vendor_controls + 1 + 1 + 1);
     let vendor_total = vendor_rows_at(vendor_columns(inner.width), &state.vendor_search).len();

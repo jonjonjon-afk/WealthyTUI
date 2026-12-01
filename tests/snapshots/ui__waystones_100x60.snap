@@ -13,16 +13,18 @@ expression: screen
 │ │ │                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Waystone filters ─────────────────────────────────────────────────────────────────────────── │ │
-│5│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                      │ │
-│ │ State   [ ] Corr  [ ] Uncorr  [x] Delir  [ ] R10                                             │ │
-└─│ Tier    [-] 5  [+] to [-] 10 [+]                                                             │─┘
-▸A│ Revives [-] 1  [+] to [-] 2  [+]                                                             │  
- U│ Yield   IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                             │  
-[T│ Mods    [x] Wanted  [ ] Unwanted                                                             │] 
-[ │ Match   [x] Any  [ ] All                                                                     │c]
-┌ │ [Search: … ]                                                                                 │─┐
-│[│ Waystone modifiers ───────────────────────────────────────────────────────────────────────── │ │
-│─│     Value     Modifier                                                                Wanted │─│
+│5│ Rarity ─────────────────────────────────────   Yield ─────────────────────────────────────── │ │
+│ │ [x] Rare     [ ] Magic    [ ] Normal           [ 80 ] IIR   [    ] Pack  [    ] Rar          │ │
+└─│ State ──────────────────────────────────────   [    ] Eff   [    ] Drop                      │─┘
+▸A│ [ ] Corr     [ ] Uncorr   [x] Delir            Mods ──────────────────────────────────────── │  
+ U│ [ ] R10                                        [x] Wanted   [ ] Unwanted                     │  
+[T│ Tier ───────────────────────────────────────   Match ─────────────────────────────────────── │] 
+[ │ [-] 5  [+] to [-] 10 [+]                       [x] Any      [ ] All                          │c]
+┌ │ Revives ────────────────────────────────────                                                 │─┐
+│[│ [-] 1  [+] to [-] 2  [+]                                                                     │ │
+│─│ [Search: … ]                                                                                 │─│
+│[│ Waystone modifiers ───────────────────────────────────────────────────────────────────────── │d│
+│[│     Value     Modifier                                                                Wanted │d│
 │[│ [ ]           Area has patches of Ignited Ground                                             │d│
 │[│ [ ]           Monsters have #% increased Effectiveness                                       │d│
 │[│ [ ]           Monsters have #% increased Pack Size                                           │d│
@@ -31,8 +33,6 @@ expression: screen
 │[│ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                   │d│
 │[│ [ ]           Players in Area are #% Delirious                                               │d│
 │[│ [ ]           Waystones dropped in Area have #% increased quantity                           │d│
-│[│                                                                                              │d│
-│[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│
 │[│                                                                                              │d│

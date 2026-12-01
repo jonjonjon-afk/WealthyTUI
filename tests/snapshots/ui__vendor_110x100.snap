@@ -33,9 +33,10 @@ expression: screen
 │[│ │                                                                                                    │ │d│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
 │[│ Vendor groups ──────────────────────────────────────────────────────────────────────────────────────── │d│
-│[│ Group   [x] 1 [ ] 2 [+ Add] [- Rm]                                                                     │d│
+│[│ Group   [x] 1   [ ] 2   [+ Add] [- Rm]                                                                 │d│
 │[│ Within  [ ] OR  [x] AND                                                                                │d│
-│[│         iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                      │d│
+│[│ Levels ─────────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ [10] iLvl min   [20] iLvl max   [  ] cLvl min   [  ] cLvl max                                          │d│
 │[│ Conditions ─────────────────────────────────────────────────────────────────────────────────────────── │d│
 │[│ [Search: … ]                                                                                           │d│
 │[│ Item property ──────────────────────────────────────────────────────────────────────────────────────── │d│
@@ -44,7 +45,7 @@ expression: screen
 │[│ Movement speed ─────────────────────────────────────────────────────────────────────────────────────── │d│
 │[│ [x] Movement speed 30%            [x] Movement speed 25%            [ ] Movement speed 20%             │d│
 │[│ [ ] Movement speed 15%            [ ] Movement speed 10%                                               │d│
-│[│ Resistances ────────────────────────────────────────────────────────────────────────────────────────── │d│
+│[│ Resistances ────────────────────────────────────────────────────────────────────────────────────────── │c│
 │[│ [x] Fire resistance               [x] Cold resistance               [ ] Lightning resistance           │c│
 │[│ [ ] Chaos resistance                                                                                   │c│
 │[│ Item modifiers ─────────────────────────────────────────────────────────────────────────────────────── │c│
@@ -54,7 +55,7 @@ expression: screen
 │[│ [ ] Maximum life                  [ ] Maximum mana                                                     │c│
 │[│ Skill levels ───────────────────────────────────────────────────────────────────────────────────────── │c│
 │[│ [ ] +# skill levels               [ ] +# minion skills              [ ] +# melee skills                │c│
-│[│ [ ] +# spell skills               [ ] +# fire spell skills          [ ] +# cold spell skills           │c│
+│ │ [ ] +# spell skills               [ ] +# fire spell skills          [ ] +# cold spell skills           │ │
 │ │ [ ] +# lightning spell skills     [ ] +# chaos spell skills         [ ] +# physical spell skills       │ │
 │ │ [ ] +# projectile skills                                                                               │ │
 │ │ Attributes ─────────────────────────────────────────────────────────────────────────────────────────── │ │
@@ -70,7 +71,6 @@ expression: screen
 │ │ [ ] Boots                         [ ] Body armours                  [ ] Helmets                        │ │
 │ │ [ ] Quivers                       [ ] Foci                          [ ] Shields                        │ │
 │ │ [ ] Bucklers                                                                                           │ │
-│ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │
 │ │                                                                                                        │ │

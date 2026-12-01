@@ -387,6 +387,18 @@ pub(super) fn regex_section(frame: &mut Frame<'_>, area: Rect, title: &str) -> R
     )
 }
 
+/// A bold group title with a rule, used for the dense filter groups on the map and PoE 2 pages.
+pub(super) fn regex_group_title(frame: &mut Frame<'_>, area: Rect, text: &str) {
+    regex_heading_line(
+        frame,
+        area,
+        text,
+        Style::default()
+            .fg(crate::theme::TITLE)
+            .add_modifier(Modifier::BOLD),
+    );
+}
+
 /// A regex toggle uses the same square checkbox as the Vendor condition list. Both states are the
 /// same width, so rows stay aligned whichever items are selected.
 pub(super) fn regex_toggle_text(label: &str, selected: bool) -> String {

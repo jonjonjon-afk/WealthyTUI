@@ -13,16 +13,17 @@ expression: screen
 │ │ │                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Vendor groups ────────────────────────────────────────────────────────────────────────────── │ │
-│5│ Group   [x] 1 [ ] 2 [+ Add] [- Rm]                                                           │ │
+│5│ Group   [x] 1   [ ] 2   [+ Add] [- Rm]                                                       │ │
 │ │ Within  [ ] OR  [x] AND                                                                      │ │
-└─│         iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                            │─┘
-▸A│ Conditions ───────────────────────────────────────────────────────────────────────────────── │  
- U│ [Search: … ]                                                                                 │  
-[T│ Item property ────────────────────────────────────────────────────────────────────────────── │] 
-[ │ [x] Quality                                   [ ] Sockets                                    │c]
-┌ │ [ ] Attack speed                              [ ] Cast speed                                 │─┐
-│[│ Movement speed ───────────────────────────────────────────────────────────────────────────── │ │
-│─│ [x] Movement speed 30%                        [x] Movement speed 25%                         │─│
+└─│ Levels ───────────────────────────────────────────────────────────────────────────────────── │─┘
+▸A│ [10] iLvl min   [20] iLvl max   [  ] cLvl min   [  ] cLvl max                                │  
+ U│ Conditions ───────────────────────────────────────────────────────────────────────────────── │  
+[T│ [Search: … ]                                                                                 │] 
+[ │ Item property ────────────────────────────────────────────────────────────────────────────── │c]
+┌ │ [x] Quality                                   [ ] Sockets                                    │─┐
+│[│ [ ] Attack speed                              [ ] Cast speed                                 │ │
+│─│ Movement speed ───────────────────────────────────────────────────────────────────────────── │─│
+│[│ [x] Movement speed 30%                        [x] Movement speed 25%                         │d│
 │[│ [ ] Movement speed 20%                        [ ] Movement speed 15%                         │d│
 │[│ [ ] Movement speed 10%                                                                       │d│
 │[│ Resistances ──────────────────────────────────────────────────────────────────────────────── │d│
@@ -40,7 +41,7 @@ expression: screen
 │[│ [ ] +# melee skills                           [ ] +# spell skills                            │d│
 │[│ [ ] +# fire spell skills                      [ ] +# cold spell skills                       │d│
 │[│ [ ] +# lightning spell skills                 [ ] +# chaos spell skills                      │d│
-│[│ [ ] +# physical spell skills                  [ ] +# projectile skills                       │d│
+│[│ [ ] +# physical spell skills                  [ ] +# projectile skills                       │c│
 │[│ Attributes ───────────────────────────────────────────────────────────────────────────────── │c│
 │[│ [ ] Strength                                  [ ] Dexterity                                  │c│
 │[│ [ ] Intelligence                                                                             │c│
@@ -50,14 +51,13 @@ expression: screen
 │[│ Item class ───────────────────────────────────────────────────────────────────────────────── │c│
 │[│ [x] Amulets                                   [x] Rings                                      │c│
 │[│ [ ] Belts                                     [ ] Daggers                                    │c│
-│[│ [ ] Wands                                     [ ] One-hand maces                             │c│
+│ │ [ ] Wands                                     [ ] One-hand maces                             │ │
 │ │ [ ] Sceptres                                  [ ] Bows                                       │ │
 │ │ [ ] Staves                                    [ ] Two-hand maces                             │ │
 │ │ [ ] Quarterstaves                             [ ] Spears                                     │ │
 │ │ [ ] Crossbows                                 [ ] Talismans                                  │ │
 │ │ [ ] Gloves                                    [ ] Boots                                      │ │
 │ │ [ ] Body armours                              [ ] Helmets                                    │ │
-│ │ [ ] Quivers                                   [ ] Foci                                       │ │
 │ │ Group 1/2 · 14 conditions                                                            [Close] │ │
 │ ╰ Click the regex to copy · / search ──────────────────────────────────────────────────────────╯ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘

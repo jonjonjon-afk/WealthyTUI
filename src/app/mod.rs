@@ -2884,6 +2884,39 @@ mod tests {
     }
 
     #[test]
+    fn waystone_clear_resets_every_filter_and_the_search() {
+        let mut state = waystone_state();
+        update(
+            &mut state,
+            Action::WaystoneToggleRarity(crate::tablets::TabletRarity::Rare),
+        );
+        update(
+            &mut state,
+            Action::WaystoneToggleState(super::WaystoneState::Corrupted),
+        );
+        update(
+            &mut state,
+            Action::WaystoneTierStep(super::WaystoneTierField::Min, 4),
+        );
+        update(
+            &mut state,
+            Action::WaystoneFocusNumber(super::WaystoneNumberField::ItemRarity),
+        );
+        update(&mut state, Action::WaystoneNumberInput('9'));
+        update(&mut state, Action::WaystoneNumberCommit);
+        update(&mut state, Action::WaystoneFocusSearch);
+        update(&mut state, Action::WaystoneSearchInput('r'));
+        update(&mut state, Action::WaystoneClear);
+        assert_eq!(
+            state.waystone_builder,
+            crate::waystones::WaystoneBuilder::default()
+        );
+        assert!(state.waystone_search.is_empty());
+        assert_eq!(state.waystone_target, super::WaystoneTarget::Wanted);
+        assert!(state.waystone_number_focus.is_none());
+    }
+
+    #[test]
     fn waystone_wanted_and_unwanted_are_exclusive_and_values_work() {
         let mut state = waystone_state();
         let tak = state
@@ -3061,6 +3094,30 @@ mod tests {
         update(&mut state, Action::VendorRemoveGroup);
         assert_eq!(state.vendor_builder.groups.len(), 1);
         assert_eq!(state.vendor_builder.build_regex(), "");
+    }
+
+    #[test]
+    fn vendor_clear_resets_groups_and_the_search() {
+        let mut state = vendor_state();
+        update(
+            &mut state,
+            Action::VendorToggle(crate::vendor::VendorToggle::Rare),
+        );
+        update(
+            &mut state,
+            Action::VendorFocusLevel(super::VendorNumberField::ItemLevelMin),
+        );
+        update(&mut state, Action::VendorLevelInput('5'));
+        update(&mut state, Action::VendorLevelCommit);
+        update(&mut state, Action::VendorFocusSearch);
+        update(&mut state, Action::VendorSearchInput('r'));
+        update(&mut state, Action::VendorClear);
+        assert_eq!(
+            state.vendor_builder,
+            crate::vendor::VendorBuilder::default()
+        );
+        assert!(state.vendor_search.is_empty());
+        assert!(state.vendor_number_focus.is_none());
     }
 
     #[test]

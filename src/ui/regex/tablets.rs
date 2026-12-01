@@ -1,5 +1,11 @@
 use super::*;
 
+/// Fixed checkbox cell: `[ ] Overseer` is 12 columns. Every group uses the same grid.
+const TABLET_CELL: u16 = 12;
+/// Two columns start at 80 inner columns. Terminal width 88 is the first wide terminal.
+const TABLET_WIDE_MIN: u16 = 80;
+const COLUMN_GAP: u16 = 3;
+
 pub(super) fn tag_colour(tag: &str) -> Color {
     match tag {
         "expedition" => Color::LightYellow,
@@ -14,16 +20,40 @@ pub(super) fn tag_colour(tag: &str) -> Color {
     }
 }
 
-pub(super) fn render_tablets(
+/// The controls block height, including its section heading. Shared by the renderer and the
+/// scroll-bound calculator so the list can never scroll under a clipped control.
+pub(in crate::ui) fn tablet_controls_height(width: u16) -> u16 {
+    let wide = width >= TABLET_WIDE_MIN;
+    let (left_width, right_width) = if wide {
+        column_widths(width)
+    } else {
+        (width, width)
+    };
+    let rarity_rows = regex_toggle_grid_rows(3, left_width, TABLET_CELL);
+    let type_rows = regex_toggle_grid_rows(8, left_width, TABLET_CELL);
+    let match_rows = regex_toggle_grid_rows(3, right_width, TABLET_CELL);
+    if wide {
+        let left = (1 + rarity_rows) + (1 + type_rows);
+        // Uses is one row, then the Match title and its wrapped checkboxes.
+        let right = 2 + (1 + match_rows);
+        1 + left.max(right)
+    } else {
+        1 + (1 + rarity_rows) + (1 + type_rows) + 2 + (1 + match_rows)
+    }
+}
+
+fn column_widths(width: u16) -> (u16, u16) {
+    let left = width.saturating_sub(COLUMN_GAP) / 2;
+    let right = width.saturating_sub(left + COLUMN_GAP);
+    (left, right)
+}
+
+pub(in crate::ui::regex) fn render_tablets(
     state: &AppState,
     hits: &mut HitRegistry<Action>,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
-    // Clicking outside closes; the popup absorbs clicks and wheel events.
-    hits.push(area, Action::RegexClose);
-    let rect = tablets_popup_rect(area);
-    hits.push(rect, Action::RegexNoop);
     let title = match &state.tablet_catalog {
         Some(catalog) if catalog.patch == "local" => "Tablets · local data".to_owned(),
         Some(catalog) => format!("Tablets · {}", catalog.patch),
@@ -36,21 +66,10 @@ pub(super) fn render_tablets(
     } else {
         "Click the regex to copy · / search · Refresh updates data"
     };
-    let inner = crate::theme::Popup::new(title)
-        .with_hint(hint)
-        .draw(frame, rect);
-    if inner.width < 20 || inner.height < 8 {
+    let Some(inner) = regex_popup_shell(hits, frame, area, &title, hint) else {
         return;
-    }
+    };
     let bottom = inner.y + inner.height - 1;
-    let close = crate::theme::button(
-        frame,
-        inner,
-        inner.x + inner.width.saturating_sub(7),
-        bottom,
-        "[Close]",
-    );
-    hits.push(close, Action::RegexClose);
 
     if let Some(error) = &state.tablet_error {
         let text_area = Rect::new(
@@ -79,7 +98,7 @@ pub(super) fn render_tablets(
         return;
     };
 
-    let wide = inner.width >= 80;
+    let wide = inner.width >= TABLET_WIDE_MIN;
     let rarity_items = vec![
         (
             "Rare".to_owned(),
@@ -156,12 +175,8 @@ pub(super) fn render_tablets(
             Action::TabletToggleRound10,
         ),
     ];
-    let content_width = inner.width.saturating_sub(8);
-    let rarity_rows = regex_toggle_row_ranges(&rarity_items, content_width).len() as u16;
-    let type_rows = regex_toggle_row_ranges(&type_items, content_width).len() as u16;
-    let match_rows = regex_toggle_row_ranges(&match_items, content_width).len() as u16;
-    // heading + rarity + type + uses + match
-    let controls_height = 1 + rarity_rows + type_rows + 1 + match_rows;
+
+    let controls_height = tablet_controls_height(inner.width);
     let chunks = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(6),
@@ -181,51 +196,92 @@ pub(super) fn render_tablets(
         Action::TabletClear,
     );
 
-    // Controls: rarity, tablet type, uses and match mode.
+    // Controls: rarity and type on the left, uses and match on the right.
     let controls = regex_section(frame, chunks[2], "Tablet filters");
-    let mut y = controls.y;
-    let x = controls.x;
-    let controls_x = x + 8;
-    frame.render_widget(
-        Paragraph::new("Rarity").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 6, 1),
-    );
-    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &rarity_items);
+    if wide {
+        let (left_width, right_width) = column_widths(controls.width);
+        let right_x = controls.x + left_width + COLUMN_GAP;
 
-    frame.render_widget(
-        Paragraph::new("Type").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 4, 1),
-    );
-    y += render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &type_items);
+        let mut y = controls.y;
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Rarity");
+        y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            left_width,
+            TABLET_CELL,
+            &rarity_items,
+        );
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Type");
+        y += 1;
+        render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            left_width,
+            TABLET_CELL,
+            &type_items,
+        );
 
-    frame.render_widget(
-        Paragraph::new("Uses").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 4, 1),
-    );
-    let minus = crate::theme::button(frame, controls, controls_x, y, "[-]");
-    hits.push(minus, Action::TabletUsesStep(-1));
-    let uses_text = state
-        .tablet_builder
-        .min_uses
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "--".to_owned());
-    frame.render_widget(
-        Paragraph::new(format!(" {uses_text} ")).style(
-            Style::default()
-                .fg(crate::theme::ACCENT)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Rect::new(controls_x + 4, y, 4, 1),
-    );
-    let plus = crate::theme::button(frame, controls, controls_x + 8, y, "[+]");
-    hits.push(plus, Action::TabletUsesStep(1));
-    y += 1;
-
-    frame.render_widget(
-        Paragraph::new("Match").style(Style::default().fg(crate::theme::MUTED)),
-        Rect::new(x, y, 5, 1),
-    );
-    render_regex_toggle_flow(frame, hits, controls_x, y, content_width, &match_items);
+        let mut y = controls.y;
+        regex_group_title(frame, Rect::new(right_x, y, right_width, 1), "Uses");
+        y += 1;
+        render_tablet_uses(state, hits, frame, controls, right_x, y);
+        y += 1;
+        regex_group_title(frame, Rect::new(right_x, y, right_width, 1), "Match");
+        y += 1;
+        render_regex_toggle_grid(
+            frame,
+            hits,
+            right_x,
+            y,
+            right_width,
+            TABLET_CELL,
+            &match_items,
+        );
+    } else {
+        let mut y = controls.y;
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Rarity");
+        y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            TABLET_CELL,
+            &rarity_items,
+        );
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Type");
+        y += 1;
+        y += render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            TABLET_CELL,
+            &type_items,
+        );
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Uses");
+        y += 1;
+        render_tablet_uses(state, hits, frame, controls, controls.x, y);
+        y += 1;
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Match");
+        y += 1;
+        render_regex_toggle_grid(
+            frame,
+            hits,
+            controls.x,
+            y,
+            controls.width,
+            TABLET_CELL,
+            &match_items,
+        );
+    }
 
     // The list section: heading, tag chips, search and a compact column header.
     let list = chunks[3];
@@ -399,6 +455,33 @@ pub(super) fn render_tablets(
         state.tablet_builder.selected_count()
     );
     render_regex_footer(state, frame, footer, &footer_text);
+}
+
+fn render_tablet_uses(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    x: u16,
+    y: u16,
+) {
+    let minus = crate::theme::button(frame, area, x, y, "[-]");
+    hits.push(minus, Action::TabletUsesStep(-1));
+    let uses_text = state
+        .tablet_builder
+        .min_uses
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "--".to_owned());
+    frame.render_widget(
+        Paragraph::new(format!(" {uses_text} ")).style(
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Rect::new(x + 4, y, 4, 1),
+    );
+    let plus = crate::theme::button(frame, area, x + 8, y, "[+]");
+    hits.push(plus, Action::TabletUsesStep(1));
 }
 
 pub(super) fn tablet_tag_short(tag: &str) -> &'static str {

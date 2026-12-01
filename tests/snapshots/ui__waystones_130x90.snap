@@ -28,25 +28,25 @@ expression: screen
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
 │[x]  │ Waystone filters ───────────────────────────────────────────────────────────────────────────────────────────────── │10.4d│
-│[x]  │ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                            │   7d│
-│[x]  │ State   [ ] Corr  [ ] Uncorr  [x] Delir  [ ] R10                                                                   │ 4.4d│
-│[x]  │ Tier    [-] 5  [+] to [-] 10 [+]                                                                                   │ 3.5d│
-│[x]  │ Revives [-] 1  [+] to [-] 2  [+]                                                                                   │   3d│
-│[x]  │ Yield   IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                                   │ 2.8d│
-│[x]  │ Mods    [x] Wanted  [ ] Unwanted                                                                                   │ 2.8d│
-│[x]  │ Match   [x] Any  [ ] All                                                                                           │ 2.7d│
-│[x]  │ [Search: … ]                                                                                                       │ 2.1d│
+│[x]  │ Rarity ────────────────────────────────────────────────   Yield ────────────────────────────────────────────────── │   7d│
+│[x]  │ [x] Rare     [ ] Magic    [ ] Normal                      [ 80 ] IIR   [    ] Pack  [    ] Rar   [    ] Eff        │ 4.4d│
+│[x]  │ State ─────────────────────────────────────────────────   [    ] Drop                                              │ 3.5d│
+│[x]  │ [ ] Corr     [ ] Uncorr   [x] Delir    [ ] R10            Mods ─────────────────────────────────────────────────── │   3d│
+│[x]  │ Tier ──────────────────────────────────────────────────   [x] Wanted   [ ] Unwanted                                │ 2.8d│
+│[x]  │ [-] 5  [+] to [-] 10 [+]                                  Match ────────────────────────────────────────────────── │ 2.8d│
+│[x]  │ Revives ───────────────────────────────────────────────   [x] Any      [ ] All                                     │ 2.7d│
+│[x]  │ [-] 1  [+] to [-] 2  [+]                                                                                           │ 2.1d│
+│[x]  │ [Search: … ]                                                                                                       │ 1.9d│
 │[x]  │ Waystone modifiers ─────────────────────────────────────────────────────────────────────────────────────────────── │ 1.9d│
-│[x]  │     Value     Modifier                                                                                      Wanted │ 1.9d│
+│[x]  │     Value     Modifier                                                                                      Wanted │ 1.8d│
 │[x]  │ [ ]           Area has patches of Ignited Ground                                                                   │ 1.8d│
-│[x]  │ [ ]           Monsters have #% increased Effectiveness                                                             │ 1.8d│
+│[x]  │ [ ]           Monsters have #% increased Effectiveness                                                             │ 1.4d│
 │[x]  │ [ ]           Monsters have #% increased Pack Size                                                                 │ 1.4d│
-│[x]  │ [ ]           Monsters have #% increased Rarity of Items found                                                     │ 1.4d│
+│[x]  │ [ ]           Monsters have #% increased Rarity of Items found                                                     │ 1.2d│
 │[x]  │ [x] [15-30]   Monsters take #% reduced Extra Damage from Critical Hits                                             │ 1.2d│
-│[x]  │ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                                         │ 1.2d│
-│[x]  │ [ ]           Players in Area are #% Delirious                                                                     │   1d│
-│[x]  │ [ ]           Waystones dropped in Area have #% increased quantity                                                 │ 357c│
-│[x]  │                                                                                                                    │ 242c│
+│[x]  │ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                                         │   1d│
+│[x]  │ [ ]           Players in Area are #% Delirious                                                                     │ 357c│
+│[x]  │ [ ]           Waystones dropped in Area have #% increased quantity                                                 │ 242c│
 │[x]  │                                                                                                                    │ 221c│
 │[x]  │                                                                                                                    │ 201c│
 │[x]  │                                                                                                                    │ 163c│

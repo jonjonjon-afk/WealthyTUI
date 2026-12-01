@@ -28,33 +28,34 @@ expression: screen
 │[x]  │ │                                                                                                                │ │l▼   │
 │─────│ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │─────│
 │[x]  │ Vendor groups ──────────────────────────────────────────────────────────────────────────────────────────────────── │10.4d│
-│[x]  │ Group   [x] 1 [ ] 2 [+ Add] [- Rm]                                                                                 │   7d│
+│[x]  │ Group   [x] 1   [ ] 2   [+ Add] [- Rm]                                                                             │   7d│
 │[x]  │ Within  [ ] OR  [x] AND                                                                                            │ 4.4d│
-│[x]  │         iLvl min [10] iLvl max [20]   cLvl min [  ] cLvl max [  ]                                                  │ 3.5d│
-│[x]  │ Conditions ─────────────────────────────────────────────────────────────────────────────────────────────────────── │   3d│
+│[x]  │ Levels ─────────────────────────────────────────────────────────────────────────────────────────────────────────── │ 3.5d│
+│[x]  │ [10] iLvl min   [20] iLvl max   [  ] cLvl min   [  ] cLvl max                                                      │   3d│
+│[x]  │ Conditions ─────────────────────────────────────────────────────────────────────────────────────────────────────── │ 2.8d│
 │[x]  │ [Search: … ]                                                                                                       │ 2.8d│
-│[x]  │ Item property ──────────────────────────────────────────────────────────────────────────────────────────────────── │ 2.8d│
-│[x]  │ [x] Quality                           [ ] Sockets                           [ ] Attack speed                       │ 2.7d│
-│[x]  │ [ ] Cast speed                                                                                                     │ 2.1d│
+│[x]  │ Item property ──────────────────────────────────────────────────────────────────────────────────────────────────── │ 2.7d│
+│[x]  │ [x] Quality                           [ ] Sockets                           [ ] Attack speed                       │ 2.1d│
+│[x]  │ [ ] Cast speed                                                                                                     │ 1.9d│
 │[x]  │ Movement speed ─────────────────────────────────────────────────────────────────────────────────────────────────── │ 1.9d│
-│[x]  │ [x] Movement speed 30%                [x] Movement speed 25%                [ ] Movement speed 20%                 │ 1.9d│
+│[x]  │ [x] Movement speed 30%                [x] Movement speed 25%                [ ] Movement speed 20%                 │ 1.8d│
 │[x]  │ [ ] Movement speed 15%                [ ] Movement speed 10%                                                       │ 1.8d│
-│[x]  │ Resistances ────────────────────────────────────────────────────────────────────────────────────────────────────── │ 1.8d│
+│[x]  │ Resistances ────────────────────────────────────────────────────────────────────────────────────────────────────── │ 1.4d│
 │[x]  │ [x] Fire resistance                   [x] Cold resistance                   [ ] Lightning resistance               │ 1.4d│
-│[x]  │ [ ] Chaos resistance                                                                                               │ 1.4d│
+│[x]  │ [ ] Chaos resistance                                                                                               │ 1.2d│
 │[x]  │ Item modifiers ─────────────────────────────────────────────────────────────────────────────────────────────────── │ 1.2d│
-│[x]  │ [x] Physical damage                   [ ] Spell damage                      [ ] Elemental damage                   │ 1.2d│
-│[x]  │ [ ] Cold damage                       [ ] Fire damage                       [ ] Lightning damage                   │   1d│
-│[x]  │ [ ] Chaos damage                      [x] +# Spirit                         [ ] Increased rarity                   │ 357c│
-│[x]  │ [ ] Maximum life                      [ ] Maximum mana                                                             │ 242c│
-│[x]  │ Skill levels ───────────────────────────────────────────────────────────────────────────────────────────────────── │ 221c│
-│[x]  │ [ ] +# skill levels                   [ ] +# minion skills                  [ ] +# melee skills                    │ 201c│
-│[x]  │ [ ] +# spell skills                   [ ] +# fire spell skills              [ ] +# cold spell skills               │ 163c│
-│[x]  │ [ ] +# lightning spell skills         [ ] +# chaos spell skills             [ ] +# physical spell skills           │ 140c│
-│[x]  │ [ ] +# projectile skills                                                                                           │ 139c│
-│[x]  │ Attributes ─────────────────────────────────────────────────────────────────────────────────────────────────────── │  81c│
-│[x]  │ [ ] Strength                          [ ] Dexterity                         [ ] Intelligence                       │  16c│
-│[x]  │ Item rarity ────────────────────────────────────────────────────────────────────────────────────────────────────── │ 2.4c│
+│[x]  │ [x] Physical damage                   [ ] Spell damage                      [ ] Elemental damage                   │   1d│
+│[x]  │ [ ] Cold damage                       [ ] Fire damage                       [ ] Lightning damage                   │ 357c│
+│[x]  │ [ ] Chaos damage                      [x] +# Spirit                         [ ] Increased rarity                   │ 242c│
+│[x]  │ [ ] Maximum life                      [ ] Maximum mana                                                             │ 221c│
+│[x]  │ Skill levels ───────────────────────────────────────────────────────────────────────────────────────────────────── │ 201c│
+│[x]  │ [ ] +# skill levels                   [ ] +# minion skills                  [ ] +# melee skills                    │ 163c│
+│[x]  │ [ ] +# spell skills                   [ ] +# fire spell skills              [ ] +# cold spell skills               │ 140c│
+│[x]  │ [ ] +# lightning spell skills         [ ] +# chaos spell skills             [ ] +# physical spell skills           │ 139c│
+│[x]  │ [ ] +# projectile skills                                                                                           │  81c│
+│[x]  │ Attributes ─────────────────────────────────────────────────────────────────────────────────────────────────────── │  16c│
+│[x]  │ [ ] Strength                          [ ] Dexterity                         [ ] Intelligence                       │ 2.4c│
+│     │ Item rarity ────────────────────────────────────────────────────────────────────────────────────────────────────── │     │
 │     │ [x] Rare                              [ ] Magic                             [ ] Normal                             │     │
 │     │ Item class ─────────────────────────────────────────────────────────────────────────────────────────────────────── │     │
 │     │ [x] Amulets                           [x] Rings                             [ ] Belts                              │     │
@@ -65,7 +66,6 @@ expression: screen
 │     │ [ ] Boots                             [ ] Body armours                      [ ] Helmets                            │     │
 │     │ [ ] Quivers                           [ ] Foci                              [ ] Shields                            │     │
 │     │ [ ] Bucklers                                                                                                       │     │
-│     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │
 │     │                                                                                                                    │     │

@@ -75,7 +75,7 @@ def main() -> int:
     save("open", opened)
     print("M28 open: ok")
 
-    y, line = find_line(opened, "Rarity")
+    y, line = find_line(opened, "Rare")
     click(line.index("Rare") + 1, y)
     rare = capture()
     assert '"y: r"' in "\n".join(rare), "rarity filter missing from the regex"

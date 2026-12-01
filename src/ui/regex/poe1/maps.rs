@@ -250,7 +250,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
 
     if wide {
         let mut y = controls.y;
-        map_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Yield");
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Yield");
         y += 1;
         y += render_map_number_grid(
             state,
@@ -287,7 +287,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             MAP_LEFT_CELL,
             &any_yield,
         );
-        map_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Quality");
+        regex_group_title(frame, Rect::new(controls.x, y, left_width, 1), "Quality");
         y += 1;
         y += render_map_number_grid(
             state,
@@ -316,7 +316,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         );
 
         let mut y = controls.y;
-        map_group_title(frame, Rect::new(right_x, y, right_width, 1), "State");
+        regex_group_title(frame, Rect::new(right_x, y, right_width, 1), "State");
         y += 1;
         y += render_regex_toggle_grid(
             frame,
@@ -327,7 +327,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             MAP_RIGHT_CELL,
             &state_items,
         );
-        map_group_title(frame, Rect::new(right_x, y, right_width, 1), "Types");
+        regex_group_title(frame, Rect::new(right_x, y, right_width, 1), "Types");
         y += 1;
         y += render_regex_toggle_grid(
             frame,
@@ -358,7 +358,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
         );
     } else {
         let mut y = controls.y;
-        map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Yield");
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Yield");
         y += 1;
         y += render_map_number_grid(
             state,
@@ -395,7 +395,7 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             MAP_LEFT_CELL,
             &any_yield,
         );
-        map_group_title(
+        regex_group_title(
             frame,
             Rect::new(controls.x, y, controls.width, 1),
             "Quality",
@@ -426,10 +426,10 @@ pub(in crate::ui::regex) fn render_poe1_maps(
             MAP_LEFT_CELL,
             &quality_toggles,
         );
-        map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "State");
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "State");
         y += 1;
         y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &state_items);
-        map_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Types");
+        regex_group_title(frame, Rect::new(controls.x, y, controls.width, 1), "Types");
         y += 1;
         y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &filter_items);
         y += render_regex_toggle_flow(frame, hits, controls.x, y, controls.width, &type_items);
@@ -521,17 +521,6 @@ fn render_map_resize_hint(
             chunks[2].width,
             chunks[2].height.saturating_sub(1),
         ),
-    );
-}
-
-fn map_group_title(frame: &mut Frame<'_>, area: Rect, text: &str) {
-    regex_heading_line(
-        frame,
-        area,
-        text,
-        Style::default()
-            .fg(crate::theme::TITLE)
-            .add_modifier(Modifier::BOLD),
     );
 }
 

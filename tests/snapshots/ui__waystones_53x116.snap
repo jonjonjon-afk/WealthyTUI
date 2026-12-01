@@ -41,33 +41,33 @@ expression: screen
 │[│ │                                           │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
 │[│ Waystone filters ──────────────────────────── │d│
-│[│ Rarity  [x] Rare  [ ] Magic  [ ] Normal       │d│
-│[│ State   [ ] Corr  [ ] Uncorr  [x] Delir       │d│
-│[│         [ ] R10                               │d│
-│[│ Tier    [-] 5  [+] to [-] 10 [+]              │d│
-│[│ Revives [-] 1  [+] to [-] 2  [+]              │d│
-│[│ Yield   IIR [ 80 ] Pack [    ] Rar [    ]     │d│
-│[│         Eff [    ] Drop [    ]                │d│
-│[│ Mods    [x] Wanted  [ ] Unwanted              │d│
-│[│ Match   [x] Any  [ ] All                      │d│
-│[│ [Search: … ]                                  │d│
-│[│ Waystone modifiers ────────────────────────── │d│
-│[│     Value     Modifier                 Wanted │d│
-│[│ [ ]           Area has patches of Ignited Gr… │d│
-│[│ [ ]           Monsters have #% increased Eff… │d│
+│[│ Rarity ────────────────────────────────────── │d│
+│[│ [x] Rare     [ ] Magic    [ ] Normal          │d│
+│[│ State ─────────────────────────────────────── │d│
+│[│ [ ] Corr     [ ] Uncorr   [x] Delir           │d│
+│[│ [ ] R10                                       │d│
+│[│ Tier ──────────────────────────────────────── │d│
+│[│ [-] 5  [+] to [-] 10 [+]                      │d│
+│[│ Revives ───────────────────────────────────── │d│
+│[│ [-] 1  [+] to [-] 2  [+]                      │d│
+│[│ Yield ─────────────────────────────────────── │d│
+│[│ [ 80 ] IIR   [    ] Pack  [    ] Rar          │d│
+│[│ [    ] Eff   [    ] Drop                      │d│
+│[│ Mods ──────────────────────────────────────── │d│
+│[│ [x] Wanted   [ ] Unwanted                     │d│
+│[│ Match ─────────────────────────────────────── │c│
+│[│ [x] Any      [ ] All                          │c│
+│[│ [Search: … ]                                  │c│
+│[│ Waystone modifiers ────────────────────────── │c│
+│[│     Value     Modifier                 Wanted │c│
+│[│ [ ]           Area has patches of Ignited Gr… │c│
+│[│ [ ]           Monsters have #% increased Eff… │c│
 │[│ [ ]           Monsters have #% increased Pac… │c│
 │[│ [ ]           Monsters have #% increased Rar… │c│
 │[│ [x] [15-30]   Monsters take #% reduced Extra… │c│
-│[│ [ ]           Players have #% less Recovery … │c│
-│[│ [ ]           Players in Area are #% Delirio… │c│
-│[│ [ ]           Waystones dropped in Area have… │c│
-│[│                                               │c│
-│[│                                               │c│
-│[│                                               │c│
-│[│                                               │c│
-│ │                                               │ │
-│ │                                               │ │
-│ │                                               │ │
+│ │ [ ]           Players have #% less Recovery … │ │
+│ │ [ ]           Players in Area are #% Delirio… │ │
+│ │ [ ]           Waystones dropped in Area have… │ │
 │ │                                               │ │
 │ │                                               │ │
 │ │                                               │ │

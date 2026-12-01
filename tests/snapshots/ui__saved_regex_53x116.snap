@@ -41,21 +41,21 @@ expression: screen
 │[│ │                                           │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
 │[│ Tablet filters ────────────────────────────── │d│
-│[│ Rarity  [x] Rare  [ ] Magic  [ ] Normal       │d│
-│[│ Type    [ ] Irr  [x] Ritual  [ ] Delir        │d│
-│[│         [ ] Breach  [ ] Abyss  [ ] Temple     │d│
-│[│         [ ] Overseer  [ ] Exp                 │d│
-│[│ Uses    [-]  10 [+]                           │d│
-│[│ Match   [x] Any  [ ] All  [ ] R10             │d│
+│[│ Rarity ────────────────────────────────────── │d│
+│[│ [x] Rare     [ ] Magic    [ ] Normal          │d│
+│[│ Type ──────────────────────────────────────── │d│
+│[│ [ ] Irr      [x] Ritual   [ ] Delir           │d│
+│[│ [ ] Breach   [ ] Abyss    [ ] Temple          │d│
+│[│ [ ] Overseer [ ] Exp                          │d│
+│[│ Uses ──────────────────────────────────────── │d│
+│[│ [-]  10 [+]                                   │d│
+│[│ Match ─────────────────────────────────────── │d│
+│[│ [x] Any      [ ] All      [ ] R10             │d│
 │[│ Modifiers ─────────────────────────────────── │d│
 │[│ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual         │d│
 │[│ [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach    │d│
 │[│ [Search: … ]                                  │d│
-│[│     Tag    Modifier                           │d│
-│[│ [ ] Gener… Map has #% increased Monster Effe… │d│
-│[│ [x] Gener… Map has #% increased Mons… [ 15 ]  │d│
-│[│ [ ] Ritual Ritual Favours in Map have #% inc… │d│
-│[│                                               │c│
+│[│     Tag    Modifier                           │c│
 │[│╭ Saved regexes · PoE 2 ─────────────────────╮ │c│
 │[││ ▸ Juiced maps                 [Copy] [Del] │ │c│
 │[││   Cheap vendor roll           [Copy] [Del] │ │c│

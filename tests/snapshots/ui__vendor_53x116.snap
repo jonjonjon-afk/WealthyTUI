@@ -41,10 +41,11 @@ expression: screen
 │[│ │sp" "s: (am|ri)" "y: \+|s: ri"             │ │d│
 │[│ └───────────────────────────────────────────┘ │d│
 │[│ Vendor groups ─────────────────────────────── │d│
-│[│ Group   [x] 1 [ ] 2 [+ Add] [- Rm]            │d│
+│[│ Group   [x] 1   [ ] 2   [+ Add] [- Rm]        │d│
 │[│ Within  [ ] OR  [x] AND                       │d│
-│[│         iLvl min [10] iLvl max [20]           │d│
-│[│         cLvl min [  ] cLvl max [  ]           │d│
+│[│ Levels ────────────────────────────────────── │d│
+│[│ [10] iLvl min   [20] iLvl max                 │d│
+│[│ [  ] cLvl min   [  ] cLvl max                 │d│
 │[│ Conditions ────────────────────────────────── │d│
 │[│ [Search: … ]                                  │d│
 │[│ Item property ─────────────────────────────── │d│
@@ -54,7 +55,7 @@ expression: screen
 │[│ [ ] Cast speed                                │d│
 │[│ Movement speed ────────────────────────────── │d│
 │[│ [x] Movement speed 30%                        │d│
-│[│ [x] Movement speed 25%                        │d│
+│[│ [x] Movement speed 25%                        │c│
 │[│ [ ] Movement speed 20%                        │c│
 │[│ [ ] Movement speed 15%                        │c│
 │[│ [ ] Movement speed 10%                        │c│
@@ -64,7 +65,7 @@ expression: screen
 │[│ [ ] Lightning resistance                      │c│
 │[│ [ ] Chaos resistance                          │c│
 │[│ Item modifiers ────────────────────────────── │c│
-│[│ [x] Physical damage                           │c│
+│ │ [x] Physical damage                           │ │
 │ │ [ ] Spell damage                              │ │
 │ │ [ ] Elemental damage                          │ │
 │ │ [ ] Cold damage                               │ │
@@ -85,7 +86,6 @@ expression: screen
 │ │ [ ] +# lightning spell skills                 │ │
 │ │ [ ] +# chaos spell skills                     │ │
 │ │ [ ] +# physical spell skills                  │ │
-│ │ [ ] +# projectile skills                      │ │
 │ │ Group 1/2 · 14 conditions             [Close] │ │
 │ ╰ Click the regex to copy · / search ───────────╯ │
 │                                                   │

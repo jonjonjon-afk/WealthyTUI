@@ -33,26 +33,26 @@ expression: screen
 │[│ │                                                                                                    │ │d│
 │[│ └────────────────────────────────────────────────────────────────────────────────────────────────────┘ │d│
 │[│ Waystone filters ───────────────────────────────────────────────────────────────────────────────────── │d│
-│[│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                │d│
-│[│ State   [ ] Corr  [ ] Uncorr  [x] Delir  [ ] R10                                                       │d│
-│[│ Tier    [-] 5  [+] to [-] 10 [+]                                                                       │d│
-│[│ Revives [-] 1  [+] to [-] 2  [+]                                                                       │d│
-│[│ Yield   IIR [ 80 ] Pack [    ] Rar [    ] Eff [    ] Drop [    ]                                       │d│
-│[│ Mods    [x] Wanted  [ ] Unwanted                                                                       │d│
-│[│ Match   [x] Any  [ ] All                                                                               │d│
+│[│ Rarity ──────────────────────────────────────────   Yield ──────────────────────────────────────────── │d│
+│[│ [x] Rare     [ ] Magic    [ ] Normal                [ 80 ] IIR   [    ] Pack  [    ] Rar               │d│
+│[│ State ───────────────────────────────────────────   [    ] Eff   [    ] Drop                           │d│
+│[│ [ ] Corr     [ ] Uncorr   [x] Delir                 Mods ───────────────────────────────────────────── │d│
+│[│ [ ] R10                                             [x] Wanted   [ ] Unwanted                          │d│
+│[│ Tier ────────────────────────────────────────────   Match ──────────────────────────────────────────── │d│
+│[│ [-] 5  [+] to [-] 10 [+]                            [x] Any      [ ] All                               │d│
+│[│ Revives ─────────────────────────────────────────                                                      │d│
+│[│ [-] 1  [+] to [-] 2  [+]                                                                               │d│
 │[│ [Search: … ]                                                                                           │d│
 │[│ Waystone modifiers ─────────────────────────────────────────────────────────────────────────────────── │d│
 │[│     Value     Modifier                                                                          Wanted │d│
-│[│ [ ]           Area has patches of Ignited Ground                                                       │d│
-│[│ [ ]           Monsters have #% increased Effectiveness                                                 │d│
+│[│ [ ]           Area has patches of Ignited Ground                                                       │c│
+│[│ [ ]           Monsters have #% increased Effectiveness                                                 │c│
 │[│ [ ]           Monsters have #% increased Pack Size                                                     │c│
 │[│ [ ]           Monsters have #% increased Rarity of Items found                                         │c│
 │[│ [x] [15-30]   Monsters take #% reduced Extra Damage from Critical Hits                                 │c│
 │[│ [ ]           Players have #% less Recovery Rate of Life and Energy Shield                             │c│
 │[│ [ ]           Players in Area are #% Delirious                                                         │c│
 │[│ [ ]           Waystones dropped in Area have #% increased quantity                                     │c│
-│[│                                                                                                        │c│
-│[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │[│                                                                                                        │c│
 │ │                                                                                                        │ │

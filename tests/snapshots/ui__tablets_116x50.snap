@@ -13,18 +13,18 @@ expression: screen
 │ │ │                                                                                                          │ │ │
 │ │ └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │ │
 │ │ Tablet filters ───────────────────────────────────────────────────────────────────────────────────────────── │ │
-│5│ Rarity  [x] Rare  [ ] Magic  [ ] Normal                                                                      │ │
-│ │ Type    [ ] Irr  [x] Ritual  [ ] Delir  [ ] Breach  [ ] Abyss  [ ] Temple  [ ] Overseer  [ ] Exp             │ │
-└─│ Uses    [-]  10 [+]                                                                                          │─┘
-▸A│ Match   [x] Any  [ ] All  [ ] R10                                                                            │  
- D│ Modifiers ────────────────────────────────────────────────────────────────────────────────────────────────── │  
-[T│ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual  [ ] Abyss  [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach                 │] 
-[ │ [Search: … ]                                                                                                 │c]
-┌ │     Tag        Modifier                                                                                      │─┐
-│[│ [ ] General    Map has #% increased Monster Effectiveness                                                    │ │
-│─│ [x] General    Map has #% increased Monster Rarity                                                   [ 15 ]  │─│
+│5│ Rarity ─────────────────────────────────────────────   Uses ──────────────────────────────────────────────── │ │
+│ │ [x] Rare     [ ] Magic    [ ] Normal                   [-]  10 [+]                                           │ │
+└─│ Type ───────────────────────────────────────────────   Match ─────────────────────────────────────────────── │─┘
+▸A│ [ ] Irr      [x] Ritual   [ ] Delir    [ ] Breach      [x] Any      [ ] All      [ ] R10                     │  
+ D│ [ ] Abyss    [ ] Temple   [ ] Overseer [ ] Exp                                                               │  
+[T│ Modifiers ────────────────────────────────────────────────────────────────────────────────────────────────── │] 
+[ │ [x] All  [ ] Gen  [ ] Exp  [ ] Ritual  [ ] Abyss  [ ] Delir  [ ] Boss  [ ] Incur  [ ] Breach                 │c]
+┌ │ [Search: … ]                                                                                                 │─┐
+│[│     Tag        Modifier                                                                                      │ │
+│─│ [ ] General    Map has #% increased Monster Effectiveness                                                    │─│
+│[│ [x] General    Map has #% increased Monster Rarity                                                   [ 15 ]  │d│
 │[│ [ ] Ritual     Ritual Favours in Map have #% increased chance to be Omens                                    │d│
-│[│                                                                                                              │d│
 │[│                                                                                                              │d│
 │[│                                                                                                              │d│
 │[│                                                                                                              │d│
