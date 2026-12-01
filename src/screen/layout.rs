@@ -33,6 +33,9 @@ pub struct Layout {
     /// Frame ring the fixture draws for this tab (`currency`, `essence` or `large`).
     #[serde(default)]
     pub frame: Option<String>,
+    /// Stackable items paint their count (including `1`); unique items (augments) do not.
+    #[serde(default = "default_stackable")]
+    pub stackable: bool,
     pub cell: u32,
     pub resolution: [u32; 2],
     pub signature: Vec<[i32; 2]>,
@@ -45,6 +48,10 @@ pub struct SlotDef {
     pub name: Option<String>,
     #[serde(default)]
     pub tracked: bool,
+}
+
+fn default_stackable() -> bool {
+    true
 }
 
 impl Layout {

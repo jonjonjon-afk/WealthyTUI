@@ -5,6 +5,7 @@
  "kind": "RitualStash",
  "colour": "#b06ad9",
  "frame": "currency",
+ "stackable": true,
  "cell": 92,
  "resolution": [
   2560,

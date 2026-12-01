@@ -13,7 +13,9 @@ use wealthytui::app::{
 };
 use wealthytui::hit::HitRegistry;
 use wealthytui::icons::IconRuntime;
-use wealthytui::model::{Game, PriceData, SnapshotPoint, Source, Timestamp};
+use wealthytui::model::{
+    Game, PriceData, SnapshotPoint, Source, StashData, StashItem, StashTab, Timestamp,
+};
 use wealthytui::providers::{
     GggConfig, LoadRequest, MockProvider, Poe1FixtureProvider, StashProvider,
 };
@@ -58,7 +60,77 @@ fn state_for(source: Source) -> AppState {
         }
         Source::Live => unreachable!("live has no offline UI fixture"),
         Source::Ggg => unreachable!("the official source has no offline UI fixture"),
-        Source::Screen => unreachable!("the screen source has no offline UI fixture here"),
+        Source::Screen => {
+            // A merged screen sync: the open tab plus carried-forward stale tabs.
+            let items = vec![
+                StashItem {
+                    name: "Divine Orb".to_owned(),
+                    tab: "Currency".to_owned(),
+                    category: "Currency".to_owned(),
+                    quantity: 12,
+                    unit_price_chaos: 400.0,
+                    icon_url: None,
+                },
+                StashItem {
+                    name: "Chaos Orb".to_owned(),
+                    tab: "Currency".to_owned(),
+                    category: "Currency".to_owned(),
+                    quantity: 800,
+                    unit_price_chaos: 1.0,
+                    icon_url: None,
+                },
+                StashItem {
+                    name: "Perfect Essence of Ice".to_owned(),
+                    tab: "Essence".to_owned(),
+                    category: "Essences".to_owned(),
+                    quantity: 27,
+                    unit_price_chaos: 11.0,
+                    icon_url: None,
+                },
+                StashItem {
+                    name: "Greater Desert Rune".to_owned(),
+                    tab: "Runes".to_owned(),
+                    category: "Runes".to_owned(),
+                    quantity: 127,
+                    unit_price_chaos: 2.0,
+                    icon_url: None,
+                },
+            ];
+            let tab = |id: &str, name: &str, kind: &str, position, stale| StashTab {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                colour: Some("#b06ad9".to_owned()),
+                position,
+                item_count: items.iter().filter(|item| item.tab == name).count() as u64,
+                total_chaos: 0.0,
+                stale,
+                kind: Some(kind.to_owned()),
+            };
+            let tabs = vec![
+                tab("currency", "Currency", "CurrencyStash", 0, false),
+                tab("essence", "Essence", "EssenceStash", 2, false),
+                tab("socketables_runes", "Runes", "RunesStash", 5, true),
+                tab(
+                    "socketables_augments",
+                    "Ancient Augments",
+                    "RunesStash",
+                    9,
+                    true,
+                ),
+            ];
+            (
+                StashData {
+                    items,
+                    tabs,
+                    synced_at: NOW,
+                    read_at: NOW,
+                    league: Some("Forbidden Rites".to_owned()),
+                },
+                Game::Poe2,
+                "Forbidden Rites".to_owned(),
+                "screen".to_owned(),
+            )
+        }
     };
 
     let current: f64 = data.items.iter().map(|item| item.total_chaos()).sum();
@@ -133,7 +205,11 @@ fn render_with_icons(
 
 #[test]
 fn render_snapshots() {
-    for (source, prefix) in [(Source::Mock, "mock"), (Source::Poe1, "fixture")] {
+    for (source, prefix) in [
+        (Source::Mock, "mock"),
+        (Source::Poe1, "fixture"),
+        (Source::Screen, "screen"),
+    ] {
         let state = state_for(source);
         for (width, height) in [(110u16, 100u16), (100, 60), (130, 90), (53, 116)] {
             let (screen, _) = render(&state, width, height);
@@ -460,6 +536,28 @@ fn click_action(state: &mut AppState, hits: &HitRegistry<Action>, action: &Actio
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
     wealthytui::input::handle_mouse(state, mouse, hits);
+}
+
+#[test]
+fn screen_tabs_are_chips_and_each_one_filters_the_table() {
+    let mut state = state_for(Source::Screen);
+    let (screen, hits) = render(&state, 110, 100);
+    for name in ["Currency", "Essence", "Runes", "Ancient Augments"] {
+        assert!(screen.contains(name), "missing chip {name}:\n{screen}");
+    }
+    assert!(
+        state.data.tabs.iter().any(|tab| tab.stale),
+        "carried-forward tabs stay marked stale"
+    );
+    click_action(
+        &mut state,
+        &hits,
+        &Action::SelectTab(Some("Essence".to_owned())),
+    );
+    assert_eq!(state.selected_tab.as_deref(), Some("Essence"));
+    let rows = state.visible_items();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|item| item.tab == "Essence"));
 }
 
 #[test]

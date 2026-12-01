@@ -40,8 +40,9 @@ const MIN_AREA: u32 = 12;
 const MAX_LEFT: u32 = 40;
 /// The reference never reads more than six digits.
 const MAX_GLYPHS: usize = 6;
-/// A filled cell with no readable digits is "unknown", not zero.
-const FILLED_TINT: f64 = 0.15;
+/// A filled cell is clearly tinted (currency) or has bright art (socketables). Empty fixed slots
+/// still show a faint ghost of the item that belongs there; its tint stays below this fraction.
+const FILLED_TINT: f64 = 0.25;
 
 #[derive(Debug, Clone)]
 pub struct DigitAtlas {
@@ -121,17 +122,25 @@ impl DigitAtlas {
 /// Read the stack count in the cell whose frame top-left is `(x, y)`.
 ///
 /// `Some(0)` is a confirmed empty cell; `None` is a filled cell whose count could not be read.
-pub fn read_count(frame: &RgbImage, x: i32, y: i32, atlas: &DigitAtlas) -> Option<u32> {
+/// `stackable` tabs always paint a count (including `1`), so a filled cell without one is
+/// unreadable; a unique-item tab (Ancient Augments) shows no count for a single item.
+pub fn read_count(
+    frame: &RgbImage,
+    x: i32,
+    y: i32,
+    atlas: &DigitAtlas,
+    stackable: bool,
+) -> Option<u32> {
     let region_x = x + COUNT_OFFSET;
     let region_y = y + COUNT_OFFSET;
     let mask = white_mask(frame, region_x, region_y)?;
     let glyphs = glyph_run(&mask);
     if glyphs.is_empty() {
-        // PoE omits the count for a single item; a filled slot with no number is exactly 1.
-        return if cell_is_filled(frame, x, y) {
-            Some(1)
-        } else {
-            Some(0)
+        let filled = cell_is_filled(frame, x, y);
+        return match (filled, stackable) {
+            (false, _) => Some(0),
+            (true, false) => Some(1),
+            (true, true) => None,
         };
     }
     if glyphs.len() > MAX_GLYPHS {
@@ -356,7 +365,10 @@ fn ncc(a: &[f64], b: &[f64]) -> f64 {
     }
 }
 
-/// PoE2 paints a dark navy (or special-state green/red) background behind a filled item.
+/// PoE2 paints a dark navy (or special-state green/red) background behind a filled item, and the
+/// fixed slots also show a faint "ghost" of the item that belongs there. A real item is either
+/// clearly tinted (currency) or has bright art (runes and other socketables); the ghost art does
+/// not (its brightest pixel stays around 147 at this resolution).
 fn cell_is_filled(frame: &RgbImage, x: i32, y: i32) -> bool {
     let start_x = x + 12;
     let start_y = y + 12;
@@ -369,6 +381,7 @@ fn cell_is_filled(frame: &RgbImage, x: i32, y: i32) -> bool {
         return false;
     }
     let mut tinted = 0u32;
+    let mut bright = 0u32;
     let mut total = 0u32;
     for py in 0..size as u32 {
         for px in 0..size as u32 {
@@ -377,9 +390,15 @@ fn cell_is_filled(frame: &RgbImage, x: i32, y: i32) -> bool {
             if is_tinted(red, green, blue) {
                 tinted += 1;
             }
+            if red.max(green).max(blue) >= 200 {
+                bright += 1;
+            }
         }
     }
-    total > 0 && f64::from(tinted) / f64::from(total) > FILLED_TINT
+    if total == 0 {
+        return false;
+    }
+    f64::from(tinted) / f64::from(total) > FILLED_TINT || bright >= 8
 }
 
 fn is_tinted(red: u8, green: u8, blue: u8) -> bool {
@@ -476,14 +495,35 @@ mod tests {
     #[test]
     fn a_dark_empty_cell_reads_zero() {
         let frame = canvas();
-        assert_eq!(read_count(&frame, 40, 40, &atlas()), Some(0));
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), true), Some(0));
     }
 
     #[test]
-    fn a_filled_cell_without_digits_is_one_item() {
+    fn a_filled_unique_slot_without_digits_is_one_item() {
         let mut frame = canvas();
         filled_cell(&mut frame, 40, 40);
-        assert_eq!(read_count(&frame, 40, 40, &atlas()), Some(1));
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), false), Some(1));
+    }
+
+    #[test]
+    fn a_filled_stackable_slot_without_digits_is_unreadable() {
+        let mut frame = canvas();
+        filled_cell(&mut frame, 40, 40);
+        // Stackable items always paint their count, including `1`.
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), true), None);
+    }
+
+    #[test]
+    fn a_ghost_art_slot_is_empty() {
+        let mut frame = canvas();
+        // The fixed-slot ghost art is dim (max 147) and must not count as an item.
+        for y in 40..80 {
+            for x in 40..80 {
+                frame.put_pixel(x, y, Rgb([60, 58, 55]));
+            }
+        }
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), false), Some(0));
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), true), Some(0));
     }
 
     #[test]
@@ -496,7 +536,7 @@ mod tests {
             let glyph = native_glyph(&strip, digit);
             draw_glyph(&mut frame, &glyph, 40 + 18, 40 + 17);
             assert_eq!(
-                read_count(&frame, 40, 40, &atlas),
+                read_count(&frame, 40, 40, &atlas, true),
                 Some(digit as u32),
                 "digit {digit}"
             );
@@ -515,7 +555,7 @@ mod tests {
             draw_glyph(&mut frame, &glyph, x, 40 + 17);
             x += tight_width(&glyph) + 1;
         }
-        assert_eq!(read_count(&frame, 40, 40, &atlas), Some(1254));
+        assert_eq!(read_count(&frame, 40, 40, &atlas, true), Some(1254));
     }
 
     #[test]
@@ -580,7 +620,7 @@ mod tests {
                 frame.put_pixel(x, y, Rgb([238, 246, 255]));
             }
         }
-        assert_eq!(read_count(&frame, 40, 40, &atlas()), Some(3));
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), true), Some(3));
     }
 
     #[test]

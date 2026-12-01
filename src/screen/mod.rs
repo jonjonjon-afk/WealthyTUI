@@ -90,7 +90,13 @@ pub fn read_tab(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
     let mut slots = Vec::new();
     let mut unreadable = 0;
     for (offset, name) in layout.tracked_slots() {
-        let quantity = digits::read_count(frame, offset[0] + dx, offset[1] + dy, atlas);
+        let quantity = digits::read_count(
+            frame,
+            offset[0] + dx,
+            offset[1] + dy,
+            atlas,
+            layout.stackable,
+        );
         if quantity.is_none() {
             unreadable += 1;
         }

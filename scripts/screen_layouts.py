@@ -62,6 +62,7 @@ def main() -> int:
             "kind": kind,
             "colour": COLOUR,
             "frame": "essence" if key == "essence" else "currency",
+            "stackable": key != "socketables_augments",
             "cell": raw.get("cell", CELL),
             "resolution": raw.get("resolution", [2560, 1440]),
             "signature": raw["signature"],

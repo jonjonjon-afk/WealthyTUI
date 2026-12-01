@@ -5,6 +5,7 @@
  "kind": "EssenceStash",
  "colour": "#b06ad9",
  "frame": "essence",
+ "stackable": true,
  "cell": 92,
  "resolution": [
   2560,
