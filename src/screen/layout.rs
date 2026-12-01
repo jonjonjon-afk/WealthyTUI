@@ -1,0 +1,437 @@
+//! Stash-grid detection and Currency layout matching.
+//!
+//! This is a small, dependency-free port of the reference's masked frame-ring match. It searches
+//! only the left 900 px of the game window, where PoE2 draws the stash, and then identifies the
+//! Currency tab from the set of cell offsets (the layout fingerprint).
+//!
+//! Everything here is pure: it takes a grayscale frame and returns coordinates. The caller owns
+//! capture and error reporting.
+
+use std::collections::BTreeMap;
+
+use image::{GrayImage, imageops};
+use serde::Deserialize;
+
+/// Ring thickness used for matching, in 2560x1440 pixels.
+pub const RING: u32 = 12;
+/// The reference's recall threshold.
+pub const MIN_RECALL: f64 = 0.80;
+/// The reference's coordinate tolerance, in pixels.
+pub const MATCH_TOLERANCE: i32 = 6;
+/// Only the stash column is searched.
+const SEARCH_WIDTH: u32 = 900;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Layout {
+    pub name: String,
+    pub display_name: String,
+    pub category: String,
+    pub cell: u32,
+    pub resolution: [u32; 2],
+    pub signature: Vec<[i32; 2]>,
+    pub slots: BTreeMap<String, SlotDef>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SlotDef {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub tracked: bool,
+}
+
+impl Layout {
+    /// `(offset, definition)` for every slot with a readable `"x,y"` key.
+    pub fn parsed_slots(&self) -> impl Iterator<Item = ([i32; 2], &SlotDef)> {
+        self.slots.iter().filter_map(|(key, definition)| {
+            let (x, y) = key.split_once(',')?;
+            Some(([x.trim().parse().ok()?, y.trim().parse().ok()?], definition))
+        })
+    }
+
+    /// The fixed slots the app prices. The variable/general slots are `tracked: false`.
+    pub fn tracked_slots(&self) -> impl Iterator<Item = ([i32; 2], &str)> {
+        self.parsed_slots().filter_map(|(offset, definition)| {
+            if definition.tracked {
+                definition.name.as_deref().map(|name| (offset, name))
+            } else {
+                None
+            }
+        })
+    }
+
+    pub fn untracked_slots(&self) -> impl Iterator<Item = [i32; 2]> + '_ {
+        self.parsed_slots()
+            .filter_map(|(offset, definition)| (!definition.tracked).then_some(offset))
+    }
+}
+
+/// One grayscale template plus its ring mask and precomputed sums.
+pub struct FrameTemplate {
+    /// Full-resolution image at the calibration scale.
+    pub image: GrayImage,
+    pub width: u32,
+    pub height: u32,
+    full: TemplateView,
+    coarse: TemplateView,
+}
+
+struct TemplateView {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    mask: Vec<bool>,
+    sum2: f64,
+}
+
+impl FrameTemplate {
+    pub fn new(image: GrayImage) -> Self {
+        let (width, height) = image.dimensions();
+        let mask = ring_mask(width, height);
+        let full = TemplateView::new(&image, &mask);
+        let coarse = full.downscaled(4);
+        Self {
+            image,
+            width,
+            height,
+            full,
+            coarse,
+        }
+    }
+
+    /// Detect the frame positions. Returned coordinates are top-left corners, sorted by y then x.
+    pub fn detect_cells(&self, frame: &GrayImage) -> Vec<(i32, i32)> {
+        let region_width = frame.width().min(SEARCH_WIDTH);
+        if region_width < self.width || frame.height() < self.height {
+            return Vec::new();
+        }
+        let region = imageops::crop_imm(frame, 0, 0, region_width, frame.height()).to_image();
+        let coarse_frame = downscale_gray(&region, 4);
+        if coarse_frame.width() < self.coarse.width || coarse_frame.height() < self.coarse.height {
+            return Vec::new();
+        }
+
+        let mut candidates = Vec::new();
+        for y in 0..=(coarse_frame.height() - self.coarse.height) {
+            for x in 0..=(coarse_frame.width() - self.coarse.width) {
+                let score = ncc_at(&coarse_frame, x, y, &self.coarse);
+                if score >= 0.30 {
+                    candidates.push((score, x as i32, y as i32));
+                }
+            }
+        }
+        candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+        let coarse_min = ((self.width as f64 * 0.55) / 4.0).max(1.0) as i32;
+        let mut coarse_kept: Vec<(f64, i32, i32)> = Vec::new();
+        for candidate in candidates {
+            if coarse_kept
+                .iter()
+                .all(|(_, x, y)| (candidate.1 - x).abs().max((candidate.2 - y).abs()) > coarse_min)
+            {
+                coarse_kept.push(candidate);
+            }
+        }
+
+        let mut refined: Vec<(f64, i32, i32)> = Vec::new();
+        for (_, coarse_x, coarse_y) in coarse_kept {
+            let base_x = coarse_x * 4;
+            let base_y = coarse_y * 4;
+            let mut best = (0.0, base_x, base_y);
+            for dy in -6..=6 {
+                for dx in -6..=6 {
+                    let x = base_x + dx;
+                    let y = base_y + dy;
+                    if x < 0
+                        || y < 0
+                        || x as u32 + self.width > region.width()
+                        || y as u32 + self.height > region.height()
+                    {
+                        continue;
+                    }
+                    let score = ncc_at(&region, x as u32, y as u32, &self.full);
+                    if score > best.0 {
+                        best = (score, x, y);
+                    }
+                }
+            }
+            if best.0 >= 0.85 && has_dark_margin(&region, best.1, best.2) {
+                refined.push(best);
+            }
+        }
+        refined.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+        let full_min = (self.width as f64 * 0.55).max(1.0) as i32;
+        let mut cells: Vec<(i32, i32)> = Vec::new();
+        for (_, x, y) in refined {
+            if cells
+                .iter()
+                .all(|(kx, ky)| (x - kx).abs().max((y - ky).abs()) > full_min)
+            {
+                cells.push((x, y));
+            }
+        }
+        cells.sort_by_key(|(x, y)| (*y, *x));
+        cells
+    }
+}
+
+impl TemplateView {
+    fn new(image: &GrayImage, mask: &[bool]) -> Self {
+        let (width, height) = image.dimensions();
+        let pixels = image.as_raw().clone();
+        let mut sum2 = 0.0;
+        for (index, &inside) in mask.iter().enumerate() {
+            if inside {
+                let value = f64::from(pixels[index]);
+                sum2 += value * value;
+            }
+        }
+        Self {
+            width,
+            height,
+            pixels,
+            mask: mask.to_vec(),
+            sum2,
+        }
+    }
+
+    fn downscaled(&self, factor: u32) -> Self {
+        let width = (self.width / factor).max(1);
+        let height = (self.height / factor).max(1);
+        let mut pixels = vec![0u8; (width * height) as usize];
+        let mut mask = vec![false; (width * height) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let (mut total, mut count, mut masked) = (0u32, 0u32, 0u32);
+                for sy in 0..factor {
+                    for sx in 0..factor {
+                        let px = (x * factor + sx).min(self.width - 1);
+                        let py = (y * factor + sy).min(self.height - 1);
+                        let index = (py * self.width + px) as usize;
+                        total += u32::from(self.pixels[index]);
+                        count += 1;
+                        if self.mask[index] {
+                            masked += 1;
+                        }
+                    }
+                }
+                let index = (y * width + x) as usize;
+                pixels[index] = ((total + count / 2) / count) as u8;
+                mask[index] = masked * 2 >= count;
+            }
+        }
+        let mut sum2 = 0.0;
+        for (index, &inside) in mask.iter().enumerate() {
+            if inside {
+                let value = f64::from(pixels[index]);
+                sum2 += value * value;
+            }
+        }
+        Self {
+            width,
+            height,
+            pixels,
+            mask,
+            sum2,
+        }
+    }
+}
+
+fn ring_mask(width: u32, height: u32) -> Vec<bool> {
+    let mut mask = vec![false; (width * height) as usize];
+    for y in 0..height {
+        for x in 0..width {
+            let inside = x >= RING && y >= RING && x + RING < width && y + RING < height;
+            mask[(y * width + x) as usize] = !inside;
+        }
+    }
+    mask
+}
+
+fn downscale_gray(image: &GrayImage, factor: u32) -> GrayImage {
+    let width = (image.width() / factor).max(1);
+    let height = (image.height() / factor).max(1);
+    let mut out = GrayImage::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            let (mut total, mut count) = (0u32, 0u32);
+            for sy in 0..factor {
+                for sx in 0..factor {
+                    let px = (x * factor + sx).min(image.width() - 1);
+                    let py = (y * factor + sy).min(image.height() - 1);
+                    total += u32::from(image.get_pixel(px, py).0[0]);
+                    count += 1;
+                }
+            }
+            out.put_pixel(x, y, image::Luma([((total + count / 2) / count) as u8]));
+        }
+    }
+    out
+}
+
+/// The same normalised correlation as OpenCV's `TM_CCORR_NORMED` with a mask: a normalised dot
+/// product over the ring, with no mean subtraction. The reference uses this exact method; subtracting
+/// means makes real frames score too low.
+fn ncc_at(image: &GrayImage, x: u32, y: u32, template: &TemplateView) -> f64 {
+    let stride = image.width() as usize;
+    let raw = image.as_raw();
+    let (mut sum_i2, mut sum_ti) = (0.0, 0.0);
+    for ty in 0..template.height {
+        let row = (y + ty) as usize * stride;
+        for tx in 0..template.width {
+            let index = (ty * template.width + tx) as usize;
+            if !template.mask[index] {
+                continue;
+            }
+            let pixel = f64::from(raw[row + (x + tx) as usize]);
+            let value = f64::from(template.pixels[index]);
+            sum_i2 += pixel * pixel;
+            sum_ti += pixel * value;
+        }
+    }
+    let denominator = (template.sum2 * sum_i2).sqrt();
+    if denominator <= f64::EPSILON {
+        0.0
+    } else {
+        sum_ti / denominator
+    }
+}
+
+/// Real cells have a near-black margin just inside the frame; frame-like background art does not.
+fn has_dark_margin(image: &GrayImage, x: i32, y: i32) -> bool {
+    let start_x = x + RING as i32;
+    let start_y = y + RING as i32;
+    let size = 61i32;
+    if start_x < 0 || start_y < 0 {
+        return false;
+    }
+    let (start_x, start_y) = (start_x as u32, start_y as u32);
+    if start_x + size as u32 > image.width() || start_y + size as u32 > image.height() {
+        return false;
+    }
+    let mut values = Vec::with_capacity(61 * 20);
+    for row in 0..size as u32 {
+        for column in 0..size as u32 {
+            let edge = row < 5 || row + 5 >= size as u32 || column < 5 || column + 5 >= size as u32;
+            if edge {
+                values.push(image.get_pixel(start_x + column, start_y + row).0[0]);
+            }
+        }
+    }
+    if values.len() < 20 {
+        return false;
+    }
+    values.sort_unstable();
+    values[values.len() / 4] <= 20
+}
+
+/// Identify the layout and return `(dx, dy, recall)` for the best translation.
+pub fn match_layout(cells: &[(i32, i32)], layout: &Layout) -> Option<(i32, i32, f64)> {
+    let first = *layout.signature.first()?;
+    if cells.is_empty() {
+        return None;
+    }
+    let mut best: Option<(i32, i32, f64)> = None;
+    for &(anchor_x, anchor_y) in cells {
+        let shift = (anchor_x - first[0], anchor_y - first[1]);
+        let mut hits = 0usize;
+        for offset in &layout.signature {
+            let x = offset[0] + shift.0;
+            let y = offset[1] + shift.1;
+            if cells.iter().any(|&(cx, cy)| {
+                (cx - x).abs() <= MATCH_TOLERANCE && (cy - y).abs() <= MATCH_TOLERANCE
+            }) {
+                hits += 1;
+            }
+        }
+        let recall = hits as f64 / layout.signature.len() as f64;
+        if best.is_none_or(|(_, _, previous)| recall > previous) {
+            best = Some((shift.0, shift.1, recall));
+        }
+    }
+    best
+}
+
+/// The count region inside a 92x92 cell, matching the reference's `count_region`.
+pub const fn count_region(x: i32, y: i32) -> (i32, i32, u32, u32) {
+    (x + 8, y + 8, 64, 34)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout() -> Layout {
+        crate::screen::assets::currency_layout()
+            .expect("layout")
+            .clone()
+    }
+
+    fn synthetic_frame_with(template: &FrameTemplate, positions: &[(i32, i32)]) -> GrayImage {
+        let mut frame = GrayImage::from_pixel(1000, 800, image::Luma([7]));
+        for &(x, y) in positions {
+            imageops::overlay(&mut frame, &template.image, i64::from(x), i64::from(y));
+        }
+        frame
+    }
+
+    #[test]
+    fn exact_signature_matches_translated_cells() {
+        let layout = layout();
+        let shift = (40, 193);
+        let cells: Vec<(i32, i32)> = layout
+            .signature
+            .iter()
+            .map(|offset| (offset[0] + shift.0, offset[1] + shift.1))
+            .collect();
+        let (dx, dy, recall) = match_layout(&cells, &layout).expect("match");
+        assert_eq!((dx, dy), shift);
+        assert!((recall - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn missing_cells_reduce_recall_below_threshold() {
+        let layout = layout();
+        let mut cells: Vec<(i32, i32)> = layout
+            .signature
+            .iter()
+            .map(|offset| (offset[0] + 40, offset[1] + 193))
+            .collect();
+        cells.truncate(cells.len() * 3 / 4);
+        let (_, _, recall) = match_layout(&cells, &layout).expect("match");
+        assert!(recall < MIN_RECALL, "recall was {recall}");
+    }
+
+    #[test]
+    fn unrelated_cells_do_not_match() {
+        let layout = layout();
+        let cells: Vec<(i32, i32)> = (0..52).map(|index| (index * 13, index * 7)).collect();
+        let (_, _, recall) = match_layout(&cells, &layout).expect("match");
+        assert!(recall < MIN_RECALL, "recall was {recall}");
+    }
+
+    #[test]
+    fn detection_finds_a_known_frame() {
+        let template = crate::screen::assets::currency_frame().expect("frame");
+        let positions = [(40, 40), (130, 40), (220, 40), (40, 130), (130, 130)];
+        let frame = synthetic_frame_with(template, &positions);
+        let cells = template.detect_cells(&frame);
+        for expected in positions {
+            assert!(
+                cells
+                    .iter()
+                    .any(|&(x, y)| (x - expected.0).abs() <= 1 && (y - expected.1).abs() <= 1),
+                "missing {expected:?} in {cells:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_asset_slot_key_parses() {
+        let layout = layout();
+        assert_eq!(layout.parsed_slots().count(), layout.slots.len());
+        assert_eq!(layout.tracked_slots().count(), 37);
+        assert_eq!(layout.untracked_slots().count(), 15);
+    }
+}

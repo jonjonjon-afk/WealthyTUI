@@ -849,7 +849,7 @@ impl AppState {
                 (tab.clone(), summaries)
             })
             .collect();
-        Self {
+        let mut state = Self {
             data,
             prices,
             history,
@@ -989,6 +989,32 @@ impl AppState {
             now: meta.now,
             syncing: false,
             spinner: 0,
+        };
+        state.fill_missing_icons();
+        state.fill_screen_tab_colours();
+        state
+    }
+
+    /// Old snapshots (and the first screen sync before icons were stored) can carry items without
+    /// an icon URL. Fill them from the price metadata already loaded with the snapshot.
+    fn fill_missing_icons(&mut self) {
+        for item in &mut self.data.items {
+            if item.icon_url.is_none()
+                && let Some(reference) = self.prices.history_for(&item.name)
+            {
+                item.icon_url = reference.icon_url.clone();
+            }
+        }
+    }
+
+    fn fill_screen_tab_colours(&mut self) {
+        if self.source != "screen" {
+            return;
+        }
+        for tab in &mut self.data.tabs {
+            if tab.name == "Currency" && tab.colour.is_none() {
+                tab.colour = Some("#b06ad9".to_owned());
+            }
         }
     }
 
@@ -2025,6 +2051,61 @@ mod tests {
                 now: 0,
             },
         )
+    }
+
+    #[test]
+    fn missing_icons_are_backfilled_from_price_history() {
+        let data = StashData {
+            items: vec![item("Divine Orb", "Currency", 1, 394.0)],
+            tabs: vec![crate::model::StashTab {
+                id: "currency".to_owned(),
+                name: "Currency".to_owned(),
+                colour: None,
+                position: 0,
+                item_count: 1,
+                total_chaos: 394.0,
+                stale: false,
+                kind: Some("CurrencyStash".to_owned()),
+            }],
+            synced_at: 0,
+            read_at: 0,
+            league: None,
+        };
+        let mut prices = PriceData {
+            chaos_per_divine: 394.0,
+            prices: Default::default(),
+            history: Default::default(),
+        };
+        prices.history.insert(
+            "divine-orb".to_owned(),
+            crate::model::PriceHistoryRef {
+                market: crate::model::PriceHistoryMarket::Exchange {
+                    details_id: "divine-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                icon_url: Some("https://web.poecdn.com/divine.png".to_owned()),
+            },
+        );
+        let state = AppState::new(
+            data,
+            prices,
+            History::default(),
+            StateMeta {
+                source: "screen".to_owned(),
+                game: Game::Poe2,
+                league: "Forbidden Rites".to_owned(),
+                database: PathBuf::from("/tmp/x.sqlite3"),
+                snapshot_id: Some(1),
+                synced_at: 0,
+                read_at: 0,
+                now: 0,
+            },
+        );
+        assert_eq!(
+            state.data.items[0].icon_url.as_deref(),
+            Some("https://web.poecdn.com/divine.png")
+        );
+        assert_eq!(state.data.tabs[0].colour.as_deref(), Some("#b06ad9"));
     }
 
     #[test]

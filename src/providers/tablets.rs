@@ -530,7 +530,7 @@ fn read_local_file(dir: &std::path::Path, names: &[&str]) -> Result<String, Prov
 pub fn for_source(source: Source, game: Game) -> Result<Box<dyn RegexSource>, ProviderError> {
     match source {
         Source::Mock | Source::Poe1 => Ok(Box::new(SyntheticRegexSource::new(game))),
-        Source::Ggg | Source::Live => Ok(Box::new(LiveRegexSource::new(game)?)),
+        Source::Ggg | Source::Live | Source::Screen => Ok(Box::new(LiveRegexSource::new(game)?)),
     }
 }
 

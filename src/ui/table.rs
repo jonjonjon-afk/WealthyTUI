@@ -304,7 +304,8 @@ pub(super) fn render_toolbar(
     hits.push(threshold_rect, Action::ToggleSettings);
     x += threshold_rect.width + 1;
 
-    // Tracking entry point lives in the toolbar, next to Threshold.
+    // Tracking (and the league picker inside the popup) is available for every source. The
+    // screen source fills the same popup with its fixed Currency tab.
     let track = format!(
         "[Track {}/{}]",
         state.tracker.tracked_count(),
@@ -319,6 +320,8 @@ pub(super) fn render_toolbar(
         area.y
     };
     let track_x = if track_y == area.y { x } else { area.x };
+    let mut next_x = x;
+    let mut next_y = area.y;
     if track_x + track_width <= area.x + area.width {
         let track_rect = Rect::new(track_x, track_y, track_width, 1);
         frame.render_widget(
@@ -326,12 +329,12 @@ pub(super) fn render_toolbar(
             track_rect,
         );
         hits.push(track_rect, Action::ToggleTabTracker);
+        next_x = track_x + track_width + 1;
+        next_y = track_y;
     }
 
     // Regex builder for the active game. It follows Track and wraps to the second toolbar row
     // when needed.
-    let mut next_x = track_x + track_width + 1;
-    let mut next_y = track_y;
     {
         let label = if state.regex_open {
             "[Regex*]"

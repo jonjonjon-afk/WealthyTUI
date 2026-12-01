@@ -1,0 +1,415 @@
+{
+ "name": "currency",
+ "display_name": "Currency",
+ "category": "Currency",
+ "cell": 92,
+ "resolution": [
+  2560,
+  1440
+ ],
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   90
+  ],
+  [
+   0,
+   180
+  ],
+  [
+   0,
+   270
+  ],
+  [
+   0,
+   360
+  ],
+  [
+   81,
+   0
+  ],
+  [
+   81,
+   90
+  ],
+  [
+   81,
+   180
+  ],
+  [
+   81,
+   270
+  ],
+  [
+   81,
+   360
+  ],
+  [
+   117,
+   630
+  ],
+  [
+   117,
+   711
+  ],
+  [
+   162,
+   0
+  ],
+  [
+   162,
+   90
+  ],
+  [
+   162,
+   180
+  ],
+  [
+   162,
+   270
+  ],
+  [
+   162,
+   360
+  ],
+  [
+   198,
+   630
+  ],
+  [
+   198,
+   711
+  ],
+  [
+   225,
+   531
+  ],
+  [
+   270,
+   0
+  ],
+  [
+   270,
+   90
+  ],
+  [
+   279,
+   630
+  ],
+  [
+   279,
+   711
+  ],
+  [
+   315,
+   180
+  ],
+  [
+   315,
+   531
+  ],
+  [
+   360,
+   0
+  ],
+  [
+   360,
+   90
+  ],
+  [
+   360,
+   630
+  ],
+  [
+   360,
+   711
+  ],
+  [
+   379,
+   283
+  ],
+  [
+   405,
+   180
+  ],
+  [
+   405,
+   531
+  ],
+  [
+   441,
+   630
+  ],
+  [
+   441,
+   711
+  ],
+  [
+   450,
+   0
+  ],
+  [
+   450,
+   90
+  ],
+  [
+   495,
+   531
+  ],
+  [
+   522,
+   630
+  ],
+  [
+   522,
+   711
+  ],
+  [
+   540,
+   207
+  ],
+  [
+   558,
+   0
+  ],
+  [
+   603,
+   630
+  ],
+  [
+   603,
+   711
+  ],
+  [
+   630,
+   207
+  ],
+  [
+   630,
+   297
+  ],
+  [
+   639,
+   0
+  ],
+  [
+   720,
+   0
+  ],
+  [
+   720,
+   90
+  ],
+  [
+   720,
+   207
+  ],
+  [
+   720,
+   297
+  ],
+  [
+   720,
+   414
+  ]
+ ],
+ "slots": {
+  "0,0": {
+   "name": "Orb of Transmutation",
+   "tracked": true
+  },
+  "0,90": {
+   "name": "Orb of Augmentation",
+   "tracked": true
+  },
+  "0,180": {
+   "name": "Regal Orb",
+   "tracked": true
+  },
+  "0,270": {
+   "name": "Exalted Orb",
+   "tracked": true
+  },
+  "0,360": {
+   "name": "Chaos Orb",
+   "tracked": true
+  },
+  "81,0": {
+   "name": "Greater Orb of Transmutation",
+   "tracked": true
+  },
+  "81,90": {
+   "name": "Greater Orb of Augmentation",
+   "tracked": true
+  },
+  "81,180": {
+   "name": "Greater Regal Orb",
+   "tracked": true
+  },
+  "81,270": {
+   "name": "Greater Exalted Orb",
+   "tracked": true
+  },
+  "81,360": {
+   "name": "Greater Chaos Orb",
+   "tracked": true
+  },
+  "117,630": {
+   "tracked": false
+  },
+  "117,711": {
+   "tracked": false
+  },
+  "162,0": {
+   "name": "Perfect Orb of Transmutation",
+   "tracked": true
+  },
+  "162,90": {
+   "name": "Perfect Orb of Augmentation",
+   "tracked": true
+  },
+  "162,180": {
+   "name": "Perfect Regal Orb",
+   "tracked": true
+  },
+  "162,270": {
+   "name": "Perfect Exalted Orb",
+   "tracked": true
+  },
+  "162,360": {
+   "name": "Perfect Chaos Orb",
+   "tracked": true
+  },
+  "198,630": {
+   "tracked": false
+  },
+  "198,711": {
+   "tracked": false
+  },
+  "225,531": {
+   "name": "Transmutation Shard",
+   "tracked": true
+  },
+  "270,0": {
+   "name": "Orb of Alchemy",
+   "tracked": true
+  },
+  "270,90": {
+   "name": "Orb of Chance",
+   "tracked": true
+  },
+  "279,630": {
+   "tracked": false
+  },
+  "279,711": {
+   "tracked": false
+  },
+  "315,180": {
+   "name": "Mirror of Kalandra",
+   "tracked": true
+  },
+  "315,531": {
+   "name": "Regal Shard",
+   "tracked": true
+  },
+  "360,0": {
+   "name": "Vaal Orb",
+   "tracked": true
+  },
+  "360,90": {
+   "name": "Fracturing Orb",
+   "tracked": true
+  },
+  "360,630": {
+   "tracked": false
+  },
+  "360,711": {
+   "tracked": false
+  },
+  "379,283": {
+   "tracked": false
+  },
+  "405,180": {
+   "name": "Hinekora's Lock",
+   "tracked": true
+  },
+  "405,531": {
+   "name": "Chance Shard",
+   "tracked": true
+  },
+  "441,630": {
+   "tracked": false
+  },
+  "441,711": {
+   "tracked": false
+  },
+  "450,0": {
+   "name": "Orb of Annulment",
+   "tracked": true
+  },
+  "450,90": {
+   "name": "Divine Orb",
+   "tracked": true
+  },
+  "495,531": {
+   "name": "Artificer's Shard",
+   "tracked": true
+  },
+  "522,630": {
+   "tracked": false
+  },
+  "522,711": {
+   "tracked": false
+  },
+  "540,207": {
+   "name": "Arcanist's Etcher",
+   "tracked": true
+  },
+  "558,0": {
+   "name": "Lesser Jeweller's Orb",
+   "tracked": true
+  },
+  "603,630": {
+   "tracked": false
+  },
+  "603,711": {
+   "tracked": false
+  },
+  "630,207": {
+   "name": "Armourer's Scrap",
+   "tracked": true
+  },
+  "630,297": {
+   "name": "Glassblower's Bauble",
+   "tracked": true
+  },
+  "639,0": {
+   "name": "Greater Jeweller's Orb",
+   "tracked": true
+  },
+  "720,0": {
+   "name": "Perfect Jeweller's Orb",
+   "tracked": true
+  },
+  "720,90": {
+   "name": "Artificer's Orb",
+   "tracked": true
+  },
+  "720,207": {
+   "name": "Blacksmith's Whetstone",
+   "tracked": true
+  },
+  "720,297": {
+   "name": "Gemcutter's Prism",
+   "tracked": true
+  },
+  "720,414": {
+   "name": "Scroll of Wisdom",
+   "tracked": true
+  }
+ }
+}

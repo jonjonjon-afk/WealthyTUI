@@ -1,0 +1,530 @@
+{
+ "name": "essence",
+ "resolution": [
+  2560,
+  1440
+ ],
+ "cell": 92,
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   81
+  ],
+  [
+   0,
+   162
+  ],
+  [
+   0,
+   243
+  ],
+  [
+   0,
+   324
+  ],
+  [
+   0,
+   405
+  ],
+  [
+   0,
+   486
+  ],
+  [
+   0,
+   567
+  ],
+  [
+   0,
+   648
+  ],
+  [
+   0,
+   729
+  ],
+  [
+   72,
+   0
+  ],
+  [
+   72,
+   81
+  ],
+  [
+   72,
+   162
+  ],
+  [
+   72,
+   243
+  ],
+  [
+   72,
+   324
+  ],
+  [
+   72,
+   405
+  ],
+  [
+   72,
+   486
+  ],
+  [
+   72,
+   567
+  ],
+  [
+   72,
+   648
+  ],
+  [
+   72,
+   729
+  ],
+  [
+   144,
+   0
+  ],
+  [
+   144,
+   81
+  ],
+  [
+   144,
+   162
+  ],
+  [
+   144,
+   243
+  ],
+  [
+   144,
+   324
+  ],
+  [
+   144,
+   405
+  ],
+  [
+   144,
+   486
+  ],
+  [
+   144,
+   567
+  ],
+  [
+   144,
+   648
+  ],
+  [
+   144,
+   729
+  ],
+  [
+   221,
+   0
+  ],
+  [
+   221,
+   81
+  ],
+  [
+   221,
+   162
+  ],
+  [
+   221,
+   243
+  ],
+  [
+   221,
+   324
+  ],
+  [
+   221,
+   405
+  ],
+  [
+   221,
+   486
+  ],
+  [
+   221,
+   567
+  ],
+  [
+   221,
+   648
+  ],
+  [
+   221,
+   729
+  ],
+  [
+   315,
+   324
+  ],
+  [
+   315,
+   405
+  ],
+  [
+   315,
+   567
+  ],
+  [
+   315,
+   648
+  ],
+  [
+   315,
+   729
+  ],
+  [
+   387,
+   324
+  ],
+  [
+   387,
+   405
+  ],
+  [
+   387,
+   567
+  ],
+  [
+   387,
+   648
+  ],
+  [
+   387,
+   729
+  ],
+  [
+   481,
+   0
+  ],
+  [
+   481,
+   81
+  ],
+  [
+   481,
+   162
+  ],
+  [
+   481,
+   243
+  ],
+  [
+   481,
+   324
+  ],
+  [
+   481,
+   405
+  ],
+  [
+   481,
+   486
+  ],
+  [
+   481,
+   567
+  ],
+  [
+   481,
+   648
+  ],
+  [
+   553,
+   0
+  ],
+  [
+   553,
+   81
+  ],
+  [
+   553,
+   162
+  ],
+  [
+   553,
+   243
+  ],
+  [
+   553,
+   324
+  ],
+  [
+   553,
+   405
+  ],
+  [
+   553,
+   486
+  ],
+  [
+   553,
+   567
+  ],
+  [
+   553,
+   648
+  ],
+  [
+   621,
+   0
+  ],
+  [
+   621,
+   81
+  ],
+  [
+   621,
+   162
+  ],
+  [
+   621,
+   243
+  ],
+  [
+   621,
+   324
+  ],
+  [
+   621,
+   405
+  ],
+  [
+   621,
+   486
+  ],
+  [
+   621,
+   567
+  ],
+  [
+   621,
+   648
+  ],
+  [
+   701,
+   0
+  ],
+  [
+   701,
+   81
+  ],
+  [
+   701,
+   162
+  ],
+  [
+   701,
+   243
+  ],
+  [
+   701,
+   324
+  ],
+  [
+   701,
+   405
+  ],
+  [
+   701,
+   486
+  ],
+  [
+   701,
+   567
+  ],
+  [
+   701,
+   648
+  ]
+ ],
+ "slots": {
+  "0,0": "Lesser Essence of the Body",
+  "0,81": "Lesser Essence of the Mind",
+  "0,162": "Lesser Essence of Enhancement",
+  "0,243": "Lesser Essence of Flames",
+  "0,324": "Lesser Essence of Insulation",
+  "0,405": "Lesser Essence of Ice",
+  "0,486": "Lesser Essence of Thawing",
+  "0,567": "Lesser Essence of Electricity",
+  "0,648": "Lesser Essence of Grounding",
+  "0,729": "Lesser Essence of Ruin",
+  "72,0": "Essence of the Body",
+  "72,81": "Essence of the Mind",
+  "72,162": "Essence of Enhancement",
+  "72,243": "Essence of Flames",
+  "72,324": "Essence of Insulation",
+  "72,405": "Essence of Ice",
+  "72,486": "Essence of Thawing",
+  "72,567": "Essence of Electricity",
+  "72,648": "Essence of Grounding",
+  "72,729": "Essence of Ruin",
+  "144,0": "Greater Essence of the Body",
+  "144,81": "Greater Essence of the Mind",
+  "144,162": "Greater Essence of Enhancement",
+  "144,243": "Greater Essence of Flames",
+  "144,324": "Greater Essence of Insulation",
+  "144,405": "Greater Essence of Ice",
+  "144,486": "Greater Essence of Thawing",
+  "144,567": "Greater Essence of Electricity",
+  "144,648": "Greater Essence of Grounding",
+  "144,729": "Greater Essence of Ruin",
+  "221,0": "Perfect Essence of the Body",
+  "221,81": "Perfect Essence of the Mind",
+  "221,162": "Perfect Essence of Enhancement",
+  "221,243": "Perfect Essence of Flames",
+  "221,324": "Perfect Essence of Insulation",
+  "221,405": "Perfect Essence of Ice",
+  "221,486": "Perfect Essence of Thawing",
+  "221,567": "Perfect Essence of Electricity",
+  "221,648": "Perfect Essence of Grounding",
+  "221,729": "Perfect Essence of Ruin",
+  "315,324": "",
+  "315,405": "",
+  "315,567": "Essence of Hysteria",
+  "315,648": "Essence of Delirium",
+  "315,729": "Essence of the Abyss",
+  "387,324": "",
+  "387,405": "",
+  "387,567": "Essence of Horror",
+  "387,648": "Essence of Insanity",
+  "387,729": "Essence of the Breach",
+  "481,0": "Lesser Essence of Command",
+  "481,81": "Lesser Essence of Abrasion",
+  "481,162": "Lesser Essence of Sorcery",
+  "481,243": "Lesser Essence of Haste",
+  "481,324": "Lesser Essence of Alacrity",
+  "481,405": "Lesser Essence of Seeking",
+  "481,486": "Lesser Essence of Battle",
+  "481,567": "Lesser Essence of the Infinite",
+  "481,648": "Lesser Essence of Opulence",
+  "553,0": "Essence of Command",
+  "553,81": "Essence of Abrasion",
+  "553,162": "Essence of Sorcery",
+  "553,243": "Essence of Haste",
+  "553,324": "Essence of Alacrity",
+  "553,405": "Essence of Seeking",
+  "553,486": "Essence of Battle",
+  "553,567": "Essence of the Infinite",
+  "553,648": "Essence of Opulence",
+  "621,0": "Greater Essence of Command",
+  "621,81": "Greater Essence of Abrasion",
+  "621,162": "Greater Essence of Sorcery",
+  "621,243": "Greater Essence of Haste",
+  "621,324": "Greater Essence of Alacrity",
+  "621,405": "Greater Essence of Seeking",
+  "621,486": "Greater Essence of Battle",
+  "621,567": "Greater Essence of the Infinite",
+  "621,648": "Greater Essence of Opulence",
+  "701,0": "Perfect Essence of Command",
+  "701,81": "Perfect Essence of Abrasion",
+  "701,162": "Perfect Essence of Sorcery",
+  "701,243": "Perfect Essence of Haste",
+  "701,324": "Perfect Essence of Alacrity",
+  "701,405": "Perfect Essence of Seeking",
+  "701,486": "Perfect Essence of Battle",
+  "701,567": "Perfect Essence of the Infinite",
+  "701,648": "Perfect Essence of Opulence"
+ },
+ "slot_scores": {
+  "0,0": 0.88,
+  "0,81": 0.88,
+  "0,162": 0.88,
+  "0,243": 0.869,
+  "0,324": 0.881,
+  "0,405": 0.87,
+  "0,486": 0.882,
+  "0,567": 0.879,
+  "0,648": 0.883,
+  "0,729": 0.878,
+  "72,0": 0.88,
+  "72,81": 0.88,
+  "72,162": 0.88,
+  "72,243": 0.869,
+  "72,324": 0.881,
+  "72,405": 0.87,
+  "72,486": 0.882,
+  "72,567": 0.879,
+  "72,648": 0.883,
+  "72,729": 0.878,
+  "144,0": 0.88,
+  "144,81": 0.88,
+  "144,162": 0.88,
+  "144,243": 0.869,
+  "144,324": 0.881,
+  "144,405": 0.87,
+  "144,486": 0.882,
+  "144,567": 0.879,
+  "144,648": 0.883,
+  "144,729": 0.878,
+  "221,0": 0.88,
+  "221,81": 0.88,
+  "221,162": 0.88,
+  "221,243": 0.869,
+  "221,324": 0.881,
+  "221,405": 0.87,
+  "221,486": 0.882,
+  "221,567": 0.879,
+  "221,648": 0.883,
+  "221,729": 0.878,
+  "315,324": -1.0,
+  "315,405": -1.0,
+  "315,567": 0.879,
+  "315,648": 0.843,
+  "315,729": 0.87,
+  "387,324": -1.0,
+  "387,405": -1.0,
+  "387,567": 0.781,
+  "387,648": 0.853,
+  "387,729": 0.808,
+  "481,0": 0.877,
+  "481,81": 0.869,
+  "481,162": 0.876,
+  "481,243": 0.866,
+  "481,324": 0.894,
+  "481,405": 0.891,
+  "481,486": 0.882,
+  "481,567": 0.889,
+  "481,648": 0.902,
+  "553,0": 0.877,
+  "553,81": 0.869,
+  "553,162": 0.876,
+  "553,243": 0.866,
+  "553,324": 0.894,
+  "553,405": 0.891,
+  "553,486": 0.882,
+  "553,567": 0.889,
+  "553,648": 0.902,
+  "621,0": 0.877,
+  "621,81": 0.869,
+  "621,162": 0.876,
+  "621,243": 0.866,
+  "621,324": 0.894,
+  "621,405": 0.891,
+  "621,486": 0.882,
+  "621,567": 0.889,
+  "621,648": 0.902,
+  "701,0": 0.877,
+  "701,81": 0.869,
+  "701,162": 0.876,
+  "701,243": 0.866,
+  "701,324": 0.894,
+  "701,405": 0.891,
+  "701,486": 0.882,
+  "701,567": 0.889,
+  "701,648": 0.902
+ }
+}

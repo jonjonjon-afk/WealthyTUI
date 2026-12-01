@@ -1,0 +1,362 @@
+{
+ "name": "socketables_kalguuran",
+ "resolution": [
+  2560,
+  1440
+ ],
+ "cell": 92,
+ "signature": [
+  [
+   0,
+   279
+  ],
+  [
+   0,
+   369
+  ],
+  [
+   0,
+   459
+  ],
+  [
+   0,
+   648
+  ],
+  [
+   90,
+   279
+  ],
+  [
+   90,
+   369
+  ],
+  [
+   90,
+   459
+  ],
+  [
+   90,
+   558
+  ],
+  [
+   90,
+   648
+  ],
+  [
+   135,
+   0
+  ],
+  [
+   135,
+   90
+  ],
+  [
+   180,
+   180
+  ],
+  [
+   180,
+   279
+  ],
+  [
+   180,
+   369
+  ],
+  [
+   180,
+   459
+  ],
+  [
+   180,
+   558
+  ],
+  [
+   180,
+   648
+  ],
+  [
+   225,
+   0
+  ],
+  [
+   225,
+   90
+  ],
+  [
+   270,
+   180
+  ],
+  [
+   270,
+   279
+  ],
+  [
+   270,
+   369
+  ],
+  [
+   270,
+   459
+  ],
+  [
+   270,
+   558
+  ],
+  [
+   270,
+   648
+  ],
+  [
+   315,
+   0
+  ],
+  [
+   315,
+   90
+  ],
+  [
+   360,
+   180
+  ],
+  [
+   360,
+   279
+  ],
+  [
+   360,
+   459
+  ],
+  [
+   360,
+   558
+  ],
+  [
+   360,
+   648
+  ],
+  [
+   405,
+   0
+  ],
+  [
+   405,
+   90
+  ],
+  [
+   450,
+   180
+  ],
+  [
+   450,
+   279
+  ],
+  [
+   450,
+   369
+  ],
+  [
+   450,
+   459
+  ],
+  [
+   450,
+   558
+  ],
+  [
+   450,
+   648
+  ],
+  [
+   495,
+   0
+  ],
+  [
+   495,
+   90
+  ],
+  [
+   540,
+   180
+  ],
+  [
+   540,
+   279
+  ],
+  [
+   540,
+   369
+  ],
+  [
+   540,
+   459
+  ],
+  [
+   540,
+   558
+  ],
+  [
+   540,
+   648
+  ],
+  [
+   585,
+   0
+  ],
+  [
+   585,
+   90
+  ],
+  [
+   630,
+   279
+  ],
+  [
+   630,
+   369
+  ],
+  [
+   630,
+   459
+  ],
+  [
+   630,
+   558
+  ],
+  [
+   720,
+   279
+  ],
+  [
+   720,
+   369
+  ],
+  [
+   720,
+   459
+  ],
+  [
+   720,
+   648
+  ]
+ ],
+ "slots": {
+  "0,279": "Ancient Rune of Splinters",
+  "0,369": "Ancient Rune of the Horde",
+  "0,459": "Rune of Renown",
+  "0,648": "Uhtred's Sidereus",
+  "90,279": "Ancient Rune of Dueling",
+  "90,369": "Ancient Rune of Animosity",
+  "90,459": "Rune of Accumulation",
+  "90,558": "Passion of Aldur",
+  "90,648": "Kolr's Hunt",
+  "135,0": "Warding Rune of Reinforcement",
+  "135,90": "Warding Rune of Symbiosis",
+  "180,180": "Warding Rune of Armature",
+  "180,279": "Ancient Rune of the Titan",
+  "180,369": "Ancient Rune of Detonation",
+  "180,459": "Rune of Foundations",
+  "180,558": "Breath of Aldur",
+  "180,648": "Vorana's Carnage",
+  "225,0": "Warding Rune of Protection",
+  "225,90": "Warding Rune of Stability",
+  "270,180": "Warding Rune of Obsession",
+  "270,279": "Ancient Rune of Shattering",
+  "270,369": "Ancient Rune of Retaliation",
+  "270,459": "Rune of the Prism",
+  "270,558": "Ire of Aldur",
+  "270,648": "Thrud's Might",
+  "315,0": "Warding Rune of Disintegration",
+  "315,90": "Warding Rune of Glancing",
+  "360,180": "Warding Rune of Equinox",
+  "360,279": "Ancient Rune of Prowess",
+  "360,459": "Rune of the Blossom",
+  "360,558": "Betrayal of Aldur",
+  "360,648": "Medved's Tending",
+  "405,0": "Warding Rune of Desperation",
+  "405,90": "Warding Rune of Heart",
+  "450,180": "Warding Rune of Bodyguards",
+  "450,279": "Ancient Rune of Control",
+  "450,369": "Rune of Vitality",
+  "450,459": "Rune of Consistency",
+  "450,558": "Serle's Triumph",
+  "450,648": "Katla's Gloom",
+  "495,0": "Warding Rune of Courage",
+  "495,90": "Warding Rune of Annihilation",
+  "540,180": "Warding Rune of Hollowing",
+  "540,279": "Ancient Rune of Discovery",
+  "540,369": "Rune of the Hunt",
+  "540,459": "Rune of Reach",
+  "540,558": "Cadigan's Epiphany",
+  "540,648": "Masterwork Rune",
+  "585,0": "Warding Rune of Nourishment",
+  "585,90": "Warding Rune of Salvaging",
+  "630,279": "Ancient Rune of Decay",
+  "630,369": "Rune of Acrobatics",
+  "630,459": "Rune of Vital Flame",
+  "630,558": "Astrid's Creativity",
+  "720,279": "Ancient Rune of Witchcraft",
+  "720,369": "Rune of Culmination",
+  "720,459": "Rune of Confrontation",
+  "720,648": "Aldur's Legacy"
+ },
+ "slot_scores": {
+  "0,279": 0.934,
+  "0,369": 0.943,
+  "0,459": 0.953,
+  "0,648": 0.927,
+  "90,279": 0.94,
+  "90,369": 0.947,
+  "90,459": 0.953,
+  "90,558": 0.943,
+  "90,648": 0.927,
+  "135,0": 0.956,
+  "135,90": 0.962,
+  "180,180": 0.956,
+  "180,279": 0.937,
+  "180,369": 0.936,
+  "180,459": 0.954,
+  "180,558": 0.956,
+  "180,648": 0.924,
+  "225,0": 0.955,
+  "225,90": 0.961,
+  "270,180": 0.958,
+  "270,279": 0.942,
+  "270,369": 0.943,
+  "270,459": 0.948,
+  "270,558": 0.952,
+  "270,648": 0.939,
+  "315,0": 0.958,
+  "315,90": 0.967,
+  "360,180": 0.96,
+  "360,279": 0.931,
+  "360,459": 0.962,
+  "360,558": 0.963,
+  "360,648": 0.93,
+  "405,0": 0.958,
+  "405,90": 0.966,
+  "450,180": 0.951,
+  "450,279": 0.935,
+  "450,369": 0.941,
+  "450,459": 0.934,
+  "450,558": 0.944,
+  "450,648": 0.956,
+  "495,0": 0.966,
+  "495,90": 0.968,
+  "540,180": 0.958,
+  "540,279": 0.944,
+  "540,369": 0.962,
+  "540,459": 0.941,
+  "540,558": 0.932,
+  "540,648": 0.968,
+  "585,0": 0.973,
+  "585,90": 0.966,
+  "630,279": 0.935,
+  "630,369": 0.952,
+  "630,459": 0.951,
+  "630,558": 0.94,
+  "720,279": 0.944,
+  "720,369": 0.964,
+  "720,459": 0.942,
+  "720,648": 0.941
+ }
+}

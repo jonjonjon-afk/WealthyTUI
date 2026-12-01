@@ -9,11 +9,13 @@ pub mod ggg;
 pub mod mock;
 pub mod poeninja;
 pub mod ratelimit;
+pub mod screen;
 pub mod tablets;
 
 pub use fixture::Poe1FixtureProvider;
 pub use ggg::{GggConfig, GggProvider};
 pub use mock::MockProvider;
+pub use screen::{ScreenConfig, ScreenProvider};
 pub use tablets::{LiveRegexSource, RegexLoad, RegexSource, SyntheticRegexSource};
 
 use crate::clock::Clock;
@@ -179,7 +181,9 @@ pub fn history_for_source(
     game: Game,
 ) -> Box<dyn PriceHistoryProvider> {
     match source {
-        crate::model::Source::Ggg => Box::new(poeninja::PoeNinjaProvider::new(game, None)),
+        crate::model::Source::Ggg | crate::model::Source::Screen => {
+            Box::new(poeninja::PoeNinjaProvider::new(game, None))
+        }
         crate::model::Source::Mock | crate::model::Source::Poe1 | crate::model::Source::Live => {
             Box::new(SyntheticHistoryProvider)
         }
@@ -219,6 +223,7 @@ pub fn for_source(
     _price_threshold: Option<f64>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ggg: GggConfig,
+    screen: ScreenConfig,
 ) -> Result<ProviderSet, ProviderError> {
     match source {
         crate::model::Source::Mock => {
@@ -249,6 +254,18 @@ pub fn for_source(
                 prices: Box::new(poeninja::PoeNinjaProvider::new(game, None)),
             })
         }
+        crate::model::Source::Screen => {
+            if game != Game::Poe2 {
+                return Err(ProviderError::Unavailable {
+                    provider: screen::PROVIDER_NAME,
+                    detail: "--source screen only supports --game poe2".to_owned(),
+                });
+            }
+            Ok(ProviderSet {
+                stash: Box::new(ScreenProvider::new(screen::capture(&screen))),
+                prices: Box::new(poeninja::PoeNinjaProvider::new(Game::Poe2, None)),
+            })
+        }
     }
 }
 
@@ -270,7 +287,8 @@ mod tests {
                     false,
                     None,
                     None,
-                    GggConfig::default()
+                    GggConfig::default(),
+                    ScreenConfig::default()
                 )
                 .is_ok(),
                 "{source:?}"
@@ -318,6 +336,7 @@ mod tests {
             None,
             None,
             GggConfig::default(),
+            ScreenConfig::default(),
         )
         .unwrap_err();
         assert!(error.to_string().contains("archived"), "{error}");

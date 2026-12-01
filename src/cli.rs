@@ -62,6 +62,14 @@ pub struct Cli {
     #[arg(long)]
     pub no_site_sync: bool,
 
+    /// Read one PNG instead of the game window (screen source only).
+    #[arg(long, value_name = "PNG")]
+    pub screen_fixture: Option<PathBuf>,
+
+    /// WM_CLASS or window title to capture (screen source only).
+    #[arg(long, value_name = "TEXT")]
+    pub screen_window: Option<String>,
+
     /// Zen profile directory for browser login (default: detect the active profile).
     #[arg(long, value_name = "PATH")]
     pub zen_profile: Option<PathBuf>,
@@ -188,6 +196,8 @@ pub enum SourceArg {
     Live,
     #[value(name = "ggg")]
     Ggg,
+    #[value(name = "screen")]
+    Screen,
 }
 
 impl From<SourceArg> for Source {
@@ -197,6 +207,7 @@ impl From<SourceArg> for Source {
             SourceArg::Poe1 => Source::Poe1,
             SourceArg::Live => Source::Live,
             SourceArg::Ggg => Source::Ggg,
+            SourceArg::Screen => Source::Screen,
         }
     }
 }
@@ -501,6 +512,31 @@ mod tests {
         assert_eq!(Source::from(cli.source), Source::Ggg);
         assert_eq!(cli.oauth_contact.as_deref(), Some("me@example.invalid"));
         assert_eq!(cli.oauth_client_id, "my-client");
+    }
+
+    #[test]
+    fn the_screen_source_and_its_flags_parse() {
+        let cli = Cli::try_parse_from([
+            "wealthytui",
+            "--source",
+            "screen",
+            "--game",
+            "poe2",
+            "--screen-window",
+            "steam_app_2694490",
+            "--screen-fixture",
+            "/tmp/frame.png",
+            "--dump",
+        ])
+        .unwrap();
+        assert_eq!(cli.source, SourceArg::Screen);
+        assert_eq!(Source::from(cli.source), Source::Screen);
+        assert_eq!(cli.game, GameArg::Poe2);
+        assert_eq!(cli.screen_window.as_deref(), Some("steam_app_2694490"));
+        assert_eq!(
+            cli.screen_fixture.as_deref(),
+            Some(std::path::Path::new("/tmp/frame.png"))
+        );
     }
 
     #[test]

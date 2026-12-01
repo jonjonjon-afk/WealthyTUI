@@ -1,0 +1,25 @@
+{
+ "currency": {
+  "315,531": "Regal Shard"
+ },
+ "fragments": {
+  "36,117": "Breach Splinter",
+  "0,412": "An Audience with the King"
+ },
+ "expedition": {
+  "135,297": "Verisium"
+ },
+ "abyss": {
+  "0,618": "Omen of Abyssal Echoes",
+  "176,618": "Omen of the Liege",
+  "265,618": "Omen of the Blackblooded",
+  "353,618": "Omen of Putrefaction",
+  "529,618": "Omen of Sinistral Necromancy",
+  "617,618": "Omen of Dextral Necromancy",
+  "441,618": "Omen of Light"
+ },
+ "socketables_idols": {
+  "450,108": "Stoat Idol",
+  "540,108": "Hawk Idol"
+ }
+}

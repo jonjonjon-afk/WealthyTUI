@@ -62,6 +62,8 @@ pub enum Source {
     Live,
     /// Live Path of Exile 1 stashes from GGG's official OAuth API plus poe.ninja prices.
     Ggg,
+    /// Temporary Path of Exile 2 Currency tab read passively from the game window.
+    Screen,
 }
 
 impl Source {
@@ -71,6 +73,19 @@ impl Source {
             Self::Poe1 => "poe1",
             Self::Live => "live",
             Self::Ggg => "ggg",
+            Self::Screen => "screen",
+        }
+    }
+
+    /// Parse the stable string form.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mock" => Some(Self::Mock),
+            "poe1" => Some(Self::Poe1),
+            "live" => Some(Self::Live),
+            "ggg" => Some(Self::Ggg),
+            "screen" => Some(Self::Screen),
+            _ => None,
         }
     }
 }
@@ -273,6 +288,9 @@ mod tests {
         assert_eq!(Source::Mock.as_str(), "mock");
         assert_eq!(Source::Live.as_str(), "live");
         assert_eq!(Source::Ggg.as_str(), "ggg");
+        assert_eq!(Source::Screen.as_str(), "screen");
+        assert_eq!(Source::parse("screen"), Some(Source::Screen));
+        assert_eq!(Source::parse("nope"), None);
         assert_eq!(Game::Poe2.default_league(), "Forbidden Rites");
     }
 }

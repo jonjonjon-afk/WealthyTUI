@@ -693,6 +693,15 @@ impl Store {
             .optional()?)
     }
 
+    /// Leagues that have at least one stored snapshot for this game.
+    pub fn leagues(&self, game: Game) -> Result<Vec<String>, StoreError> {
+        let mut statement = self
+            .conn
+            .prepare("SELECT DISTINCT league FROM snapshots WHERE game = ?1 ORDER BY league")?;
+        let rows = statement.query_map(params![game.as_str()], |row| row.get(0))?;
+        Ok(rows.collect::<Result<Vec<String>, _>>()?)
+    }
+
     /// Load one complete snapshot (items and tabs included).
     pub fn load_snapshot(&self, id: i64) -> Result<Option<Snapshot>, StoreError> {
         let header = self

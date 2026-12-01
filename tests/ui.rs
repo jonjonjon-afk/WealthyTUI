@@ -58,6 +58,7 @@ fn state_for(source: Source) -> AppState {
         }
         Source::Live => unreachable!("live has no offline UI fixture"),
         Source::Ggg => unreachable!("the official source has no offline UI fixture"),
+        Source::Screen => unreachable!("the screen source has no offline UI fixture here"),
     };
 
     let current: f64 = data.items.iter().map(|item| item.total_chaos()).sum();
@@ -974,6 +975,27 @@ fn the_game_toggle_is_rendered_and_clickable() {
 }
 
 #[test]
+fn the_screen_source_keeps_the_game_toggle_and_the_tracker() {
+    let mut state = state_for(Source::Mock);
+    state.source = "screen".to_owned();
+    state.game = Game::Poe2;
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("[PoE2]"), "{screen}");
+    assert!(screen.contains(" PoE1 "), "{screen}");
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::SetGame(Game::Poe1)),
+        "the game toggle must remain clickable for the screen source"
+    );
+    assert!(screen.contains("[Track"), "{screen}");
+    assert!(
+        hits.iter()
+            .any(|(_, action)| *action == Action::ToggleTabTracker),
+        "the tracker must remain clickable for the screen source"
+    );
+}
+
+#[test]
 fn live_state_shows_both_clocks_and_the_re_read_hint() {
     let mut state = state_for(Source::Poe1);
     state.source = "live".to_owned();
@@ -1046,6 +1068,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
         ggg: GggConfig::default(),
         cancel: None,
         regex_data: None,
+        screen: Default::default(),
     };
     let mut handle = sync::start(config, NOW);
     let started = Instant::now();

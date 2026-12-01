@@ -8,7 +8,7 @@ use ratatui::crossterm::event::{self, Event};
 use crate::app::{Action, AppState, History, StateMeta};
 use crate::hit::HitRegistry;
 use crate::icons::IconRuntime;
-use crate::model::{Game, PriceData, StashData, Timestamp};
+use crate::model::{Game, PriceData, Source, StashData, Timestamp};
 use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
 use crate::{Clock, input, ui};
@@ -21,7 +21,10 @@ struct ProviderList {
     list: crate::providers::ggg::TabList,
 }
 
-type TrackerResult = Result<ProviderList, crate::providers::ProviderError>;
+enum TrackerResult {
+    Tabs(Result<ProviderList, crate::providers::ProviderError>),
+    Leagues(Result<Vec<String>, crate::providers::ProviderError>),
+}
 
 /// One background price-history request. The generation makes a late reply harmless.
 struct HistoryCompleted {
@@ -203,7 +206,10 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
             }
             Default::default()
         });
-    if prices.history.is_empty() && previous.source == "ggg" && !data.items.is_empty() {
+    if prices.history.is_empty()
+        && matches!(previous.source.as_str(), "ggg" | "screen")
+        && !data.items.is_empty()
+    {
         let provider = crate::providers::poeninja::PoeNinjaProvider::new(game, None);
         prices.history = provider.cached_history_refs(&data.items);
     }
@@ -351,6 +357,21 @@ fn refresh_layout(terminal: &DefaultTerminal, state: &mut AppState) {
 }
 
 fn start_league_switch(state: &mut AppState, workers: &mut Workers, league: String) {
+    if Source::parse(&state.source) == Some(Source::Screen) {
+        state.league = league.clone();
+        for option in &mut state.leagues {
+            option.current = option.id == league;
+        }
+        workers.config.league = league.clone();
+        workers.config.request.league = Some(league.clone());
+        workers.pending_refresh_league = None;
+        state.tracker_refresh_requested = false;
+        state.status_message = Some(format!(
+            "League set to {league} — press s to read the Currency tab"
+        ));
+        state.status_message_until = None;
+        return;
+    }
     state.set_message(format!("Reading {league} tabs…"), crate::SystemClock.now());
     state.tracker_refresh_requested = true;
     workers.pending_refresh_league = Some(league);
@@ -361,6 +382,26 @@ fn poll_tracker(workers: &mut Workers, state: &mut AppState, store: &Store) {
     // fresh database can choose tabs before anything is tracked.
     if state.tracker_refresh_requested {
         state.tracker_refresh_requested = false;
+        if Source::parse(&state.source) == Some(Source::Screen) {
+            // The screen source has no account tab list. Keep the same popup (league picker +
+            // tab list) and fill the league list from poe.ninja's public PoE2 leagues; the tab
+            // list itself comes from the current screen data. GGG's PoE2 league endpoint is
+            // still HTTP 404 even with account:leagues, so poe.ninja is the only live list.
+            state.tracker_loading = true;
+            state.tracker_fetched = true;
+            workers.pending_refresh_league = None;
+            state.set_message(
+                "Reading the poe.ninja league list…",
+                crate::SystemClock.now(),
+            );
+            let game = state.game;
+            let tx = workers.tracker_tx.clone();
+            std::thread::spawn(move || {
+                let provider = crate::providers::poeninja::PoeNinjaProvider::new(game, None);
+                let _ = tx.send(TrackerResult::Leagues(provider.leagues()));
+            });
+            return;
+        }
         state.tracker_loading = true;
         let ggg = workers.config.ggg.clone();
         let game = state.game;
@@ -393,45 +434,89 @@ fn poll_tracker(workers: &mut Workers, state: &mut AppState, store: &Store) {
                     list,
                 })
             })();
-            let _ = tx.send(result);
+            let _ = tx.send(TrackerResult::Tabs(result));
         });
     }
     if let Ok(result) = workers.tracker_rx.try_recv() {
         state.tracker_loading = false;
         match result {
-            Ok(ProviderList {
-                leagues,
-                current,
-                list,
-            }) => {
-                // Mark the fetch done before touching the tracker, so the synced-tab step
-                // below cannot overwrite the fresh list in the same iteration.
-                state.tracker_loading = false;
+            TrackerResult::Tabs(result) => match result {
+                Ok(ProviderList {
+                    leagues,
+                    current,
+                    list,
+                }) => {
+                    // Mark the fetch done before touching the tracker, so the synced-tab step
+                    // below cannot overwrite the fresh list in the same iteration.
+                    state.tracker_loading = false;
+                    state.tracker_fetched = true;
+                    let tracked = store
+                        .tracked_tabs(state.game, &list.league)
+                        .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect::<Vec<_>>())
+                        .unwrap_or_default();
+                    let read_league = list.league.clone();
+                    apply_tab_list(state, leagues, current, list, &tracked);
+                    // Follow the league the list belongs to, so saving tracks the right tabs.
+                    workers.config.league = read_league;
+                    workers.config.request.league = None;
+                    state.set_message(
+                        format!(
+                            "{} — {} tabs, {}",
+                            state.league,
+                            state.tracker.tabs.len(),
+                            state.tracker.summary()
+                        ),
+                        crate::SystemClock.now(),
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "tracker tab list failed");
+                    let error = crate::errors::SyncError::in_context(&state.source, error.into());
+                    state.status_error =
+                        Some(format!("Could not read your tabs: {}", error.status_text()));
+                }
+            },
+            TrackerResult::Leagues(result) => {
+                let mut names = match result {
+                    Ok(names) => names,
+                    Err(error) => {
+                        tracing::warn!(%error, "poe.ninja league list failed");
+                        Vec::new()
+                    }
+                };
+                if let Ok(stored) = store.leagues(state.game) {
+                    for league in stored {
+                        if !names.contains(&league) {
+                            names.push(league);
+                        }
+                    }
+                }
+                if !names.contains(&state.league) {
+                    names.push(state.league.clone());
+                }
+                names.sort();
+                names.dedup();
+                state.leagues = names
+                    .into_iter()
+                    .map(|id| crate::providers::ggg::LeagueOption {
+                        current: id == state.league,
+                        name: id.clone(),
+                        id,
+                    })
+                    .collect();
+                state.league_cursor = state
+                    .leagues
+                    .iter()
+                    .position(|league| league.id == state.league)
+                    .unwrap_or(0);
                 state.tracker_fetched = true;
-                let tracked = store
-                    .tracked_tabs(state.game, &list.league)
-                    .map(|tabs| tabs.into_iter().map(|tab| tab.id).collect::<Vec<_>>())
-                    .unwrap_or_default();
-                let read_league = list.league.clone();
-                apply_tab_list(state, leagues, current, list, &tracked);
-                // Follow the league the list belongs to, so saving tracks the right tabs.
-                workers.config.league = read_league;
-                workers.config.request.league = None;
-                state.set_message(
-                    format!(
-                        "{} — {} tabs, {}",
-                        state.league,
-                        state.tracker.tabs.len(),
-                        state.tracker.summary()
-                    ),
-                    crate::SystemClock.now(),
-                );
-            }
-            Err(error) => {
-                tracing::warn!(%error, "tracker tab list failed");
-                let error = crate::errors::SyncError::in_context(&state.source, error.into());
-                state.status_error =
-                    Some(format!("Could not read your tabs: {}", error.status_text()));
+                state.status_message = Some(format!(
+                    "Screen source: {}; {} league(s), {} fixed slot(s)",
+                    state.league,
+                    state.leagues.len(),
+                    state.data.tabs.len()
+                ));
+                state.status_message_until = None;
             }
         }
     }
@@ -524,10 +609,59 @@ fn save_settings(state: &mut AppState, store: &Store, workers: &mut Workers) {
     }
 }
 
-fn switch_game(state: &mut AppState, store: &Store, workers: &mut Workers) {
+fn source_for_game(source: Source, game: Game) -> Source {
+    match (source, game) {
+        (Source::Ggg, Game::Poe2) => Source::Screen,
+        (Source::Screen, Game::Poe1) => Source::Ggg,
+        _ => source,
+    }
+}
+
+fn switch_game(state: &mut AppState, store: &mut Store, workers: &mut Workers) {
     if let Some(game) = state.pending_game.take() {
         let now = crate::SystemClock.now();
-        let new_state = state_for_game(store, state, game, now);
+        let current_source = Source::parse(&state.source).unwrap_or(Source::Ggg);
+        let target_source = source_for_game(current_source, game);
+        let target_database = if target_source == current_source {
+            state.database.clone()
+        } else {
+            let path = match state.database.parent() {
+                Some(dir) => dir.join(format!("{}.sqlite3", target_source.as_str())),
+                None => match crate::paths::database_path(target_source, None) {
+                    Ok(path) => path,
+                    Err(error) => {
+                        state.status_error = Some(format!(
+                            "Could not resolve the {} database: {error}",
+                            target_source
+                        ));
+                        return;
+                    }
+                },
+            };
+            match Store::open(&path) {
+                Ok(opened) => {
+                    *store = opened;
+                    path
+                }
+                Err(error) => {
+                    state.status_error = Some(format!(
+                        "Could not open the {} database: {error}",
+                        target_source
+                    ));
+                    return;
+                }
+            }
+        };
+        if let Some(mut running) = workers.sync.take() {
+            running.cancel_and_join();
+        }
+        workers.history = None;
+        workers.tablet = None;
+
+        let mut new_state = state_for_game(store, state, game, now);
+        new_state.source = target_source.as_str().to_owned();
+        new_state.database = target_database.clone();
+        new_state.site_sync = target_source == Source::Ggg && state.site_sync;
         let has_snapshot = new_state.snapshot_id.is_some() || !new_state.data.items.is_empty();
         let league = new_state.league.clone();
         let update_available = state.update_available.clone();
@@ -535,6 +669,8 @@ fn switch_game(state: &mut AppState, store: &Store, workers: &mut Workers) {
         *state = new_state;
         state.update_available = update_available;
         state.pending_update_check = pending_update_check;
+        workers.config.source = target_source;
+        workers.config.database = target_database;
         workers.config.request.game = game;
         workers.config.request.league = None;
         workers.config.league = league.clone();
@@ -545,6 +681,10 @@ fn switch_game(state: &mut AppState, store: &Store, workers: &mut Workers) {
                 format!("Showing {} — {league}", game.as_str().to_uppercase()),
                 now,
             );
+        } else if target_source == Source::Screen {
+            state.status_message =
+                Some("No data yet — open the Currency tab and press s".to_owned());
+            state.status_message_until = None;
         } else if let Some(note) = unsupported_game_note(&state.source, game) {
             state.set_message(note, now);
         } else {
@@ -961,6 +1101,7 @@ mod tests {
             cancel: None,
             ggg: crate::providers::GggConfig::default(),
             regex_data: None,
+            screen: Default::default(),
         };
         let next = sync_config_for_state(&config, &state);
         assert_eq!(next.league, "Standard");
@@ -974,9 +1115,60 @@ mod tests {
         assert!(unsupported_game_note("poe1", Game::Poe2).is_some());
         assert!(unsupported_game_note("mock", Game::Poe2).is_none());
         assert!(unsupported_game_note("live", Game::Poe1).is_none());
+        // `source_for_game` routes Ggg+PoE2 to the screen source before this note is consulted.
+        assert!(unsupported_game_note("ggg", Game::Poe2).is_none());
+    }
+
+    #[test]
+    fn switching_to_poe2_opens_the_screen_database() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("ggg.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        let mut state = previous(path.clone());
+        state.source = "ggg".to_owned();
+        state.game = Game::Poe1;
+        state.pending_game = Some(Game::Poe2);
+        let config = SyncConfig {
+            source: Source::Ggg,
+            request: crate::providers::LoadRequest {
+                game: Game::Poe1,
+                league: None,
+                seed: 0,
+                tabs: None,
+            },
+            database: path,
+            league: "Standard".to_owned(),
+            fault: None,
+            delay: std::time::Duration::ZERO,
+            mock_rate: None,
+            mock_items: 28,
+            confirm_total: None,
+            allow_sync_post: false,
+            price_threshold: None,
+            preloaded_stash: None,
+            cancel: None,
+            ggg: crate::providers::GggConfig::default(),
+            regex_data: None,
+            screen: Default::default(),
+        };
+        let mut workers = Workers::new(config);
+        switch_game(&mut state, &mut store, &mut workers);
+        assert_eq!(state.source, "screen");
+        assert_eq!(state.game, Game::Poe2);
+        assert_eq!(workers.config.source, Source::Screen);
+        assert_eq!(
+            state.database.file_name().and_then(|name| name.to_str()),
+            Some("screen.sqlite3")
+        );
+        assert_eq!(workers.config.database, state.database);
+        assert!(state.data.items.is_empty());
         assert!(
-            unsupported_game_note("ggg", Game::Poe2).is_none(),
-            "the official source must attempt the PoE2 realm instead of refusing locally"
+            state
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("No data yet")),
+            "{:?}",
+            state.status_message
         );
     }
 
@@ -1050,6 +1242,14 @@ mod tests {
                 type_name: "Currency".to_owned(),
             }
         );
+    }
+
+    #[test]
+    fn the_game_toggle_switches_between_ggg_and_screen() {
+        assert_eq!(source_for_game(Source::Ggg, Game::Poe2), Source::Screen);
+        assert_eq!(source_for_game(Source::Screen, Game::Poe1), Source::Ggg);
+        assert_eq!(source_for_game(Source::Mock, Game::Poe2), Source::Mock);
+        assert_eq!(source_for_game(Source::Screen, Game::Poe2), Source::Screen);
     }
 
     #[test]

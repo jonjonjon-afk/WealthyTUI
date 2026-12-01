@@ -498,6 +498,16 @@ impl PoeNinjaProvider {
         HttpCache::new(self.cache_dir.clone(), self.base_url.clone())
     }
 
+    /// The current league ids from poe.ninja's public list. Cached like every other overview.
+    pub fn leagues(&self) -> Result<Vec<String>, ProviderError> {
+        let cache = self.cache()?;
+        let value = cache.fetch(
+            &format!("{}-leagues", self.game.as_str()),
+            &format!("/{}/api/economy/leagues", self.game.as_str()),
+        )?;
+        parse_league_ids(&value)
+    }
+
     fn resolve_league(&self, requested: Option<&str>) -> Result<String, ProviderError> {
         if let Some(league) = requested {
             return Ok(league.to_owned());
@@ -505,22 +515,32 @@ impl PoeNinjaProvider {
         if let Some(league) = &self.league {
             return Ok(league.clone());
         }
-        let cache = self.cache()?;
-        let value = cache.fetch(
-            &format!("{}-leagues", self.game.as_str()),
-            &format!("/{}/api/economy/leagues", self.game.as_str()),
-        )?;
-        value
-            .as_array()
-            .and_then(|rows| rows.first())
-            .and_then(|row| row.get("id"))
-            .and_then(Value::as_str)
-            .map(str::to_owned)
+        self.leagues()?
+            .into_iter()
+            .next()
             .ok_or_else(|| ProviderError::Malformed {
                 provider: "poe.ninja",
                 detail: "no leagues".to_owned(),
             })
     }
+}
+
+fn parse_league_ids(value: &Value) -> Result<Vec<String>, ProviderError> {
+    let rows = value.as_array().ok_or_else(|| ProviderError::Malformed {
+        provider: "poe.ninja",
+        detail: "leagues response is not a list".to_owned(),
+    })?;
+    let ids: Vec<String> = rows
+        .iter()
+        .filter_map(|row| row.get("id").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    if ids.is_empty() {
+        return Err(ProviderError::Malformed {
+            provider: "poe.ninja",
+            detail: "no leagues".to_owned(),
+        });
+    }
+    Ok(ids)
 }
 
 impl PriceProvider for PoeNinjaProvider {
@@ -1066,6 +1086,20 @@ mod tests {
         assert_eq!(normalise("Divine Orb"), "divine-orb");
         assert_eq!(normalise("Rogue's Marker"), "rogue-s-marker");
         assert_eq!(normalise("Thunderstorm - 20/0"), "thunderstorm-20-0");
+    }
+
+    #[test]
+    fn league_ids_are_read_from_the_public_list() {
+        let value = serde_json::json!([
+            {"id": "Forbidden Rites", "name": "Forbidden Rites"},
+            {"id": "Standard", "name": "Standard"}
+        ]);
+        assert_eq!(
+            parse_league_ids(&value).unwrap(),
+            vec!["Forbidden Rites".to_owned(), "Standard".to_owned()]
+        );
+        assert!(parse_league_ids(&serde_json::json!([])).is_err());
+        assert!(parse_league_ids(&serde_json::json!({"id": "x"})).is_err());
     }
 
     #[test]

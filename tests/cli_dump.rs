@@ -147,22 +147,31 @@ fn oauth_login_rejects_an_invalid_contact_before_it_opens_a_browser() {
 }
 
 #[test]
-fn poe2_with_the_official_source_attempts_the_realm_instead_of_refusing_locally() {
-    // No token: the request must fail at the login gate, not at a hard-coded "PoE1 only" check.
-    // The provider tests assert the `/stash/poe2/...` paths; this proves the CLI no longer blocks.
+fn poe2_with_the_official_source_routes_to_the_screen_reader() {
+    // The official PoE2 stash realm is not available yet, so `--source ggg --game poe2` uses the
+    // local screen source. A deliberately wrong window match makes the run fail without touching a
+    // real game window, and no database is written.
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("must-not-exist.sqlite3");
     let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .arg("--db")
         .arg(&db)
-        .args(["--source", "ggg", "--game", "poe2", "--dump"])
+        .args([
+            "--source",
+            "ggg",
+            "--game",
+            "poe2",
+            "--screen-window",
+            "definitely-not-a-poe-window",
+            "--dump",
+        ])
         .env("XDG_CONFIG_HOME", dir.path())
         .env("HOME", dir.path())
         .output()
         .expect("run binary");
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("official GGG login required"), "{stderr}");
+    assert!(stderr.contains("screen is unavailable"), "{stderr}");
     assert!(!stderr.contains("Path of Exile 1 only"), "{stderr}");
     assert!(!db.exists());
 }

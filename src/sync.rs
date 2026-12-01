@@ -15,7 +15,7 @@ use crate::errors::SyncError;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, Source, StashData, StashTab, Timestamp,
 };
-use crate::providers::{LoadRequest, for_source};
+use crate::providers::{LoadRequest, ScreenConfig, for_source};
 use crate::store::Store;
 
 pub const READ_THROTTLE: Duration = Duration::from_secs(10);
@@ -62,6 +62,8 @@ pub struct SyncConfig {
     pub ggg: crate::providers::GggConfig,
     /// Optional folder with tablet.json/waystone.json for a fully offline regex builder.
     pub regex_data: Option<std::path::PathBuf>,
+    /// Capture settings for the temporary screen source.
+    pub screen: ScreenConfig,
 }
 
 #[derive(Debug)]
@@ -283,6 +285,11 @@ pub fn apply_prices(data: &mut StashData, prices: &PriceData) {
         {
             item.unit_price_chaos = *price;
         }
+        if item.icon_url.is_none()
+            && let Some(reference) = prices.history_for(&item.name)
+        {
+            item.icon_url = reference.icon_url.clone();
+        }
     }
 }
 
@@ -443,6 +450,7 @@ pub fn run_sync(
         config.price_threshold,
         config.cancel.clone(),
         config.ggg.clone(),
+        config.screen.clone(),
     ) {
         Ok(providers) => providers,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
@@ -509,7 +517,8 @@ pub fn run_sync(
     });
     let new_total = total_chaos(&data);
     let mut suspicious_confirmed = false;
-    if let Some(previous_total) = previous_total
+    if config.source != Source::Screen
+        && let Some(previous_total) = previous_total
         && is_suspicious(previous_total, new_total)
     {
         let confirmed = config
@@ -751,6 +760,7 @@ mod tests {
             cancel: None,
             ggg: crate::providers::GggConfig::default(),
             regex_data: None,
+            screen: ScreenConfig::default(),
         }
     }
 
@@ -1161,6 +1171,39 @@ mod tests {
         assert_eq!(
             data.items[2].unit_price_chaos, 2.0,
             "unknown item keeps its price"
+        );
+    }
+
+    #[test]
+    fn missing_item_icons_come_from_price_history() {
+        let mut data = StashData {
+            items: vec![item("Divine Orb", "Currency", 1, 0.0)],
+            tabs: vec![],
+            synced_at: 0,
+            read_at: 0,
+            league: None,
+        };
+        data.items[0].icon_url = None;
+        let mut prices = PriceData {
+            chaos_per_divine: 399.0,
+            prices: Default::default(),
+            history: Default::default(),
+        };
+        prices.prices.insert("divine-orb".to_owned(), 399.0);
+        prices.history.insert(
+            "divine-orb".to_owned(),
+            PriceHistoryRef {
+                market: PriceHistoryMarket::Exchange {
+                    details_id: "divine-orb".to_owned(),
+                    type_name: "Currency".to_owned(),
+                },
+                icon_url: Some("https://web.poecdn.com/divine.png".to_owned()),
+            },
+        );
+        apply_prices(&mut data, &prices);
+        assert_eq!(
+            data.items[0].icon_url.as_deref(),
+            Some("https://web.poecdn.com/divine.png")
         );
     }
 

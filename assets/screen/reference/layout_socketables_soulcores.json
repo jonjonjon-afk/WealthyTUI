@@ -1,0 +1,296 @@
+{
+ "name": "socketables_soulcores",
+ "resolution": [
+  2560,
+  1440
+ ],
+ "cell": 92,
+ "signature": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   207
+  ],
+  [
+   45,
+   90
+  ],
+  [
+   45,
+   297
+  ],
+  [
+   45,
+   414
+  ],
+  [
+   90,
+   0
+  ],
+  [
+   90,
+   207
+  ],
+  [
+   90,
+   504
+  ],
+  [
+   135,
+   90
+  ],
+  [
+   135,
+   297
+  ],
+  [
+   135,
+   414
+  ],
+  [
+   180,
+   0
+  ],
+  [
+   180,
+   207
+  ],
+  [
+   180,
+   504
+  ],
+  [
+   180,
+   621
+  ],
+  [
+   225,
+   90
+  ],
+  [
+   225,
+   297
+  ],
+  [
+   225,
+   414
+  ],
+  [
+   270,
+   0
+  ],
+  [
+   270,
+   207
+  ],
+  [
+   270,
+   504
+  ],
+  [
+   270,
+   621
+  ],
+  [
+   315,
+   90
+  ],
+  [
+   315,
+   297
+  ],
+  [
+   315,
+   414
+  ],
+  [
+   360,
+   0
+  ],
+  [
+   360,
+   207
+  ],
+  [
+   360,
+   504
+  ],
+  [
+   360,
+   621
+  ],
+  [
+   405,
+   90
+  ],
+  [
+   405,
+   297
+  ],
+  [
+   405,
+   414
+  ],
+  [
+   450,
+   0
+  ],
+  [
+   450,
+   207
+  ],
+  [
+   450,
+   504
+  ],
+  [
+   450,
+   621
+  ],
+  [
+   495,
+   90
+  ],
+  [
+   495,
+   297
+  ],
+  [
+   495,
+   414
+  ],
+  [
+   540,
+   0
+  ],
+  [
+   540,
+   207
+  ],
+  [
+   540,
+   504
+  ],
+  [
+   585,
+   90
+  ],
+  [
+   585,
+   297
+  ],
+  [
+   585,
+   414
+  ],
+  [
+   630,
+   0
+  ],
+  [
+   630,
+   207
+  ]
+ ],
+ "slots": {
+  "0,0": "Soul Core of Topotante",
+  "0,207": "Atmohua's Soul Core of Retreat",
+  "45,90": "Soul Core of Xopec",
+  "45,297": "Opiloti's Soul Core of Assault",
+  "45,414": "Jiquani's Soul Core of Automation",
+  "90,0": "Soul Core of Tacati",
+  "90,207": "Hayoxi's Soul Core of Heatproofing",
+  "90,504": "Jiquani's Soul Core of Quaking",
+  "135,90": "Soul Core of Quipolatl",
+  "135,297": "Guatelitzi's Soul Core of Endurance",
+  "135,414": "Jiquani's Soul Core of Malediction",
+  "180,0": "Soul Core of Opiloti",
+  "180,207": "Zalatl's Soul Core of Insulation",
+  "180,504": "Jiquani's Soul Core of Munitions",
+  "180,621": "Atziri's Soul Core of Devotion",
+  "225,90": "Soul Core of Ticaba",
+  "225,297": "Xopec's Soul Core of Power",
+  "225,414": "Jiquani's Soul Core of Targeting",
+  "270,0": "Soul Core of Jiquani",
+  "270,207": "Topotante's Soul Core of Dampening",
+  "270,504": "Jiquani's Soul Core of Snares",
+  "270,621": "Atziri's Soul Core of Vitality",
+  "315,90": "Soul Core of Atmohua",
+  "315,297": "Estazunti's Soul Core of Convalescence",
+  "315,414": "Jiquani's Soul Core of Rallying",
+  "360,0": "Soul Core of Zalatl",
+  "360,207": "Cholotl's Soul Core of War",
+  "360,504": "Jiquani's Soul Core of Abundance",
+  "360,621": "Atziri's Soul Core of Alacrity",
+  "405,90": "Soul Core of Cholotl",
+  "405,297": "Tacati's Soul Core of Affliction",
+  "405,414": "Jiquani's Soul Core of Radiance",
+  "450,0": "Soul Core of Citaqualotl",
+  "450,207": "Quipolatl's Soul Core of Flow",
+  "450,504": "Jiquani's Soul Core of Squalls",
+  "450,621": "Atziri's Soul Core of Inoculation",
+  "495,90": "Soul Core of Zantipi",
+  "495,297": "Xipocado's Soul Core of Dominion",
+  "495,414": "Jiquani's Soul Core of Severing",
+  "540,0": "Soul Core of Puhuarte",
+  "540,207": "Tzamoto's Soul Core of Ferocity",
+  "540,504": "Jiquani's Soul Core of Thundering",
+  "585,90": "Soul Core of Azcapa",
+  "585,297": "Citaqualotl's Soul Core of Foulness",
+  "585,414": "Jiquani's Soul Core of Rippling",
+  "630,0": "Soul Core of Tzamoto",
+  "630,207": "Uromoti's Soul Core of Attenuation"
+ },
+ "slot_scores": {
+  "0,0": 0.902,
+  "0,207": 0.913,
+  "45,90": 0.908,
+  "45,297": 0.907,
+  "45,414": 0.871,
+  "90,0": 0.907,
+  "90,207": 0.884,
+  "90,504": 0.852,
+  "135,90": 0.884,
+  "135,297": 0.893,
+  "135,414": 0.89,
+  "180,0": 0.91,
+  "180,207": 0.902,
+  "180,504": 0.86,
+  "180,621": 0.874,
+  "225,90": 0.895,
+  "225,297": 0.919,
+  "225,414": 0.844,
+  "270,0": 0.896,
+  "270,207": 0.893,
+  "270,504": 0.849,
+  "270,621": 0.893,
+  "315,90": 0.897,
+  "315,297": 0.901,
+  "315,414": 0.921,
+  "360,0": 0.902,
+  "360,207": 0.886,
+  "360,504": 0.869,
+  "360,621": 0.878,
+  "405,90": 0.897,
+  "405,297": 0.918,
+  "405,414": 0.865,
+  "450,0": 0.944,
+  "450,207": 0.882,
+  "450,504": 0.885,
+  "450,621": 0.869,
+  "495,90": 0.905,
+  "495,297": 0.911,
+  "495,414": 0.86,
+  "540,0": 0.89,
+  "540,207": 0.907,
+  "540,504": 0.871,
+  "585,90": 0.901,
+  "585,297": 0.914,
+  "585,414": 0.878,
+  "630,0": 0.886,
+  "630,207": 0.926
+ }
+}
