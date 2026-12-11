@@ -18,12 +18,14 @@ pub mod capture;
 pub mod digits;
 pub mod error;
 pub mod layout;
+mod scale;
 
-use image::RgbImage;
+use image::{RgbImage, imageops};
 
 pub use capture::{Capture, CaptureError, FixtureCapture, GameWindowCapture, StaticCapture};
 pub use error::ScreenError;
 use layout::Layout;
+pub use scale::Scale;
 
 /// One fixed slot after a read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +59,37 @@ pub struct ScreenReading {
 }
 
 /// Read whichever supported fixed tab is open in one frame.
+///
+/// A live game window at 100% UI scale is 2560x1440 (2K) or 3840x2160 (4K); any other window size
+/// fails with a typed error. Cropped frames (the `--screen-fixture` path and tests) are not full
+/// windows, so the calibrated scales are tried in turn when the height does not identify one.
 pub fn read_tab(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
+    if frame.width() < 900 || frame.height() < 720 {
+        return Err(ScreenError::TooSmall {
+            width: frame.width(),
+            height: frame.height(),
+        });
+    }
+    if let Some(scale) = Scale::for_frame(frame.height()) {
+        return read_tab_at(frame, scale);
+    }
+    for scale in Scale::supported() {
+        match read_tab_at(frame, scale) {
+            Ok(reading) => return Ok(reading),
+            // A recognised tab with unreadable counts is a real result, not a scale mismatch.
+            Err(ScreenError::NotVisible { .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(ScreenError::UnsupportedScale {
+        width: frame.width(),
+        height: frame.height(),
+    })
+}
+
+/// Read a frame at an explicit calibration scale. Used by the 4K tests, which build a synthetic
+/// capture that is not a full game window.
+pub fn read_tab_at(frame: &RgbImage, scale: Scale) -> Result<ScreenReading, ScreenError> {
     if frame.width() < 900 || frame.height() < 720 {
         return Err(ScreenError::TooSmall {
             width: frame.width(),
@@ -69,13 +101,23 @@ pub fn read_tab(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
     let atlas = assets::digit_atlas()?;
 
     let gray = image::DynamicImage::ImageRgb8(frame.clone()).to_luma8();
+    // Frame detection and the layout fingerprints are in reference (1440p) pixels. At 4K the
+    // window is exactly 1.5x the calibration, so detect on a reference-size copy and scale the
+    // resulting cell coordinates back to native pixels for the count reader.
+    let detection = if scale == Scale::REFERENCE {
+        gray
+    } else {
+        let (width, height) = scale.reference_size(frame.width(), frame.height());
+        imageops::resize(&gray, width, height, imageops::FilterType::Triangle)
+    };
+
     // Most fixed tabs use the 92 px ring. Try that alone first; only fall back to all three ring
     // styles when no layout matches (the essence tab uses the 85 px ring).
     let primary = assets::frame("currency")?;
-    let mut cells = layout::detect_cells(std::slice::from_ref(primary), &gray);
+    let mut cells = layout::detect_cells(std::slice::from_ref(primary), &detection);
     let mut best = best_layout(layouts, &cells);
     if best.is_none_or(|(_, _, _, recall)| recall + f64::EPSILON < layout::MIN_RECALL) {
-        cells = layout::detect_cells(frames, &gray);
+        cells = layout::detect_cells(frames, &detection);
         best = best_layout(layouts, &cells);
     }
     let Some((layout, dx, dy, recall)) = best else {
@@ -90,12 +132,13 @@ pub fn read_tab(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
     let mut slots = Vec::new();
     let mut unreadable = 0;
     for (offset, name) in layout.tracked_slots() {
-        let quantity = digits::read_count(
+        let quantity = digits::read_count_at(
             frame,
-            offset[0] + dx,
-            offset[1] + dy,
+            scale.coord(offset[0] + dx),
+            scale.coord(offset[1] + dy),
             atlas,
             layout.stackable,
+            scale,
         );
         if quantity.is_none() {
             unreadable += 1;
@@ -325,9 +368,42 @@ mod tests {
     fn a_blank_frame_is_not_visible() {
         let frame = RgbImage::from_pixel(1100, 1200, Rgb([7, 7, 7]));
         assert!(matches!(
-            read_tab(&frame),
+            read_tab_at(&frame, Scale::REFERENCE),
             Err(ScreenError::NotVisible { .. })
         ));
+        // A full-window frame of an unsupported size gives the clearer size error.
+        let unsupported = RgbImage::from_pixel(1920, 1080, Rgb([7, 7, 7]));
+        assert!(matches!(
+            read_tab(&unsupported),
+            Err(ScreenError::UnsupportedScale {
+                width: 1920,
+                height: 1080
+            })
+        ));
+    }
+
+    #[test]
+    fn a_synthetic_tab_scaled_to_4k_reads_every_slot() {
+        let (frame, expected) = synthetic_tab("currency");
+        let big = image::imageops::resize(
+            &frame,
+            frame.width() * 3 / 2,
+            frame.height() * 3 / 2,
+            image::imageops::FilterType::Nearest,
+        );
+        let scale = Scale::new(1.5).expect("4k scale");
+        let reading = read_tab_at(&big, scale).expect("read");
+        assert_eq!(reading.tab, "currency");
+        assert!(reading.recall >= layout::MIN_RECALL, "{}", reading.recall);
+        assert_eq!(reading.unreadable, 0);
+        let actual: std::collections::BTreeMap<_, _> = reading
+            .slots
+            .into_iter()
+            .map(|slot| (slot.name, slot.quantity))
+            .collect();
+        for (name, value) in expected {
+            assert_eq!(actual.get(&name), Some(&Some(value)), "{name}");
+        }
     }
 
     #[test]

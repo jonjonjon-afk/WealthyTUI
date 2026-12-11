@@ -15,13 +15,15 @@
 
 use image::{GrayImage, Rgb, RgbImage};
 
+use crate::screen::scale::Scale;
+
 /// Normalised glyph cell stored in `assets/screen/digits.png`.
 const GLYPH_WIDTH: u32 = 14;
 const GLYPH_HEIGHT: u32 = 22;
-/// Count region inside a 92x92 frame, from the reference.
+/// Count region inside a 92x92 frame, from the reference (2560x1440 pixels).
 const COUNT_WIDTH: u32 = 64;
 const COUNT_HEIGHT: u32 = 34;
-const COUNT_OFFSET: i32 = 8;
+const COUNT_OFFSET: u32 = 8;
 /// The count text is neutral white; item-art highlights are tinted. The reference used a looser
 /// pair (190/30), which let bright icon art into the mask on the runes pages.
 const WHITE_MIN: u8 = 170;
@@ -48,6 +50,51 @@ const MAX_GLYPHS: usize = 6;
 /// A filled cell is clearly tinted (currency) or has bright art (socketables). Empty fixed slots
 /// still show a faint ghost of the item that belongs there; its tint stays below this fraction.
 const FILLED_TINT: f64 = 0.25;
+
+/// Pixel measurements for one calibration scale. At 4K every reference length is 1.5x, the glyph
+/// bounds included, so the same segmentation rules apply to the native pixels.
+#[derive(Debug, Clone, Copy)]
+struct Metrics {
+    offset: u32,
+    width: u32,
+    height: u32,
+    min_height: u32,
+    max_height: u32,
+    min_baseline: u32,
+    max_baseline: u32,
+    min_width: u32,
+    max_width: u32,
+    min_area: u32,
+    max_first: u32,
+    max_gap: u32,
+    fragment_gap: u32,
+    fill_offset: u32,
+    fill_size: u32,
+    fill_bright: u32,
+}
+
+impl Metrics {
+    fn new(scale: Scale) -> Self {
+        Self {
+            offset: scale.px(COUNT_OFFSET),
+            width: scale.px(COUNT_WIDTH),
+            height: scale.px(COUNT_HEIGHT),
+            min_height: scale.px(MIN_HEIGHT),
+            max_height: scale.px(MAX_HEIGHT),
+            min_baseline: scale.px(MIN_BASELINE),
+            max_baseline: scale.px(MAX_BASELINE),
+            min_width: scale.px(MIN_WIDTH),
+            max_width: scale.px(MAX_WIDTH),
+            min_area: scale.area(MIN_AREA),
+            max_first: scale.px(MAX_FIRST),
+            max_gap: scale.px(MAX_GAP),
+            fragment_gap: scale.px(4),
+            fill_offset: scale.px(12),
+            fill_size: scale.px(68),
+            fill_bright: scale.area(8),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct DigitAtlas {
@@ -124,11 +171,7 @@ impl DigitAtlas {
     }
 }
 
-/// Read the stack count in the cell whose frame top-left is `(x, y)`.
-///
-/// `Some(0)` is a confirmed empty cell; `None` is a filled cell whose count could not be read.
-/// `stackable` tabs always paint a count (including `1`), so a filled cell without one is
-/// unreadable; a unique-item tab (Ancient Augments) shows no count for a single item.
+/// Read the stack count in the cell whose frame top-left is `(x, y)` at the 1440p calibration.
 pub fn read_count(
     frame: &RgbImage,
     x: i32,
@@ -136,12 +179,27 @@ pub fn read_count(
     atlas: &DigitAtlas,
     stackable: bool,
 ) -> Option<u32> {
-    let region_x = x + COUNT_OFFSET;
-    let region_y = y + COUNT_OFFSET;
-    let mask = white_mask(frame, region_x, region_y)?;
-    let glyphs = glyph_run(&mask)?;
+    read_count_at(frame, x, y, atlas, stackable, Scale::REFERENCE)
+}
+
+/// Read the stack count at an explicit calibration scale. `(x, y)` is the frame top-left in capture
+/// pixels; the count region and the glyph bounds scale with it, so 4K text is read at native
+/// resolution instead of being downsampled.
+pub fn read_count_at(
+    frame: &RgbImage,
+    x: i32,
+    y: i32,
+    atlas: &DigitAtlas,
+    stackable: bool,
+    scale: Scale,
+) -> Option<u32> {
+    let metrics = Metrics::new(scale);
+    let region_x = x + metrics.offset as i32;
+    let region_y = y + metrics.offset as i32;
+    let mask = white_mask(frame, region_x, region_y, &metrics)?;
+    let glyphs = glyph_run(&mask, &metrics)?;
     if glyphs.is_empty() {
-        let filled = cell_is_filled(frame, x, y);
+        let filled = cell_is_filled(frame, x, y, &metrics);
         return match (filled, stackable) {
             (false, _) => Some(0),
             (true, false) => Some(1),
@@ -153,7 +211,7 @@ pub fn read_count(
     }
     let mut digits = String::with_capacity(glyphs.len());
     for glyph in glyphs {
-        let resized = resample(&mask, COUNT_WIDTH, glyph)?;
+        let resized = resample(&mask, metrics.width, glyph)?;
         let digit = atlas.classify(&resized)?;
         digits.push(char::from(b'0' + digit as u8));
     }
@@ -168,30 +226,38 @@ struct Glyph {
     height: u32,
 }
 
-fn white_mask(frame: &RgbImage, region_x: i32, region_y: i32) -> Option<Vec<bool>> {
+fn white_mask(
+    frame: &RgbImage,
+    region_x: i32,
+    region_y: i32,
+    metrics: &Metrics,
+) -> Option<Vec<bool>> {
     if region_x < 0 || region_y < 0 {
         return None;
     }
     let (region_x, region_y) = (region_x as u32, region_y as u32);
-    if region_x + COUNT_WIDTH > frame.width() || region_y + COUNT_HEIGHT > frame.height() {
+    if region_x + metrics.width > frame.width() || region_y + metrics.height > frame.height() {
         return None;
     }
-    let mut mask = vec![false; (COUNT_WIDTH * COUNT_HEIGHT) as usize];
-    for y in 0..COUNT_HEIGHT {
-        for x in 0..COUNT_WIDTH {
+    let mut mask = vec![false; (metrics.width * metrics.height) as usize];
+    for y in 0..metrics.height {
+        for x in 0..metrics.width {
             let Rgb([red, green, blue]) = *frame.get_pixel(region_x + x, region_y + y);
             let min = red.min(green).min(blue);
             let max = red.max(green).max(blue);
-            mask[(y * COUNT_WIDTH + x) as usize] = min > WHITE_MIN && max - min < WHITE_CHROMA;
+            mask[(y * metrics.width + x) as usize] = min > WHITE_MIN && max - min < WHITE_CHROMA;
         }
     }
     Some(mask)
 }
 
-fn glyph_run(mask: &[bool]) -> Option<Vec<Glyph>> {
-    let mut raw = components(mask);
+fn glyph_run(mask: &[bool], metrics: &Metrics) -> Option<Vec<Glyph>> {
+    let mut raw = components(mask, metrics);
     raw.sort_by_key(|glyph| (glyph.x, glyph.y));
-    let shaped: Vec<bool> = raw.iter().map(|glyph| glyph_shaped(mask, glyph)).collect();
+    let shaped: Vec<bool> = raw
+        .iter()
+        .map(|glyph| glyph_shaped(mask, glyph, metrics))
+        .collect();
 
     // Merge the fragments of one glyph (a `7` can be drawn as a bar plus a detached diagonal)
     // before applying the left-aligned run rule.
@@ -202,19 +268,19 @@ fn glyph_run(mask: &[bool]) -> Option<Vec<Glyph>> {
         .map(|(glyph, _)| *glyph)
         .collect();
     glyphs.sort_by_key(|glyph| glyph.x);
-    merge_fragments(&mut glyphs);
+    merge_fragments(&mut glyphs, metrics);
 
     let mut run: Vec<Glyph> = Vec::new();
     for glyph in glyphs {
         match run.last() {
             None => {
-                if glyph.x > MAX_FIRST {
+                if glyph.x > metrics.max_first {
                     break;
                 }
                 run.push(glyph);
             }
             Some(previous) => {
-                if glyph.x <= previous.x + previous.width + MAX_GAP {
+                if glyph.x <= previous.x + previous.width + metrics.max_gap {
                     run.push(glyph);
                 } else {
                     break;
@@ -234,17 +300,22 @@ fn glyph_run(mask: &[bool]) -> Option<Vec<Glyph>> {
     let top = run.iter().map(|glyph| glyph.y).min()?;
     let bottom = run.iter().map(|glyph| glyph.y + glyph.height).max()?;
     let end = run.last()?.x + run.last()?.width;
-    if run.iter().any(|glyph| glyph.x + glyph.width >= COUNT_WIDTH) {
+    if run
+        .iter()
+        .any(|glyph| glyph.x + glyph.width >= metrics.width)
+    {
         return None;
     }
     for (index, glyph) in raw.iter().enumerate() {
-        if shaped[index] || !could_be_a_digit(glyph) {
+        if shaped[index] || !could_be_a_digit(glyph, metrics) {
             continue;
         }
         if glyph.y >= bottom || glyph.y + glyph.height <= top {
             continue;
         }
-        if glyph.x + glyph.width >= COUNT_WIDTH || (glyph.x >= end && glyph.x <= end + MAX_GAP) {
+        if glyph.x + glyph.width >= metrics.width
+            || (glyph.x >= end && glyph.x <= end + metrics.max_gap)
+        {
             return None;
         }
     }
@@ -254,18 +325,18 @@ fn glyph_run(mask: &[bool]) -> Option<Vec<Glyph>> {
 /// A component tall enough to be (part of) a digit in the count row. Icon-art blobs beside the
 /// count are shorter and are ignored; a digit clipped by the region edge or merged with art keeps
 /// the full glyph height.
-fn could_be_a_digit(glyph: &Glyph) -> bool {
-    glyph.height >= MIN_HEIGHT
+fn could_be_a_digit(glyph: &Glyph, metrics: &Metrics) -> bool {
+    glyph.height >= metrics.min_height
 }
 
-fn glyph_shaped(mask: &[bool], glyph: &Glyph) -> bool {
-    (MIN_HEIGHT..=MAX_HEIGHT).contains(&glyph.height)
-        && (MIN_BASELINE..=MAX_BASELINE).contains(&glyph.y)
-        && (MIN_WIDTH..=MAX_WIDTH).contains(&glyph.width)
-        && area(mask, glyph) >= MIN_AREA
+fn glyph_shaped(mask: &[bool], glyph: &Glyph, metrics: &Metrics) -> bool {
+    (metrics.min_height..=metrics.max_height).contains(&glyph.height)
+        && (metrics.min_baseline..=metrics.max_baseline).contains(&glyph.y)
+        && (metrics.min_width..=metrics.max_width).contains(&glyph.width)
+        && area(mask, glyph, metrics.width) >= metrics.min_area
 }
 
-fn components(mask: &[bool]) -> Vec<Glyph> {
+fn components(mask: &[bool], metrics: &Metrics) -> Vec<Glyph> {
     let mut visited = vec![false; mask.len()];
     let mut out = Vec::new();
     for start in 0..mask.len() {
@@ -276,8 +347,8 @@ fn components(mask: &[bool]) -> Vec<Glyph> {
         let mut stack = vec![start];
         let (mut min_x, mut min_y, mut max_x, mut max_y) = (u32::MAX, u32::MAX, 0, 0);
         while let Some(index) = stack.pop() {
-            let x = index as u32 % COUNT_WIDTH;
-            let y = index as u32 / COUNT_WIDTH;
+            let x = index as u32 % metrics.width;
+            let y = index as u32 / metrics.width;
             min_x = min_x.min(x);
             min_y = min_y.min(y);
             max_x = max_x.max(x);
@@ -289,10 +360,11 @@ fn components(mask: &[bool]) -> Vec<Glyph> {
                     }
                     let nx = x as i32 + dx;
                     let ny = y as i32 + dy;
-                    if nx < 0 || ny < 0 || nx >= COUNT_WIDTH as i32 || ny >= COUNT_HEIGHT as i32 {
+                    if nx < 0 || ny < 0 || nx >= metrics.width as i32 || ny >= metrics.height as i32
+                    {
                         continue;
                     }
-                    let neighbour = (ny as u32 * COUNT_WIDTH + nx as u32) as usize;
+                    let neighbour = (ny as u32 * metrics.width + nx as u32) as usize;
                     if mask[neighbour] && !visited[neighbour] {
                         visited[neighbour] = true;
                         stack.push(neighbour);
@@ -312,12 +384,12 @@ fn components(mask: &[bool]) -> Vec<Glyph> {
 
 /// A glyph can be split into overlapping fragments (the `7` in the S0 captures is a top bar plus
 /// a detached diagonal). Merge them back before applying the left-aligned run rule.
-fn merge_fragments(components: &mut Vec<Glyph>) {
+fn merge_fragments(components: &mut Vec<Glyph>, metrics: &Metrics) {
     let mut merged: Vec<Glyph> = Vec::with_capacity(components.len());
     for glyph in components.drain(..) {
         if let Some(previous) = merged.last_mut()
             && glyph.x < previous.x + previous.width
-            && glyph.y.abs_diff(previous.y) <= 4
+            && glyph.y.abs_diff(previous.y) <= metrics.fragment_gap
         {
             let right = (previous.x + previous.width).max(glyph.x + glyph.width);
             let bottom = (previous.y + previous.height).max(glyph.y + glyph.height);
@@ -332,11 +404,11 @@ fn merge_fragments(components: &mut Vec<Glyph>) {
     *components = merged;
 }
 
-fn area(mask: &[bool], glyph: &Glyph) -> u32 {
+fn area(mask: &[bool], glyph: &Glyph, stride: u32) -> u32 {
     let mut count = 0;
     for y in glyph.y..glyph.y + glyph.height {
         for x in glyph.x..glyph.x + glyph.width {
-            if mask[(y * COUNT_WIDTH + x) as usize] {
+            if mask[(y * stride + x) as usize] {
                 count += 1;
             }
         }
@@ -417,10 +489,10 @@ fn ncc(a: &[f64], b: &[f64]) -> f64 {
 /// fixed slots also show a faint "ghost" of the item that belongs there. A real item is either
 /// clearly tinted (currency) or has bright art (runes and other socketables); the ghost art does
 /// not (its brightest pixel stays around 147 at this resolution).
-fn cell_is_filled(frame: &RgbImage, x: i32, y: i32) -> bool {
-    let start_x = x + 12;
-    let start_y = y + 12;
-    let size = 68i32;
+fn cell_is_filled(frame: &RgbImage, x: i32, y: i32, metrics: &Metrics) -> bool {
+    let start_x = x + metrics.fill_offset as i32;
+    let start_y = y + metrics.fill_offset as i32;
+    let size = metrics.fill_size as i32;
     if start_x < 0 || start_y < 0 {
         return false;
     }
@@ -446,7 +518,7 @@ fn cell_is_filled(frame: &RgbImage, x: i32, y: i32) -> bool {
     if total == 0 {
         return false;
     }
-    f64::from(tinted) / f64::from(total) > FILLED_TINT || bright >= 8
+    f64::from(tinted) / f64::from(total) > FILLED_TINT || bright >= metrics.fill_bright
 }
 
 fn is_tinted(red: u8, green: u8, blue: u8) -> bool {
@@ -490,6 +562,10 @@ mod tests {
     fn native_glyph(strip: &GrayImage, digit: usize) -> GrayImage {
         image::imageops::crop_imm(strip, (digit as u32) * GLYPH_WIDTH, 0, GLYPH_WIDTH, 16)
             .to_image()
+    }
+
+    fn reference_metrics() -> Metrics {
+        Metrics::new(Scale::REFERENCE)
     }
 
     fn canvas() -> RgbImage {
@@ -686,7 +762,7 @@ mod tests {
                 height: 12,
             },
         ];
-        merge_fragments(&mut fragments);
+        merge_fragments(&mut fragments, &reference_metrics());
         assert_eq!(fragments.len(), 1);
         assert_eq!(
             (
@@ -715,7 +791,7 @@ mod tests {
                 height: 14,
             },
         ];
-        merge_fragments(&mut digits);
+        merge_fragments(&mut digits, &reference_metrics());
         assert_eq!(digits.len(), 2);
     }
 

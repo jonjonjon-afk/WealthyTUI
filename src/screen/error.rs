@@ -7,6 +7,10 @@ pub enum ScreenError {
         "the game window is too small ({width}x{height}); the screen reader is calibrated for 2560x1440 at 100% UI scale"
     )]
     TooSmall { width: u32, height: u32 },
+    #[error(
+        "unsupported game window size {width}x{height}; the screen reader supports 2560x1440 (2K) and 3840x2160 (4K) at 100% UI scale"
+    )]
+    UnsupportedScale { width: u32, height: u32 },
     #[error("no supported fixed stash tab is visible (layout match {recall}%)")]
     NotVisible { recall: u8 },
     #[error("the stash grid did not match any supported fixed layout")]
