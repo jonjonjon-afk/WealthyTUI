@@ -37,7 +37,12 @@ const MAX_BASELINE: u32 = 12;
 const MIN_WIDTH: u32 = 3;
 const MAX_WIDTH: u32 = 11;
 const MIN_AREA: u32 = 12;
-const MAX_LEFT: u32 = 40;
+/// A count is left-aligned: its first glyph starts in the left part of the region.
+const MAX_FIRST: u32 = 22;
+/// Largest gap between two glyph boxes of one count. The game's font is proportional, so the gap
+/// after a narrow `1` is wider than after an `8`; the reference allowed 6 px. A wider gap means the
+/// count has ended.
+const MAX_GAP: u32 = 6;
 /// The reference never reads more than six digits.
 const MAX_GLYPHS: usize = 6;
 /// A filled cell is clearly tinted (currency) or has bright art (socketables). Empty fixed slots
@@ -134,7 +139,7 @@ pub fn read_count(
     let region_x = x + COUNT_OFFSET;
     let region_y = y + COUNT_OFFSET;
     let mask = white_mask(frame, region_x, region_y)?;
-    let glyphs = glyph_run(&mask);
+    let glyphs = glyph_run(&mask)?;
     if glyphs.is_empty() {
         let filled = cell_is_filled(frame, x, y);
         return match (filled, stackable) {
@@ -183,30 +188,33 @@ fn white_mask(frame: &RgbImage, region_x: i32, region_y: i32) -> Option<Vec<bool
     Some(mask)
 }
 
-fn glyph_run(mask: &[bool]) -> Vec<Glyph> {
-    let mut components = components(mask);
-    components.retain(|glyph| {
-        (MIN_HEIGHT..=MAX_HEIGHT).contains(&glyph.height)
-            && (MIN_BASELINE..=MAX_BASELINE).contains(&glyph.y)
-            && (MIN_WIDTH..=MAX_WIDTH).contains(&glyph.width)
-            && glyph.x <= MAX_LEFT
-            && area(mask, glyph) >= MIN_AREA
-    });
-    components.sort_by_key(|glyph| glyph.x);
-    merge_fragments(&mut components);
-    let merged = components;
+fn glyph_run(mask: &[bool]) -> Option<Vec<Glyph>> {
+    let mut raw = components(mask);
+    raw.sort_by_key(|glyph| (glyph.x, glyph.y));
+    let shaped: Vec<bool> = raw.iter().map(|glyph| glyph_shaped(mask, glyph)).collect();
+
+    // Merge the fragments of one glyph (a `7` can be drawn as a bar plus a detached diagonal)
+    // before applying the left-aligned run rule.
+    let mut glyphs: Vec<Glyph> = raw
+        .iter()
+        .zip(&shaped)
+        .filter(|(_, shaped)| **shaped)
+        .map(|(glyph, _)| *glyph)
+        .collect();
+    glyphs.sort_by_key(|glyph| glyph.x);
+    merge_fragments(&mut glyphs);
 
     let mut run: Vec<Glyph> = Vec::new();
-    for glyph in merged {
+    for glyph in glyphs {
         match run.last() {
             None => {
-                if glyph.x > 22 {
+                if glyph.x > MAX_FIRST {
                     break;
                 }
                 run.push(glyph);
             }
             Some(previous) => {
-                if glyph.x <= previous.x + previous.width + 4 {
+                if glyph.x <= previous.x + previous.width + MAX_GAP {
                     run.push(glyph);
                 } else {
                     break;
@@ -214,7 +222,47 @@ fn glyph_run(mask: &[bool]) -> Vec<Glyph> {
             }
         }
     }
-    run
+    if run.is_empty() {
+        return Some(run);
+    }
+
+    // Never return a prefix of the count. The font is proportional, so a fourth or fifth digit can
+    // start well right of the first (e.g. `2659` puts the `9` at x=42); there is no absolute left
+    // limit for a glyph that belongs to the run. If a component that is large enough to be a digit
+    // overlaps the digit band just right of the run, or is clipped by the region edge, the count is
+    // unreadable rather than silently shortened.
+    let top = run.iter().map(|glyph| glyph.y).min()?;
+    let bottom = run.iter().map(|glyph| glyph.y + glyph.height).max()?;
+    let end = run.last()?.x + run.last()?.width;
+    if run.iter().any(|glyph| glyph.x + glyph.width >= COUNT_WIDTH) {
+        return None;
+    }
+    for (index, glyph) in raw.iter().enumerate() {
+        if shaped[index] || !could_be_a_digit(glyph) {
+            continue;
+        }
+        if glyph.y >= bottom || glyph.y + glyph.height <= top {
+            continue;
+        }
+        if glyph.x + glyph.width >= COUNT_WIDTH || (glyph.x >= end && glyph.x <= end + MAX_GAP) {
+            return None;
+        }
+    }
+    Some(run)
+}
+
+/// A component tall enough to be (part of) a digit in the count row. Icon-art blobs beside the
+/// count are shorter and are ignored; a digit clipped by the region edge or merged with art keeps
+/// the full glyph height.
+fn could_be_a_digit(glyph: &Glyph) -> bool {
+    glyph.height >= MIN_HEIGHT
+}
+
+fn glyph_shaped(mask: &[bool], glyph: &Glyph) -> bool {
+    (MIN_HEIGHT..=MAX_HEIGHT).contains(&glyph.height)
+        && (MIN_BASELINE..=MAX_BASELINE).contains(&glyph.y)
+        && (MIN_WIDTH..=MAX_WIDTH).contains(&glyph.width)
+        && area(mask, glyph) >= MIN_AREA
 }
 
 fn components(mask: &[bool]) -> Vec<Glyph> {
@@ -556,6 +604,70 @@ mod tests {
             x += tight_width(&glyph) + 1;
         }
         assert_eq!(read_count(&frame, 40, 40, &atlas, true), Some(1254));
+    }
+
+    /// Draw `digits` left-aligned in the cell at (40, 40), leaving `gap` blank pixels between the
+    /// glyph boxes (the real captures use 2-3 px; the font is proportional).
+    fn draw_count(frame: &mut RgbImage, digits: &str, gap: u32) {
+        let strip = native_strip();
+        let mut x = 40 + 18;
+        for character in digits.chars() {
+            let digit = character.to_digit(10).expect("digit") as usize;
+            let glyph = native_glyph(&strip, digit);
+            draw_glyph(frame, &glyph, x, 40 + 17);
+            x += tight_width(&glyph) + gap;
+        }
+    }
+
+    #[test]
+    fn a_four_digit_count_is_not_truncated() {
+        // The old reader rejected any glyph starting past x=40, so a proportional-font count such
+        // as `2659` (whose `9` starts at x=42 with a 3 px gap) silently read as `265`.
+        for (digits, gap) in [("2659", 2), ("2659", 3), ("2666", 2), ("9999", 2)] {
+            let mut frame = canvas();
+            filled_cell(&mut frame, 40, 40);
+            draw_count(&mut frame, digits, gap);
+            assert_eq!(
+                read_count(&frame, 40, 40, &atlas(), true),
+                Some(digits.parse().expect("count")),
+                "{digits} at gap {gap}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_five_digit_count_is_read_in_full() {
+        let mut frame = canvas();
+        filled_cell(&mut frame, 40, 40);
+        draw_count(&mut frame, "12659", 2);
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), true), Some(12659));
+    }
+
+    #[test]
+    fn a_digit_clipped_by_the_region_is_unreadable() {
+        let mut frame = canvas();
+        filled_cell(&mut frame, 40, 40);
+        draw_count(&mut frame, "265", 2);
+        // The left edge of a fourth glyph at the region's right border: only 1 px is visible.
+        for y in 57..71 {
+            frame.put_pixel(48 + 63, y, Rgb([240, 240, 240]));
+        }
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), true), None);
+    }
+
+    #[test]
+    fn a_trailing_glyph_merged_with_icon_art_is_unreadable() {
+        let mut frame = canvas();
+        filled_cell(&mut frame, 40, 40);
+        draw_count(&mut frame, "2659", 2);
+        // A neutral-white icon highlight touching the `9` widens its component past the glyph
+        // limit. The reader must not fall back to the `265` prefix.
+        for y in 57 + 10..57 + 24 {
+            for x in 48 + 48..48 + 52 {
+                frame.put_pixel(x, y, Rgb([235, 235, 235]));
+            }
+        }
+        assert_eq!(read_count(&frame, 40, 40, &atlas(), true), None);
     }
 
     #[test]
