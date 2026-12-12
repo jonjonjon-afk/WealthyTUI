@@ -26,8 +26,10 @@ const COUNT_WIDTH: u32 = 64;
 const COUNT_HEIGHT: u32 = 34;
 const COUNT_OFFSET: u32 = 8;
 /// The count text is neutral white; item-art highlights are tinted. The reference used a looser
-/// pair (190/30), which let bright icon art into the mask on the runes pages.
-const WHITE_MIN: u8 = 170;
+/// pair (190/30), which let bright icon art into the mask on the runes pages. PoE 2 1.0 renders
+/// thinner, more anti-aliased digits than the pre-1.0 calibration; 160 keeps their grey edge pixels
+/// while the low chroma limit still rejects coloured art.
+const WHITE_MIN: u8 = 160;
 const WHITE_CHROMA: u8 = 8;
 /// Minimum template score and lead over the second-best digit for a confident glyph.
 const MIN_SCORE: f64 = 0.75;
@@ -163,7 +165,8 @@ impl Metrics {
             min_area: scale.area(MIN_AREA),
             max_first: scale.px(MAX_FIRST),
             max_gap: scale.px(MAX_GAP),
-            fragment_gap: scale.px(4),
+            // The 1.0 font can split a `5` into a top bar and a lower curve five pixels apart.
+            fragment_gap: scale.px(6),
             fill_offset: scale.px(12),
             fill_size: scale.px(68),
             fill_bright: scale.area(8),
@@ -304,15 +307,13 @@ pub fn read_count_at_detailed(
 ) -> CountOutcome {
     let metrics = Metrics::new(scale);
     let nominal = read_count_once(frame, x, y, atlas, stackable, &metrics, (0, 0));
+    // Baseline play is for a slot that is one or two pixels off vertically: the glyphs are outside
+    // the 8..12 px baseline window, so the run is empty. When the run already contains glyphs but
+    // one is low-confidence, moving the region would only change which glyphs survive; that is how
+    // a `26` can become a confident `6`. Never play in that case.
     let playable = matches!(
         nominal.status,
-        CountStatus::Unresolved(
-            UnresolvedReason::NoGlyphs
-                | UnresolvedReason::LowScore
-                | UnresolvedReason::LowMargin
-                | UnresolvedReason::InvalidCount
-                | UnresolvedReason::RegionOutOfFrame
-        )
+        CountStatus::Unresolved(UnresolvedReason::NoGlyphs | UnresolvedReason::RegionOutOfFrame)
     );
     if !playable {
         return nominal;
@@ -321,18 +322,19 @@ pub fn read_count_at_detailed(
     let play = scale.px(COUNT_PLAY as u32) as i32;
     let mut recovered: Option<(u32, CountDiagnostics)> = None;
     let mut conflict = false;
+    // Only the baseline may move. Playing horizontally can shift a low-confidence leading glyph
+    // out of the run and turn `26` into a confident `6`, which is exactly the silent truncation
+    // the reader must never do.
     for dy in -play..=play {
-        for dx in -play..=play {
-            if dx == 0 && dy == 0 {
-                continue;
-            }
-            let outcome = read_count_once(frame, x, y, atlas, stackable, &metrics, (dx, dy));
-            if let CountStatus::Read(quantity) = outcome.status {
-                match &recovered {
-                    None => recovered = Some((quantity, outcome.diagnostics)),
-                    Some((previous, _)) if *previous != quantity => conflict = true,
-                    Some(_) => {}
-                }
+        if dy == 0 {
+            continue;
+        }
+        let outcome = read_count_once(frame, x, y, atlas, stackable, &metrics, (0, dy));
+        if let CountStatus::Read(quantity) = outcome.status {
+            match &recovered {
+                None => recovered = Some((quantity, outcome.diagnostics)),
+                Some((previous, _)) if *previous != quantity => conflict = true,
+                Some(_) => {}
             }
         }
     }
@@ -474,13 +476,17 @@ fn white_mask(
 fn glyph_run(mask: &WhiteMask, metrics: &Metrics) -> Result<Vec<Glyph>, UnresolvedReason> {
     let mut raw = components(mask, metrics);
     raw.sort_by_key(|glyph| (glyph.x, glyph.y));
+
+    // Merge the fragments of one glyph before applying the shape filter. A `5` in the 1.0 font is
+    // a top bar plus a detached lower curve, and each piece is too short to pass the filter alone;
+    // filtering first would make the `5` disappear from a `15`. Adjacent digits do not overlap in
+    // x, so this cannot join two digits.
+    merge_fragments(&mut raw, metrics);
+    raw.sort_by_key(|glyph| glyph.x);
     let shaped: Vec<bool> = raw
         .iter()
         .map(|glyph| glyph_shaped(mask, glyph, metrics))
         .collect();
-
-    // Merge the fragments of one glyph (a `7` can be drawn as a bar plus a detached diagonal)
-    // before applying the left-aligned run rule.
     let mut glyphs: Vec<Glyph> = raw
         .iter()
         .zip(&shaped)
@@ -488,7 +494,6 @@ fn glyph_run(mask: &WhiteMask, metrics: &Metrics) -> Result<Vec<Glyph>, Unresolv
         .map(|(glyph, _)| *glyph)
         .collect();
     glyphs.sort_by_key(|glyph| glyph.x);
-    merge_fragments(&mut glyphs, metrics);
 
     let mut run: Vec<Glyph> = Vec::new();
     for glyph in glyphs {
@@ -710,6 +715,50 @@ fn ncc(a: &[f64], b: &[f64]) -> f64 {
     }
 }
 
+/// Whether an undetected fixed slot looks like the dim ghost art of an empty slot.
+///
+/// PoE 2 1.0 blacks out empty slots enough that the frame ring sometimes falls below the detection
+/// threshold, but it still draws a faint ghost of the item that belongs there. A ghost is not
+/// filled and its brightest pixel stays below this limit; a tooltip, cursor item or real socketable
+/// art is brighter. Called only for stackable tabs, where a missing count is not evidence of a
+/// unique item.
+pub fn cell_looks_empty(frame: &RgbImage, x: i32, y: i32, scale: Scale) -> bool {
+    let metrics = Metrics::new(scale);
+    if cell_is_filled(frame, x, y, &metrics) {
+        return false;
+    }
+    let start_x = x + metrics.fill_offset as i32;
+    let start_y = y + metrics.fill_offset as i32;
+    let size = metrics.fill_size as i32;
+    if start_x < 0 || start_y < 0 {
+        return false;
+    }
+    let (start_x, start_y) = (start_x as u32, start_y as u32);
+    if start_x + size as u32 > frame.width() || start_y + size as u32 > frame.height() {
+        return false;
+    }
+    let mut bright = 0u32;
+    let mut total = 0u32;
+    let mut sum = 0u64;
+    for py in 0..size as u32 {
+        for px in 0..size as u32 {
+            let Rgb([red, green, blue]) = *frame.get_pixel(start_x + px, start_y + py);
+            let brightest = red.max(green).max(blue);
+            if brightest > GHOST_MAX_BRIGHTNESS {
+                bright += 1;
+            }
+            sum += u64::from(brightest);
+            total += 1;
+        }
+    }
+    // Ghost art can have one or two stray bright specks; a tooltip or real item has many.
+    bright < metrics.fill_bright && (sum as f64 / f64::from(total.max(1))) < GHOST_MAX_MEAN
+}
+
+/// A ghost's stray pixels are dim, and its average luminance is low.
+const GHOST_MAX_BRIGHTNESS: u8 = 170;
+const GHOST_MAX_MEAN: f64 = 50.0;
+
 /// PoE2 paints a dark navy (or special-state green/red) background behind a filled item, and the
 /// fixed slots also show a faint "ghost" of the item that belongs there. A real item is either
 /// clearly tinted (currency) or has bright art (runes and other socketables); the ghost art does
@@ -918,6 +967,29 @@ mod tests {
             draw_glyph(frame, &glyph, x, 40 + 17);
             x += tight_width(&glyph) + gap;
         }
+    }
+
+    #[test]
+    fn a_low_confidence_leading_glyph_is_not_dropped_by_baseline_play() {
+        // The 1.0 font can put a narrow leading digit on a lower baseline than the next one. A
+        // vertical play must not discard it and return the suffix as a confident count.
+        let strip = native_strip();
+        let mut frame = canvas();
+        filled_cell(&mut frame, 40, 40);
+        // A solid, unclassifiable block where the first digit would be.
+        for y in 59..71 {
+            for x in 58..65 {
+                frame.put_pixel(x, y, Rgb([240, 240, 240]));
+            }
+        }
+        // A real `6` one pixel higher, starting three pixels to the right.
+        draw_glyph(&mut frame, &native_glyph(&strip, 6), 68, 57);
+        let outcome = read_count_at_detailed(&frame, 40, 40, &atlas(), true, Scale::REFERENCE);
+        assert!(
+            matches!(outcome.status, CountStatus::Unresolved(_)),
+            "{:?}",
+            outcome.status
+        );
     }
 
     #[test]

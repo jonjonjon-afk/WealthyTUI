@@ -35,8 +35,9 @@ REFERENCE = ASSETS / "reference"
 
 GLYPH_WIDTH, GLYPH_HEIGHT = 14, 22
 NATIVE_HEIGHT = 16
-# White count text is neutral; item art highlights are tinted. This pair removes the art.
-WHITE_MIN = 170
+# White count text is neutral; item art highlights are tinted. This pair removes the art. PoE 2
+# 1.0 renders thinner, more anti-aliased digits; 160 keeps their grey edge pixels.
+WHITE_MIN = 160
 WHITE_CHROMA = 8
 # The reference segmenter's baseline constraints, tightened to the real glyph sizes
 # (13-15 px tall, 4-10 px wide).
@@ -44,7 +45,10 @@ MIN_HEIGHT, MAX_HEIGHT = 12, 16
 MIN_Y, MAX_Y = 8, 12
 MIN_WIDTH, MAX_WIDTH = 3, 11
 MIN_AREA = 12
-MAX_LEFT = 40
+MAX_FIRST = 22
+MAX_GAP = 6
+# The 1.0 font can split a `5` into a top bar and a lower curve five pixels apart.
+FRAGMENT_GAP = 6
 MAX_GLYPHS = 6
 # Hand-checked exceptions for the S0 screenshots. Values are the user's counts.
 DEFAULT_LABELS = {
@@ -92,23 +96,19 @@ def components(mask: np.ndarray) -> list[tuple[int, int, int, int, int]]:
 
 
 def glyph_run(mask: np.ndarray) -> list[tuple[int, int, int, int, int]]:
-    """The left-aligned count glyphs, with fragments of one glyph merged."""
-    candidates = [
-        component
-        for component in components(mask)
-        if MIN_HEIGHT <= component[3] <= MAX_HEIGHT
-        and MIN_Y <= component[1] <= MAX_Y
-        and MIN_WIDTH <= component[2] <= MAX_WIDTH
-        and component[4] >= MIN_AREA
-        and component[0] <= MAX_LEFT
-    ]
-    candidates.sort(key=lambda component: component[0])
+    """The left-aligned count glyphs, with fragments of one glyph merged.
+
+    This mirrors `src/screen/digits.rs`: merge all components first, then apply the shape filter.
+    Filtering before merging would drop the two short pieces of a 1.0 `5`.
+    """
+    candidates = components(mask)
+    candidates.sort(key=lambda component: (component[0], component[1]))
     merged: list[tuple[int, int, int, int, int]] = []
     for component in candidates:
         if merged:
             previous = merged[-1]
             overlaps = component[0] < previous[0] + previous[2]
-            same_line = abs(component[1] - previous[1]) <= 4
+            same_line = abs(component[1] - previous[1]) <= FRAGMENT_GAP
             if overlaps and same_line:
                 x0 = min(previous[0], component[0])
                 y0 = min(previous[1], component[1])
@@ -118,15 +118,25 @@ def glyph_run(mask: np.ndarray) -> list[tuple[int, int, int, int, int]]:
                 continue
         merged.append(component)
 
+    shaped = [
+        component
+        for component in merged
+        if MIN_HEIGHT <= component[3] <= MAX_HEIGHT
+        and MIN_Y <= component[1] <= MAX_Y
+        and MIN_WIDTH <= component[2] <= MAX_WIDTH
+        and component[4] >= MIN_AREA
+    ]
+    shaped.sort(key=lambda component: component[0])
+
     run: list[tuple[int, int, int, int, int]] = []
-    for component in merged:
+    for component in shaped:
         if not run:
-            if component[0] > 22:
+            if component[0] > MAX_FIRST:
                 break
             run.append(component)
         else:
             previous = run[-1]
-            if component[0] <= previous[0] + previous[2] + 4:
+            if component[0] <= previous[0] + previous[2] + MAX_GAP:
                 run.append(component)
             else:
                 break
@@ -189,6 +199,9 @@ def main() -> int:
     layouts = load_layouts()
     overrides = load_overrides()
     atlas = load_atlas()
+    old_native = cv2.imread(str(ASSETS / "digits_native.png"), cv2.IMREAD_GRAYSCALE)
+    if old_native is None:
+        raise SystemExit("missing digits_native.png")
     samples: dict[int, list[np.ndarray]] = defaultdict(list)
     native_samples: dict[int, list[np.ndarray]] = defaultdict(list)
     labelled = 0
@@ -235,7 +248,11 @@ def main() -> int:
     templates = np.zeros((10, GLYPH_HEIGHT, GLYPH_WIDTH), np.float32)
     for digit in range(10):
         if not samples[digit]:
-            raise SystemExit(f"no samples for digit {digit}")
+            # The 1.0 corpus may not contain every digit. Keep the previous template for the
+            # missing one rather than refusing to calibrate; the next labelled capture fills it in.
+            templates[digit] = atlas[digit]
+            print(f"digit {digit}: no samples; keeping the previous template")
+            continue
         stacked = np.array(samples[digit], np.float32)
         mean = stacked.mean(axis=0)
         similarities = [ncc(glyph, mean) for glyph in stacked]
@@ -252,6 +269,11 @@ def main() -> int:
         strip[:, digit * GLYPH_WIDTH : (digit + 1) * GLYPH_WIDTH] = np.clip(
             templates[digit] * 255.0, 0, 255
         ).astype(np.uint8)
+        if not samples[digit]:
+            native[:, digit * GLYPH_WIDTH : (digit + 1) * GLYPH_WIDTH] = old_native[
+                :, digit * GLYPH_WIDTH : (digit + 1) * GLYPH_WIDTH
+            ]
+            continue
         # Use a real native-size sample (the medoid) so synthetic fixtures look like a capture:
         # tight glyph width, 13-15 px tall, left-aligned in the 14x16 cell.
         stacked = np.array(samples[digit], np.float32)
