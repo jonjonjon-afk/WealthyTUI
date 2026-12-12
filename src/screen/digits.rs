@@ -15,6 +15,7 @@
 
 use image::{GrayImage, Rgb, RgbImage};
 
+use crate::screen::UnresolvedReason;
 use crate::screen::scale::Scale;
 
 /// Normalised glyph cell stored in `assets/screen/digits.png`.
@@ -50,6 +51,80 @@ const MAX_GLYPHS: usize = 6;
 /// A filled cell is clearly tinted (currency) or has bright art (socketables). Empty fixed slots
 /// still show a faint ghost of the item that belongs there; its tint stays below this fraction.
 const FILLED_TINT: f64 = 0.25;
+/// How far the count region may move while looking for a glyph run, in reference pixels.
+const COUNT_PLAY: i32 = 2;
+
+/// What one count region contained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountStatus {
+    /// A confident stack count, including `1` for a unique item with no painted number.
+    Read(u32),
+    /// The slot positively looks empty (no glyphs and no fill).
+    Empty,
+    /// The count could not be read; never guessed.
+    Unresolved(UnresolvedReason),
+}
+
+/// The white-pixel mask of one count region, retained for diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhiteMask {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<bool>,
+}
+
+impl WhiteMask {
+    pub fn get(&self, x: u32, y: u32) -> bool {
+        self.pixels[(y * self.width + x) as usize]
+    }
+}
+
+/// Extra information about a failed count, used by `--screen-debug`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CountDiagnostics {
+    /// The white mask of the nominal region (not the played offset).
+    pub mask: Option<WhiteMask>,
+    /// Best and runner-up glyph scores for the first glyph that could not be classified.
+    pub scores: Option<[f64; 2]>,
+    /// Number of glyph-shaped components in the run.
+    pub glyphs: usize,
+}
+
+/// One read of a count region, with enough detail to explain an unresolved slot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CountOutcome {
+    pub status: CountStatus,
+    pub diagnostics: CountDiagnostics,
+}
+
+impl CountOutcome {
+    fn empty(mask: WhiteMask, glyphs: usize) -> Self {
+        Self {
+            status: CountStatus::Empty,
+            diagnostics: CountDiagnostics {
+                mask: Some(mask),
+                scores: None,
+                glyphs,
+            },
+        }
+    }
+
+    fn unresolved(
+        reason: UnresolvedReason,
+        mask: Option<WhiteMask>,
+        scores: Option<[f64; 2]>,
+        glyphs: usize,
+    ) -> Self {
+        Self {
+            status: CountStatus::Unresolved(reason),
+            diagnostics: CountDiagnostics {
+                mask,
+                scores,
+                glyphs,
+            },
+        }
+    }
+}
 
 /// Pixel measurements for one calibration scale. At 4K every reference length is 1.5x, the glyph
 /// bounds included, so the same segmentation rules apply to the native pixels.
@@ -143,7 +218,13 @@ impl DigitAtlas {
     }
 
     /// Best digit, or `None` when the score or the lead over the runner-up is too small.
+    #[cfg(test)]
     fn classify(&self, glyph: &[f64]) -> Option<usize> {
+        self.classify_detailed(glyph).ok()
+    }
+
+    /// Classify a glyph, keeping the reason and the two best scores when it fails.
+    fn classify_detailed(&self, glyph: &[f64]) -> Result<usize, (UnresolvedReason, [f64; 2])> {
         let mut ranked: Option<(usize, f64)> = None;
         let mut second = f64::MIN;
         for (digit, template) in self.glyphs.iter().enumerate() {
@@ -157,12 +238,16 @@ impl DigitAtlas {
                 None => ranked = Some((digit, score)),
             }
         }
-        let (digit, score) = ranked?;
-        if score + f64::EPSILON < MIN_SCORE || score - second < MIN_MARGIN {
-            None
-        } else {
-            Some(digit)
+        let Some((digit, score)) = ranked else {
+            return Err((UnresolvedReason::InvalidCount, [0.0, 0.0]));
+        };
+        if score + f64::EPSILON < MIN_SCORE {
+            return Err((UnresolvedReason::LowScore, [score, second]));
         }
+        if score - second < MIN_MARGIN {
+            return Err((UnresolvedReason::LowMargin, [score, second]));
+        }
+        Ok(digit)
     }
 
     #[cfg(test)]
@@ -185,6 +270,9 @@ pub fn read_count(
 /// Read the stack count at an explicit calibration scale. `(x, y)` is the frame top-left in capture
 /// pixels; the count region and the glyph bounds scale with it, so 4K text is read at native
 /// resolution instead of being downsampled.
+///
+/// This compatibility wrapper keeps the old `Option<u32>` shape; the provider and the debug
+/// report use [`read_count_at_detailed`] so an unreadable slot keeps its reason.
 pub fn read_count_at(
     frame: &RgbImage,
     x: i32,
@@ -193,29 +281,157 @@ pub fn read_count_at(
     stackable: bool,
     scale: Scale,
 ) -> Option<u32> {
+    match read_count_at_detailed(frame, x, y, atlas, stackable, scale).status {
+        CountStatus::Read(quantity) => Some(quantity),
+        CountStatus::Empty => Some(0),
+        CountStatus::Unresolved(_) => None,
+    }
+}
+
+/// Read a count region with its status and diagnostics.
+///
+/// The nominal region is tried first. If it cannot be read, a few pixels of play around it are
+/// tried, because a snapped cell can still land one or two reference pixels off. A recovered count
+/// is accepted only when every successful offset agrees; conflicting counts are unresolved rather
+/// than guessed.
+pub fn read_count_at_detailed(
+    frame: &RgbImage,
+    x: i32,
+    y: i32,
+    atlas: &DigitAtlas,
+    stackable: bool,
+    scale: Scale,
+) -> CountOutcome {
     let metrics = Metrics::new(scale);
-    let region_x = x + metrics.offset as i32;
-    let region_y = y + metrics.offset as i32;
-    let mask = white_mask(frame, region_x, region_y, &metrics)?;
-    let glyphs = glyph_run(&mask, &metrics)?;
+    let nominal = read_count_once(frame, x, y, atlas, stackable, &metrics, (0, 0));
+    let playable = matches!(
+        nominal.status,
+        CountStatus::Unresolved(
+            UnresolvedReason::NoGlyphs
+                | UnresolvedReason::LowScore
+                | UnresolvedReason::LowMargin
+                | UnresolvedReason::InvalidCount
+                | UnresolvedReason::RegionOutOfFrame
+        )
+    );
+    if !playable {
+        return nominal;
+    }
+
+    let play = scale.px(COUNT_PLAY as u32) as i32;
+    let mut recovered: Option<(u32, CountDiagnostics)> = None;
+    let mut conflict = false;
+    for dy in -play..=play {
+        for dx in -play..=play {
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let outcome = read_count_once(frame, x, y, atlas, stackable, &metrics, (dx, dy));
+            if let CountStatus::Read(quantity) = outcome.status {
+                match &recovered {
+                    None => recovered = Some((quantity, outcome.diagnostics)),
+                    Some((previous, _)) if *previous != quantity => conflict = true,
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    if conflict {
+        return CountOutcome::unresolved(
+            UnresolvedReason::AmbiguousOffset,
+            nominal.diagnostics.mask,
+            nominal.diagnostics.scores,
+            nominal.diagnostics.glyphs,
+        );
+    }
+    match recovered {
+        Some((quantity, diagnostics)) => CountOutcome {
+            status: CountStatus::Read(quantity),
+            diagnostics,
+        },
+        None => nominal,
+    }
+}
+
+fn read_count_once(
+    frame: &RgbImage,
+    x: i32,
+    y: i32,
+    atlas: &DigitAtlas,
+    stackable: bool,
+    metrics: &Metrics,
+    offset: (i32, i32),
+) -> CountOutcome {
+    let region_x = x + metrics.offset as i32 + offset.0;
+    let region_y = y + metrics.offset as i32 + offset.1;
+    let Some(mask) = white_mask(frame, region_x, region_y, metrics) else {
+        return CountOutcome::unresolved(UnresolvedReason::RegionOutOfFrame, None, None, 0);
+    };
+    let glyphs = match glyph_run(&mask, metrics) {
+        Ok(glyphs) => glyphs,
+        Err(reason) => {
+            return CountOutcome::unresolved(reason, Some(mask), None, 0);
+        }
+    };
     if glyphs.is_empty() {
-        let filled = cell_is_filled(frame, x, y, &metrics);
+        let filled = cell_is_filled(frame, x, y, metrics);
         return match (filled, stackable) {
-            (false, _) => Some(0),
-            (true, false) => Some(1),
-            (true, true) => None,
+            (false, _) => CountOutcome::empty(mask, 0),
+            (true, false) => CountOutcome {
+                status: CountStatus::Read(1),
+                diagnostics: CountDiagnostics {
+                    mask: Some(mask),
+                    scores: None,
+                    glyphs: 0,
+                },
+            },
+            (true, true) => {
+                CountOutcome::unresolved(UnresolvedReason::NoGlyphs, Some(mask), None, 0)
+            }
         };
     }
-    if glyphs.len() > MAX_GLYPHS {
-        return None;
+    let glyph_count = glyphs.len();
+    if glyph_count > MAX_GLYPHS {
+        return CountOutcome::unresolved(
+            UnresolvedReason::TooManyGlyphs,
+            Some(mask),
+            None,
+            glyph_count,
+        );
     }
-    let mut digits = String::with_capacity(glyphs.len());
+    let mut digits = String::with_capacity(glyph_count);
     for glyph in glyphs {
-        let resized = resample(&mask, metrics.width, glyph)?;
-        let digit = atlas.classify(&resized)?;
-        digits.push(char::from(b'0' + digit as u8));
+        let Some(resized) = resample(&mask, metrics.width, glyph) else {
+            return CountOutcome::unresolved(
+                UnresolvedReason::InvalidCount,
+                Some(mask),
+                None,
+                glyph_count,
+            );
+        };
+        match atlas.classify_detailed(&resized) {
+            Ok(digit) => digits.push(char::from(b'0' + digit as u8)),
+            Err((reason, scores)) => {
+                return CountOutcome::unresolved(reason, Some(mask), Some(scores), glyph_count);
+            }
+        }
     }
-    digits.parse::<u32>().ok()
+    match digits.parse::<u32>() {
+        Ok(quantity) => CountOutcome {
+            status: CountStatus::Read(quantity),
+            diagnostics: CountDiagnostics {
+                mask: Some(mask),
+                scores: None,
+                glyphs: glyph_count,
+            },
+        },
+        Err(_) => CountOutcome::unresolved(
+            UnresolvedReason::InvalidCount,
+            Some(mask),
+            None,
+            glyph_count,
+        ),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -231,7 +447,7 @@ fn white_mask(
     region_x: i32,
     region_y: i32,
     metrics: &Metrics,
-) -> Option<Vec<bool>> {
+) -> Option<WhiteMask> {
     if region_x < 0 || region_y < 0 {
         return None;
     }
@@ -239,19 +455,23 @@ fn white_mask(
     if region_x + metrics.width > frame.width() || region_y + metrics.height > frame.height() {
         return None;
     }
-    let mut mask = vec![false; (metrics.width * metrics.height) as usize];
+    let mut pixels = vec![false; (metrics.width * metrics.height) as usize];
     for y in 0..metrics.height {
         for x in 0..metrics.width {
             let Rgb([red, green, blue]) = *frame.get_pixel(region_x + x, region_y + y);
             let min = red.min(green).min(blue);
             let max = red.max(green).max(blue);
-            mask[(y * metrics.width + x) as usize] = min > WHITE_MIN && max - min < WHITE_CHROMA;
+            pixels[(y * metrics.width + x) as usize] = min > WHITE_MIN && max - min < WHITE_CHROMA;
         }
     }
-    Some(mask)
+    Some(WhiteMask {
+        width: metrics.width,
+        height: metrics.height,
+        pixels,
+    })
 }
 
-fn glyph_run(mask: &[bool], metrics: &Metrics) -> Option<Vec<Glyph>> {
+fn glyph_run(mask: &WhiteMask, metrics: &Metrics) -> Result<Vec<Glyph>, UnresolvedReason> {
     let mut raw = components(mask, metrics);
     raw.sort_by_key(|glyph| (glyph.x, glyph.y));
     let shaped: Vec<bool> = raw
@@ -289,7 +509,7 @@ fn glyph_run(mask: &[bool], metrics: &Metrics) -> Option<Vec<Glyph>> {
         }
     }
     if run.is_empty() {
-        return Some(run);
+        return Ok(run);
     }
 
     // Never return a prefix of the count. The font is proportional, so a fourth or fifth digit can
@@ -297,14 +517,19 @@ fn glyph_run(mask: &[bool], metrics: &Metrics) -> Option<Vec<Glyph>> {
     // limit for a glyph that belongs to the run. If a component that is large enough to be a digit
     // overlaps the digit band just right of the run, or is clipped by the region edge, the count is
     // unreadable rather than silently shortened.
-    let top = run.iter().map(|glyph| glyph.y).min()?;
-    let bottom = run.iter().map(|glyph| glyph.y + glyph.height).max()?;
-    let end = run.last()?.x + run.last()?.width;
+    let (Some(top), Some(bottom), Some(last)) = (
+        run.iter().map(|glyph| glyph.y).min(),
+        run.iter().map(|glyph| glyph.y + glyph.height).max(),
+        run.last(),
+    ) else {
+        return Ok(run);
+    };
+    let end = last.x + last.width;
     if run
         .iter()
         .any(|glyph| glyph.x + glyph.width >= metrics.width)
     {
-        return None;
+        return Err(UnresolvedReason::Clipped);
     }
     for (index, glyph) in raw.iter().enumerate() {
         if shaped[index] || !could_be_a_digit(glyph, metrics) {
@@ -316,10 +541,10 @@ fn glyph_run(mask: &[bool], metrics: &Metrics) -> Option<Vec<Glyph>> {
         if glyph.x + glyph.width >= metrics.width
             || (glyph.x >= end && glyph.x <= end + metrics.max_gap)
         {
-            return None;
+            return Err(UnresolvedReason::Clipped);
         }
     }
-    Some(run)
+    Ok(run)
 }
 
 /// A component tall enough to be (part of) a digit in the count row. Icon-art blobs beside the
@@ -329,18 +554,18 @@ fn could_be_a_digit(glyph: &Glyph, metrics: &Metrics) -> bool {
     glyph.height >= metrics.min_height
 }
 
-fn glyph_shaped(mask: &[bool], glyph: &Glyph, metrics: &Metrics) -> bool {
+fn glyph_shaped(mask: &WhiteMask, glyph: &Glyph, metrics: &Metrics) -> bool {
     (metrics.min_height..=metrics.max_height).contains(&glyph.height)
         && (metrics.min_baseline..=metrics.max_baseline).contains(&glyph.y)
         && (metrics.min_width..=metrics.max_width).contains(&glyph.width)
         && area(mask, glyph, metrics.width) >= metrics.min_area
 }
 
-fn components(mask: &[bool], metrics: &Metrics) -> Vec<Glyph> {
-    let mut visited = vec![false; mask.len()];
+fn components(mask: &WhiteMask, metrics: &Metrics) -> Vec<Glyph> {
+    let mut visited = vec![false; mask.pixels.len()];
     let mut out = Vec::new();
-    for start in 0..mask.len() {
-        if !mask[start] || visited[start] {
+    for start in 0..mask.pixels.len() {
+        if !mask.pixels[start] || visited[start] {
             continue;
         }
         visited[start] = true;
@@ -365,7 +590,7 @@ fn components(mask: &[bool], metrics: &Metrics) -> Vec<Glyph> {
                         continue;
                     }
                     let neighbour = (ny as u32 * metrics.width + nx as u32) as usize;
-                    if mask[neighbour] && !visited[neighbour] {
+                    if mask.pixels[neighbour] && !visited[neighbour] {
                         visited[neighbour] = true;
                         stack.push(neighbour);
                     }
@@ -404,11 +629,11 @@ fn merge_fragments(components: &mut Vec<Glyph>, metrics: &Metrics) {
     *components = merged;
 }
 
-fn area(mask: &[bool], glyph: &Glyph, stride: u32) -> u32 {
+fn area(mask: &WhiteMask, glyph: &Glyph, stride: u32) -> u32 {
     let mut count = 0;
     for y in glyph.y..glyph.y + glyph.height {
         for x in glyph.x..glyph.x + glyph.width {
-            if mask[(y * stride + x) as usize] {
+            if mask.pixels[(y * stride + x) as usize] {
                 count += 1;
             }
         }
@@ -417,7 +642,7 @@ fn area(mask: &[bool], glyph: &Glyph, stride: u32) -> u32 {
 }
 
 /// Area-resample one glyph's mask to the atlas cell (equivalent in spirit to `INTER_AREA`).
-fn resample(mask: &[bool], stride: u32, glyph: Glyph) -> Option<Vec<f64>> {
+fn resample(mask: &WhiteMask, stride: u32, glyph: Glyph) -> Option<Vec<f64>> {
     if glyph.width == 0 || glyph.height == 0 {
         return None;
     }
@@ -448,7 +673,7 @@ fn resample(mask: &[bool], stride: u32, glyph: Glyph) -> Option<Vec<f64>> {
                     }
                     let weight = overlap_x * overlap_y;
                     let index = ((glyph.y + sy) * stride + glyph.x + sx) as usize;
-                    if mask[index] {
+                    if mask.pixels[index] {
                         weighted += weight;
                     }
                     total += weight;

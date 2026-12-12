@@ -13,6 +13,14 @@ pub enum ScreenError {
     UnsupportedScale { width: u32, height: u32 },
     #[error("no supported fixed stash tab is visible (layout match {recall}%)")]
     NotVisible { recall: u8 },
+    #[error(
+        "the stash grid matches more than one layout about equally ({first} and {second}, {recall}%)"
+    )]
+    AmbiguousLayout {
+        first: String,
+        second: String,
+        recall: u8,
+    },
     #[error("the stash grid did not match any supported fixed layout")]
     LayoutMismatch,
     #[error("no stack counts could be read from the open tab")]

@@ -53,8 +53,12 @@ fn assert_screenshot(key: &str, display_name: &str, path: &std::path::Path) {
     let unreadable: Vec<String> = reading
         .slots
         .iter()
-        .filter(|slot| slot.quantity.is_none())
-        .map(|slot| slot.name.clone())
+        .filter(|slot| slot.tracked && slot.status.is_unresolved())
+        .map(|slot| {
+            slot.name
+                .clone()
+                .unwrap_or_else(|| format!("slot {},{}", slot.offset[0], slot.offset[1]))
+        })
         .collect();
     assert!(
         unreadable.is_empty(),
@@ -63,7 +67,12 @@ fn assert_screenshot(key: &str, display_name: &str, path: &std::path::Path) {
     let actual: BTreeMap<_, _> = reading
         .slots
         .into_iter()
-        .filter_map(|slot| slot.quantity.map(|quantity| (slot.name, quantity)))
+        .filter(|slot| slot.tracked)
+        .filter_map(|slot| {
+            slot.status
+                .quantity()
+                .map(|quantity| (slot.name.unwrap_or_default(), quantity))
+        })
         .collect();
     assert!(
         key == "socketables_augments" || actual.values().any(|count| *count > 0),

@@ -115,6 +115,9 @@ Requirements and limits:
   Ancient Augments has five named fixed slots, and its other slots stay untracked until named.
 - The read is passive: a screenshot read locally. No input is injected and nothing is sent to the
   game. There is no background watcher; a snapshot is written only when you press `s`.
+- Every slot the reader sees gets a status. If a filled tracked stack cannot be counted, the status
+  line names the slot(s) and says how many stacks are excluded; filled unnamed slots are reported
+  separately. Nothing disappears silently.
 - Item icons come from the poe.ninja price metadata. Items that poe.ninja does not illustrate keep a
   blank icon cell. Every screen tab chip is purple (`#b06ad9`).
 - When GGG exposes the official PoE 2 API, the app will use it for PoE 2 instead of the screen
@@ -122,8 +125,11 @@ Requirements and limits:
   is not mixed with the official one.
 
 `--screen-fixture <PNG>` reads a saved screenshot instead of the live window (useful for testing);
-`--screen-window "Path of Exile 2"` overrides the window match. Attribution for the MIT layout and
-frame assets is in [`THIRD_PARTY.md`](THIRD_PARTY.md).
+`--screen-window "Path of Exile 2"` overrides the window match. `--screen-debug <DIR>` writes the
+raw frame, an overlay, a per-slot JSON report and unresolved count masks for every scan.
+`wealthytui screen-check --captures <DIR> --expected <JSON>` runs the same reader offline over a
+folder of captures and prints correct / wrong / unresolved counts per tab. Attribution for the MIT
+layout and frame assets is in [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ### Threshold
 

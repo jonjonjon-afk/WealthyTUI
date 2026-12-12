@@ -373,6 +373,25 @@ fn run_db_compact(database: Option<&std::path::Path>, apply: bool) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
+/// `wealthytui screen-check`: offline corpus reader. No database, no network.
+fn run_screen_check(
+    captures: Option<PathBuf>,
+    expected: Option<PathBuf>,
+    debug: Option<PathBuf>,
+) -> Result<ExitCode> {
+    let captures = captures
+        .or_else(|| std::env::var_os("WEALTHYTUI_SCREEN_TABS").map(PathBuf::from))
+        .context("pass --captures <DIR> or set WEALTHYTUI_SCREEN_TABS")?;
+    let options = wealthytui::screen::corpus::CorpusOptions {
+        captures,
+        expected,
+        debug,
+    };
+    let report = wealthytui::screen::corpus::run(&options, SystemClock.now())?;
+    print!("{}", report.text);
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command.clone() {
         Some(Command::Auth {
@@ -412,6 +431,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let database = paths::database_path(Source::Ggg, cli.db.as_deref())?;
             return run_tabs(&cli, &ggg, &database);
         }
+        Some(Command::ScreenCheck {
+            captures,
+            expected,
+            debug,
+        }) => return run_screen_check(captures, expected, debug),
         None => {}
     }
 

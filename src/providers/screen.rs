@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use crate::clock::Clock;
 use crate::model::{StashData, StashItem, StashTab};
-use crate::screen::{Capture, FixtureCapture, GameWindowCapture, ScreenError, read_tab};
+use crate::screen::{self, Capture, FixtureCapture, GameWindowCapture, ScreenReading, scan_tab};
 
 use super::{LoadRequest, ProviderError, StashProvider};
 
@@ -22,6 +22,8 @@ pub struct ScreenConfig {
     pub fixture: Option<PathBuf>,
     /// WM_CLASS or window title to match. `None` uses the game's Steam class/title.
     pub window: Option<String>,
+    /// Write diagnostics for every scan to this folder (`--screen-debug`).
+    pub debug: Option<PathBuf>,
 }
 
 /// Build the capture selected by the CLI; the provider owns it after that.
@@ -37,6 +39,7 @@ pub fn capture(config: &ScreenConfig) -> Box<dyn Capture> {
 
 pub struct ScreenProvider {
     capture: Box<dyn Capture>,
+    debug: Option<PathBuf>,
     warning: Mutex<Option<String>>,
 }
 
@@ -44,8 +47,15 @@ impl ScreenProvider {
     pub fn new(capture: Box<dyn Capture>) -> Self {
         Self {
             capture,
+            debug: None,
             warning: Mutex::new(None),
         }
+    }
+
+    /// Write raw frames, overlays and JSON reports for every scan (`--screen-debug`).
+    pub fn with_debug(mut self, debug: Option<PathBuf>) -> Self {
+        self.debug = debug;
+        self
     }
 
     fn set_warning(&self, warning: Option<String>) {
@@ -72,14 +82,14 @@ impl StashProvider for ScreenProvider {
                 provider: PROVIDER_NAME,
                 detail: error.to_string(),
             })?;
-        let reading = match read_tab(&frame) {
+        let scan = scan_tab(&frame);
+        if let Some(directory) = &self.debug
+            && let Err(error) = screen::debug::write_scan(directory, &frame, &scan, clock.now())
+        {
+            tracing::warn!(%error, "could not write screen debug artifacts");
+        }
+        let reading = match scan.reading {
             Ok(reading) => reading,
-            Err(ScreenError::NoCounts) => {
-                return Err(ProviderError::Malformed {
-                    provider: PROVIDER_NAME,
-                    detail: "no stack counts could be read; is the tab fully visible?".to_owned(),
-                });
-            }
             Err(error) => {
                 return Err(ProviderError::Unavailable {
                     provider: PROVIDER_NAME,
@@ -87,17 +97,29 @@ impl StashProvider for ScreenProvider {
                 });
             }
         };
+        if reading.tracked_total() > 0 && reading.unreadable == reading.tracked_total() {
+            return Err(ProviderError::Malformed {
+                provider: PROVIDER_NAME,
+                detail: "no stack counts could be read; is the tab fully visible?".to_owned(),
+            });
+        }
 
         let mut items = Vec::new();
         for slot in &reading.slots {
-            let Some(quantity) = slot.quantity else {
+            if !slot.tracked {
+                continue;
+            }
+            let Some(quantity) = slot.status.quantity() else {
                 continue;
             };
             if quantity == 0 {
                 continue;
             }
+            let Some(name) = &slot.name else {
+                continue;
+            };
             items.push(StashItem {
-                name: slot.name.clone(),
+                name: name.clone(),
                 tab: reading.display_name.clone(),
                 category: reading.category.clone(),
                 quantity: u64::from(quantity),
@@ -105,13 +127,63 @@ impl StashProvider for ScreenProvider {
                 icon_url: None,
             });
         }
-        let warning = (reading.unreadable > 0).then(|| {
-            format!(
-                "{} filled {} slot(s) could not be read; those stacks are excluded",
-                reading.unreadable, reading.display_name
-            )
-        });
-        self.set_warning(warning);
+        let unresolved: Vec<String> = reading
+            .tracked_unresolved()
+            .map(ScreenReading::slot_label)
+            .collect();
+        let mut warning = Vec::new();
+        if !unresolved.is_empty() {
+            let shown = unresolved
+                .iter()
+                .take(6)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
+            let more = unresolved.len().saturating_sub(6);
+            warning.push(format!(
+                "{} {} slot(s) could not be read: {}{}; those stacks are excluded",
+                unresolved.len(),
+                reading.display_name,
+                shown,
+                if more == 0 {
+                    String::new()
+                } else {
+                    format!(", … {more} more")
+                }
+            ));
+        }
+        let untracked_unresolved: Vec<String> = reading
+            .slots
+            .iter()
+            .filter(|slot| !slot.tracked && slot.status.is_unresolved())
+            .map(ScreenReading::slot_label)
+            .collect();
+        if !untracked_unresolved.is_empty() {
+            let shown = untracked_unresolved
+                .iter()
+                .take(6)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
+            let more = untracked_unresolved.len().saturating_sub(6);
+            warning.push(format!(
+                "{} unnamed slot(s) could not be read: {}{}",
+                untracked_unresolved.len(),
+                shown,
+                if more == 0 {
+                    String::new()
+                } else {
+                    format!(", … {more} more")
+                }
+            ));
+        }
+        if reading.untracked_filled > 0 {
+            warning.push(format!(
+                "{} filled unnamed slot(s) are not counted",
+                reading.untracked_filled
+            ));
+        }
+        self.set_warning((!warning.is_empty()).then(|| warning.join("; ")));
 
         let now = clock.now();
         let tab = StashTab {
@@ -206,6 +278,47 @@ mod tests {
         assert_eq!(stash.items.len(), 36);
         let warning = provider.warning().expect("warning");
         assert!(warning.contains("could not be read"), "{warning}");
+        assert!(warning.contains("Orb of Transmutation"), "{warning}");
+    }
+
+    #[test]
+    fn a_filled_unnamed_slot_is_reported_not_silently_dropped() {
+        let (mut frame, _) = synthetic_tab("currency");
+        // Paint a filled navy interior into the first untracked variable slot. A stackable item
+        // always paints a count; without one the slot is unresolved, not empty.
+        let (x, y) = (40 + 117, 40 + 630);
+        for py in 12..70 {
+            for px in 12..70 {
+                frame.put_pixel(x + px, y + py, Rgb([8, 7, 20]));
+            }
+        }
+        let provider = provider(frame);
+        let clock = FakeClock::new(1_000);
+        let stash = provider.load_stash(&request(), &clock).expect("stash");
+        assert_eq!(stash.items.len(), 37);
+        let warning = provider.warning().expect("warning");
+        assert!(
+            warning.contains("unnamed slot(s) could not be read"),
+            "{warning}"
+        );
+        assert!(warning.contains("slot 117,630"), "{warning}");
+    }
+
+    #[test]
+    fn a_debug_scan_writes_an_overlay_and_report() {
+        let (frame, _) = synthetic_tab("currency");
+        let directory = tempfile::tempdir().expect("tempdir");
+        let provider = provider(frame).with_debug(Some(directory.path().to_owned()));
+        let clock = FakeClock::new(1_000);
+        provider.load_stash(&request(), &clock).expect("stash");
+        let scan = directory.path().join("scan-1000");
+        assert!(scan.join("frame.png").exists());
+        assert!(scan.join("overlay.png").exists());
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(scan.join("report.json")).expect("report"))
+                .expect("json");
+        assert_eq!(report["tab"], "currency");
+        assert_eq!(report["slots"].as_array().expect("slots").len(), 52);
     }
 
     #[test]

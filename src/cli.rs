@@ -70,6 +70,10 @@ pub struct Cli {
     #[arg(long, value_name = "TEXT")]
     pub screen_window: Option<String>,
 
+    /// Write a raw frame, overlay and JSON report for every screen scan (screen source only).
+    #[arg(long, value_name = "DIR")]
+    pub screen_debug: Option<PathBuf>,
+
     /// Zen profile directory for browser login (default: detect the active profile).
     #[arg(long, value_name = "PATH")]
     pub zen_profile: Option<PathBuf>,
@@ -132,6 +136,18 @@ pub enum Command {
     },
     /// List the league's official stash tabs and which ones are tracked.
     Tabs,
+    /// Read a folder of screen captures offline and compare them with expected counts.
+    ScreenCheck {
+        /// Folder of PNG captures (or set WEALTHYTUI_SCREEN_TABS).
+        #[arg(long, value_name = "DIR")]
+        captures: Option<PathBuf>,
+        /// JSON of expected counts: {"currency": {"Divine Orb": 1167}}.
+        #[arg(long, value_name = "JSON")]
+        expected: Option<PathBuf>,
+        /// Write per-capture debug artifacts here.
+        #[arg(long, value_name = "DIR")]
+        debug: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
@@ -526,6 +542,8 @@ mod tests {
             "steam_app_2694490",
             "--screen-fixture",
             "/tmp/frame.png",
+            "--screen-debug",
+            "/tmp/debug",
             "--dump",
         ])
         .unwrap();
@@ -536,6 +554,33 @@ mod tests {
         assert_eq!(
             cli.screen_fixture.as_deref(),
             Some(std::path::Path::new("/tmp/frame.png"))
+        );
+        assert_eq!(
+            cli.screen_debug.as_deref(),
+            Some(std::path::Path::new("/tmp/debug"))
+        );
+    }
+
+    #[test]
+    fn the_screen_check_subcommand_parses() {
+        let cli = Cli::try_parse_from([
+            "wealthytui",
+            "screen-check",
+            "--captures",
+            "/tmp/captures",
+            "--expected",
+            "/tmp/expected.json",
+            "--debug",
+            "/tmp/debug",
+        ])
+        .unwrap();
+        assert_eq!(
+            cli.command,
+            Some(Command::ScreenCheck {
+                captures: Some(PathBuf::from("/tmp/captures")),
+                expected: Some(PathBuf::from("/tmp/expected.json")),
+                debug: Some(PathBuf::from("/tmp/debug")),
+            })
         );
     }
 

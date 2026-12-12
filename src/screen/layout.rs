@@ -7,7 +7,7 @@
 //! Everything here is pure: it takes a grayscale frame and returns coordinates. The caller owns
 //! capture and error reporting.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use image::{GrayImage, imageops};
 use serde::Deserialize;
@@ -98,6 +98,17 @@ pub struct Detection {
     pub y: i32,
     /// Width of the template that produced it (92, 85 or 154).
     pub size: u32,
+}
+
+/// The best translation of a layout fingerprint onto the detected cells.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayoutMatch {
+    /// In reference pixels.
+    pub shift: (i32, i32),
+    /// Signature points that have a detected cell within [`MATCH_TOLERANCE`].
+    pub inliers: usize,
+    /// `inliers / signature.len()`.
+    pub recall: f64,
 }
 
 struct TemplateView {
@@ -392,31 +403,161 @@ fn has_dark_margin(image: &GrayImage, x: i32, y: i32) -> bool {
     values[values.len() / 4] <= 20
 }
 
-/// Identify the layout and return `(dx, dy, recall)` for the best translation.
-pub fn match_layout(cells: &[(i32, i32)], layout: &Layout) -> Option<(i32, i32, f64)> {
-    let first = *layout.signature.first()?;
-    if cells.is_empty() {
+/// Identify the layout and return the best translation.
+///
+/// Every `(detected cell, signature point)` pair proposes a shift. The shift with the most inliers
+/// wins; equal inlier counts are broken by the smaller sum of residuals. The winner is then refined
+/// with the median residual of its inliers, so one cell that moved by a few pixels cannot drag the
+/// whole tab. Covering the first signature cell therefore no longer rejects the tab.
+pub fn match_layout(cells: &[(i32, i32)], layout: &Layout) -> Option<LayoutMatch> {
+    if cells.is_empty() || layout.signature.is_empty() {
         return None;
     }
-    let mut best: Option<(i32, i32, f64)> = None;
-    for &(anchor_x, anchor_y) in cells {
-        let shift = (anchor_x - first[0], anchor_y - first[1]);
-        let mut hits = 0usize;
+    let index = CellIndex::new(cells);
+    let mut seen = HashSet::new();
+    let mut best: Option<(LayoutMatch, i64)> = None;
+    for &(cell_x, cell_y) in cells {
         for offset in &layout.signature {
-            let x = offset[0] + shift.0;
-            let y = offset[1] + shift.1;
-            if cells.iter().any(|&(cx, cy)| {
-                (cx - x).abs() <= MATCH_TOLERANCE && (cy - y).abs() <= MATCH_TOLERANCE
-            }) {
-                hits += 1;
+            let shift = (cell_x - offset[0], cell_y - offset[1]);
+            if !seen.insert(shift) {
+                continue;
+            }
+            let (inliers, residual) = score_shift(&index, &layout.signature, shift);
+            let matched = LayoutMatch {
+                shift,
+                inliers,
+                recall: inliers as f64 / layout.signature.len() as f64,
+            };
+            let better = match best {
+                None => true,
+                Some((current, current_residual)) => {
+                    matched.inliers > current.inliers
+                        || (matched.inliers == current.inliers && residual < current_residual)
+                }
+            };
+            if better {
+                best = Some((matched, residual));
             }
         }
-        let recall = hits as f64 / layout.signature.len() as f64;
-        if best.is_none_or(|(_, _, previous)| recall > previous) {
-            best = Some((shift.0, shift.1, recall));
+    }
+    let (mut matched, best_residual) = best?;
+
+    let residual = median_residual(&index, &layout.signature, matched.shift);
+    let refined = (matched.shift.0 + residual.0, matched.shift.1 + residual.1);
+    if refined != matched.shift {
+        let (inliers, residual_sum) = score_shift(&index, &layout.signature, refined);
+        if inliers > matched.inliers || (inliers == matched.inliers && residual_sum < best_residual)
+        {
+            matched = LayoutMatch {
+                shift: refined,
+                inliers,
+                recall: inliers as f64 / layout.signature.len() as f64,
+            };
         }
     }
-    best
+    Some(matched)
+}
+
+/// A bucketed index so tolerance checks do not scan every detected cell for every hypothesis.
+struct CellIndex {
+    cells: Vec<(i32, i32)>,
+    buckets: HashMap<(i32, i32), Vec<usize>>,
+}
+
+impl CellIndex {
+    fn new(cells: &[(i32, i32)]) -> Self {
+        let mut buckets: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        for (index, &(x, y)) in cells.iter().enumerate() {
+            buckets
+                .entry((x.div_euclid(16), y.div_euclid(16)))
+                .or_default()
+                .push(index);
+        }
+        Self {
+            cells: cells.to_vec(),
+            buckets,
+        }
+    }
+
+    /// The distance of the nearest cell within the match tolerance.
+    fn nearest(&self, x: i32, y: i32) -> Option<i32> {
+        let bucket = (x.div_euclid(16), y.div_euclid(16));
+        let mut best = None;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let Some(indices) = self.buckets.get(&(bucket.0 + dx, bucket.1 + dy)) else {
+                    continue;
+                };
+                for &index in indices {
+                    let (cx, cy) = self.cells[index];
+                    let distance = (cx - x).abs().max((cy - y).abs());
+                    if distance <= MATCH_TOLERANCE && best.is_none_or(|value| distance < value) {
+                        best = Some(distance);
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// The nearest cell within tolerance and its top-left in reference pixels.
+    fn nearest_cell(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        let bucket = (x.div_euclid(16), y.div_euclid(16));
+        let mut best: Option<((i32, i32), i32)> = None;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let Some(indices) = self.buckets.get(&(bucket.0 + dx, bucket.1 + dy)) else {
+                    continue;
+                };
+                for &index in indices {
+                    let cell = self.cells[index];
+                    let distance = (cell.0 - x).abs().max((cell.1 - y).abs());
+                    if distance <= MATCH_TOLERANCE
+                        && best.is_none_or(|(_, previous)| distance < previous)
+                    {
+                        best = Some((cell, distance));
+                    }
+                }
+            }
+        }
+        best.map(|(cell, _)| cell)
+    }
+}
+
+fn score_shift(index: &CellIndex, signature: &[[i32; 2]], shift: (i32, i32)) -> (usize, i64) {
+    let mut inliers = 0;
+    let mut residual = 0i64;
+    for offset in signature {
+        let x = offset[0] + shift.0;
+        let y = offset[1] + shift.1;
+        if let Some(distance) = index.nearest(x, y) {
+            inliers += 1;
+            residual += i64::from(distance);
+        }
+    }
+    (inliers, residual)
+}
+
+fn median_residual(index: &CellIndex, signature: &[[i32; 2]], shift: (i32, i32)) -> (i32, i32) {
+    let mut dx = Vec::new();
+    let mut dy = Vec::new();
+    for offset in signature {
+        let x = offset[0] + shift.0;
+        let y = offset[1] + shift.1;
+        if let Some((cell_x, cell_y)) = index.nearest_cell(x, y) {
+            dx.push(cell_x - x);
+            dy.push(cell_y - y);
+        }
+    }
+    (median(&mut dx), median(&mut dy))
+}
+
+fn median(values: &mut [i32]) -> i32 {
+    if values.is_empty() {
+        return 0;
+    }
+    values.sort_unstable();
+    values[values.len() / 2]
 }
 
 /// The count region inside a 92x92 cell, matching the reference's `count_region`.
@@ -451,9 +592,10 @@ mod tests {
             .iter()
             .map(|offset| (offset[0] + shift.0, offset[1] + shift.1))
             .collect();
-        let (dx, dy, recall) = match_layout(&cells, &layout).expect("match");
-        assert_eq!((dx, dy), shift);
-        assert!((recall - 1.0).abs() < 1e-9);
+        let matched = match_layout(&cells, &layout).expect("match");
+        assert_eq!(matched.shift, shift);
+        assert!((matched.recall - 1.0).abs() < 1e-9);
+        assert_eq!(matched.inliers, layout.signature.len());
     }
 
     #[test]
@@ -465,16 +607,54 @@ mod tests {
             .map(|offset| (offset[0] + 40, offset[1] + 193))
             .collect();
         cells.truncate(cells.len() * 3 / 4);
-        let (_, _, recall) = match_layout(&cells, &layout).expect("match");
-        assert!(recall < MIN_RECALL, "recall was {recall}");
+        let matched = match_layout(&cells, &layout).expect("match");
+        assert!(matched.recall < MIN_RECALL, "recall was {}", matched.recall);
     }
 
     #[test]
     fn unrelated_cells_do_not_match() {
         let layout = layout();
         let cells: Vec<(i32, i32)> = (0..52).map(|index| (index * 13, index * 7)).collect();
-        let (_, _, recall) = match_layout(&cells, &layout).expect("match");
-        assert!(recall < MIN_RECALL, "recall was {recall}");
+        let matched = match_layout(&cells, &layout).expect("match");
+        assert!(matched.recall < MIN_RECALL, "recall was {}", matched.recall);
+    }
+
+    #[test]
+    fn a_missing_anchor_cell_keeps_the_true_shift() {
+        let layout = layout();
+        let shift = (40, 193);
+        let mut cells: Vec<(i32, i32)> = layout
+            .signature
+            .iter()
+            .map(|offset| (offset[0] + shift.0, offset[1] + shift.1))
+            .collect();
+        cells.remove(0);
+        let matched = match_layout(&cells, &layout).expect("match");
+        assert_eq!(matched.shift, shift);
+        assert_eq!(matched.inliers, layout.signature.len() - 1);
+        assert!(matched.recall >= MIN_RECALL);
+    }
+
+    #[test]
+    fn a_moved_anchor_cell_does_not_drag_the_tab() {
+        let layout = layout();
+        let shift = (40, 193);
+        for delta in [-5, -3, 3, 5] {
+            let mut cells: Vec<(i32, i32)> = layout
+                .signature
+                .iter()
+                .map(|offset| (offset[0] + shift.0, offset[1] + shift.1))
+                .collect();
+            cells[0].1 += delta;
+            let matched = match_layout(&cells, &layout).expect("match");
+            assert_eq!(
+                matched.shift, shift,
+                "delta {delta}: shift {:?}",
+                matched.shift
+            );
+            assert_eq!(matched.inliers, layout.signature.len(), "delta {delta}");
+            assert!((matched.recall - 1.0).abs() < 1e-9, "delta {delta}");
+        }
     }
 
     #[test]

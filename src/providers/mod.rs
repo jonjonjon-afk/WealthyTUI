@@ -262,7 +262,9 @@ pub fn for_source(
                 });
             }
             Ok(ProviderSet {
-                stash: Box::new(ScreenProvider::new(screen::capture(&screen))),
+                stash: Box::new(
+                    ScreenProvider::new(screen::capture(&screen)).with_debug(screen.debug.clone()),
+                ),
                 prices: Box::new(poeninja::PoeNinjaProvider::new(Game::Poe2, None)),
             })
         }

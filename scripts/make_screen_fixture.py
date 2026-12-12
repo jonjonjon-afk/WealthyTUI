@@ -39,6 +39,13 @@ def render(key: str) -> int:
         mask = frame > 0
         canvas[y : y + height, x : x + width][mask] = frame[mask, None]
 
+    # Every slot, including the untracked variable/general ones, has a dark interior in the real
+    # game. Paint it so the frame ring is not mistaken for a digit fragment.
+    for coordinate in layout["slots"]:
+        offset_x, offset_y = (int(part) for part in coordinate.split(","))
+        x, y = ORIGIN[0] + offset_x, ORIGIN[1] + offset_y
+        canvas[y + 12 : y + 70, x + 12 : x + 70] = (10, 11, 12)  # BGR dark grey
+
     tracked = [
         (offset, slot)
         for offset, slot in layout["slots"].items()

@@ -15,6 +15,8 @@
 
 pub mod assets;
 pub mod capture;
+pub mod corpus;
+pub mod debug;
 pub mod digits;
 pub mod error;
 pub mod layout;
@@ -27,12 +29,109 @@ pub use error::ScreenError;
 use layout::Layout;
 pub use scale::Scale;
 
-/// One fixed slot after a read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SlotCount {
-    pub name: String,
-    /// `None` means "the slot is filled but the count was unreadable".
-    pub quantity: Option<u32>,
+/// Why one slot could not be counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnresolvedReason {
+    /// No detected frame cell at or near the predicted slot.
+    CellNotFound,
+    /// The count region falls outside the captured frame.
+    RegionOutOfFrame,
+    /// A stackable slot looks filled but paints no digits.
+    NoGlyphs,
+    /// The best digit score is below the confidence threshold.
+    LowScore,
+    /// The best digit is not enough ahead of the runner-up.
+    LowMargin,
+    /// A glyph touches the count region's edge or is merged with nearby art.
+    Clipped,
+    /// Two nearby count-region offsets read different numbers.
+    AmbiguousOffset,
+    /// More than six glyphs were found.
+    TooManyGlyphs,
+    /// The glyphs did not parse as a `u32` count.
+    InvalidCount,
+}
+
+impl UnresolvedReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CellNotFound => "cell_not_found",
+            Self::RegionOutOfFrame => "region_out_of_frame",
+            Self::NoGlyphs => "no_glyphs",
+            Self::LowScore => "low_score",
+            Self::LowMargin => "low_margin",
+            Self::Clipped => "clipped",
+            Self::AmbiguousOffset => "ambiguous_offset",
+            Self::TooManyGlyphs => "too_many_glyphs",
+            Self::InvalidCount => "invalid_count",
+        }
+    }
+}
+
+/// The result of reading one layout slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotStatus {
+    Read(u32),
+    Empty,
+    Unresolved(UnresolvedReason),
+}
+
+impl SlotStatus {
+    /// `Some(0)` for an empty slot, `None` for an unresolved count.
+    pub fn quantity(self) -> Option<u32> {
+        match self {
+            Self::Read(quantity) => Some(quantity),
+            Self::Empty => Some(0),
+            Self::Unresolved(_) => None,
+        }
+    }
+
+    pub fn is_unresolved(self) -> bool {
+        matches!(self, Self::Unresolved(_))
+    }
+}
+
+/// One slot after a read, including the variable/unnamed slots.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlotReading {
+    /// Slot offset in the layout fingerprint.
+    pub offset: [i32; 2],
+    pub name: Option<String>,
+    /// Whether the app prices this slot (the fixed, named slots).
+    pub tracked: bool,
+    pub status: SlotStatus,
+    /// Native top-left of the count region's cell (snapped or predicted).
+    pub cell: [i32; 2],
+    /// Native top-left predicted by the refined registration.
+    pub predicted: [i32; 2],
+    /// Whether the slot's own frame cell was detected.
+    pub detected: bool,
+    /// Glyph-shaped components found in the count region.
+    pub glyphs: usize,
+    /// White mask, retained for `--screen-debug`.
+    pub mask: Option<digits::WhiteMask>,
+    /// Best and runner-up digit scores when classification failed.
+    pub scores: Option<[f64; 2]>,
+}
+
+/// A layout that scored against this frame, for the debug report.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutCandidate {
+    pub tab: String,
+    pub recall: f64,
+    pub inliers: usize,
+    pub shift: [i32; 2],
+}
+
+/// The result of one frame attempt, including enough information to explain a rejection.
+#[derive(Debug, Clone)]
+pub struct Scan {
+    pub reading: Result<ScreenReading, ScreenError>,
+    pub scale: Option<Scale>,
+    /// Detected cell top-left corners in native pixels.
+    pub detected: Vec<[i32; 2]>,
+    /// Layout candidates, best first.
+    pub candidates: Vec<LayoutCandidate>,
 }
 
 /// A complete observation of one fixed tab.
@@ -52,10 +151,39 @@ pub struct ScreenReading {
     pub detected: usize,
     /// Signature recall, 0..=1.
     pub recall: f64,
-    pub slots: Vec<SlotCount>,
+    /// Refined registration shift in reference pixels.
+    pub shift: [i32; 2],
+    /// Calibration factor used for this reading.
+    pub scale: f64,
+    /// Every layout slot, tracked and untracked.
+    pub slots: Vec<SlotReading>,
     /// Variable/general slots that are intentionally not counted.
     pub untracked: usize,
+    /// Tracked slots whose count could not be read.
     pub unreadable: usize,
+    /// Untracked slots that look filled with a readable non-zero count.
+    pub untracked_filled: usize,
+    /// Detected cell top-left corners in native pixels.
+    pub detected_cells: Vec<[i32; 2]>,
+}
+
+impl ScreenReading {
+    pub fn tracked_total(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.tracked).count()
+    }
+
+    pub fn tracked_unresolved(&self) -> impl Iterator<Item = &SlotReading> {
+        self.slots
+            .iter()
+            .filter(|slot| slot.tracked && slot.status.is_unresolved())
+    }
+
+    /// A short, human-readable slot label for warnings.
+    pub fn slot_label(slot: &SlotReading) -> String {
+        slot.name
+            .clone()
+            .unwrap_or_else(|| format!("slot {},{}", slot.offset[0], slot.offset[1]))
+    }
 }
 
 /// Read whichever supported fixed tab is open in one frame.
@@ -64,41 +192,91 @@ pub struct ScreenReading {
 /// fails with a typed error. Cropped frames (the `--screen-fixture` path and tests) are not full
 /// windows, so the calibrated scales are tried in turn when the height does not identify one.
 pub fn read_tab(frame: &RgbImage) -> Result<ScreenReading, ScreenError> {
+    scan_tab(frame).reading
+}
+
+/// The full attempt, including detected cells and layout candidates for `--screen-debug`.
+pub fn scan_tab(frame: &RgbImage) -> Scan {
     if frame.width() < 900 || frame.height() < 720 {
-        return Err(ScreenError::TooSmall {
-            width: frame.width(),
-            height: frame.height(),
-        });
+        return Scan {
+            reading: Err(ScreenError::TooSmall {
+                width: frame.width(),
+                height: frame.height(),
+            }),
+            scale: None,
+            detected: Vec::new(),
+            candidates: Vec::new(),
+        };
     }
     if let Some(scale) = Scale::for_frame(frame.height()) {
-        return read_tab_at(frame, scale);
+        return scan_tab_at(frame, scale);
     }
+    let mut best: Option<Scan> = None;
     for scale in Scale::supported() {
-        match read_tab_at(frame, scale) {
-            Ok(reading) => return Ok(reading),
-            // A recognised tab with unreadable counts is a real result, not a scale mismatch.
-            Err(ScreenError::NotVisible { .. }) => {}
-            Err(error) => return Err(error),
+        let scan = scan_tab_at(frame, scale);
+        if scan.reading.is_ok() {
+            return scan;
+        }
+        let not_visible = matches!(&scan.reading, Err(ScreenError::NotVisible { .. }));
+        if !not_visible {
+            return scan;
+        }
+        let score = scan
+            .candidates
+            .first()
+            .map_or(0.0, |candidate| candidate.recall);
+        let best_score = best
+            .as_ref()
+            .and_then(|candidate| candidate.candidates.first())
+            .map_or(-1.0, |candidate| candidate.recall);
+        if score > best_score {
+            best = Some(scan);
         }
     }
-    Err(ScreenError::UnsupportedScale {
+    let mut scan = best.unwrap_or_else(|| Scan {
+        reading: Err(ScreenError::NotVisible { recall: 0 }),
+        scale: None,
+        detected: Vec::new(),
+        candidates: Vec::new(),
+    });
+    scan.reading = Err(ScreenError::UnsupportedScale {
         width: frame.width(),
         height: frame.height(),
-    })
+    });
+    scan
 }
 
 /// Read a frame at an explicit calibration scale. Used by the 4K tests, which build a synthetic
 /// capture that is not a full game window.
 pub fn read_tab_at(frame: &RgbImage, scale: Scale) -> Result<ScreenReading, ScreenError> {
+    scan_tab_at(frame, scale).reading
+}
+
+/// The full attempt at one explicit scale.
+pub fn scan_tab_at(frame: &RgbImage, scale: Scale) -> Scan {
     if frame.width() < 900 || frame.height() < 720 {
-        return Err(ScreenError::TooSmall {
-            width: frame.width(),
-            height: frame.height(),
-        });
+        return Scan {
+            reading: Err(ScreenError::TooSmall {
+                width: frame.width(),
+                height: frame.height(),
+            }),
+            scale: Some(scale),
+            detected: Vec::new(),
+            candidates: Vec::new(),
+        };
     }
-    let layouts = assets::layouts()?;
-    let frames = assets::frames()?;
-    let atlas = assets::digit_atlas()?;
+    let (layouts, frames, atlas) =
+        match (assets::layouts(), assets::frames(), assets::digit_atlas()) {
+            (Ok(layouts), Ok(frames), Ok(atlas)) => (layouts, frames, atlas),
+            (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
+                return Scan {
+                    reading: Err(error),
+                    scale: Some(scale),
+                    detected: Vec::new(),
+                    candidates: Vec::new(),
+                };
+            }
+        };
 
     let gray = image::DynamicImage::ImageRgb8(frame.clone()).to_luma8();
     // Frame detection and the layout fingerprints are in reference (1440p) pixels. At 4K the
@@ -113,45 +291,96 @@ pub fn read_tab_at(frame: &RgbImage, scale: Scale) -> Result<ScreenReading, Scre
 
     // Most fixed tabs use the 92 px ring. Try that alone first; only fall back to all three ring
     // styles when no layout matches (the essence tab uses the 85 px ring).
-    let primary = assets::frame("currency")?;
-    let mut cells = layout::detect_cells(std::slice::from_ref(primary), &detection);
-    let mut best = best_layout(layouts, &cells);
-    if best.is_none_or(|(_, _, _, recall)| recall + f64::EPSILON < layout::MIN_RECALL) {
-        cells = layout::detect_cells(frames, &detection);
-        best = best_layout(layouts, &cells);
-    }
-    let Some((layout, dx, dy, recall)) = best else {
-        return Err(ScreenError::NotVisible { recall: 0 });
+    let primary = match assets::frame("currency") {
+        Ok(primary) => primary,
+        Err(error) => {
+            return Scan {
+                reading: Err(error),
+                scale: Some(scale),
+                detected: Vec::new(),
+                candidates: Vec::new(),
+            };
+        }
     };
-    if recall + f64::EPSILON < layout::MIN_RECALL {
-        return Err(ScreenError::NotVisible {
-            recall: (recall * 100.0).round() as u8,
-        });
+    let mut cells = layout::detect_cells(std::slice::from_ref(primary), &detection);
+    let mut ranked = rank_layouts(layouts, &cells);
+    if ranked
+        .first()
+        .is_none_or(|(_, matched)| matched.recall + f64::EPSILON < layout::MIN_RECALL)
+    {
+        cells = layout::detect_cells(frames, &detection);
+        ranked = rank_layouts(layouts, &cells);
     }
+    let candidates = candidates(&ranked);
+    let detected = cells
+        .iter()
+        .map(|&(x, y)| [scale.coord(x), scale.coord(y)])
+        .collect();
+    let (layout, matched) = match choose_layout(&ranked) {
+        Ok(choice) => choice,
+        Err(error) => {
+            return Scan {
+                reading: Err(error),
+                scale: Some(scale),
+                detected,
+                candidates,
+            };
+        }
+    };
 
-    let mut slots = Vec::new();
+    let mut slots = Vec::with_capacity(layout.slots.len());
     let mut unreadable = 0;
-    for (offset, name) in layout.tracked_slots() {
-        let quantity = digits::read_count_at(
+    let mut untracked_filled = 0;
+    for (offset, definition) in layout.parsed_slots() {
+        let predicted = [offset[0] + matched.shift.0, offset[1] + matched.shift.1];
+        let (cell, detected_here) = nearest_cell(&cells, predicted);
+        let cell_native = [scale.coord(cell[0]), scale.coord(cell[1])];
+        let outcome = digits::read_count_at_detailed(
             frame,
-            scale.coord(offset[0] + dx),
-            scale.coord(offset[1] + dy),
+            cell_native[0],
+            cell_native[1],
             atlas,
             layout.stackable,
             scale,
         );
-        if quantity.is_none() {
+        let mut status = match outcome.status {
+            digits::CountStatus::Read(quantity) => SlotStatus::Read(quantity),
+            digits::CountStatus::Empty => SlotStatus::Empty,
+            digits::CountStatus::Unresolved(reason) => SlotStatus::Unresolved(reason),
+        };
+        if !detected_here {
+            status = match status {
+                // The slot's frame is missing, so a blank count region is not evidence of an
+                // empty slot. Only a positively read count survives here.
+                SlotStatus::Empty => SlotStatus::Unresolved(UnresolvedReason::CellNotFound),
+                // A unique item with no painted count is only `1` when its cell was seen.
+                SlotStatus::Read(1) if !layout.stackable && outcome.diagnostics.glyphs == 0 => {
+                    SlotStatus::Unresolved(UnresolvedReason::CellNotFound)
+                }
+                other => other,
+            };
+        }
+        if definition.tracked && status.is_unresolved() {
             unreadable += 1;
         }
-        slots.push(SlotCount {
-            name: name.to_owned(),
-            quantity,
+        if !definition.tracked && matches!(status, SlotStatus::Read(quantity) if quantity > 0) {
+            untracked_filled += 1;
+        }
+        slots.push(SlotReading {
+            offset,
+            name: definition.name.clone(),
+            tracked: definition.tracked,
+            status,
+            cell: cell_native,
+            predicted: [scale.coord(predicted[0]), scale.coord(predicted[1])],
+            detected: detected_here,
+            glyphs: outcome.diagnostics.glyphs,
+            mask: outcome.diagnostics.mask,
+            scores: outcome.diagnostics.scores,
         });
     }
-    if slots.iter().all(|slot| slot.quantity.is_none()) {
-        return Err(ScreenError::NoCounts);
-    }
-    Ok(ScreenReading {
+
+    let reading = ScreenReading {
         tab: layout.name.clone(),
         display_name: layout.display_name.clone(),
         category: layout.category.clone(),
@@ -163,36 +392,107 @@ pub fn read_tab_at(frame: &RgbImage, scale: Scale) -> Result<ScreenReading, Scre
             .unwrap_or(0) as u32,
         cells: layout.signature.len(),
         detected: cells.len(),
-        recall,
+        recall: matched.recall,
+        shift: [matched.shift.0, matched.shift.1],
+        scale: scale.factor(),
         slots,
         untracked: layout.untracked_slots().count(),
         unreadable,
-    })
+        untracked_filled,
+        detected_cells: candidates_detected(&cells, scale),
+    };
+    Scan {
+        reading: Ok(reading),
+        scale: Some(scale),
+        detected,
+        candidates,
+    }
 }
 
-/// Pick the layout with the highest recall; a tie goes to the more specific (larger) grid.
-fn best_layout<'a>(
+fn candidates_detected(cells: &[(i32, i32)], scale: Scale) -> Vec<[i32; 2]> {
+    cells
+        .iter()
+        .map(|&(x, y)| [scale.coord(x), scale.coord(y)])
+        .collect()
+}
+
+fn rank_layouts<'a>(
     layouts: &'a [Layout],
     cells: &[(i32, i32)],
-) -> Option<(&'a Layout, i32, i32, f64)> {
-    let mut best: Option<(&Layout, i32, i32, f64)> = None;
-    for candidate in layouts {
-        let Some((dx, dy, recall)) = layout::match_layout(cells, candidate) else {
-            continue;
-        };
-        let better = match best {
-            None => true,
-            Some((current, _, _, current_recall)) => {
-                recall > current_recall + 1e-9
-                    || ((recall - current_recall).abs() <= 1e-9
-                        && candidate.signature.len() > current.signature.len())
-            }
-        };
-        if better {
-            best = Some((candidate, dx, dy, recall));
+) -> Vec<(&'a Layout, layout::LayoutMatch)> {
+    let mut ranked: Vec<(&Layout, layout::LayoutMatch)> = layouts
+        .iter()
+        .filter_map(|candidate| {
+            layout::match_layout(cells, candidate).map(|matched| (candidate, matched))
+        })
+        .collect();
+    ranked.sort_by(|(left_layout, left), (right_layout, right)| {
+        right
+            .inliers
+            .cmp(&left.inliers)
+            .then_with(|| right.recall.total_cmp(&left.recall))
+            .then_with(|| {
+                right_layout
+                    .signature
+                    .len()
+                    .cmp(&left_layout.signature.len())
+            })
+    });
+    ranked
+}
+
+fn candidates(ranked: &[(&Layout, layout::LayoutMatch)]) -> Vec<LayoutCandidate> {
+    ranked
+        .iter()
+        .take(6)
+        .map(|(layout, matched)| LayoutCandidate {
+            tab: layout.name.clone(),
+            recall: matched.recall,
+            inliers: matched.inliers,
+            shift: [matched.shift.0, matched.shift.1],
+        })
+        .collect()
+}
+
+/// Pick the layout with the most inliers; report a near-tie instead of guessing.
+fn choose_layout<'a>(
+    ranked: &[(&'a Layout, layout::LayoutMatch)],
+) -> Result<(&'a Layout, layout::LayoutMatch), ScreenError> {
+    let Some((layout, best)) = ranked.first().copied() else {
+        return Err(ScreenError::NotVisible { recall: 0 });
+    };
+    if best.recall + f64::EPSILON < layout::MIN_RECALL {
+        return Err(ScreenError::NotVisible {
+            recall: (best.recall * 100.0).round() as u8,
+        });
+    }
+    if let Some((second_layout, second)) = ranked.get(1) {
+        let close = second.recall + f64::EPSILON >= layout::MIN_RECALL
+            && second.inliers + 1 >= best.inliers
+            && (best.recall - second.recall).abs() <= 0.02;
+        if close {
+            return Err(ScreenError::AmbiguousLayout {
+                first: layout.name.clone(),
+                second: second_layout.name.clone(),
+                recall: (best.recall * 100.0).round() as u8,
+            });
         }
     }
-    best
+    Ok((layout, best))
+}
+
+/// The nearest detected cell within the match tolerance, or the refined prediction.
+fn nearest_cell(cells: &[(i32, i32)], predicted: [i32; 2]) -> ([i32; 2], bool) {
+    let mut best: Option<([i32; 2], i32)> = None;
+    for &(x, y) in cells {
+        let distance = (x - predicted[0]).abs().max((y - predicted[1]).abs());
+        if distance <= layout::MATCH_TOLERANCE
+            && best.is_none_or(|(_, previous)| distance < previous)
+        {
+            best = Some(([x, y], distance));
+        }
+    }
+    best.map_or((predicted, false), |(cell, _)| (cell, true))
 }
 
 #[cfg(test)]
@@ -222,6 +522,18 @@ pub(crate) mod fixtures {
                             Rgb([value, value, value]),
                         );
                     }
+                }
+            }
+        }
+
+        // Every slot, including the untracked variable/general ones, has a dark interior in the
+        // real game. Paint it so the frame ring is not mistaken for a digit fragment.
+        for (offset, _) in layout.parsed_slots() {
+            let cell_x = origin.0 as u32 + offset[0] as u32;
+            let cell_y = origin.1 as u32 + offset[1] as u32;
+            for py in 12..70 {
+                for px in 12..70 {
+                    canvas.put_pixel(cell_x + px, cell_y + py, Rgb([12, 11, 10]));
                 }
             }
         }
@@ -301,12 +613,14 @@ mod tests {
         );
         assert_eq!(reading.untracked, 15);
         assert_eq!(reading.unreadable, 0);
-        assert_eq!(reading.slots.len(), expected.len());
+        assert_eq!(reading.slots.len(), reading.cells);
         let actual: std::collections::BTreeMap<_, _> = reading
             .slots
             .into_iter()
-            .map(|slot| (slot.name, slot.quantity))
+            .filter(|slot| slot.tracked)
+            .filter_map(|slot| slot.name.map(|name| (name, slot.status.quantity())))
             .collect();
+        assert_eq!(actual.len(), expected.len());
         for (name, value) in expected {
             assert_eq!(actual.get(&name), Some(&Some(value)), "{name}");
         }
@@ -323,8 +637,10 @@ mod tests {
             let actual: std::collections::BTreeMap<_, _> = reading
                 .slots
                 .into_iter()
-                .map(|slot| (slot.name, slot.quantity))
+                .filter(|slot| slot.tracked)
+                .filter_map(|slot| slot.name.map(|name| (name, slot.status.quantity())))
                 .collect();
+            assert_eq!(actual.len(), expected.len(), "{key}");
             for (name, value) in expected {
                 assert_eq!(actual.get(&name), Some(&Some(value)), "{key}: {name}");
             }
@@ -358,7 +674,11 @@ mod tests {
         assert_eq!(reading.tab, "socketables_augments");
         assert_eq!(reading.unreadable, 0);
         assert!(
-            reading.slots.iter().all(|slot| slot.quantity == Some(0)),
+            reading
+                .slots
+                .iter()
+                .filter(|slot| slot.tracked)
+                .all(|slot| slot.status == SlotStatus::Empty),
             "{:?}",
             reading.slots
         );
@@ -399,11 +719,222 @@ mod tests {
         let actual: std::collections::BTreeMap<_, _> = reading
             .slots
             .into_iter()
-            .map(|slot| (slot.name, slot.quantity))
+            .filter(|slot| slot.tracked)
+            .filter_map(|slot| slot.name.map(|name| (name, slot.status.quantity())))
             .collect();
+        assert_eq!(actual.len(), expected.len());
         for (name, value) in expected {
             assert_eq!(actual.get(&name), Some(&Some(value)), "{name}");
         }
+    }
+
+    #[test]
+    fn every_layout_slot_gets_a_status() {
+        let (frame, expected) = synthetic_tab("currency");
+        let reading = read_tab(&frame).expect("read");
+        assert_eq!(reading.slots.len(), reading.cells);
+        let tracked: Vec<_> = reading.slots.iter().filter(|slot| slot.tracked).collect();
+        assert_eq!(tracked.len(), expected.len());
+        for slot in &reading.slots {
+            if slot.tracked {
+                assert!(
+                    matches!(slot.status, SlotStatus::Read(_)),
+                    "{}: {:?}",
+                    ScreenReading::slot_label(slot),
+                    slot.status
+                );
+            } else {
+                assert_eq!(slot.status, SlotStatus::Empty, "{:?}", slot.offset);
+            }
+        }
+        assert_eq!(reading.untracked_filled, 0);
+    }
+
+    fn cover_cell(frame: &mut RgbImage, offset: [i32; 2]) {
+        let x = 40 + offset[0] as u32;
+        let y = 40 + offset[1] as u32;
+        for py in 0..92 {
+            for px in 0..92 {
+                frame.put_pixel(x + px, y + py, Rgb([90, 90, 90]));
+            }
+        }
+    }
+
+    fn move_first_cell(frame: &mut RgbImage, dy: i32) {
+        let origin = 40u32;
+        let size = 92u32;
+        let mut buffer = RgbImage::new(size, size);
+        for y in 0..size {
+            for x in 0..size {
+                buffer.put_pixel(x, y, *frame.get_pixel(origin + x, origin + y));
+            }
+        }
+        for y in 0..size {
+            for x in 0..size {
+                frame.put_pixel(origin + x, origin + y, Rgb([7, 7, 7]));
+            }
+        }
+        let target = (origin as i32 + dy) as u32;
+        for y in 0..size {
+            for x in 0..size {
+                frame.put_pixel(origin + x, target + y, *buffer.get_pixel(x, y));
+            }
+        }
+    }
+
+    fn expected_map(expected: &[(String, u32)]) -> std::collections::BTreeMap<String, u32> {
+        expected.iter().cloned().collect()
+    }
+
+    #[test]
+    fn covering_the_first_signature_cell_keeps_the_tab_and_reads_the_rest() {
+        let (mut frame, expected) = synthetic_tab("currency");
+        cover_cell(&mut frame, [0, 0]);
+        let reading = read_tab(&frame).expect("read");
+        assert_eq!(reading.tab, "currency");
+        assert!(reading.recall >= layout::MIN_RECALL, "{}", reading.recall);
+        let covered = reading
+            .slots
+            .iter()
+            .find(|slot| slot.offset == [0, 0] && slot.tracked)
+            .expect("covered slot");
+        assert!(
+            matches!(
+                covered.status,
+                SlotStatus::Unresolved(UnresolvedReason::CellNotFound)
+            ),
+            "{:?}",
+            covered.status
+        );
+        assert!(covered.mask.is_some(), "covered slot should keep its mask");
+        let expected = expected_map(&expected);
+        for slot in reading.slots.iter().filter(|slot| slot.tracked) {
+            if slot.offset == [0, 0] {
+                continue;
+            }
+            let name = slot.name.as_deref().expect("tracked name");
+            assert_eq!(
+                slot.status,
+                SlotStatus::Read(expected[name]),
+                "{name}: {:?}",
+                slot.status
+            );
+        }
+    }
+
+    #[test]
+    fn moving_the_first_cell_by_a_few_pixels_keeps_the_other_slots() {
+        for delta in [-5, -3, 3, 5] {
+            let (mut frame, expected) = synthetic_tab("currency");
+            move_first_cell(&mut frame, delta);
+            let reading = read_tab(&frame).unwrap_or_else(|error| panic!("{delta}: {error}"));
+            let expected = expected_map(&expected);
+            let mut first_ok = false;
+            for slot in reading.slots.iter().filter(|slot| slot.tracked) {
+                let name = slot.name.as_deref().expect("tracked name");
+                if slot.offset == [0, 0] {
+                    first_ok =
+                        matches!(slot.status, SlotStatus::Read(_) | SlotStatus::Unresolved(_));
+                    continue;
+                }
+                assert_eq!(
+                    slot.status,
+                    SlotStatus::Read(expected[name]),
+                    "delta {delta}: {name}: {:?}",
+                    slot.status
+                );
+            }
+            assert!(first_ok, "delta {delta}: moved slot has no valid status");
+        }
+    }
+
+    #[test]
+    fn covering_any_other_single_cell_is_unresolved_never_empty() {
+        let (frame, expected) = synthetic_tab("currency");
+        let expected = expected_map(&expected);
+        let layout = assets::layout("currency").expect("layout");
+        for (offset, definition) in layout.parsed_slots() {
+            if !definition.tracked || offset == [0, 0] {
+                continue;
+            }
+            let mut frame = frame.clone();
+            cover_cell(&mut frame, offset);
+            let reading = read_tab(&frame).expect("read");
+            let covered = reading
+                .slots
+                .iter()
+                .find(|slot| slot.offset == offset)
+                .expect("covered slot");
+            assert!(
+                matches!(
+                    covered.status,
+                    SlotStatus::Unresolved(UnresolvedReason::CellNotFound)
+                ),
+                "{offset:?}: {:?}",
+                covered.status
+            );
+            for slot in reading.slots.iter().filter(|slot| slot.tracked) {
+                if slot.offset == offset {
+                    continue;
+                }
+                let name = slot.name.as_deref().expect("tracked name");
+                assert_eq!(
+                    slot.status,
+                    SlotStatus::Read(expected[name]),
+                    "{offset:?}: {name}: {:?}",
+                    slot.status
+                );
+            }
+        }
+    }
+
+    fn fake_layout(name: &str, signature: Vec<[i32; 2]>) -> layout::Layout {
+        layout::Layout {
+            name: name.to_owned(),
+            display_name: name.to_owned(),
+            category: "Test".to_owned(),
+            kind: None,
+            colour: None,
+            frame: None,
+            stackable: true,
+            cell: 92,
+            resolution: [2560, 1440],
+            signature,
+            slots: std::collections::BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn two_layouts_that_score_the_same_are_ambiguous() {
+        let signature = vec![[0, 0], [0, 90], [90, 0], [90, 90]];
+        let first = fake_layout("first", signature.clone());
+        let second = fake_layout("second", signature.clone());
+        let cells: Vec<(i32, i32)> = signature
+            .iter()
+            .map(|offset| (offset[0] + 40, offset[1] + 40))
+            .collect();
+        let layouts = [first, second];
+        let ranked = rank_layouts(&layouts, &cells);
+        let error = choose_layout(&ranked).expect_err("ambiguous");
+        assert!(
+            matches!(error, ScreenError::AmbiguousLayout { .. }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_clear_winner_is_not_ambiguous() {
+        let signature = vec![[0, 0], [0, 90], [90, 0], [90, 90]];
+        let first = fake_layout("first", signature.clone());
+        let second = fake_layout("second", vec![[0, 0], [0, 90]]);
+        let cells: Vec<(i32, i32)> = signature
+            .iter()
+            .map(|offset| (offset[0] + 40, offset[1] + 40))
+            .collect();
+        let layouts = [first, second];
+        let ranked = rank_layouts(&layouts, &cells);
+        let (chosen, _) = choose_layout(&ranked).expect("winner");
+        assert_eq!(chosen.name, "first");
     }
 
     #[test]

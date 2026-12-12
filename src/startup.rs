@@ -114,13 +114,19 @@ impl Launch {
         if cli.no_site_sync && source != Source::Live {
             bail!("--no-site-sync only applies to --source live");
         }
-        if (cli.screen_fixture.is_some() || cli.screen_window.is_some()) && source != Source::Screen
+        if (cli.screen_fixture.is_some()
+            || cli.screen_window.is_some()
+            || cli.screen_debug.is_some())
+            && source != Source::Screen
         {
-            bail!("--screen-fixture and --screen-window only apply to --source screen");
+            bail!(
+                "--screen-fixture, --screen-window and --screen-debug only apply to --source screen"
+            );
         }
         let screen = ScreenConfig {
             fixture: cli.screen_fixture.clone(),
             window: cli.screen_window.clone(),
+            debug: cli.screen_debug.clone(),
         };
         if cli
             .db
