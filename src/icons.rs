@@ -1,10 +1,11 @@
 //! Lazy, bounded icon loading for the item table.
 //!
 //! The Kitty graphics protocol is queried once, before the alternate screen, by
-//! [`IconRuntime::detect`]. Only hosts seen in the real capture are allowed and only `https` URLs are
-//! fetched. No credentials are attached. Fetches, decoding, resizing and protocol encoding happen on
-//! four worker threads; the UI thread only sends URLs for visible rows and renders finished
-//! protocols. Failures fall back to a coloured glyph for that row.
+//! [`IconRuntime::detect`]. Only hosts seen in real price data are allowed and only `https` URLs are
+//! fetched: the official item CDN (`web.poecdn.com`) for PoE 1 and poe.ninja's asset host
+//! (`assets.poe.ninja`) for PoE 2. No credentials are attached. Fetches, decoding, resizing and
+//! protocol encoding happen on four worker threads; the UI thread only sends URLs for visible rows
+//! and renders finished protocols. Failures fall back to a coloured glyph for that row.
 
 use std::collections::{HashMap, HashSet, VecDeque, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
@@ -23,7 +24,7 @@ use ratatui_image::Resize;
 use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::Protocol;
 
-pub const ALLOWED_ICON_HOSTS: &[&str] = &["web.poecdn.com"];
+pub const ALLOWED_ICON_HOSTS: &[&str] = &["web.poecdn.com", "assets.poe.ninja"];
 pub const ICON_CONCURRENCY: usize = 4;
 pub const MAX_IN_FLIGHT: usize = 8;
 pub const MAX_ICON_BYTES: u64 = 2 * 1024 * 1024;
@@ -874,10 +875,29 @@ mod tests {
         assert!(is_allowed_icon_url(
             "https://web.poecdn.com/image/Art/2DItems/Gems/Cleave.png"
         ));
+        assert!(is_allowed_icon_url(
+            "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp"
+        ));
         assert!(!is_allowed_icon_url("http://web.poecdn.com/x.png"));
         assert!(!is_allowed_icon_url("https://example.com/x.png"));
         assert!(!is_allowed_icon_url("https://web.poecdn.com.evil/x.png"));
+        assert!(!is_allowed_icon_url("https://assets.poe.ninja.evil/x.webp"));
         assert!(!is_allowed_icon_url("not a url"));
+    }
+
+    #[test]
+    #[ignore = "live network; run with make live-smoke"]
+    fn real_poe2_ninja_icon_downloads_and_decodes() {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(TOTAL_TIMEOUT)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .user_agent(USER_AGENT)
+            .build()
+            .unwrap();
+        let url = "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp";
+        let bytes = fetch_bytes(&client, url, None).unwrap();
+        let image = image::load_from_memory(&bytes).expect("decode webp");
+        assert!(image.width() > 0 && image.height() > 0);
     }
 
     #[test]

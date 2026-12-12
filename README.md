@@ -118,8 +118,9 @@ Requirements and limits:
 - Every slot the reader sees gets a status. If a filled tracked stack cannot be counted, the status
   line names the slot(s) and says how many stacks are excluded; filled unnamed slots are reported
   separately. Nothing disappears silently.
-- Item icons come from the poe.ninja price metadata. Items that poe.ninja does not illustrate keep a
-  blank icon cell. Every screen tab chip is purple (`#b06ad9`).
+- Item icons come from the poe.ninja price metadata (PoE 2 icons are served from
+  `assets.poe.ninja`). Items that poe.ninja does not illustrate keep a blank icon cell. Every screen
+  tab chip is purple (`#b06ad9`).
 - When GGG exposes the official PoE 2 API, the app will use it for PoE 2 instead of the screen
   source (the PoE2 routing hook is one function). The screen history stays in its own database and
   is not mixed with the official one.
