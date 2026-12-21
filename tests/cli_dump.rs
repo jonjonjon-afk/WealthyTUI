@@ -147,31 +147,22 @@ fn oauth_login_rejects_an_invalid_contact_before_it_opens_a_browser() {
 }
 
 #[test]
-fn poe2_with_the_official_source_routes_to_the_screen_reader() {
-    // The official PoE2 stash realm is not available yet, so `--source ggg --game poe2` uses the
-    // local screen source. A deliberately wrong window match makes the run fail without touching a
-    // real game window, and no database is written.
+fn poe2_with_the_official_source_attempts_the_realm_instead_of_refusing_locally() {
+    // No token: the request must fail at the login gate, not at a hard-coded "PoE1 only" check.
+    // The provider tests assert the `/stash/poe2/...` paths; this proves the CLI no longer blocks.
     let dir = TempDir::new().expect("tempdir");
     let db = dir.path().join("must-not-exist.sqlite3");
     let output = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
         .arg("--db")
         .arg(&db)
-        .args([
-            "--source",
-            "ggg",
-            "--game",
-            "poe2",
-            "--screen-window",
-            "definitely-not-a-poe-window",
-            "--dump",
-        ])
+        .args(["--source", "ggg", "--game", "poe2", "--dump"])
         .env("XDG_CONFIG_HOME", dir.path())
         .env("HOME", dir.path())
         .output()
         .expect("run binary");
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("screen is unavailable"), "{stderr}");
+    assert!(stderr.contains("official GGG login required"), "{stderr}");
     assert!(!stderr.contains("Path of Exile 1 only"), "{stderr}");
     assert!(!db.exists());
 }
@@ -229,90 +220,6 @@ fn demo_history_is_rejected_for_real_sources() {
         stderr.contains("--demo-history only works with --source mock"),
         "{stderr}"
     );
-}
-
-#[test]
-#[ignore = "needs poe.ninja prices; the merge itself is covered by sync/store unit tests and e2e"]
-fn screen_dumps_merge_the_open_tab_into_the_previous_snapshot() {
-    let dir = TempDir::new().expect("tempdir");
-    let db = dir.path().join("screen.sqlite3");
-    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/screen");
-    let currency = format!("{fixtures}/currency.png");
-    let essence = format!("{fixtures}/essence.png");
-
-    let first = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
-        .args([
-            "--source",
-            "screen",
-            "--game",
-            "poe2",
-            "--screen-fixture",
-            &currency,
-            "--dump",
-            "--league",
-            "Forbidden Rites",
-        ])
-        .arg("--db")
-        .arg(&db)
-        .env("XDG_CONFIG_HOME", dir.path())
-        .env("XDG_DATA_HOME", dir.path())
-        .env("HOME", dir.path())
-        .env("WEALTHYTUI_NO_UPDATE_CHECK", "1")
-        .output()
-        .expect("run binary");
-    assert!(
-        first.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&first.stderr)
-    );
-    let first_text = stdout(&first);
-    assert!(first_text.contains("items=37"), "{first_text}");
-    assert!(first_text.contains("1 tabs"), "{first_text}");
-
-    // The second dump reads a different tab; the earlier Currency items are carried forward and the
-    // snapshot contains both tabs.
-    let second = Command::new(env!("CARGO_BIN_EXE_wealthytui"))
-        .args([
-            "--source",
-            "screen",
-            "--game",
-            "poe2",
-            "--screen-fixture",
-            &essence,
-            "--dump",
-            "--league",
-            "Forbidden Rites",
-        ])
-        .arg("--db")
-        .arg(&db)
-        .env("XDG_CONFIG_HOME", dir.path())
-        .env("XDG_DATA_HOME", dir.path())
-        .env("HOME", dir.path())
-        .env("WEALTHYTUI_NO_UPDATE_CHECK", "1")
-        .output()
-        .expect("run binary");
-    assert!(
-        second.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&second.stderr)
-    );
-    let second_text = stdout(&second);
-    assert!(second_text.contains("items=119"), "{second_text}");
-    assert!(second_text.contains("items across 2 tabs"), "{second_text}");
-
-    let store = wealthytui::store::Store::open(&db).expect("open db");
-    let latest = store
-        .latest_snapshot(wealthytui::model::Game::Poe2, "Forbidden Rites")
-        .expect("latest")
-        .expect("snapshot");
-    assert!(
-        latest.partial,
-        "a carried-forward tab makes the snapshot partial"
-    );
-    let names: Vec<&str> = latest.tabs.iter().map(|tab| tab.name.as_str()).collect();
-    assert_eq!(names, ["Currency", "Essence"]);
-    assert!(latest.tabs[0].stale, "the unseen Currency tab is stale");
-    assert!(!latest.tabs[1].stale, "the just-read Essence tab is fresh");
 }
 
 #[test]

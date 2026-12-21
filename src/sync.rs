@@ -15,7 +15,7 @@ use crate::errors::SyncError;
 use crate::model::{
     Game, PriceData, Snapshot, SnapshotPoint, Source, StashData, StashTab, Timestamp,
 };
-use crate::providers::{LoadRequest, ScreenConfig, for_source};
+use crate::providers::{LoadRequest, for_source};
 use crate::store::Store;
 
 pub const READ_THROTTLE: Duration = Duration::from_secs(10);
@@ -62,8 +62,6 @@ pub struct SyncConfig {
     pub ggg: crate::providers::GggConfig,
     /// Optional folder with tablet.json/waystone.json for a fully offline regex builder.
     pub regex_data: Option<std::path::PathBuf>,
-    /// Capture settings for the temporary screen source.
-    pub screen: ScreenConfig,
 }
 
 #[derive(Debug)]
@@ -285,11 +283,6 @@ pub fn apply_prices(data: &mut StashData, prices: &PriceData) {
         {
             item.unit_price_chaos = *price;
         }
-        if item.icon_url.is_none()
-            && let Some(reference) = prices.history_for(&item.name)
-        {
-            item.icon_url = reference.icon_url.clone();
-        }
     }
 }
 
@@ -322,15 +315,6 @@ pub fn apply_threshold(data: &mut StashData, threshold: f64) -> usize {
 ///
 /// `taken_at` is the observation time: Wealthy Exile's `lastSynced` for the live source, the read
 /// time for mock/poe1 fixture data.
-/// Optional flags for one snapshot write.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SnapshotExtras<'a> {
-    /// Some tabs were carried forward stale, or a count was unreadable.
-    pub partial: bool,
-    /// Tabs first sighted in this snapshot; their holdings are a baseline, not a gain.
-    pub baseline_tabs: &'a [String],
-}
-
 pub fn write_snapshot(
     store: &mut Store,
     data: &StashData,
@@ -338,7 +322,7 @@ pub fn write_snapshot(
     taken_at: Timestamp,
     game: Game,
     league: &str,
-    extras: SnapshotExtras<'_>,
+    partial: bool,
 ) -> Result<i64, crate::store::StoreError> {
     let id = store.save_snapshot(&Snapshot {
         id: None,
@@ -348,13 +332,8 @@ pub fn write_snapshot(
         divine_rate_chaos: prices.chaos_per_divine,
         items: data.items.clone(),
         tabs: data.tabs.clone(),
-        partial: extras.partial,
+        partial,
     })?;
-    if !extras.baseline_tabs.is_empty()
-        && let Err(error) = store.save_baseline_tabs(id, extras.baseline_tabs)
-    {
-        tracing::warn!(%error, "could not store screen baseline tabs");
-    }
     // Metadata only; a failure here must not invalidate a written snapshot.
     if let Err(error) = store.replace_price_history_refs(game, league, &prices.history) {
         tracing::warn!(%error, "could not store price-history metadata");
@@ -388,19 +367,7 @@ pub fn write_snapshot_if_new(
         }
         return Ok(SnapshotWrite::AlreadyCurrent(latest.id));
     }
-    write_snapshot(
-        store,
-        data,
-        prices,
-        taken_at,
-        game,
-        league,
-        SnapshotExtras {
-            partial,
-            baseline_tabs: &[],
-        },
-    )
-    .map(SnapshotWrite::Written)
+    write_snapshot(store, data, prices, taken_at, game, league, partial).map(SnapshotWrite::Written)
 }
 
 /// `--league` wins, then the league the stash provider reports, then the game default.
@@ -414,80 +381,6 @@ fn observation_time(provider_name: &str, data: &StashData, now: Timestamp) -> Ti
         data.synced_at
     } else {
         now
-    }
-}
-
-/// The merged observation produced by one screen sync.
-pub struct ScreenMerge {
-    pub data: StashData,
-    /// Tabs seen for the first time in this sync; their holding size is a baseline, not a gain.
-    pub baseline_tabs: Vec<String>,
-    /// Tabs carried forward from the previous snapshot because this sync read a different tab.
-    pub stale_tabs: Vec<String>,
-}
-
-/// Fold the one tab the screen source just read into the previous snapshot.
-///
-/// The read tab replaces its previous version; every other tab keeps its items and is marked
-/// stale. The new tab's `position` (set from the layout order) keeps the chips stable.
-pub fn merge_screen(previous: Option<&Snapshot>, data: StashData) -> ScreenMerge {
-    let Some(previous) = previous else {
-        return ScreenMerge {
-            data,
-            baseline_tabs: Vec::new(),
-            stale_tabs: Vec::new(),
-        };
-    };
-    let Some(new_tab) = data.tabs.first().cloned() else {
-        return ScreenMerge {
-            data,
-            baseline_tabs: Vec::new(),
-            stale_tabs: Vec::new(),
-        };
-    };
-    let new_name = new_tab.name.clone();
-
-    let mut items: Vec<_> = previous
-        .items
-        .iter()
-        .filter(|item| item.tab != new_name)
-        .cloned()
-        .collect();
-    items.extend(data.items.iter().cloned());
-
-    let mut tabs = Vec::new();
-    let mut stale_tabs = Vec::new();
-    for tab in &previous.tabs {
-        if tab.name == new_name {
-            continue;
-        }
-        let mut tab = tab.clone();
-        tab.stale = true;
-        stale_tabs.push(tab.name.clone());
-        tabs.push(tab);
-    }
-    let mut new_tab = new_tab;
-    new_tab.stale = false;
-    tabs.push(new_tab);
-    tabs.sort_by_key(|tab| tab.position);
-    for tab in &mut tabs {
-        tab.item_count = items.iter().filter(|item| item.tab == tab.name).count() as u64;
-    }
-
-    let baseline_tabs = if previous.tabs.iter().any(|tab| tab.name == new_name) {
-        Vec::new()
-    } else {
-        vec![new_name]
-    };
-
-    ScreenMerge {
-        data: StashData {
-            items,
-            tabs,
-            ..data
-        },
-        baseline_tabs,
-        stale_tabs,
     }
 }
 
@@ -550,7 +443,6 @@ pub fn run_sync(
         config.price_threshold,
         config.cancel.clone(),
         config.ggg.clone(),
-        config.screen.clone(),
     ) {
         Ok(providers) => providers,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
@@ -580,32 +472,11 @@ pub fn run_sync(
         Ok(prices) => prices,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
     };
-
-    let mut store = match Store::open(&config.database) {
-        Ok(store) => store,
-        Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
-    };
-    let previous = match store.latest_snapshot(config.request.game, &league) {
-        Ok(previous) => previous,
-        Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
-    };
-
-    // The screen source reads one tab at a time. Merge it into the last snapshot so the other
-    // tabs stay visible; they are marked stale until read again. A tab seen for the first time
-    // is recorded as a baseline so its holdings are not counted as a gain.
-    let mut baseline_tabs = Vec::new();
-    let mut stale_tabs = Vec::new();
-    let mut data = data;
-    if config.source == Source::Screen {
-        let merged = merge_screen(previous.as_ref(), data);
-        data = merged.data;
-        baseline_tabs = merged.baseline_tabs;
-        stale_tabs = merged.stale_tabs;
-    }
     if data.items.is_empty() {
         return SyncOutcome::Failed(SyncError::Empty);
     }
     let provider_name = providers.stash.name();
+    let mut data = data;
     apply_prices(&mut data, &prices);
     if let Some(threshold) = config.price_threshold {
         apply_threshold(&mut data, threshold);
@@ -620,6 +491,15 @@ pub fn run_sync(
     };
     let taken_at = observation_time(provider_name, &data, now);
 
+    let mut store = match Store::open(&config.database) {
+        Ok(store) => store,
+        Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
+    };
+    let previous = match store.latest_snapshot(config.request.game, &league) {
+        Ok(previous) => previous,
+        Err(_) => return SyncOutcome::Failed(SyncError::Unavailable),
+    };
+
     let previous_total = previous.as_ref().map(|snapshot| {
         snapshot
             .items
@@ -629,8 +509,7 @@ pub fn run_sync(
     });
     let new_total = total_chaos(&data);
     let mut suspicious_confirmed = false;
-    if config.source != Source::Screen
-        && let Some(previous_total) = previous_total
+    if let Some(previous_total) = previous_total
         && is_suspicious(previous_total, new_total)
     {
         let confirmed = config
@@ -666,15 +545,7 @@ pub fn run_sync(
                 failed: vec![failed],
             });
         }
-    } else if !stale_tabs.is_empty() {
-        let ok = data.tabs.len().saturating_sub(stale_tabs.len());
-        partial = Some(SyncError::PartialTabs {
-            ok,
-            failed: stale_tabs.clone(),
-        });
     }
-    let partial_flag =
-        partial.is_some() || (config.source == Source::Screen && provider_warning.is_some());
 
     let write = if provider_name == "wealthy-exile" {
         write_snapshot_if_new(
@@ -684,7 +555,7 @@ pub fn run_sync(
             taken_at,
             config.request.game,
             &league,
-            partial_flag,
+            partial.is_some(),
         )
     } else {
         write_snapshot(
@@ -694,10 +565,7 @@ pub fn run_sync(
             taken_at,
             config.request.game,
             &league,
-            SnapshotExtras {
-                partial: partial_flag,
-                baseline_tabs: &baseline_tabs,
-            },
+            partial.is_some(),
         )
         .map(SnapshotWrite::Written)
     };
@@ -883,7 +751,6 @@ mod tests {
             cancel: None,
             ggg: crate::providers::GggConfig::default(),
             regex_data: None,
-            screen: ScreenConfig::default(),
         }
     }
 
@@ -1298,39 +1165,6 @@ mod tests {
     }
 
     #[test]
-    fn missing_item_icons_come_from_price_history() {
-        let mut data = StashData {
-            items: vec![item("Divine Orb", "Currency", 1, 0.0)],
-            tabs: vec![],
-            synced_at: 0,
-            read_at: 0,
-            league: None,
-        };
-        data.items[0].icon_url = None;
-        let mut prices = PriceData {
-            chaos_per_divine: 399.0,
-            prices: Default::default(),
-            history: Default::default(),
-        };
-        prices.prices.insert("divine-orb".to_owned(), 399.0);
-        prices.history.insert(
-            "divine-orb".to_owned(),
-            PriceHistoryRef {
-                market: PriceHistoryMarket::Exchange {
-                    details_id: "divine-orb".to_owned(),
-                    type_name: "Currency".to_owned(),
-                },
-                icon_url: Some("https://web.poecdn.com/divine.png".to_owned()),
-            },
-        );
-        apply_prices(&mut data, &prices);
-        assert_eq!(
-            data.items[0].icon_url.as_deref(),
-            Some("https://web.poecdn.com/divine.png")
-        );
-    }
-
-    #[test]
     fn suspicious_results_are_held_until_confirmed_or_accepted() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("suspicious.sqlite3");
@@ -1496,7 +1330,7 @@ mod tests {
             NOW,
             Game::Poe2,
             "Forbidden Rites",
-            SnapshotExtras::default(),
+            false,
         )
         .unwrap();
         assert_eq!(
@@ -1505,126 +1339,6 @@ mod tests {
                 .unwrap(),
             prices.history
         );
-    }
-
-    #[test]
-    fn a_screen_merge_carries_unseen_tabs_forward_and_marks_them_stale() {
-        let previous = snapshot(
-            NOW - 60_000,
-            vec![
-                item("Chaos Orb", "Currency", 10, 1.0),
-                item("Glacial Rune", "Runes", 3, 5.0),
-            ],
-            10.0,
-        );
-        let mut previous = previous;
-        previous.tabs[0].position = 0;
-        previous.tabs[1].position = 5;
-
-        let mut essence_tab = previous.tabs[0].clone();
-        essence_tab.id = "socketables_essence".to_owned();
-        essence_tab.name = "Essence".to_owned();
-        essence_tab.position = 2;
-        essence_tab.item_count = 0;
-        essence_tab.total_chaos = 0.0;
-        let data = StashData {
-            items: vec![item("Perfect Essence of Ice", "Essence", 5, 10.0)],
-            tabs: vec![essence_tab],
-            synced_at: NOW,
-            read_at: NOW,
-            league: Some("Forbidden Rites".to_owned()),
-        };
-
-        let merged = merge_screen(Some(&previous), data);
-        assert_eq!(merged.baseline_tabs, vec!["Essence".to_owned()]);
-        assert_eq!(
-            merged.stale_tabs,
-            vec!["Currency".to_owned(), "Runes".to_owned()]
-        );
-        let names: Vec<&str> = merged
-            .data
-            .tabs
-            .iter()
-            .map(|tab| tab.name.as_str())
-            .collect();
-        assert_eq!(names, ["Currency", "Essence", "Runes"]);
-        assert!(merged.data.tabs[0].stale && merged.data.tabs[2].stale);
-        assert!(!merged.data.tabs[1].stale);
-        assert_eq!(merged.data.tabs[1].item_count, 1);
-        assert_eq!(merged.data.items.len(), 3);
-        assert!(
-            merged
-                .data
-                .items
-                .iter()
-                .any(|item| item.name == "Glacial Rune" && item.tab == "Runes")
-        );
-        assert!(
-            merged
-                .data
-                .items
-                .iter()
-                .any(|item| item.name == "Chaos Orb" && item.tab == "Currency")
-        );
-    }
-
-    #[test]
-    fn re_reading_a_known_tab_is_not_a_baseline() {
-        let mut previous = snapshot(
-            NOW - 60_000,
-            vec![
-                item("Chaos Orb", "Currency", 10, 1.0),
-                item("Glacial Rune", "Runes", 3, 5.0),
-            ],
-            10.0,
-        );
-        previous.tabs[0].position = 0;
-        previous.tabs[1].position = 5;
-        let mut currency_tab = previous.tabs[0].clone();
-        currency_tab.item_count = 1;
-        let data = StashData {
-            items: vec![item("Chaos Orb", "Currency", 12, 1.0)],
-            tabs: vec![currency_tab],
-            synced_at: NOW,
-            read_at: NOW,
-            league: Some("Forbidden Rites".to_owned()),
-        };
-
-        let merged = merge_screen(Some(&previous), data);
-        assert!(merged.baseline_tabs.is_empty());
-        assert_eq!(merged.stale_tabs, vec!["Runes".to_owned()]);
-        assert_eq!(merged.data.items.len(), 2);
-        assert!(
-            merged
-                .data
-                .items
-                .iter()
-                .any(|item| item.name == "Chaos Orb" && item.quantity == 12)
-        );
-    }
-
-    #[test]
-    fn the_first_screen_snapshot_has_no_baseline_or_stale_tabs() {
-        let data = StashData {
-            items: vec![item("Chaos Orb", "Currency", 1, 1.0)],
-            tabs: vec![StashTab {
-                id: "currency".to_owned(),
-                name: "Currency".to_owned(),
-                colour: None,
-                position: 0,
-                item_count: 1,
-                total_chaos: 1.0,
-                stale: false,
-                kind: None,
-            }],
-            synced_at: NOW,
-            read_at: NOW,
-            league: None,
-        };
-        let merged = merge_screen(None, data);
-        assert!(merged.baseline_tabs.is_empty());
-        assert!(merged.stale_tabs.is_empty());
-        assert_eq!(merged.data.items.len(), 1);
     }
 
     #[test]

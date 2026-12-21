@@ -33,10 +33,8 @@ SQLite, so your progress stays on your machine.
 - Optional: a terminal with Kitty, iTerm2 or Sixel image support for item and gem icons.
   Without it the app shows coloured glyphs instead; see
   [Terminal images and icons](#terminal-images-and-icons).
-- PoE 2 stash sync will work once GGG exposes the official API. Until then, picking PoE 2 in the
-  app uses the temporary [screen source](#poe-2-screen-source-temporary), which reads the fixed
-  premium tabs from the game window. The PoE 2 regex builder and the offline demo
-  (`--source mock --game poe2`) also work now.
+- PoE 2 stash sync will work once GGG exposes the official API. The PoE 2 regex builder and the
+  offline demo (`--source mock --game poe2`) work now.
 
 ## Quick start
 
@@ -79,58 +77,6 @@ Click `[League: … ▾]` in the tracker to switch leagues.
 ### Sync
 
 Press `s` or click `[⟳ Sync]`. Saving tracked tabs also starts a sync. There is no auto-sync timer.
-
-### PoE 2 screen source (temporary)
-
-GGG does not expose the PoE 2 stash realm yet. On Linux/XWayland the fixed premium tabs can be read
-from the game window instead. The supported tabs are **Currency, Fragments, Essence, Delirium,
-Ritual, Runes, Kalguuran Runes, Soul Cores, Idols and Ancient Augments**.
-
-Start the app normally and click **PoE2** in the game toggle; that switches to the screen source and
-its own `screen.sqlite3` database. Click **PoE1** to go back to the official API. You can also start
-directly on it with `wealthytui --game poe2` or force it with `--source screen`.
-
-The screen source is always Path of Exile 2. The league defaults to `Forbidden Rites`; pass
-`--league "Other League"` if you play a different one (the screen database remembers the league of
-its latest snapshot on later launches).
-
-Open one of the supported tabs in game, focus WealthyTUI on your other monitor, and press `s` (or
-click `[⟳ Sync]`). The normal `[Track]` popup and league picker are still there; the popup lists the
-tabs seen so far and the current PoE 2 leagues from poe.ninja. GGG's PoE 2 league endpoint still
-returns HTTP 404 (even with `account:leagues`), so the official API cannot supply this list yet.
-Pick a league and press `s` to read the open tab into that league. The app captures the game window,
-recognises the tab from its grid, reads the stack counts, prices them with poe.ninja and stores a
-normal snapshot in `screen.sqlite3`.
-
-Each sync reads the tab that is open and **merges** it into the snapshot for the league. Tabs that
-were not read in that pass are carried forward and marked with `*` on the chip until you read them
-again. A tab's first sighting is a baseline: its holdings are not counted as a one-off gain.
-
-Requirements and limits:
-
-- Linux with XWayland (the game runs through Steam/Proton), `xdotool` and ImageMagick's `import`.
-- 2560×1440, 100% UI scale, borderless/windowed. The digit atlas is calibrated for this render.
-- The nine owned premium tabs plus Currency. Expedition, Breach and Abyss are not owned, and the
-  paged Tablets/Trials/Wombgifts tabs are out of scope. Variable/unnamed slots are not counted;
-  Ancient Augments has five named fixed slots, and its other slots stay untracked until named.
-- The read is passive: a screenshot read locally. No input is injected and nothing is sent to the
-  game. There is no background watcher; a snapshot is written only when you press `s`.
-- Every slot the reader sees gets a status. If a filled tracked stack cannot be counted, the status
-  line names the slot(s) and says how many stacks are excluded; filled unnamed slots are reported
-  separately. Nothing disappears silently.
-- Item icons come from the poe.ninja price metadata (PoE 2 icons are served from
-  `assets.poe.ninja`). Items that poe.ninja does not illustrate keep a blank icon cell. Every screen
-  tab chip is purple (`#b06ad9`).
-- When GGG exposes the official PoE 2 API, the app will use it for PoE 2 instead of the screen
-  source (the PoE2 routing hook is one function). The screen history stays in its own database and
-  is not mixed with the official one.
-
-`--screen-fixture <PNG>` reads a saved screenshot instead of the live window (useful for testing);
-`--screen-window "Path of Exile 2"` overrides the window match. `--screen-debug <DIR>` writes the
-raw frame, an overlay, a per-slot JSON report and unresolved count masks for every scan.
-`wealthytui screen-check --captures <DIR> --expected <JSON>` runs the same reader offline over a
-folder of captures and prints correct / wrong / unresolved counts per tab. Attribution for the MIT
-layout and frame assets is in [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ### Threshold
 
@@ -198,7 +144,8 @@ sockets, and text-only terminals keep the coloured glyph chain.
 - Prices come from **poe.ninja**, cached for at least 5 minutes. Price-history detail routes are
   cached for five minutes and only affect the popup if they fail.
 - Snapshot history stays in a local SQLite database under your data directory.
-- Item icons come only from `web.poecdn.com` and are fetched off the UI thread.
+- Item icons come only from `web.poecdn.com` and `assets.poe.ninja` (PoE 2) and are fetched off
+  the UI thread.
 - Logs stay in a local file and are never printed over the TUI.
 
 ## Troubleshooting

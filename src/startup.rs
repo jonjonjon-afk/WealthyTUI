@@ -19,7 +19,7 @@ use wealthytui::hit::HitRegistry;
 use wealthytui::icons::IconRuntime;
 use wealthytui::model::{Game, PriceData, Snapshot, Source, StashData, Timestamp};
 use wealthytui::providers::ggg::{GggConfig, GggProvider};
-use wealthytui::providers::{LoadRequest, MockProvider, ProviderError, ScreenConfig, for_source};
+use wealthytui::providers::{LoadRequest, MockProvider, ProviderError, for_source};
 use wealthytui::store::Store;
 use wealthytui::sync::{self, SyncConfig, SyncOutcome};
 use wealthytui::{Clock, FakeClock, SystemClock, demo, paths, terminal, tui};
@@ -38,28 +38,6 @@ pub(crate) struct Launch {
     site_sync: bool,
     now: Timestamp,
     sync_config: SyncConfig,
-    screen: ScreenConfig,
-}
-
-/// Until GGG exposes the official PoE2 stash realm, asking for the official source on PoE2 uses
-/// the local screen source. PoE1 keeps the official API. This is the one routing hook to remove
-/// when the API lands.
-fn resolve_source(source: Source, game: Game) -> Source {
-    if source == Source::Ggg && game == Game::Poe2 {
-        Source::Screen
-    } else {
-        source
-    }
-}
-
-/// The screen source reads PoE2 layouts, so it always uses the PoE2 realm regardless of the
-/// global `--game` default. Other sources keep the requested game.
-fn resolve_game(source: Source, requested: Game) -> Game {
-    if source == Source::Screen {
-        Game::Poe2
-    } else {
-        requested
-    }
 }
 
 /// The first view shown by the TUI: a stored snapshot or the result of the initial sync.
@@ -76,9 +54,8 @@ struct InitialView {
 impl Launch {
     /// Validate the flags and build the provider, database and sync configuration.
     pub(crate) fn prepare(cli: Cli) -> Result<Self> {
-        let requested_game = Game::from(cli.game);
-        let source = resolve_source(Source::from(cli.source), requested_game);
-        let game = resolve_game(source, requested_game);
+        let game = Game::from(cli.game);
+        let source = Source::from(cli.source);
         let mut oauth_config = wealthytui::oauth::OAuthConfig::new(
             oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
         );
@@ -114,20 +91,6 @@ impl Launch {
         if cli.no_site_sync && source != Source::Live {
             bail!("--no-site-sync only applies to --source live");
         }
-        if (cli.screen_fixture.is_some()
-            || cli.screen_window.is_some()
-            || cli.screen_debug.is_some())
-            && source != Source::Screen
-        {
-            bail!(
-                "--screen-fixture, --screen-window and --screen-debug only apply to --source screen"
-            );
-        }
-        let screen = ScreenConfig {
-            fixture: cli.screen_fixture.clone(),
-            window: cli.screen_window.clone(),
-            debug: cli.screen_debug.clone(),
-        };
         if cli
             .db
             .as_ref()
@@ -188,7 +151,6 @@ impl Launch {
             cancel: None,
             ggg: ggg.clone(),
             regex_data: cli.regex_data.clone(),
-            screen: screen.clone(),
         };
 
         Ok(Self {
@@ -202,7 +164,6 @@ impl Launch {
             site_sync,
             now,
             sync_config,
-            screen,
         })
     }
 
@@ -291,14 +252,13 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
         None,
         None,
         setup.ggg.clone(),
-        setup.screen.clone(),
     )?;
     let clock: Box<dyn Clock> = if setup.cli.demo_history.is_some() {
         Box::new(FakeClock::new(setup.now))
     } else {
         Box::new(SystemClock)
     };
-    let mut stash = match providers.stash.load_stash(&setup.request, clock.as_ref()) {
+    let stash = match providers.stash.load_stash(&setup.request, clock.as_ref()) {
         Ok(stash) => stash,
         Err(ProviderError::NoTrackedTabs { .. }) => return print_no_tracked_tabs(setup),
         Err(ProviderError::SessionExpired { .. }) if setup.source == Source::Ggg => {
@@ -320,20 +280,6 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
     };
     let prices = providers.prices.load_prices(&price_request)?;
     let mut store = Store::open(&setup.database)?;
-    let mut baseline_tabs = Vec::new();
-    let mut stale_tabs = Vec::new();
-    if setup.source == Source::Screen {
-        // Mirror the TUI sync: read one tab, merge it into the last snapshot, keep the others.
-        let previous = store.latest_snapshot(setup.game, &league)?;
-        let merged = sync::merge_screen(previous.as_ref(), stash);
-        stash = merged.data;
-        baseline_tabs = merged.baseline_tabs;
-        stale_tabs = merged.stale_tabs;
-    }
-    if matches!(setup.source, Source::Screen | Source::Ggg) {
-        // These providers report quantities and let the sync path attach poe.ninja prices.
-        sync::apply_prices(&mut stash, &prices);
-    }
     if let Some(days) = setup.cli.demo_history {
         let mock = MockProvider::with_options(
             setup.cli.seed,
@@ -350,15 +296,9 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
         &stash,
         &prices,
         live,
-        SnapshotTarget {
-            game: setup.game,
-            league: &league,
-            taken_at: snapshot_at,
-        },
-        sync::SnapshotExtras {
-            partial: !stale_tabs.is_empty(),
-            baseline_tabs: &baseline_tabs,
-        },
+        setup.game,
+        &league,
+        snapshot_at,
     )?;
     let points = store.points(setup.game, &league)?;
     let observed_at = stash.read_at;
@@ -409,19 +349,14 @@ fn print_no_tracked_tabs(setup: &Launch) -> Result<ExitCode> {
 }
 
 /// Persist one dump observation and return its id plus an optional "nothing new" note.
-struct SnapshotTarget<'a> {
-    game: Game,
-    league: &'a str,
-    taken_at: Timestamp,
-}
-
 fn record_snapshot(
     store: &mut Store,
     stash: &StashData,
     prices: &PriceData,
     live: bool,
-    target: SnapshotTarget<'_>,
-    extras: sync::SnapshotExtras<'_>,
+    game: Game,
+    league: &str,
+    snapshot_at: Timestamp,
 ) -> Result<(i64, Option<String>)> {
     if live {
         return Ok(
@@ -429,31 +364,36 @@ fn record_snapshot(
                 store,
                 stash,
                 prices,
-                target.taken_at,
-                target.game,
-                target.league,
-                extras.partial,
+                snapshot_at,
+                game,
+                league,
+                false,
             )? {
                 sync::SnapshotWrite::Written(id) => (id, None),
                 sync::SnapshotWrite::AlreadyCurrent(id) => (
                     id,
                     Some(format!(
                         "no new data from Wealthy Exile since {}",
-                        wealthytui::timefmt::format_utc(target.taken_at)
+                        wealthytui::timefmt::format_utc(snapshot_at)
                     )),
                 ),
             },
         );
     }
-    let id = sync::write_snapshot(
-        store,
-        stash,
-        prices,
-        target.taken_at,
-        target.game,
-        target.league,
-        extras,
-    )?;
+    let snapshot = Snapshot {
+        id: None,
+        taken_at: snapshot_at,
+        game,
+        league: league.to_owned(),
+        divine_rate_chaos: prices.chaos_per_divine,
+        items: stash.items.clone(),
+        tabs: stash.tabs.clone(),
+        partial: false,
+    };
+    let id = store.save_snapshot(&snapshot)?;
+    if let Err(error) = store.replace_price_history_refs(game, league, &prices.history) {
+        tracing::warn!(%error, "could not store price-history metadata");
+    }
     Ok((id, None))
 }
 
@@ -577,10 +517,6 @@ fn load_initial_view(
     now: Timestamp,
     league: String,
 ) -> Result<InitialView> {
-    if latest.is_none() && config.source == Source::Screen {
-        // Manual only: do not capture at launch. The first `s` reads the Currency tab.
-        return Ok(empty_view(now, league));
-    }
     let view = match latest {
         Some(snapshot) => {
             let view = wealthytui::app::snapshot_state(snapshot);
@@ -642,28 +578,6 @@ fn load_initial_view(
     Ok(view)
 }
 
-fn empty_view(now: Timestamp, league: String) -> InitialView {
-    InitialView {
-        data: StashData {
-            items: Vec::new(),
-            tabs: Vec::new(),
-            synced_at: now,
-            read_at: now,
-            league: Some(league.clone()),
-        },
-        prices: PriceData {
-            chaos_per_divine: 1.0,
-            prices: Default::default(),
-            history: Default::default(),
-        },
-        synced_at: now,
-        read_at: now,
-        snapshot_id: None,
-        league,
-        error: None,
-    }
-}
-
 fn failed_view(
     now: Timestamp,
     league: String,
@@ -701,10 +615,7 @@ fn restore_price_history(
     data: &StashData,
 ) -> Result<()> {
     prices.history = store.price_history_refs(game, league).unwrap_or_default();
-    if prices.history.is_empty()
-        && matches!(source, Source::Ggg | Source::Screen)
-        && !data.items.is_empty()
-    {
+    if prices.history.is_empty() && source == Source::Ggg && !data.items.is_empty() {
         // Upgrade bridge: a snapshot written before history metadata existed can still use the
         // overview responses already cached on disk. This is local-only and one-time; the next
         // sync writes fresh refs.
@@ -773,11 +684,6 @@ fn build_state(
     state.site_sync = setup.site_sync;
     state.price_threshold = price_threshold;
     state.tracker = tracker;
-    if setup.source == Source::Screen && state.data.items.is_empty() && state.status_error.is_none()
-    {
-        state.status_message = Some("No data yet — open the Currency tab and press s".to_owned());
-        state.status_message_until = None;
-    }
     if let Some(error) = view.error {
         state.status_error = Some(error.status_text());
         if error == wealthytui::errors::SyncError::AuthExpired {
@@ -787,24 +693,4 @@ fn build_state(
         }
     }
     Ok(state)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_screen_source_always_uses_poe2() {
-        assert_eq!(resolve_game(Source::Screen, Game::Poe1), Game::Poe2);
-        assert_eq!(resolve_game(Source::Screen, Game::Poe2), Game::Poe2);
-        assert_eq!(resolve_game(Source::Ggg, Game::Poe1), Game::Poe1);
-    }
-
-    #[test]
-    fn official_poe2_routes_to_the_screen_source() {
-        assert_eq!(resolve_source(Source::Ggg, Game::Poe2), Source::Screen);
-        assert_eq!(resolve_source(Source::Ggg, Game::Poe1), Source::Ggg);
-        assert_eq!(resolve_source(Source::Mock, Game::Poe2), Source::Mock);
-        assert_eq!(resolve_source(Source::Poe1, Game::Poe2), Source::Poe1);
-    }
 }

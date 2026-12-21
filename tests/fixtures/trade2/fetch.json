@@ -1,0 +1,95 @@
+{
+  "result": [
+    {
+      "id": "listing-1",
+      "listing": {
+        "method": "psapi",
+        "indexed": "2026-12-15T13:33:11Z",
+        "stash": { "name": "Currency", "x": 0, "y": 0 },
+        "price": { "type": "~price", "amount": 1, "currency": "mirror" },
+        "account": { "name": "Example#1234", "online": false }
+      },
+      "item": {
+        "realm": "poe2",
+        "verified": true,
+        "w": 1,
+        "h": 1,
+        "icon": "https://web.poecdn.com/gen/image/synthetic-currency.png",
+        "stackSize": 3,
+        "maxStackSize": 10,
+        "league": "Synthetic League",
+        "id": "item-1",
+        "name": "",
+        "typeLine": "Divine Orb",
+        "baseType": "Divine Orb",
+        "rarity": null,
+        "ilvl": 0,
+        "identified": true,
+        "frameType": 5,
+        "frameTypeId": 5,
+        "extended": []
+      }
+    },
+    {
+      "id": "listing-2",
+      "listing": {
+        "method": "psapi",
+        "indexed": "2026-12-15T13:33:11Z",
+        "stash": { "name": "Currency", "x": 1, "y": 0 },
+        "price": { "type": "~price", "amount": 1, "currency": "mirror" },
+        "account": { "name": "Example#1234", "online": false }
+      },
+      "item": {
+        "realm": "poe2",
+        "verified": true,
+        "w": 1,
+        "h": 1,
+        "icon": "https://web.poecdn.com/gen/image/synthetic-currency.png",
+        "stackSize": 617,
+        "maxStackSize": 2000,
+        "league": "Synthetic League",
+        "id": "item-2",
+        "name": "",
+        "typeLine": "Chaos Orb",
+        "baseType": "Chaos Orb",
+        "rarity": null,
+        "ilvl": 0,
+        "identified": true,
+        "frameType": 5,
+        "frameTypeId": 5,
+        "extended": []
+      }
+    },
+    null,
+    {
+      "id": "listing-3",
+      "listing": {
+        "method": "psapi",
+        "indexed": "2026-12-15T13:33:11Z",
+        "stash": { "name": "Dump", "x": 4, "y": 2 },
+        "price": { "type": "~price", "amount": 1, "currency": "mirror" },
+        "account": { "name": "Example#1234", "online": false }
+      },
+      "item": {
+        "realm": "poe2",
+        "verified": true,
+        "w": 1,
+        "h": 1,
+        "icon": "https://web.poecdn.com/gen/image/synthetic-currency.png",
+        "stackSize": 12,
+        "maxStackSize": 20,
+        "league": "Synthetic League",
+        "id": "item-3",
+        "name": "",
+        "typeLine": "Orb of Augmentation",
+        "baseType": "Orb of Augmentation",
+        "rarity": null,
+        "ilvl": 0,
+        "identified": true,
+        "frameType": 5,
+        "frameTypeId": 5,
+        "extended": []
+      }
+    }
+  ]
+}

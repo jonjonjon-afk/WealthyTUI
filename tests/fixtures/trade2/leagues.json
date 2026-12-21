@@ -1,0 +1,8 @@
+{
+  "result": [
+    { "id": "Synthetic League", "realm": "poe2", "text": "Synthetic League" },
+    { "id": "HC Synthetic League", "realm": "poe2", "text": "HC Synthetic League" },
+    { "id": "Standard", "realm": "poe2", "text": "Standard" },
+    { "id": "Hardcore", "realm": "poe2", "text": "Hardcore" }
+  ]
+}
