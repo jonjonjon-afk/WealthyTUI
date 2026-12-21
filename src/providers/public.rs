@@ -915,12 +915,19 @@ impl Scan<'_> {
             self.check_cancel()?;
             let mut child_results = Vec::with_capacity(candidate.children.len());
             let mut sum_total = 0u64;
+            let mut single_bin_holds_all = false;
             for child in &candidate.children {
                 let result = self.search_once(child)?;
                 sum_total = sum_total.saturating_add(result.total);
+                if candidate.require_multiple && result.total == parent_total {
+                    // A disjoint partition cannot make progress if one child holds every
+                    // listing; skip the remaining child queries for this candidate.
+                    single_bin_holds_all = true;
+                    break;
+                }
                 child_results.push((child.clone(), result));
             }
-            if sum_total != parent_total {
+            if single_bin_holds_all || sum_total != parent_total {
                 continue;
             }
             let nonempty = child_results
@@ -956,6 +963,38 @@ struct SplitCandidate {
 
 fn split_candidates(facets: &SearchFacets) -> Vec<SplitCandidate> {
     let mut candidates = Vec::new();
+    // Stackable items (currency, essences, ritual, delirium, ...) have no rarity or item level;
+    // trying stack size first avoids several dead-end facet queries. If it is not a useful
+    // partition the early-abort or single-nonempty check falls through to the other facets.
+    if let Some(range) = facets.stack_size {
+        if range.narrowed() {
+            let children = split_range(range)
+                .into_iter()
+                .map(|range| {
+                    let mut child = facets.clone();
+                    child.stack_size = Some(range);
+                    child
+                })
+                .collect();
+            candidates.push(SplitCandidate {
+                children,
+                require_multiple: false,
+            });
+        }
+    } else {
+        let children = [(1, 1), (2, 10), (11, 100), (101, 1_000), (1_001, 1_000_000)]
+            .into_iter()
+            .map(|(min, max)| {
+                let mut child = facets.clone();
+                child.stack_size = Some(IntRange { min, max });
+                child
+            })
+            .collect();
+        candidates.push(SplitCandidate {
+            children,
+            require_multiple: true,
+        });
+    }
     if facets.rarity.is_none() {
         let children = ["normal", "magic", "rare", "unique"]
             .into_iter()
@@ -1023,35 +1062,6 @@ fn split_candidates(facets: &SearchFacets) -> Vec<SplitCandidate> {
         candidates.push(range_candidate(facets, 0, 100, |child, range| {
             child.quality = Some(range);
         }));
-    }
-    if let Some(range) = facets.stack_size {
-        if range.narrowed() {
-            let children = split_range(range)
-                .into_iter()
-                .map(|range| {
-                    let mut child = facets.clone();
-                    child.stack_size = Some(range);
-                    child
-                })
-                .collect();
-            candidates.push(SplitCandidate {
-                children,
-                require_multiple: false,
-            });
-        }
-    } else {
-        let children = [(1, 1), (2, 10), (11, 100), (101, 1_000), (1_001, 1_000_000)]
-            .into_iter()
-            .map(|(min, max)| {
-                let mut child = facets.clone();
-                child.stack_size = Some(IntRange { min, max });
-                child
-            })
-            .collect();
-        candidates.push(SplitCandidate {
-            children,
-            require_multiple: true,
-        });
     }
     candidates
 }
@@ -2167,7 +2177,11 @@ mod tests {
             .expect("complete scan");
         assert_eq!(data.items.len(), 250);
         let searches = source.searches.lock().unwrap();
-        assert_eq!(searches.len(), 7, "base + 4 rarity + 2 nested corrupted");
+        assert_eq!(
+            searches.len(),
+            9,
+            "base + 1 stack-size early abort + 4 rarity + 1 child early abort + 2 corrupted"
+        );
         assert!(searches.iter().any(|facets| {
             facets.rarity.as_deref() == Some("rare") && facets.corrupted == Some(true)
         }));
@@ -2208,7 +2222,7 @@ mod tests {
             .expect("complete nested scan");
         assert_eq!(data.items.len(), 250);
         let searches = source.searches.lock().unwrap();
-        assert_eq!(searches.len(), 17);
+        assert_eq!(searches.len(), 13);
         assert!(
             searches
                 .iter()
@@ -2224,9 +2238,60 @@ mod tests {
     }
 
     #[test]
+    fn stackable_items_without_rarity_split_by_stack_size_first() {
+        // Live-like shape: 126 listings with no rarity and only stack-size variation.
+        // 45×1, 57×2, 21×11, 3×101.
+        let mut listings = Vec::new();
+        for (index, (quantity, count)) in [(1u64, 45usize), (2, 57), (11, 21), (101, 3)]
+            .into_iter()
+            .enumerate()
+        {
+            for offset in 0..count {
+                let id = format!("stack-{index}-{offset}");
+                let type_line = format!("Stackable {index}-{offset}");
+                let mut listing = FakeListing::new(id, "Currency", &type_line).quantity(quantity);
+                listing.rarity = None;
+                listings.push(listing);
+            }
+        }
+        let source = Arc::new(FakeSource::new(listings));
+        let provider = public_provider(source.clone(), 20);
+        let data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("complete stackable scan");
+        assert_eq!(data.items.len(), 126);
+        let searches = source.searches.lock().unwrap();
+        assert_eq!(
+            searches.len(),
+            6,
+            "base + five stack-size bins, no rarity/corrupted/ilvl/quality probes"
+        );
+        assert!(
+            searches
+                .iter()
+                .skip(1)
+                .all(|facets| facets.stack_size.is_some()
+                    && facets.rarity.is_none()
+                    && facets.corrupted.is_none()
+                    && facets.item_level.is_none()
+                    && facets.quality.is_none()),
+            "{searches:?}"
+        );
+        drop(searches);
+        let fetches = source.fetches.lock().unwrap();
+        let ids: Vec<String> = fetches
+            .iter()
+            .flat_map(|(_, ids)| ids.iter().cloned())
+            .collect();
+        let unique: HashSet<String> = ids.iter().cloned().collect();
+        assert_eq!(ids.len(), 126);
+        assert_eq!(unique.len(), 126);
+    }
+
+    #[test]
     fn exhausted_search_budget_is_typed_incomplete_and_fetches_nothing() {
         let source = Arc::new(FakeSource::new(bulk_listings()));
-        let provider = public_provider(source.clone(), 5);
+        let provider = public_provider(source.clone(), 6);
         let error = provider
             .load_stash(&load_request(), &FakeClock::new(NOW))
             .expect_err("budget must fail");
@@ -2234,7 +2299,7 @@ mod tests {
             ProviderError::Unavailable { provider, detail } => {
                 assert_eq!(provider, PROVIDER_NAME);
                 assert!(detail.contains("public scan incomplete"), "{detail}");
-                assert!(detail.contains("budget of 5"), "{detail}");
+                assert!(detail.contains("budget of 6"), "{detail}");
                 assert!(detail.contains("100 of 250"), "{detail}");
             }
             other => panic!("expected incomplete Unavailable, got {other:?}"),
