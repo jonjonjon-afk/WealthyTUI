@@ -202,6 +202,21 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::SettingsBackspace => state.handle_settings_backspace(),
         Action::SaveSettings => state.handle_save_settings(),
         Action::ClearThreshold => state.handle_clear_threshold(),
+        Action::TogglePublicConfig => state.handle_toggle_public_config(),
+        Action::PublicConfigClose => state.handle_toggle_public_config(),
+        Action::PublicConfigNoop => {}
+        Action::PublicFocusAccount => {
+            state.public_config_focus = Some(PublicConfigField::Account);
+        }
+        Action::PublicFocusMarker => {
+            state.public_config_focus = Some(PublicConfigField::Marker);
+        }
+        Action::PublicAccountInput(character) => state.handle_public_account_input(character),
+        Action::PublicAccountBackspace => state.handle_public_account_backspace(),
+        Action::PublicMarkerInput(character) => state.handle_public_marker_input(character),
+        Action::PublicMarkerBackspace => state.handle_public_marker_backspace(),
+        Action::SavePublicConfig => state.handle_save_public_config(),
+        Action::ClearPublicConfig => state.handle_clear_public_config(),
         Action::FilterMinInput(character) => state.handle_filter_min_input(character),
         Action::FilterMinBackspace => state.handle_filter_min_backspace(),
         Action::CycleFilterCategory(delta) => state.handle_cycle_filter_category(delta),

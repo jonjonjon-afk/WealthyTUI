@@ -47,7 +47,7 @@ impl SyncError {
     /// read "Wealthy Exile server error" when the user is on `--source ggg`.
     pub fn in_context(source: &str, error: SyncError) -> SyncError {
         match (source, &error) {
-            ("ggg", SyncError::Server(status)) => SyncError::ApiServer(*status),
+            ("ggg" | "public", SyncError::Server(status)) => SyncError::ApiServer(*status),
             _ => error,
         }
     }
@@ -271,6 +271,10 @@ mod tests {
         // A 5xx from the official source must not read "Wealthy Exile server error".
         let text = SyncError::in_context("ggg", SyncError::Server(502)).status_text();
         assert_eq!(text, "Path of Exile API server error (HTTP 502)");
+        assert_eq!(
+            SyncError::in_context("public", SyncError::Server(502)).status_text(),
+            "Path of Exile API server error (HTTP 502)"
+        );
         assert_eq!(
             SyncError::in_context("live", SyncError::Server(502)).status_text(),
             "Wealthy Exile server error (HTTP 502)"

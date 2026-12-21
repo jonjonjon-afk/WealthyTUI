@@ -279,6 +279,8 @@ fn state_for_game(
     );
     state.site_sync = previous.site_sync;
     state.price_threshold = previous.price_threshold;
+    state.public_account = previous.public_account.clone();
+    state.public_marker = previous.public_marker.clone();
     let available: Vec<crate::tabs::AvailableTab> = state
         .data
         .tabs
@@ -592,6 +594,26 @@ fn save_settings(state: &mut AppState, store: &Store, workers: &mut Workers) {
     }
 }
 
+fn save_public_settings(state: &mut AppState, store: &Store, workers: &mut Workers) {
+    if state.pending_public_settings {
+        state.pending_public_settings = false;
+        let Some(marker) = crate::trade2::Marker::parse(state.public_marker.trim()) else {
+            state.status_error =
+                Some("Public marker is invalid; open [Public] and Save again".to_owned());
+            return;
+        };
+        match crate::providers::PublicSettings::save(store, &state.public_account, &marker) {
+            Ok(()) => {
+                workers.config.public.account = state.public_account.trim().to_owned();
+                workers.config.public.marker = marker;
+            }
+            Err(error) => {
+                state.status_error = Some(format!("Could not save Public settings: {error}"));
+            }
+        }
+    }
+}
+
 fn switch_game(state: &mut AppState, store: &mut Store, workers: &mut Workers) {
     if let Some(requested) = state.pending_game.take() {
         let now = crate::SystemClock.now();
@@ -613,7 +635,24 @@ fn switch_game(state: &mut AppState, store: &mut Store, workers: &mut Workers) {
                 }
             }
         }
-        let new_state = state_for_game(store, state, game, now, source, database.clone());
+        let mut new_state = state_for_game(store, state, game, now, source, database.clone());
+        if source == Source::Public {
+            match crate::providers::PublicSettings::load(store) {
+                Ok(loaded) => {
+                    new_state.public_account = loaded.settings.account.clone();
+                    new_state.public_marker = loaded.settings.marker.to_string();
+                    workers.config.public.account = loaded.settings.account;
+                    workers.config.public.marker = loaded.settings.marker;
+                    if let Some(warning) = loaded.warning {
+                        new_state.status_error = Some(warning);
+                    }
+                }
+                Err(error) => {
+                    new_state.status_error =
+                        Some(format!("Could not read Public settings: {error}"));
+                }
+            }
+        }
         let has_snapshot = new_state.snapshot_id.is_some() || !new_state.data.items.is_empty();
         let league = new_state.league.clone();
         let update_available = state.update_available.clone();
@@ -913,6 +952,7 @@ pub fn run(
         save_tracked_tabs(state, store, &mut workers);
         sync_tracker_with_data(state, store);
         save_settings(state, store, &mut workers);
+        save_public_settings(state, store, &mut workers);
         switch_game(state, &mut *store, &mut workers);
         poll_history(&mut workers, state);
         poll_tablets(&mut workers, state);
@@ -1100,6 +1140,35 @@ mod tests {
         assert!(switched.snapshot_id.is_some());
         assert_eq!(switched.data.items[0].name, "PoE2 Orb");
         assert_eq!(switched.source, "live");
+    }
+
+    #[test]
+    fn public_settings_are_persisted_and_reloaded_after_restart() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("public.sqlite3");
+        let store = Store::open(&path).unwrap();
+        let mut state = previous(path.clone());
+        state.source = "public".to_owned();
+        state.public_account = "Example#1234".to_owned();
+        state.public_marker = "99:exalted".to_owned();
+        state.pending_public_settings = true;
+        let mut workers = Workers::new(switch_config(path.clone()));
+        save_public_settings(&mut state, &store, &mut workers);
+        assert!(!state.pending_public_settings);
+        assert_eq!(workers.config.public.account, "Example#1234");
+        assert_eq!(
+            workers.config.public.marker,
+            crate::trade2::Marker::new(99.0, "exalted")
+        );
+        drop(store);
+        let reopened = Store::open(&path).unwrap();
+        let loaded = crate::providers::PublicSettings::load(&reopened).unwrap();
+        assert_eq!(loaded.settings.account, "Example#1234");
+        assert_eq!(
+            loaded.settings.marker,
+            crate::trade2::Marker::new(99.0, "exalted")
+        );
+        assert_eq!(loaded.warning, None);
     }
 
     #[test]

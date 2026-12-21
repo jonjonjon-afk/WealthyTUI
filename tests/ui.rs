@@ -835,6 +835,206 @@ fn hovering_the_chart_shows_the_time_and_value() {
     assert!(state.hovered_chart.is_none());
 }
 
+fn public_state() -> AppState {
+    let mut state = state_for(Source::Mock);
+    state.source = "public".to_owned();
+    state.game = Game::Poe2;
+    state.league = "Conquerors of Wraeclast".to_owned();
+    state.database = "/tmp/wealthytui-evidence/public.sqlite3".into();
+    state.public_account = "Example#1234".to_owned();
+    state.public_marker = "1:mirror".to_owned();
+    state
+}
+
+#[test]
+fn public_config_popup_edits_saves_clears_closes_and_escapes() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut state = public_state();
+    state.public_account.clear();
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::TogglePublicConfig);
+    assert!(state.public_config_open);
+    assert_eq!(
+        state.public_config_focus,
+        Some(wealthytui::app::PublicConfigField::Account)
+    );
+
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("Public source"), "{screen}");
+    assert!(screen.contains("Account handle (Name#1234)"), "{screen}");
+    assert!(
+        screen.contains("Marker price (amount:currency)"),
+        "{screen}"
+    );
+    assert!(screen.contains("[Save]"), "{screen}");
+    assert!(screen.contains("[Clear]"), "{screen}");
+    assert!(screen.contains("[Close]"), "{screen}");
+
+    click_action(&mut state, &hits, &Action::PublicFocusAccount);
+    for character in "Example#1234".chars() {
+        assert!(!wealthytui::input::handle_key(
+            &mut state,
+            KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
+        ));
+    }
+    assert_eq!(state.public_account_input, "Example#1234");
+
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::PublicFocusMarker);
+    for _ in 0..state.public_marker_input.len() {
+        wealthytui::input::handle_key(
+            &mut state,
+            KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        );
+    }
+    for character in "99:exalted".chars() {
+        wealthytui::input::handle_key(
+            &mut state,
+            KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
+        );
+    }
+    assert_eq!(state.public_marker_input, "99:exalted");
+
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::SavePublicConfig);
+    assert!(!state.public_config_open);
+    assert_eq!(state.public_account, "Example#1234");
+    assert_eq!(state.public_marker, "99:exalted");
+    assert!(state.pending_public_settings);
+
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::TogglePublicConfig);
+    let (screen, hits) = render(&state, 110, 100);
+    assert!(screen.contains("[ Example#1234 ]"), "{screen}");
+    assert!(screen.contains("[ 99:exalted ]"), "{screen}");
+    click_action(&mut state, &hits, &Action::ClearPublicConfig);
+    assert_eq!(state.public_account, "");
+    assert_eq!(state.public_marker, "1:mirror");
+    assert_eq!(state.public_account_input, "");
+    assert_eq!(state.public_marker_input, "1:mirror");
+
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::PublicFocusAccount);
+    state.public_account_input = "bad".to_owned();
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::SavePublicConfig);
+    assert!(
+        state.public_config_open,
+        "invalid input keeps the popup open"
+    );
+    assert!(state.public_config_error.is_some());
+    let (screen, _) = render(&state, 110, 100);
+    assert!(screen.contains("Name#1234"), "{screen}");
+
+    wealthytui::input::handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(!state.public_config_open, "Esc closes the config modal");
+
+    let (_, hits) = render(&state, 110, 100);
+    click_action(&mut state, &hits, &Action::TogglePublicConfig);
+    let (_, hits) = render(&state, 110, 100);
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
+        column: 0,
+        row: 0,
+        modifiers: KeyModifiers::NONE,
+    };
+    wealthytui::input::handle_mouse(&mut state, mouse, &hits);
+    assert!(
+        !state.public_config_open,
+        "clicking outside closes the modal"
+    );
+}
+
+#[test]
+fn public_state_shows_context_guidance_and_keeps_last_good_data() {
+    let state = public_state();
+    let (screen, _) = render(&state, 110, 100);
+    for expected in [
+        "Example#1234",
+        "marker 1:mirror",
+        "public tabs only; private/unpriced tabs are not counted",
+        "[Public]",
+        "Divine Orb",
+    ] {
+        assert!(
+            screen.contains(expected),
+            "missing {expected:?} in:\n{screen}"
+        );
+    }
+
+    let mut no_account = public_state();
+    no_account.public_account.clear();
+    no_account.data.items.clear();
+    no_account.data.tabs.clear();
+    no_account.snapshot_id = None;
+    no_account.status_error = Some(
+        "No public account configured — click [Public] to enter Name#1234 and Save".to_owned(),
+    );
+    let (screen, _) = render(&no_account, 110, 100);
+    assert!(
+        screen.contains("No public account configured — click [Public]"),
+        "{screen}"
+    );
+    assert!(screen.contains("marker 1:mirror"), "{screen}");
+
+    let mut error = public_state();
+    error.status_error = Some("public scan incomplete: search budget exhausted".to_owned());
+    let (screen, _) = render(&error, 110, 100);
+    assert!(screen.contains("public scan incomplete"), "{screen}");
+    assert!(
+        screen.contains("Divine Orb"),
+        "last good data stays visible: {screen}"
+    );
+
+    let mut warning = public_state();
+    warning.provider_warning =
+        Some("1 vanished listing(s) were skipped between search and fetch".to_owned());
+    let (screen, _) = render(&warning, 110, 100);
+    assert!(screen.contains("1 vanished listing(s)"), "{screen}");
+    assert!(screen.contains("public tabs only"), "{screen}");
+}
+
+#[test]
+fn public_state_snapshots() {
+    let sizes = [(110u16, 100u16), (100, 60), (130, 90), (53, 116)];
+    let loaded = public_state();
+
+    let mut no_account = public_state();
+    no_account.public_account.clear();
+    no_account.data.items.clear();
+    no_account.data.tabs.clear();
+    no_account.snapshot_id = None;
+    no_account.status_error = Some(
+        "No public account configured — click [Public] to enter Name#1234 and Save".to_owned(),
+    );
+
+    let mut error = public_state();
+    error.status_error = Some(
+        "public scan incomplete: search budget of 5 queries exhausted after collecting 100 of 250 listing ids"
+            .to_owned(),
+    );
+
+    let mut config = public_state();
+    config.public_config_open = true;
+    config.public_config_focus = Some(wealthytui::app::PublicConfigField::Account);
+    config.public_account_input = config.public_account.clone();
+    config.public_marker_input = config.public_marker.clone();
+
+    for (name, state) in [
+        ("loaded", loaded),
+        ("no_account", no_account),
+        ("error", error),
+        ("config", config),
+    ] {
+        for (width, height) in sizes {
+            let (screen, _) = render(&state, width, height);
+            insta::assert_snapshot!(format!("public_{name}_{width}x{height}"), screen);
+        }
+    }
+}
+
 #[test]
 fn the_threshold_popup_saves_the_price_threshold() {
     let mut state = state_for(Source::Mock);

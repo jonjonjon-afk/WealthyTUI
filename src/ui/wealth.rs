@@ -143,6 +143,41 @@ pub(super) fn render_wealth(
         y += 1;
     }
 
+    if state.source == "public" {
+        let account = state.public_account.trim();
+        let account = if account.is_empty() {
+            "(no account)"
+        } else {
+            account
+        };
+        let marker = state.public_marker.trim();
+        let marker = if marker.is_empty() {
+            crate::app::DEFAULT_PUBLIC_MARKER
+        } else {
+            marker
+        };
+        let style = Style::default().fg(Color::Gray).add_modifier(Modifier::DIM);
+        let mut lines = vec![format!("Public {account} · marker {marker}")];
+        let limitation = "public tabs only; private/unpriced tabs are not counted";
+        if display_width(limitation) <= inner.width as usize {
+            lines.push(limitation.to_owned());
+        } else {
+            lines.push("public tabs only".to_owned());
+            lines.push("private/unpriced tabs are not counted".to_owned());
+        }
+        for line in lines {
+            if y >= inner.y + inner.height {
+                break;
+            }
+            let text = truncate_display(&line, inner.width as usize);
+            frame.render_widget(
+                Paragraph::new(text).style(style),
+                Rect::new(inner.x, y, inner.width, 1),
+            );
+            y += 1;
+        }
+    }
+
     if !state.excluded.is_empty() && y < inner.y + inner.height {
         frame.render_widget(
             Paragraph::new("chart: all rows (row exclusions ignored)")
@@ -252,7 +287,11 @@ pub(super) fn render_chart(
         state.chart_mode,
         &x_labels,
         state.view_rate(),
-        if state.filters_open || state.settings_open || state.status_error.is_some() {
+        if state.filters_open
+            || state.settings_open
+            || state.public_config_open
+            || state.status_error.is_some()
+        {
             None
         } else {
             state.hovered_chart.as_ref()

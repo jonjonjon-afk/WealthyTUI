@@ -563,6 +563,18 @@ pub enum Action {
     SettingsBackspace,
     SaveSettings,
     ClearThreshold,
+    /// Open/close the Public-source account + marker configuration modal.
+    TogglePublicConfig,
+    PublicConfigClose,
+    PublicConfigNoop,
+    PublicFocusAccount,
+    PublicFocusMarker,
+    PublicAccountInput(char),
+    PublicAccountBackspace,
+    PublicMarkerInput(char),
+    PublicMarkerBackspace,
+    SavePublicConfig,
+    ClearPublicConfig,
     FilterMinInput(char),
     FilterMinBackspace,
     CycleFilterCategory(i32),
@@ -652,6 +664,16 @@ pub const SAVED_REGEX_VISIBLE_ROWS: usize = 8;
 pub const LEAGUE_PICKER_VISIBLE_ROWS: usize = 12;
 /// Status text when the user tries to track an eleventh tab.
 pub const TRACKER_FULL_MESSAGE: &str = "At most 10 tabs can be tracked — untick one first";
+
+/// Focused field in the Public-source configuration modal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicConfigField {
+    Account,
+    Marker,
+}
+
+/// Default marker shown when the Public settings have never been configured.
+pub const DEFAULT_PUBLIC_MARKER: &str = "1:mirror";
 
 #[derive(Debug, Clone)]
 pub struct AppState {
@@ -800,6 +822,16 @@ pub struct AppState {
     pub settings_open: bool,
     pub settings_input: String,
     pub settings_error: Option<String>,
+    /// Saved Public-source configuration shown in status/wealth and edited in the modal.
+    pub public_account: String,
+    pub public_marker: String,
+    pub public_config_open: bool,
+    pub public_config_focus: Option<PublicConfigField>,
+    pub public_account_input: String,
+    pub public_marker_input: String,
+    pub public_config_error: Option<String>,
+    /// Set after Save/Clear so the I/O loop persists the settings in SQLite.
+    pub pending_public_settings: bool,
     /// Item name waiting for the I/O loop to send an OSC 52 clipboard sequence.
     pub pending_clipboard: Option<String>,
     pub selected_snapshot: Option<i64>,
@@ -965,6 +997,14 @@ impl AppState {
             settings_open: false,
             settings_input: String::new(),
             settings_error: None,
+            public_account: String::new(),
+            public_marker: DEFAULT_PUBLIC_MARKER.to_owned(),
+            public_config_open: false,
+            public_config_focus: None,
+            public_account_input: String::new(),
+            public_marker_input: DEFAULT_PUBLIC_MARKER.to_owned(),
+            public_config_error: None,
+            pending_public_settings: false,
             pending_clipboard: None,
             selected_snapshot: None,
             pending_snapshot: None,
@@ -1496,6 +1536,26 @@ impl AppState {
         self.source == "live" || self.source == "ggg" || self.source == "public"
     }
 
+    /// Persistent one-line context for the temporary Public source: account, marker, and the
+    /// public-tabs-only limitation.
+    pub fn public_context_label(&self) -> String {
+        let account = self.public_account.trim();
+        let account = if account.is_empty() {
+            "(no account)"
+        } else {
+            account
+        };
+        let marker = self.public_marker.trim();
+        let marker = if marker.is_empty() {
+            DEFAULT_PUBLIC_MARKER
+        } else {
+            marker
+        };
+        format!(
+            "Public {account} · marker {marker} · public tabs only; private/unpriced tabs are not counted"
+        )
+    }
+
     pub fn apply_sync_suspicious(&mut self, pending: PendingSuspicion, now: Timestamp) {
         self.syncing = false;
         self.pending_sync = false;
@@ -1519,10 +1579,15 @@ impl AppState {
         self.syncing = false;
         self.pending_sync = false;
         self.now = now;
-        self.status_error = Some(error.status_text());
+        let text = if self.source == "public" {
+            public_failure_text(&error).unwrap_or_else(|| error.status_text())
+        } else {
+            error.status_text()
+        };
+        self.status_error = Some(text);
         self.status_message = None;
         self.status_message_until = None;
-        if error == SyncError::AuthExpired {
+        if error == SyncError::AuthExpired && self.source != "public" {
             // The archived Wealthy Exile flow is not reachable any more; the official source is
             // the only live one, so this always points at the OAuth login.
             self.status_error =
@@ -1558,6 +1623,28 @@ impl AppState {
     /// True when the current totals are narrowed by search/exclusions/filters (history is not).
     pub fn selection_narrowed(&self) -> bool {
         !self.search.is_empty() || !self.excluded.is_empty() || self.filters.is_active()
+    }
+}
+
+/// Readable, actionable status text for the temporary Public source errors.
+fn public_failure_text(error: &SyncError) -> Option<String> {
+    match error {
+        SyncError::UnavailableDetail(detail) if detail.contains("no public trade account") => Some(
+            "No public account configured — click [Public] to enter Name#1234 and Save".to_owned(),
+        ),
+        SyncError::UnavailableDetail(detail) if detail.contains("no public listings found") => {
+            Some(
+                "No public listings found — make the marker tabs public and priced at the marker"
+                    .to_owned(),
+            )
+        }
+        SyncError::UnavailableDetail(detail) if detail.contains("no public listings remained") => {
+            Some("No public listings remained after fetching — retry the sync".to_owned())
+        }
+        SyncError::UnavailableDetail(detail) if detail.contains("public scan incomplete") => {
+            Some(detail.clone())
+        }
+        _ => None,
     }
 }
 
@@ -2144,6 +2231,118 @@ mod tests {
         assert!(state.settings_error.is_some());
         assert_eq!(state.price_threshold, None);
         assert!(!state.pending_settings);
+    }
+
+    #[test]
+    fn public_config_modal_validates_saves_clears_and_shows_limits() {
+        let mut state = state();
+        update(&mut state, Action::TogglePublicConfig);
+        assert!(state.public_config_open);
+        assert_eq!(state.public_config_focus, Some(PublicConfigField::Account));
+        assert_eq!(state.public_marker_input, "1:mirror");
+
+        state.public_account_input = "not-a-handle".to_owned();
+        update(&mut state, Action::SavePublicConfig);
+        assert!(state.public_config_open);
+        assert!(
+            state
+                .public_config_error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("Name#1234")
+        );
+        assert!(!state.pending_public_settings);
+
+        state.public_account_input = "Example#1234".to_owned();
+        update(&mut state, Action::PublicFocusMarker);
+        state.public_marker_input = "bad".to_owned();
+        update(&mut state, Action::SavePublicConfig);
+        assert!(state.public_config_open);
+        assert!(
+            state
+                .public_config_error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("amount:currency")
+        );
+
+        state.public_marker_input = "99:exalted".to_owned();
+        update(&mut state, Action::SavePublicConfig);
+        assert!(!state.public_config_open);
+        assert_eq!(state.public_account, "Example#1234");
+        assert_eq!(state.public_marker, "99:exalted");
+        assert!(state.pending_public_settings);
+        assert!(
+            state
+                .status_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("Public settings saved")
+        );
+        assert!(state.public_context_label().contains("Example#1234"));
+        assert!(state.public_context_label().contains("marker 99:exalted"));
+        assert!(
+            state
+                .public_context_label()
+                .contains("public tabs only; private/unpriced tabs are not counted")
+        );
+
+        update(&mut state, Action::TogglePublicConfig);
+        update(&mut state, Action::ClearPublicConfig);
+        assert_eq!(state.public_account, "");
+        assert_eq!(state.public_marker, "1:mirror");
+        assert_eq!(state.public_account_input, "");
+        assert_eq!(state.public_marker_input, "1:mirror");
+        assert!(state.pending_public_settings);
+    }
+
+    #[test]
+    fn public_errors_are_readable_and_keep_the_last_good_data() {
+        let cases = [
+            (
+                SyncError::UnavailableDetail(
+                    "no public trade account is configured; configure an account handle".to_owned(),
+                ),
+                "No public account configured",
+            ),
+            (
+                SyncError::UnavailableDetail(
+                    "no public listings found for the configured account and marker".to_owned(),
+                ),
+                "No public listings found",
+            ),
+            (
+                SyncError::UnavailableDetail(
+                    "public scan incomplete: search budget of 5 queries exhausted".to_owned(),
+                ),
+                "public scan incomplete",
+            ),
+            (
+                SyncError::RateLimited { retry_after: 42 },
+                "Rate limited — retrying in 42s",
+            ),
+            (SyncError::Timeout, "Sync timed out — try again"),
+            (
+                SyncError::in_context("public", SyncError::Server(500)),
+                "Path of Exile API server error (HTTP 500)",
+            ),
+            (
+                SyncError::Malformed("trade2 fetch response is malformed".to_owned()),
+                "Could not read stash data",
+            ),
+        ];
+        for (error, expected) in cases {
+            let mut state = state();
+            state.source = "public".to_owned();
+            let before_items = state.data.items.len();
+            let before_total = state.visible_total_chaos();
+            state.apply_sync_failure(error, state.now);
+            let text = state.status_error.clone().expect("error shown");
+            assert!(text.contains(expected), "expected {expected:?} in {text:?}");
+            assert_eq!(state.data.items.len(), before_items);
+            assert_eq!(state.visible_total_chaos(), before_total);
+            assert!(!state.syncing);
+        }
     }
 
     #[test]

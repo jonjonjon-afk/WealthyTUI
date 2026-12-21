@@ -59,7 +59,7 @@ impl PublicSettings {
         let account = match store.setting(ACCOUNT_SETTING)? {
             Some(value) => {
                 let trimmed = value.trim();
-                if is_valid_account(trimmed) {
+                if valid_account_handle(trimmed) {
                     trimmed.to_owned()
                 } else if trimmed.is_empty() {
                     String::new()
@@ -107,7 +107,8 @@ impl PublicSettings {
     }
 }
 
-fn is_valid_account(account: &str) -> bool {
+/// True for a Path of Exile account handle with a discriminator such as `Name#1234`.
+pub fn valid_account_handle(account: &str) -> bool {
     let Some((name, tag)) = account.split_once('#') else {
         return false;
     };
@@ -739,15 +740,18 @@ impl StashProvider for PublicProvider {
         let tabs = tab_names
             .into_iter()
             .enumerate()
-            .map(|(position, name)| StashTab {
-                id: name.to_ascii_lowercase(),
-                item_count: items.iter().filter(|item| item.tab == name).count() as u64,
-                name,
-                colour: None,
-                position: position as u32,
-                total_chaos: 0.0,
-                stale: false,
-                kind: None,
+            .map(|(position, name)| {
+                let colour = Some(default_tab_colour(&name));
+                StashTab {
+                    id: name.to_ascii_lowercase(),
+                    item_count: items.iter().filter(|item| item.tab == name).count() as u64,
+                    name,
+                    colour,
+                    position: position as u32,
+                    total_chaos: 0.0,
+                    stale: false,
+                    kind: None,
+                }
             })
             .collect();
 
@@ -1084,6 +1088,19 @@ fn range_candidate(
         children,
         require_multiple: false,
     }
+}
+
+/// Deterministic default chip colour for a public tab name (the trade API sends no tab colour).
+pub fn default_tab_colour(name: &str) -> String {
+    const PALETTE: [&str; 8] = [
+        "#6b7280", "#c9a227", "#7c3aed", "#b45309", "#b91c1c", "#15803d", "#2563eb", "#0f766e",
+    ];
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in name.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    PALETTE[(hash as usize) % PALETTE.len()].to_owned()
 }
 
 fn marker_matches(price: &trade2::Price, marker: &Marker) -> bool {
@@ -2069,7 +2086,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["Currency", "Dump", "Unnamed Tab"]
         );
-        assert!(data.tabs.iter().all(|tab| tab.colour.is_none()));
+        assert!(data.tabs.iter().all(|tab| {
+            tab.colour
+                .as_deref()
+                .is_some_and(|colour| colour == default_tab_colour(&tab.name))
+        }));
+        assert_eq!(
+            default_tab_colour("Currency"),
+            default_tab_colour("Currency"),
+            "the default colour is deterministic per tab name"
+        );
         assert_eq!(data.tabs[0].item_count, 1);
         assert_eq!(data.tabs[2].id, "unnamed tab");
 

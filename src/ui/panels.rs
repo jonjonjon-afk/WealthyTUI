@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::PublicConfigField;
 
 pub(super) fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
     let (text, style) = if let Some(error) = &state.status_error {
@@ -6,7 +7,19 @@ pub(super) fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect)
     } else if let Some(message) = &state.status_message {
         (message.clone(), Style::default().fg(Color::Yellow))
     } else if let Some(warning) = &state.provider_warning {
-        (warning.clone(), Style::default().fg(Color::Yellow))
+        if state.source == "public" {
+            (
+                format!("{warning} · {}", state.public_context_label()),
+                Style::default().fg(Color::Yellow),
+            )
+        } else {
+            (warning.clone(), Style::default().fg(Color::Yellow))
+        }
+    } else if state.source == "public" {
+        (
+            state.public_context_label(),
+            Style::default().fg(Color::Gray),
+        )
     } else {
         (
             format!(
@@ -21,6 +34,107 @@ pub(super) fn render_status(state: &AppState, frame: &mut Frame<'_>, area: Rect)
     };
     let text = truncate_display(&text, area.width as usize);
     frame.render_widget(Paragraph::new(text).style(style), area);
+}
+
+pub(super) fn render_public_config(
+    state: &AppState,
+    hits: &mut HitRegistry<Action>,
+    frame: &mut Frame<'_>,
+    area: Rect,
+) {
+    hits.push(area, Action::PublicConfigClose);
+    let rect = public_config_popup_rect(area);
+    hits.push(rect, Action::PublicConfigNoop);
+    let mut popup =
+        crate::theme::Popup::new("Public source").with_hint("Click a field · Save · Esc closes");
+    if state.public_config_error.is_some() {
+        popup = popup.warn();
+    }
+    let inner = popup.draw(frame, rect);
+    if inner.width < 20 || inner.height < 8 {
+        return;
+    }
+
+    let account_text = if state.public_account_input.is_empty() {
+        "(empty)".to_owned()
+    } else {
+        state.public_account_input.clone()
+    };
+    let marker_text = if state.public_marker_input.is_empty() {
+        "(empty)".to_owned()
+    } else {
+        state.public_marker_input.clone()
+    };
+    let account_focused = state.public_config_focus == Some(PublicConfigField::Account);
+    let marker_focused = state.public_config_focus == Some(PublicConfigField::Marker);
+    let field_style = |focused: bool| {
+        if focused {
+            Style::default()
+                .fg(crate::theme::ACCENT)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().add_modifier(Modifier::BOLD)
+        }
+    };
+    let width = inner.width as usize;
+    let fit = |text: &str| truncate_display(text, width);
+    let detail = if let Some(error) = &state.public_config_error {
+        Line::from(Span::styled(
+            fit(error),
+            Style::default().fg(crate::theme::DANGER),
+        ))
+    } else {
+        Line::from(Span::styled(
+            fit("Private/unpriced tabs are not counted. Value comes from poe.ninja."),
+            Style::default().fg(crate::theme::MUTED),
+        ))
+    };
+    let lines = vec![
+        Line::from(Span::styled(
+            fit("Account handle (Name#1234)"),
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            fit(&format!("[ {account_text} ]")),
+            field_style(account_focused),
+        )),
+        Line::from(Span::styled(
+            fit("Marker price (amount:currency)"),
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            fit(&format!("[ {marker_text} ]")),
+            field_style(marker_focused),
+        )),
+        Line::from(Span::styled(
+            fit("Use public premium/merchant tabs priced at exactly this marker."),
+            Style::default().fg(crate::theme::MUTED),
+        )),
+        Line::from(Span::styled(
+            fit("Listings are visible to others; listing price is not item value."),
+            Style::default().fg(crate::theme::MUTED),
+        )),
+        detail,
+        Line::from(""),
+    ];
+    frame.render_widget(Paragraph::new(lines), inner);
+    hits.push(
+        Rect::new(inner.x, inner.y + 1, inner.width, 1),
+        Action::PublicFocusAccount,
+    );
+    hits.push(
+        Rect::new(inner.x, inner.y + 3, inner.width, 1),
+        Action::PublicFocusMarker,
+    );
+
+    let y = inner.y + inner.height.saturating_sub(2);
+    let save = crate::theme::button(frame, inner, inner.x, y, "[Save]");
+    let clear = crate::theme::button(frame, inner, save.x + save.width + 2, y, "[Clear]");
+    let close_x = inner.x + inner.width.saturating_sub(7);
+    let close = crate::theme::button(frame, inner, close_x, y, "[Close]");
+    hits.push(save, Action::SavePublicConfig);
+    hits.push(clear, Action::ClearPublicConfig);
+    hits.push(close, Action::PublicConfigClose);
 }
 
 pub(super) fn render_filters(

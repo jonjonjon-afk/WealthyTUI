@@ -10,6 +10,7 @@ pub(super) fn render_chip_tooltip(
 ) {
     if state.filters_open
         || state.settings_open
+        || state.public_config_open
         || state.tracker_open
         || state.league_picker_open
         || state.regex_open
@@ -304,6 +305,34 @@ pub(super) fn render_toolbar(
     hits.push(threshold_rect, Action::ToggleSettings);
     x += threshold_rect.width + 1;
 
+    let mut next_x = x;
+    let mut next_y = area.y;
+    if state.source == "public" {
+        let label = if state.public_config_open {
+            "[Public*]"
+        } else {
+            "[Public]"
+        };
+        let width = display_width(label) as u16;
+        let (public_x, public_y) = if next_x + width <= area.x + area.width {
+            (next_x, next_y)
+        } else if next_y == area.y && area.height > 1 {
+            (area.x, area.y + 1)
+        } else {
+            (area.x, next_y)
+        };
+        if public_y < area.y + area.height && public_x + width <= area.x + area.width {
+            let rect = Rect::new(public_x, public_y, width, 1);
+            frame.render_widget(
+                Paragraph::new(label).style(crate::theme::button_style(false)),
+                rect,
+            );
+            hits.push(rect, Action::TogglePublicConfig);
+            next_x = public_x + width + 1;
+            next_y = public_y;
+        }
+    }
+
     // Tracking entry point lives in the toolbar, next to Threshold.
     let track = format!(
         "[Track {}/{}]",
@@ -311,15 +340,14 @@ pub(super) fn render_toolbar(
         crate::store::MAX_TRACKED_TABS
     );
     let track_width = display_width(&track) as u16;
-    let track_y = if x + track_width <= area.x + area.width {
-        area.y
-    } else if area.height > 1 {
-        area.y + 1
+    let (track_x, track_y) = if next_x + track_width <= area.x + area.width {
+        (next_x, next_y)
+    } else if next_y == area.y && area.height > 1 {
+        (area.x, area.y + 1)
     } else {
-        area.y
+        (area.x, next_y)
     };
-    let track_x = if track_y == area.y { x } else { area.x };
-    if track_x + track_width <= area.x + area.width {
+    if track_y < area.y + area.height && track_x + track_width <= area.x + area.width {
         let track_rect = Rect::new(track_x, track_y, track_width, 1);
         frame.render_widget(
             Paragraph::new(track).style(crate::theme::button_style(false)),

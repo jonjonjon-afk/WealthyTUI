@@ -67,6 +67,99 @@ impl AppState {
         );
     }
 
+    pub(super) fn handle_toggle_public_config(&mut self) {
+        self.public_config_open = !self.public_config_open;
+        self.search_focused = false;
+        if self.public_config_open {
+            self.settings_open = false;
+            self.filters_open = false;
+            self.tracker_open = false;
+            self.league_picker_open = false;
+            self.regex_open = false;
+            self.public_account_input = self.public_account.clone();
+            self.public_marker_input = self.public_marker.clone();
+            self.public_config_error = None;
+            self.public_config_focus = Some(PublicConfigField::Account);
+        } else {
+            self.public_config_focus = None;
+            self.public_config_error = None;
+        }
+    }
+
+    pub(super) fn handle_public_account_input(&mut self, character: char) {
+        if self.public_config_focus == Some(PublicConfigField::Account)
+            && self.public_account_input.len() < 48
+            && !character.is_control()
+        {
+            self.public_account_input.push(character);
+            self.public_config_error = None;
+        }
+    }
+
+    pub(super) fn handle_public_account_backspace(&mut self) {
+        if self.public_config_focus == Some(PublicConfigField::Account) {
+            self.public_account_input.pop();
+            self.public_config_error = None;
+        }
+    }
+
+    pub(super) fn handle_public_marker_input(&mut self, character: char) {
+        if self.public_config_focus == Some(PublicConfigField::Marker)
+            && self.public_marker_input.len() < 32
+            && !character.is_control()
+        {
+            self.public_marker_input.push(character);
+            self.public_config_error = None;
+        }
+    }
+
+    pub(super) fn handle_public_marker_backspace(&mut self) {
+        if self.public_config_focus == Some(PublicConfigField::Marker) {
+            self.public_marker_input.pop();
+            self.public_config_error = None;
+        }
+    }
+
+    pub(super) fn handle_save_public_config(&mut self) {
+        let account = self.public_account_input.trim().to_owned();
+        if !crate::providers::public::valid_account_handle(&account) {
+            self.public_config_error =
+                Some("Enter an account handle like Name#1234 (or use Clear)".to_owned());
+            return;
+        }
+        let Some(marker) = crate::trade2::Marker::parse(self.public_marker_input.trim()) else {
+            self.public_config_error =
+                Some("Enter the marker price as amount:currency, e.g. 1:mirror".to_owned());
+            return;
+        };
+        self.public_account = account;
+        self.public_marker = marker.to_string();
+        self.pending_public_settings = true;
+        self.public_config_open = false;
+        self.public_config_focus = None;
+        self.public_config_error = None;
+        self.set_message(
+            format!(
+                "Public settings saved ({}, marker {}) — applies on next Sync",
+                self.public_account, self.public_marker
+            ),
+            self.now,
+        );
+    }
+
+    pub(super) fn handle_clear_public_config(&mut self) {
+        self.public_account.clear();
+        self.public_marker = DEFAULT_PUBLIC_MARKER.to_owned();
+        self.public_account_input.clear();
+        self.public_marker_input = DEFAULT_PUBLIC_MARKER.to_owned();
+        self.public_config_error = None;
+        self.pending_public_settings = true;
+        self.set_message(
+            "Public settings cleared — default marker 1:mirror",
+            self.now,
+        );
+    }
+
     pub(super) fn handle_filter_min_input(&mut self, character: char) {
         if self.filters.min_input.len() < 12 {
             self.filters.min_input.push(character);

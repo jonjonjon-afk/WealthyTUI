@@ -1,0 +1,64 @@
+---
+source: tests/ui.rs
+expression: screen
+---
+┌ Wealth ────────────────────────────────────┐┌ Breakdown ─────────────────────────────────────────┐
+│[Total]  Hourly                             ││[Divines]  Percentage                               │
+│ Lifetime   1D  [7D]  30D                   ││                                                    │
+│0d  0.024d/h  ·  all tabs                   ││                                                    │
+│Stash synced 2 min ago · read 1 min ago     ││                                                    │
+│Public (no account) · marker 1:mirror       ││                                                    │
+│public tabs only                            ││                                                    │
+│private/unpriced tabs are not counted       ││                                                    │
+│57.5d                                   ⢀⣀⣀⣀││                                                    │
+│                         ⣀⣀⣀⣀⣤⣤⣤⣤⣶⣶⣶⣾⣿⣿⣿⣿⣿⣿⣿││                                                    │
+│         ⢀⣀⣀⣀⣠⣤⣤⣤⣶⣶⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                    │
+│51.1d ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿││                                                    │
+│      Jan 08                          Jan 15││                                                    │
+└────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
+▸All                                                                                                
+[Tabs]  Snapshots                                                                      PoE1  [PoE2] 
+[ / Search… ] [Filters] [Threshold] [Public] [Track 0/10] [Regex]                           [⟳ Sync]
+┌ Items 0 ─────────────────────────────────────────────────────────────────────────────────────────┐
+│[ ]   Name                                                  Tab        Qty     Price     Total▼   │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│No items match the current filters.                                                               │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ERROR: No public account configured — click [Public] to enter Name#1234 and Save

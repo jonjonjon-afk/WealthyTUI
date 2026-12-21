@@ -251,6 +251,32 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
         return false;
     }
 
+    // The Public-source configuration modal is mouse-first; its focused field takes text and Esc
+    // closes the popup without letting q/s leak through.
+    if state.public_config_open {
+        if key.code == KeyCode::Esc {
+            crate::app::update(state, Action::PublicConfigClose);
+            return false;
+        }
+        let action = match state.public_config_focus {
+            Some(crate::app::PublicConfigField::Account) => match key.code {
+                KeyCode::Backspace => Some(Action::PublicAccountBackspace),
+                KeyCode::Char(character) if !control => Some(Action::PublicAccountInput(character)),
+                _ => None,
+            },
+            Some(crate::app::PublicConfigField::Marker) => match key.code {
+                KeyCode::Backspace => Some(Action::PublicMarkerBackspace),
+                KeyCode::Char(character) if !control => Some(Action::PublicMarkerInput(character)),
+                _ => None,
+            },
+            None => None,
+        };
+        if let Some(action) = action {
+            crate::app::update(state, action);
+        }
+        return false;
+    }
+
     // Search is the one editable global control, so it keeps normal text-field keys.
     if state.search_focused {
         let action = match key.code {
@@ -675,10 +701,45 @@ mod tests {
             handle_key(&mut state, ctrl_c()),
             "Ctrl+C quits with the regex popup open"
         );
+        state.regex_open = false;
+        state.public_config_open = true;
+        assert!(
+            handle_key(&mut state, ctrl_c()),
+            "Ctrl+C quits with the Public config popup open"
+        );
         assert!(
             !handle_key(&mut state, key(KeyCode::Char('c'))),
             "a plain c is not a quit shortcut"
         );
+    }
+
+    #[test]
+    fn public_config_modal_focuses_fields_swallows_globals_and_escapes() {
+        let mut state = state();
+        state.public_config_open = true;
+        state.public_config_focus = Some(crate::app::PublicConfigField::Account);
+        state.public_account_input.clear();
+        for character in "Example#1234".chars() {
+            assert!(!handle_key(&mut state, key(KeyCode::Char(character))));
+        }
+        assert_eq!(state.public_account_input, "Example#1234");
+        assert!(!state.pending_sync, "q and s do not leak through the modal");
+        assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
+        assert!(!state.pending_sync);
+
+        state.public_config_focus = Some(crate::app::PublicConfigField::Marker);
+        state.public_marker_input.clear();
+        for character in "2:divine".chars() {
+            handle_key(&mut state, key(KeyCode::Char(character)));
+        }
+        handle_key(&mut state, key(KeyCode::Backspace));
+        handle_key(&mut state, key(KeyCode::Char('e')));
+        assert_eq!(state.public_marker_input, "2:divine");
+        assert!(state.public_config_open);
+
+        handle_key(&mut state, key(KeyCode::Esc));
+        assert!(!state.public_config_open);
+        assert_eq!(state.public_config_focus, None);
     }
 
     #[test]

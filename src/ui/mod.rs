@@ -40,7 +40,7 @@ mod wealth;
 
 use self::breakdown::{render_breakdown, render_breakdown_tooltip};
 use self::history::render_price_history;
-use self::panels::{render_filters, render_settings, render_status};
+use self::panels::{render_filters, render_public_config, render_settings, render_status};
 use self::regex::vendor::vendor_rows_at;
 use self::regex::{render_regex, render_saved_regex};
 use self::table::{
@@ -166,6 +166,9 @@ pub fn render(
     if state.settings_open {
         render_settings(state, hits, frame, area);
     }
+    if state.public_config_open {
+        render_public_config(state, hits, frame, area);
+    }
     if state.tracker_open {
         render_tracker(state, hits, frame, area);
     }
@@ -208,6 +211,14 @@ pub(super) fn settings_popup_rect(area: Rect) -> Rect {
         area,
         area.width.saturating_sub(4).clamp(44, 64),
         9.min(area.height),
+    )
+}
+
+pub(super) fn public_config_popup_rect(area: Rect) -> Rect {
+    centered_popup(
+        area,
+        area.width.saturating_sub(4).clamp(46, 76),
+        13.min(area.height.saturating_sub(2)).max(8),
     )
 }
 
@@ -349,6 +360,9 @@ pub(super) fn popup_rects(state: &AppState, area: Rect) -> Vec<Rect> {
     }
     if state.settings_open {
         rects.push(settings_popup_rect(area));
+    }
+    if state.public_config_open {
+        rects.push(public_config_popup_rect(area));
     }
     if state.tracker_open {
         rects.push(tracker_popup_rect(area));

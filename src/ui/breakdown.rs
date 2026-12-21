@@ -11,6 +11,7 @@ pub(super) fn render_breakdown_tooltip(
 ) {
     if state.filters_open
         || state.settings_open
+        || state.public_config_open
         || state.tracker_open
         || state.league_picker_open
         || state.regex_open
