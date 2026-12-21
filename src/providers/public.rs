@@ -8,6 +8,7 @@
 //! Politeness: descriptive User-Agent, redirects disabled, connect/total timeouts, a response body
 //! cap, cancellation-aware rate-limit waits, and no retries on auth/refusal failures.
 
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,13 +18,16 @@ use reqwest::blocking::{Client, RequestBuilder, Response};
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::redirect::Policy;
 
+use crate::clock::Clock;
 use crate::errors::{CONNECT_TIMEOUT, TOTAL_TIMEOUT};
+use crate::model::{StashData, StashItem, StashTab};
 use crate::trade2::{
-    self, LeagueEntry, Marker, PROVIDER_NAME, ParsedFetch, SearchBody, SearchResult,
+    self, FetchEntry, IntRange, LeagueEntry, Marker, PROVIDER_NAME, ParsedFetch, SearchBody,
+    SearchFacets, SearchResult,
 };
 
-use super::ProviderError;
 use super::ratelimit::{self, RateLimiter, RateRule};
+use super::{LoadRequest, ProviderError, StashProvider};
 
 pub const DEFAULT_BASE_URL: &str = "https://www.pathofexile.com";
 pub const USER_AGENT: &str = concat!(
@@ -32,22 +36,40 @@ pub const USER_AGENT: &str = concat!(
     " (local Path of Exile wealth viewer)"
 );
 pub const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
+pub const DEFAULT_MAX_SEARCHES: usize = 64;
 const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone)]
 pub struct PublicConfig {
+    pub account: String,
+    pub marker: Marker,
     pub base_url: String,
     pub timeout: Duration,
     pub cancel: Option<Arc<AtomicBool>>,
+    /// Maximum search requests (including recursive split queries) for one scan.
+    pub max_searches: usize,
 }
 
 impl PublicConfig {
     pub fn new() -> Self {
         Self {
+            account: String::new(),
+            marker: Marker::mirror(),
             base_url: DEFAULT_BASE_URL.to_owned(),
             timeout: TOTAL_TIMEOUT,
             cancel: None,
+            max_searches: DEFAULT_MAX_SEARCHES,
         }
+    }
+
+    pub fn with_account(mut self, account: impl Into<String>) -> Self {
+        self.account = account.into();
+        self
+    }
+
+    pub fn with_marker(mut self, marker: Marker) -> Self {
+        self.marker = marker;
+        self
     }
 
     pub fn with_base_url(mut self, base_url: impl Into<String>) -> Self {
@@ -62,6 +84,11 @@ impl PublicConfig {
 
     pub fn with_cancel(mut self, cancel: Option<Arc<AtomicBool>>) -> Self {
         self.cancel = cancel;
+        self
+    }
+
+    pub fn with_max_searches(mut self, max_searches: usize) -> Self {
+        self.max_searches = max_searches;
         self
     }
 }
@@ -127,8 +154,19 @@ impl PublicClient {
         account: &str,
         marker: &Marker,
     ) -> Result<SearchResult, ProviderError> {
+        self.search_with_facets(league, account, marker, &SearchFacets::default())
+    }
+
+    /// Search with extra partition facets added to the account + marker query.
+    pub fn search_with_facets(
+        &self,
+        league: &str,
+        account: &str,
+        marker: &Marker,
+        facets: &SearchFacets,
+    ) -> Result<SearchResult, ProviderError> {
         let url = trade2::search_url(&self.config.base_url, league);
-        let body = trade2::search_body(account, marker);
+        let body = trade2::search_body_with_facets(account, marker, facets);
         let bytes = encode_body(&body)?;
         let request = self
             .client
@@ -331,6 +369,577 @@ impl PublicClient {
     }
 }
 
+/// The search/fetch operations the public provider needs. `PublicClient` is the real
+/// implementation; tests substitute a deterministic fake.
+pub trait PublicListingSource: Send + Sync {
+    fn search(
+        &self,
+        league: &str,
+        account: &str,
+        marker: &Marker,
+        facets: &SearchFacets,
+    ) -> Result<SearchResult, ProviderError>;
+
+    fn fetch(&self, query_id: &str, ids: &[String]) -> Result<ParsedFetch, ProviderError>;
+}
+
+impl PublicListingSource for PublicClient {
+    fn search(
+        &self,
+        league: &str,
+        account: &str,
+        marker: &Marker,
+        facets: &SearchFacets,
+    ) -> Result<SearchResult, ProviderError> {
+        self.search_with_facets(league, account, marker, facets)
+    }
+
+    fn fetch(&self, query_id: &str, ids: &[String]) -> Result<ParsedFetch, ProviderError> {
+        PublicClient::fetch(self, query_id, ids)
+    }
+}
+
+/// Complete public-tab scanner and aggregator.
+pub struct PublicProvider {
+    config: PublicConfig,
+    source: Arc<dyn PublicListingSource>,
+    warning: Mutex<Option<String>>,
+}
+
+impl PublicProvider {
+    pub fn new(config: PublicConfig) -> Result<Self, ProviderError> {
+        let client = PublicClient::new(config.clone())?;
+        Ok(Self::with_source(config, Arc::new(client)))
+    }
+
+    pub fn with_source(config: PublicConfig, source: Arc<dyn PublicListingSource>) -> Self {
+        Self {
+            config,
+            source,
+            warning: Mutex::new(None),
+        }
+    }
+
+    fn cancelled(&self) -> bool {
+        self.config
+            .cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::SeqCst))
+    }
+
+    fn set_warning(&self, warning: Option<String>) {
+        if let Ok(mut slot) = self.warning.lock() {
+            *slot = warning;
+        }
+    }
+
+    fn load_complete(&self, league: &str, account: &str) -> Result<ScanResult, ProviderError> {
+        let marker = self.config.marker.clone();
+        if !marker.amount.is_finite() || marker.amount <= 0.0 || marker.currency.trim().is_empty() {
+            return Err(ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: "the public marker price is invalid; use amount:currency such as 1:mirror"
+                    .to_owned(),
+            });
+        }
+        let scan = Scan {
+            provider: self,
+            league,
+            account,
+            marker: &marker,
+            searches: 0,
+            max_searches: self.config.max_searches,
+            root_total: 0,
+            seen_ids: HashSet::new(),
+            groups: Vec::new(),
+        };
+        scan.run()
+    }
+}
+
+impl StashProvider for PublicProvider {
+    fn name(&self) -> &'static str {
+        PROVIDER_NAME
+    }
+
+    fn load_stash(
+        &self,
+        request: &LoadRequest,
+        clock: &dyn Clock,
+    ) -> Result<StashData, ProviderError> {
+        self.set_warning(None);
+        let account = self.config.account.trim();
+        if account.is_empty() {
+            return Err(ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: "no public trade account is configured; configure an account handle such as Name#1234 in the app settings".to_owned(),
+            });
+        }
+        let league = request.league().to_owned();
+        let scan = self.load_complete(&league, account)?;
+
+        let mut entries: Vec<FetchEntry> = Vec::new();
+        let mut vanished = 0usize;
+        let mut seen_fetched = HashSet::new();
+        for (query_id, ids) in &scan.groups {
+            if self.cancelled() {
+                return Err(ProviderError::Cancelled {
+                    provider: PROVIDER_NAME,
+                });
+            }
+            let fetched = self.source.fetch(query_id, ids)?;
+            vanished += fetched.vanished;
+            for entry in fetched.entries {
+                if seen_fetched.insert(entry.id.clone()) {
+                    entries.push(entry);
+                }
+            }
+        }
+
+        let marker = &self.config.marker;
+        let mut filtered = 0usize;
+        let mut aggregated: BTreeMap<(String, String), Aggregated> = BTreeMap::new();
+        for entry in entries {
+            if entry.listing.account.name != account
+                || !marker_matches(&entry.listing.price, marker)
+            {
+                filtered += 1;
+                continue;
+            }
+            let name = entry.display_name().trim().to_owned();
+            if name.is_empty() {
+                return Err(ProviderError::Malformed {
+                    provider: PROVIDER_NAME,
+                    detail: format!("listing {} has no item name", entry.id),
+                });
+            }
+            let tab = entry.tab_name().to_owned();
+            let category = category_for_item(&entry.item);
+            let quantity = entry.stack_size();
+            let icon = entry
+                .item
+                .icon
+                .clone()
+                .filter(|value| !value.trim().is_empty());
+            let slot = aggregated.entry((tab, name)).or_default();
+            slot.quantity = slot.quantity.saturating_add(quantity);
+            if slot.icon_url.is_none() {
+                slot.icon_url = icon;
+            }
+            if slot
+                .category
+                .as_deref()
+                .is_none_or(|value| value.trim().is_empty())
+                && !category.is_empty()
+            {
+                slot.category = Some(category.to_owned());
+            }
+        }
+
+        if aggregated.is_empty() {
+            if vanished > 0 {
+                return Err(ProviderError::Unavailable {
+                    provider: PROVIDER_NAME,
+                    detail: format!(
+                        "no public listings remained after fetching ({vanished} vanished between search and fetch); retry the sync"
+                    ),
+                });
+            }
+            return Err(ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: format!(
+                    "no public listings matched the configured account and marker in {league}; make the marker tabs public and priced at the marker"
+                ),
+            });
+        }
+
+        let mut items = Vec::with_capacity(aggregated.len());
+        let mut category_fallbacks = 0u64;
+        for ((tab, name), slot) in aggregated {
+            let category = slot
+                .category
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_default();
+            if category.is_empty() {
+                category_fallbacks += 1;
+            }
+            items.push(StashItem {
+                name,
+                tab,
+                category,
+                quantity: slot.quantity,
+                unit_price_chaos: 0.0,
+                icon_url: slot.icon_url,
+            });
+        }
+
+        let tab_names: BTreeSet<String> = items.iter().map(|item| item.tab.clone()).collect();
+        let tabs = tab_names
+            .into_iter()
+            .enumerate()
+            .map(|(position, name)| StashTab {
+                id: name.to_ascii_lowercase(),
+                item_count: items.iter().filter(|item| item.tab == name).count() as u64,
+                name,
+                colour: None,
+                position: position as u32,
+                total_chaos: 0.0,
+                stale: false,
+                kind: None,
+            })
+            .collect();
+
+        let mut notes = Vec::new();
+        if vanished > 0 {
+            notes.push(format!(
+                "{vanished} vanished listing(s) were skipped between search and fetch"
+            ));
+        }
+        if filtered > 0 {
+            notes.push(format!(
+                "{filtered} listing(s) with a different account or marker were ignored"
+            ));
+        }
+        if category_fallbacks > 0 {
+            notes.push(format!(
+                "{category_fallbacks} item row(s) had no category metadata (poe.ninja/Items fallback)"
+            ));
+        }
+        self.set_warning((!notes.is_empty()).then(|| notes.join("; ")));
+
+        let now = clock.now();
+        Ok(StashData {
+            items,
+            tabs,
+            synced_at: now,
+            read_at: now,
+            league: Some(league),
+        })
+    }
+
+    fn warning(&self) -> Option<String> {
+        self.warning
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+}
+
+#[derive(Default)]
+struct Aggregated {
+    quantity: u64,
+    icon_url: Option<String>,
+    category: Option<String>,
+}
+
+struct ScanResult {
+    /// Complete search leaves as `(query id, unique listing ids to fetch)`.
+    groups: Vec<(String, Vec<String>)>,
+}
+
+struct Scan<'a> {
+    provider: &'a PublicProvider,
+    league: &'a str,
+    account: &'a str,
+    marker: &'a Marker,
+    searches: usize,
+    max_searches: usize,
+    root_total: u64,
+    seen_ids: HashSet<String>,
+    groups: Vec<(String, Vec<String>)>,
+}
+
+impl Scan<'_> {
+    fn run(mut self) -> Result<ScanResult, ProviderError> {
+        let base = self.search_once(&SearchFacets::default())?;
+        self.visit(SearchFacets::default(), base)?;
+        if self.root_total == 0 {
+            return Err(self.empty_error());
+        }
+        if self.seen_ids.len() as u64 != self.root_total {
+            return Err(ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: format!(
+                    "public scan incomplete: collected {} unique listing ids but the search reported {}; split the tab/marker or retry",
+                    self.seen_ids.len(),
+                    self.root_total
+                ),
+            });
+        }
+        if self.seen_ids.is_empty() {
+            return Err(self.empty_error());
+        }
+        Ok(ScanResult {
+            groups: std::mem::take(&mut self.groups),
+        })
+    }
+
+    fn check_cancel(&self) -> Result<(), ProviderError> {
+        if self.provider.cancelled() {
+            Err(ProviderError::Cancelled {
+                provider: PROVIDER_NAME,
+            })
+        } else {
+            Ok(())
+        }
+    }
+
+    fn budget_error(&self) -> ProviderError {
+        ProviderError::Unavailable {
+            provider: PROVIDER_NAME,
+            detail: format!(
+                "public scan incomplete: search budget of {} queries exhausted after collecting {} of {} listing ids; split the tab/marker or retry",
+                self.max_searches,
+                self.seen_ids.len(),
+                self.root_total
+            ),
+        }
+    }
+
+    fn empty_error(&self) -> ProviderError {
+        ProviderError::Unavailable {
+            provider: PROVIDER_NAME,
+            detail: format!(
+                "no public listings found for the configured account and marker {}:{} in {}; make the marker tabs public and priced at the marker",
+                self.marker.amount, self.marker.currency, self.league
+            ),
+        }
+    }
+
+    fn search_once(&mut self, facets: &SearchFacets) -> Result<SearchResult, ProviderError> {
+        self.check_cancel()?;
+        if self.searches >= self.max_searches {
+            return Err(self.budget_error());
+        }
+        self.check_cancel()?;
+        self.searches += 1;
+        let response =
+            self.provider
+                .source
+                .search(self.league, self.account, self.marker, facets)?;
+        if self.searches == 1 {
+            self.root_total = response.total;
+        }
+        Ok(response)
+    }
+
+    fn record_leaf(&mut self, response: &SearchResult) {
+        let mut new_ids = Vec::new();
+        for id in &response.result {
+            if self.seen_ids.insert(id.clone()) {
+                new_ids.push(id.clone());
+            }
+        }
+        if !new_ids.is_empty() {
+            self.groups.push((response.id.clone(), new_ids));
+        }
+    }
+
+    fn visit(&mut self, facets: SearchFacets, response: SearchResult) -> Result<(), ProviderError> {
+        if response.total <= response.result.len() as u64 {
+            self.record_leaf(&response);
+            return Ok(());
+        }
+        let parent_total = response.total;
+        let candidates = split_candidates(&facets);
+        if candidates.is_empty() {
+            return Err(self.unresolved_leaf(parent_total));
+        }
+        for candidate in candidates {
+            self.check_cancel()?;
+            let mut child_results = Vec::with_capacity(candidate.children.len());
+            let mut sum_total = 0u64;
+            for child in &candidate.children {
+                let result = self.search_once(child)?;
+                sum_total = sum_total.saturating_add(result.total);
+                child_results.push((child.clone(), result));
+            }
+            if sum_total != parent_total {
+                continue;
+            }
+            let nonempty = child_results
+                .iter()
+                .filter(|(_, result)| result.total > 0)
+                .count();
+            if candidate.require_multiple && nonempty < 2 {
+                continue;
+            }
+            for (child, result) in child_results {
+                self.visit(child, result)?;
+            }
+            return Ok(());
+        }
+        Err(self.unresolved_leaf(parent_total))
+    }
+
+    fn unresolved_leaf(&self, total: u64) -> ProviderError {
+        ProviderError::Unavailable {
+            provider: PROVIDER_NAME,
+            detail: format!(
+                "public scan incomplete: {total} listings could not be split below {} per query; split the tab/marker or retry",
+                trade2::MAX_SEARCH_RESULTS
+            ),
+        }
+    }
+}
+
+struct SplitCandidate {
+    children: Vec<SearchFacets>,
+    require_multiple: bool,
+}
+
+fn split_candidates(facets: &SearchFacets) -> Vec<SplitCandidate> {
+    let mut candidates = Vec::new();
+    if facets.rarity.is_none() {
+        let children = ["normal", "magic", "rare", "unique"]
+            .into_iter()
+            .map(|rarity| {
+                let mut child = facets.clone();
+                child.rarity = Some(rarity.to_owned());
+                child
+            })
+            .collect();
+        candidates.push(SplitCandidate {
+            children,
+            require_multiple: true,
+        });
+    }
+    if facets.corrupted.is_none() {
+        let children = [true, false]
+            .into_iter()
+            .map(|corrupted| {
+                let mut child = facets.clone();
+                child.corrupted = Some(corrupted);
+                child
+            })
+            .collect();
+        candidates.push(SplitCandidate {
+            children,
+            require_multiple: true,
+        });
+    }
+    if let Some(range) = facets.item_level {
+        if range.narrowed() {
+            let children = split_range(range)
+                .into_iter()
+                .map(|range| {
+                    let mut child = facets.clone();
+                    child.item_level = Some(range);
+                    child
+                })
+                .collect();
+            candidates.push(SplitCandidate {
+                children,
+                require_multiple: false,
+            });
+        }
+    } else {
+        candidates.push(range_candidate(facets, 0, 100, |child, range| {
+            child.item_level = Some(range);
+        }));
+    }
+    if let Some(range) = facets.quality {
+        if range.narrowed() {
+            let children = split_range(range)
+                .into_iter()
+                .map(|range| {
+                    let mut child = facets.clone();
+                    child.quality = Some(range);
+                    child
+                })
+                .collect();
+            candidates.push(SplitCandidate {
+                children,
+                require_multiple: false,
+            });
+        }
+    } else {
+        candidates.push(range_candidate(facets, 0, 100, |child, range| {
+            child.quality = Some(range);
+        }));
+    }
+    if let Some(range) = facets.stack_size {
+        if range.narrowed() {
+            let children = split_range(range)
+                .into_iter()
+                .map(|range| {
+                    let mut child = facets.clone();
+                    child.stack_size = Some(range);
+                    child
+                })
+                .collect();
+            candidates.push(SplitCandidate {
+                children,
+                require_multiple: false,
+            });
+        }
+    } else {
+        let children = [(1, 1), (2, 10), (11, 100), (101, 1_000), (1_001, 1_000_000)]
+            .into_iter()
+            .map(|(min, max)| {
+                let mut child = facets.clone();
+                child.stack_size = Some(IntRange { min, max });
+                child
+            })
+            .collect();
+        candidates.push(SplitCandidate {
+            children,
+            require_multiple: true,
+        });
+    }
+    candidates
+}
+
+fn split_range(range: IntRange) -> [IntRange; 2] {
+    let mid = range.min + (range.max - range.min) / 2;
+    [
+        IntRange {
+            min: range.min,
+            max: mid,
+        },
+        IntRange {
+            min: mid + 1,
+            max: range.max,
+        },
+    ]
+}
+
+fn range_candidate(
+    facets: &SearchFacets,
+    min: u64,
+    max: u64,
+    apply: impl Fn(&mut SearchFacets, IntRange),
+) -> SplitCandidate {
+    let children = split_range(IntRange { min, max })
+        .into_iter()
+        .map(|range| {
+            let mut child = facets.clone();
+            apply(&mut child, range);
+            child
+        })
+        .collect();
+    SplitCandidate {
+        children,
+        require_multiple: false,
+    }
+}
+
+fn marker_matches(price: &trade2::Price, marker: &Marker) -> bool {
+    price.currency == marker.currency
+        && (price.amount - marker.amount).abs() <= 1e-9 * marker.amount.abs().max(1.0)
+}
+
+fn category_for_item(item: &trade2::Item) -> &'static str {
+    match item.frame_type {
+        Some(5) => "Currency",
+        Some(6) => "Divination Cards",
+        Some(4) => "Skill Gems",
+        Some(3) => "Unique Items",
+        _ if item.rarity.as_deref() == Some("unique") => "Unique Items",
+        _ => "",
+    }
+}
+
 fn encode_body(body: &SearchBody) -> Result<Vec<u8>, ProviderError> {
     serde_json::to_vec(body).map_err(|error| ProviderError::Malformed {
         provider: PROVIDER_NAME,
@@ -394,11 +1003,18 @@ fn read_body(response: Response) -> Result<Vec<u8>, ProviderError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
     use std::time::Duration;
 
+    use crate::FakeClock;
+    use crate::model::{Game, PriceData};
+    use crate::providers::PriceProvider;
+    use crate::providers::poeninja::PoeNinjaProvider;
+    use crate::store::Store;
+    use crate::sync::{apply_prices, apply_threshold, write_snapshot};
+    use tempfile::TempDir;
     use wiremock::matchers::{body_string, header, method, path, query_param};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
     const LEAGUES_FIXTURE: &str = include_str!("../../tests/fixtures/trade2/leagues.json");
     const SEARCH_FIXTURE: &str = include_str!("../../tests/fixtures/trade2/search.json");
@@ -939,5 +1555,813 @@ mod tests {
             elapsed >= Duration::from_millis(800) && elapsed < Duration::from_secs(4),
             "expected a ~1 s wait for the spent window, got {elapsed:?}"
         );
+    }
+
+    const NOW: i64 = 1_800_000_000_000;
+
+    #[derive(Clone)]
+    struct FakeListing {
+        id: String,
+        tab: String,
+        account: String,
+        marker_amount: f64,
+        marker_currency: String,
+        item_name: String,
+        type_line: String,
+        base_type: String,
+        stack_size: Option<u64>,
+        icon: Option<String>,
+        rarity: Option<String>,
+        frame_type: Option<u32>,
+        corrupted: bool,
+        ilvl: u64,
+        quality: u64,
+    }
+
+    impl FakeListing {
+        fn new(id: impl Into<String>, tab: &str, type_line: &str) -> Self {
+            let id = id.into();
+            Self {
+                icon: Some(format!("https://web.poecdn.com/{id}.png")),
+                id,
+                tab: tab.to_owned(),
+                account: "Tester#0001".to_owned(),
+                marker_amount: 1.0,
+                marker_currency: "mirror".to_owned(),
+                item_name: String::new(),
+                type_line: type_line.to_owned(),
+                base_type: type_line.to_owned(),
+                stack_size: Some(1),
+                rarity: Some("normal".to_owned()),
+                frame_type: Some(5),
+                corrupted: false,
+                ilvl: 1,
+                quality: 0,
+            }
+        }
+
+        fn quantity(mut self, quantity: u64) -> Self {
+            self.stack_size = Some(quantity);
+            self
+        }
+
+        fn entry(&self) -> FetchEntry {
+            FetchEntry {
+                id: self.id.clone(),
+                listing: trade2::Listing {
+                    stash: trade2::StashLocation {
+                        name: self.tab.clone(),
+                        x: 0,
+                        y: 0,
+                    },
+                    price: trade2::Price {
+                        price_type: "~price".to_owned(),
+                        amount: self.marker_amount,
+                        currency: self.marker_currency.clone(),
+                    },
+                    account: trade2::Account {
+                        name: self.account.clone(),
+                        online: false,
+                    },
+                },
+                item: trade2::Item {
+                    realm: "poe2".to_owned(),
+                    name: self.item_name.clone(),
+                    type_line: self.type_line.clone(),
+                    base_type: self.base_type.clone(),
+                    rarity: self.rarity.clone(),
+                    stack_size: self.stack_size,
+                    max_stack_size: None,
+                    icon: self.icon.clone(),
+                    frame_type: self.frame_type,
+                    corrupted: None,
+                    extended: None,
+                },
+            }
+        }
+
+        fn matches(&self, facets: &SearchFacets) -> bool {
+            if let Some(rarity) = &facets.rarity
+                && self.rarity.as_deref() != Some(rarity.as_str())
+            {
+                return false;
+            }
+            if let Some(range) = facets.item_level
+                && !range.contains(self.ilvl)
+            {
+                return false;
+            }
+            if let Some(range) = facets.quality
+                && !range.contains(self.quality)
+            {
+                return false;
+            }
+            if let Some(range) = facets.stack_size
+                && !range.contains(self.stack_size.unwrap_or(1))
+            {
+                return false;
+            }
+            if let Some(corrupted) = facets.corrupted
+                && self.corrupted != corrupted
+            {
+                return false;
+            }
+            true
+        }
+    }
+
+    struct FakeSource {
+        listings: Vec<FakeListing>,
+        searches: Mutex<Vec<SearchFacets>>,
+        fetches: Mutex<Vec<(String, Vec<String>)>>,
+        counter: AtomicUsize,
+        cancel_after: Option<(usize, Arc<AtomicBool>)>,
+        duplicate_fetch: bool,
+        duplicate_search_result: bool,
+        vanished_per_fetch: usize,
+    }
+
+    impl FakeSource {
+        fn new(listings: Vec<FakeListing>) -> Self {
+            Self {
+                listings,
+                searches: Mutex::new(Vec::new()),
+                fetches: Mutex::new(Vec::new()),
+                counter: AtomicUsize::new(0),
+                cancel_after: None,
+                duplicate_fetch: false,
+                duplicate_search_result: false,
+                vanished_per_fetch: 0,
+            }
+        }
+    }
+
+    impl PublicListingSource for FakeSource {
+        fn search(
+            &self,
+            _league: &str,
+            _account: &str,
+            _marker: &Marker,
+            facets: &SearchFacets,
+        ) -> Result<SearchResult, ProviderError> {
+            let number = self.counter.fetch_add(1, Ordering::SeqCst) + 1;
+            if let Some((at, flag)) = &self.cancel_after
+                && number >= *at
+            {
+                flag.store(true, Ordering::SeqCst);
+            }
+            self.searches
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(facets.clone());
+            let matching: Vec<&FakeListing> = self
+                .listings
+                .iter()
+                .filter(|listing| listing.matches(facets))
+                .collect();
+            let total = matching.len() as u64;
+            let mut result: Vec<String> = matching
+                .iter()
+                .take(trade2::MAX_SEARCH_RESULTS)
+                .map(|listing| listing.id.clone())
+                .collect();
+            if self.duplicate_search_result
+                && let Some(first) = result.first().cloned()
+            {
+                result.push(first);
+            }
+            Ok(SearchResult {
+                id: format!("query-{number}"),
+                complexity: Some(0),
+                result,
+                total,
+            })
+        }
+
+        fn fetch(&self, query_id: &str, ids: &[String]) -> Result<ParsedFetch, ProviderError> {
+            self.fetches
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push((query_id.to_owned(), ids.to_vec()));
+            let mut entries: Vec<FetchEntry> = ids
+                .iter()
+                .filter_map(|id| {
+                    self.listings
+                        .iter()
+                        .find(|listing| &listing.id == id)
+                        .map(FakeListing::entry)
+                })
+                .collect();
+            if self.duplicate_fetch
+                && let Some(first) = entries.first().cloned()
+            {
+                entries.push(first);
+            }
+            Ok(ParsedFetch {
+                entries,
+                vanished: self.vanished_per_fetch,
+            })
+        }
+    }
+
+    fn public_provider(source: Arc<FakeSource>, max_searches: usize) -> PublicProvider {
+        PublicProvider::with_source(
+            PublicConfig::default()
+                .with_account("Tester#0001")
+                .with_marker(Marker::mirror())
+                .with_max_searches(max_searches),
+            source,
+        )
+    }
+
+    fn load_request() -> LoadRequest {
+        LoadRequest {
+            game: Game::Poe2,
+            league: Some("Synthetic League".to_owned()),
+            seed: 1,
+            tabs: None,
+        }
+    }
+
+    fn bulk_listings() -> Vec<FakeListing> {
+        (0..250u64)
+            .map(|index| {
+                let (rarity, corrupted) = if index < 60 {
+                    ("normal", false)
+                } else if index < 100 {
+                    ("magic", false)
+                } else if index < 160 {
+                    ("rare", true)
+                } else if index < 210 {
+                    ("rare", false)
+                } else {
+                    ("unique", false)
+                };
+                let type_line = format!("Item {index}");
+                let mut listing = FakeListing::new(format!("listing-{index}"), "Bulk", &type_line);
+                listing.rarity = Some(rarity.to_owned());
+                listing.corrupted = corrupted;
+                listing
+            })
+            .collect()
+    }
+
+    #[test]
+    fn public_scan_aggregates_tabs_stacks_names_icons_and_filters() {
+        let mut divine_first = FakeListing::new("listing-1", "Currency", "Divine Orb").quantity(3);
+        divine_first.icon = Some("https://web.poecdn.com/divine-first.png".to_owned());
+        let mut divine_second = FakeListing::new("listing-2", "Currency", "Divine Orb").quantity(2);
+        divine_second.icon = Some("https://web.poecdn.com/divine-second.png".to_owned());
+
+        let mut winter = FakeListing::new("listing-3", "", "Warden Bow");
+        winter.item_name = "Winter's Bite".to_owned();
+        winter.type_line = "Warden Bow".to_owned();
+        winter.base_type = "Bow".to_owned();
+        winter.stack_size = None;
+        winter.icon = Some("https://web.poecdn.com/winter.png".to_owned());
+        winter.frame_type = Some(3);
+        winter.rarity = Some("unique".to_owned());
+
+        let mut base_type_only = FakeListing::new("listing-4", "Dump", "ignored");
+        base_type_only.type_line = String::new();
+        base_type_only.base_type = "Chaos Orb".to_owned();
+        base_type_only.icon = None;
+
+        let mut wrong_account =
+            FakeListing::new("listing-wrong-account", "Currency", "Divine Orb").quantity(100);
+        wrong_account.account = "Someone#9999".to_owned();
+
+        let mut wrong_marker =
+            FakeListing::new("listing-wrong-marker", "Currency", "Divine Orb").quantity(50);
+        wrong_marker.marker_amount = 2.0;
+
+        let mut source = FakeSource::new(vec![
+            divine_first,
+            divine_second,
+            winter,
+            base_type_only,
+            wrong_account,
+            wrong_marker,
+        ]);
+        source.duplicate_fetch = true;
+        source.vanished_per_fetch = 1;
+        let source = Arc::new(source);
+        let provider = public_provider(source.clone(), 16);
+        let data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("complete public scan");
+
+        assert_eq!(data.league.as_deref(), Some("Synthetic League"));
+        assert_eq!((data.synced_at, data.read_at), (NOW, NOW));
+        assert_eq!(data.items.len(), 3);
+        assert_eq!(data.items[0].name, "Divine Orb");
+        assert_eq!(data.items[0].tab, "Currency");
+        assert_eq!(data.items[0].quantity, 5, "3 + 2 stacks summed once");
+        assert_eq!(data.items[0].category, "Currency");
+        assert_eq!(
+            data.items[0].icon_url.as_deref(),
+            Some("https://web.poecdn.com/divine-first.png")
+        );
+        assert_eq!(
+            data.items[1].name, "Chaos Orb",
+            "baseType is the last fallback"
+        );
+        assert_eq!(data.items[1].tab, "Dump");
+        assert_eq!(data.items[1].quantity, 1);
+        assert_eq!(data.items[1].icon_url, None);
+        assert_eq!(data.items[2].name, "Winter's Bite", "item.name wins");
+        assert_eq!(data.items[2].tab, "Unnamed Tab");
+        assert_eq!(data.items[2].quantity, 1, "missing stackSize is one");
+        assert_eq!(data.items[2].category, "Unique Items");
+        assert_eq!(
+            data.items[2].icon_url.as_deref(),
+            Some("https://web.poecdn.com/winter.png")
+        );
+
+        assert_eq!(
+            data.tabs
+                .iter()
+                .map(|tab| tab.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Currency", "Dump", "Unnamed Tab"]
+        );
+        assert!(data.tabs.iter().all(|tab| tab.colour.is_none()));
+        assert_eq!(data.tabs[0].item_count, 1);
+        assert_eq!(data.tabs[2].id, "unnamed tab");
+
+        let warning = provider.warning().expect("warnings");
+        assert!(warning.contains("1 vanished listing(s)"), "{warning}");
+        assert!(
+            warning.contains("2 listing(s) with a different account or marker were ignored"),
+            "{warning}"
+        );
+        let fetches = source.fetches.lock().unwrap();
+        assert_eq!(fetches.len(), 1);
+        assert_eq!(fetches[0].1.len(), 6, "each unique search id fetched once");
+    }
+
+    #[test]
+    fn duplicate_listing_ids_are_counted_once() {
+        let listing = FakeListing::new("dup", "Currency", "Divine Orb").quantity(4);
+        let mut source = FakeSource::new(vec![listing]);
+        source.duplicate_search_result = true;
+        source.duplicate_fetch = true;
+        let source = Arc::new(source);
+        let provider = public_provider(source.clone(), 8);
+        let data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("scan");
+        assert_eq!(data.items.len(), 1);
+        assert_eq!(data.items[0].quantity, 4, "not doubled by duplicate ids");
+        let fetches = source.fetches.lock().unwrap();
+        assert_eq!(fetches.len(), 1);
+        assert_eq!(fetches[0].1, vec!["dup".to_owned()]);
+    }
+
+    #[test]
+    fn category_fallback_warning_and_price_mapping_cover_unknown_items() {
+        let mut listing = FakeListing::new("cat-1", "Tab", "Mystery Token");
+        listing.frame_type = None;
+        listing.rarity = None;
+        let source = Arc::new(FakeSource::new(vec![listing]));
+        let provider = public_provider(source, 8);
+        let mut data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("scan");
+        assert_eq!(data.items[0].category, "");
+        assert!(
+            provider
+                .warning()
+                .unwrap_or_default()
+                .contains("1 item row(s) had no category metadata")
+        );
+        let mut prices = PriceData {
+            chaos_per_divine: 10.0,
+            prices: Default::default(),
+            history: Default::default(),
+            categories: Default::default(),
+        };
+        prices
+            .categories
+            .insert("mystery-token".to_owned(), "Essences".to_owned());
+        apply_prices(&mut data, &prices);
+        assert_eq!(data.items[0].category, "Essences");
+    }
+
+    #[test]
+    fn two_hundred_fifty_listings_split_across_facets_are_all_fetched_once() {
+        let source = Arc::new(FakeSource::new(bulk_listings()));
+        let provider = public_provider(source.clone(), 20);
+        let data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("complete scan");
+        assert_eq!(data.items.len(), 250);
+        let searches = source.searches.lock().unwrap();
+        assert_eq!(searches.len(), 7, "base + 4 rarity + 2 nested corrupted");
+        assert!(searches.iter().any(|facets| {
+            facets.rarity.as_deref() == Some("rare") && facets.corrupted == Some(true)
+        }));
+        drop(searches);
+        let fetches = source.fetches.lock().unwrap();
+        let ids: Vec<String> = fetches
+            .iter()
+            .flat_map(|(_, ids)| ids.iter().cloned())
+            .collect();
+        let unique: HashSet<String> = ids.iter().cloned().collect();
+        assert_eq!(ids.len(), 250);
+        assert_eq!(
+            unique.len(),
+            250,
+            "every unique listing fetched exactly once"
+        );
+    }
+
+    #[test]
+    fn nested_item_level_split_recurses_until_every_leaf_fits() {
+        let mut listings = Vec::new();
+        for index in 0..150u64 {
+            let type_line = format!("Low {index}");
+            let mut listing = FakeListing::new(format!("low-{index}"), "Bulk", &type_line);
+            listing.ilvl = 1 + index % 50;
+            listings.push(listing);
+        }
+        for index in 0..100u64 {
+            let type_line = format!("High {index}");
+            let mut listing = FakeListing::new(format!("high-{index}"), "Bulk", &type_line);
+            listing.ilvl = 51 + index % 50;
+            listings.push(listing);
+        }
+        let source = Arc::new(FakeSource::new(listings));
+        let provider = public_provider(source.clone(), 25);
+        let data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("complete nested scan");
+        assert_eq!(data.items.len(), 250);
+        let searches = source.searches.lock().unwrap();
+        assert_eq!(searches.len(), 17);
+        assert!(
+            searches
+                .iter()
+                .any(|facets| { facets.item_level == Some(IntRange { min: 0, max: 25 }) })
+        );
+        drop(searches);
+        let fetches = source.fetches.lock().unwrap();
+        let ids: HashSet<String> = fetches
+            .iter()
+            .flat_map(|(_, ids)| ids.iter().cloned())
+            .collect();
+        assert_eq!(ids.len(), 250);
+    }
+
+    #[test]
+    fn exhausted_search_budget_is_typed_incomplete_and_fetches_nothing() {
+        let source = Arc::new(FakeSource::new(bulk_listings()));
+        let provider = public_provider(source.clone(), 5);
+        let error = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect_err("budget must fail");
+        match error {
+            ProviderError::Unavailable { provider, detail } => {
+                assert_eq!(provider, PROVIDER_NAME);
+                assert!(detail.contains("public scan incomplete"), "{detail}");
+                assert!(detail.contains("budget of 5"), "{detail}");
+                assert!(detail.contains("100 of 250"), "{detail}");
+            }
+            other => panic!("expected incomplete Unavailable, got {other:?}"),
+        }
+        assert!(source.fetches.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn cancellation_mid_split_returns_cancelled_and_fetches_nothing() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut source = FakeSource::new(bulk_listings());
+        source.cancel_after = Some((2, cancel.clone()));
+        let source = Arc::new(source);
+        let provider = PublicProvider::with_source(
+            PublicConfig::default()
+                .with_account("Tester#0001")
+                .with_marker(Marker::mirror())
+                .with_cancel(Some(cancel))
+                .with_max_searches(20),
+            source.clone(),
+        );
+        assert_eq!(
+            provider
+                .load_stash(&load_request(), &FakeClock::new(NOW))
+                .expect_err("cancelled"),
+            ProviderError::Cancelled {
+                provider: PROVIDER_NAME
+            }
+        );
+        assert!(source.fetches.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn empty_or_unconfigured_public_scans_are_actionable_errors() {
+        let source = Arc::new(FakeSource::new(Vec::new()));
+        let provider = public_provider(source.clone(), 8);
+        match provider.load_stash(&load_request(), &FakeClock::new(NOW)) {
+            Err(ProviderError::Unavailable { detail, .. }) => {
+                assert!(detail.contains("no public listings found"), "{detail}");
+                assert!(detail.contains("1:mirror"), "{detail}");
+                assert!(detail.contains("Synthetic League"), "{detail}");
+                assert!(detail.contains("make the marker tabs public"), "{detail}");
+            }
+            other => panic!("expected actionable Unavailable, got {other:?}"),
+        }
+        assert_eq!(source.searches.lock().unwrap().len(), 1);
+        assert!(source.fetches.lock().unwrap().is_empty());
+
+        let source = Arc::new(FakeSource::new(Vec::new()));
+        let provider = PublicProvider::with_source(
+            PublicConfig::default().with_max_searches(8),
+            source.clone(),
+        );
+        match provider.load_stash(&load_request(), &FakeClock::new(NOW)) {
+            Err(ProviderError::Unavailable { detail, .. }) => {
+                assert!(
+                    detail.contains("no public trade account is configured"),
+                    "{detail}"
+                );
+            }
+            other => panic!("expected missing-account Unavailable, got {other:?}"),
+        }
+        assert!(source.searches.lock().unwrap().is_empty());
+    }
+
+    fn public_config_for(uri: &str) -> PublicConfig {
+        PublicConfig::default()
+            .with_account("Example#1234")
+            .with_marker(Marker::mirror())
+            .with_base_url(uri)
+            .with_timeout(Duration::from_secs(2))
+            .with_max_searches(8)
+    }
+
+    const PROVIDER_FETCH_BODY: &str = r#"{
+      "result": [
+        {"id":"listing-1","listing":{"stash":{"name":"Currency"},"price":{"type":"~price","amount":1,"currency":"mirror"},"account":{"name":"Example#1234"}},
+         "item":{"typeLine":"Divine Orb","baseType":"Divine Orb","stackSize":3,"icon":"https://web.poecdn.com/divine.png","frameType":5}},
+        {"id":"listing-2","listing":{"stash":{"name":"Currency"},"price":{"type":"~price","amount":1,"currency":"mirror"},"account":{"name":"Example#1234"}},
+         "item":{"typeLine":"Chaos Orb","baseType":"Chaos Orb","stackSize":617,"icon":"https://web.poecdn.com/chaos.png","frameType":5}},
+        {"id":"listing-3","listing":{"stash":{"name":"Dump"},"price":{"type":"~price","amount":1,"currency":"mirror"},"account":{"name":"Example#1234"}},
+         "item":{"typeLine":"Orb of Augmentation","baseType":"Orb of Augmentation","stackSize":12,"icon":"https://web.poecdn.com/aug.png","frameType":5}},
+        {"id":"listing-4","listing":{"stash":{"name":"Dump"},"price":{"type":"~price","amount":1,"currency":"mirror"},"account":{"name":"Example#1234"}},
+         "item":{"name":"Winter's Bite","typeLine":"Warden Bow","baseType":"Bow","icon":"https://web.poecdn.com/winter.png"}},
+        null
+      ]
+    }"#;
+
+    #[test]
+    fn wiremock_end_to_end_scan_prices_threshold_and_vanished_warning() {
+        let server = Server::start();
+        server.mount(
+            Mock::given(method("POST"))
+                .and(path("/api/trade2/search/poe2/Synthetic%20League"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    r#"{"id":"synthetic-query-id","complexity":5,"result":["listing-1","listing-2","listing-3","listing-4","listing-5"],"total":5}"#,
+                    "application/json",
+                )),
+        );
+        server.mount(
+            Mock::given(method("GET"))
+                .and(path(
+                    "/api/trade2/fetch/listing-1,listing-2,listing-3,listing-4,listing-5",
+                ))
+                .and(query_param("query", "synthetic-query-id"))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_raw(PROVIDER_FETCH_BODY, "application/json"),
+                ),
+        );
+        let provider = PublicProvider::new(public_config_for(&server.uri)).expect("provider");
+        let mut data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("public scan");
+        assert_eq!(data.items.len(), 4);
+        let winter = data
+            .items
+            .iter()
+            .find(|item| item.name == "Winter's Bite")
+            .expect("unique item");
+        assert_eq!(winter.tab, "Dump");
+        assert_eq!(winter.quantity, 1);
+        assert_eq!(winter.category, "");
+        assert_eq!(
+            winter.icon_url.as_deref(),
+            Some("https://web.poecdn.com/winter.png")
+        );
+        let warning = provider.warning().expect("warning");
+        assert!(warning.contains("1 vanished listing(s)"), "{warning}");
+        assert!(
+            warning.contains("1 item row(s) had no category metadata"),
+            "{warning}"
+        );
+
+        // poe.ninja mock: divine rate 10c, Chaos Orb 1c, Winter's Bite 20c in UniqueWeapons.
+        let ninja = Server::start();
+        ninja.mount(
+            Mock::given(method("GET")).respond_with(|request: &Request| {
+                let path = request.url.path();
+                let query = request.url.query().unwrap_or("");
+                let body = if path.contains("/exchange/current/overview")
+                    && query.contains("type=Currency")
+                {
+                    r#"{
+                      "core":{"primary":"divine","rates":{"chaos":10.0}},
+                      "items":[
+                        {"id":"divine","name":"Divine Orb","detailsId":"divine-orb","image":"/divine.png"},
+                        {"id":"chaos","name":"Chaos Orb","detailsId":"chaos-orb","image":"/chaos.png"}
+                      ],
+                      "lines":[{"id":"divine","primaryValue":1.0},{"id":"chaos","primaryValue":0.1}]
+                    }"#
+                } else if path.contains("/stash/current/item/overview")
+                    && query.contains("type=UniqueWeapons")
+                {
+                    r#"{"lines":[{"name":"Winter's Bite","primaryValue":2.0,"listingCount":5,"id":42,"icon":"https://web.poecdn.com/winter.png"}]}"#
+                } else {
+                    r#"{"lines":[]}"#
+                };
+                ResponseTemplate::new(200).set_body_raw(body, "application/json")
+            }),
+        );
+        let cache = TempDir::new().expect("cache dir");
+        let poe_ninja = PoeNinjaProvider::new(Game::Poe2, Some("Synthetic League".to_owned()))
+            .with_base(ninja.uri.clone(), cache.path().to_path_buf());
+        let prices = poe_ninja
+            .load_prices(&LoadRequest {
+                game: Game::Poe2,
+                league: Some("Synthetic League".to_owned()),
+                seed: 1,
+                tabs: None,
+            })
+            .expect("poe.ninja prices");
+        assert_eq!(prices.chaos_per_divine, 10.0);
+        assert_eq!(prices.price_for("Divine Orb"), Some(10.0));
+        assert_eq!(prices.price_for("Winter's Bite"), Some(20.0));
+        assert_eq!(prices.category_for("Winter's Bite"), Some("Unique Weapons"));
+
+        apply_prices(&mut data, &prices);
+        let divine = data
+            .items
+            .iter()
+            .find(|item| item.name == "Divine Orb")
+            .expect("divine");
+        assert_eq!(divine.unit_price_chaos, 10.0);
+        let winter = data
+            .items
+            .iter()
+            .find(|item| item.name == "Winter's Bite")
+            .expect("winter");
+        assert_eq!(winter.unit_price_chaos, 20.0);
+        assert_eq!(winter.category, "Unique Weapons");
+        let removed = apply_threshold(&mut data, 5.0);
+        assert_eq!(removed, 1, "the unpriced Orb of Augmentation is dropped");
+        assert_eq!(data.items.len(), 3);
+        assert!(
+            data.items
+                .iter()
+                .all(|item| item.name != "Orb of Augmentation")
+        );
+        assert_eq!(
+            data.tabs
+                .iter()
+                .find(|tab| tab.name == "Dump")
+                .map(|tab| tab.item_count),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn wiremock_malformed_fetch_is_a_typed_malformed_error() {
+        let server = Server::start();
+        server.mount(
+            Mock::given(method("POST"))
+                .and(path("/api/trade2/search/poe2/Synthetic%20League"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    r#"{"id":"query-bad","complexity":1,"result":["listing-1"],"total":1}"#,
+                    "application/json",
+                )),
+        );
+        server.mount(
+            Mock::given(method("GET"))
+                .and(path("/api/trade2/fetch/listing-1"))
+                .and(query_param("query", "query-bad"))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_raw("not json", "application/json"),
+                ),
+        );
+        let provider = PublicProvider::new(public_config_for(&server.uri)).expect("provider");
+        match provider.load_stash(&load_request(), &FakeClock::new(NOW)) {
+            Err(ProviderError::Malformed { provider, detail }) => {
+                assert_eq!(provider, PROVIDER_NAME);
+                assert!(detail.contains("fetch"), "{detail}");
+            }
+            other => panic!("expected Malformed, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn wiremock_empty_scan_is_actionable_and_makes_no_fetch_request() {
+        let server = Server::start();
+        server.mount(
+            Mock::given(method("POST"))
+                .and(path("/api/trade2/search/poe2/Synthetic%20League"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    r#"{"id":"empty-query","complexity":0,"result":[],"total":0}"#,
+                    "application/json",
+                )),
+        );
+        let provider = PublicProvider::new(public_config_for(&server.uri)).expect("provider");
+        match provider.load_stash(&load_request(), &FakeClock::new(NOW)) {
+            Err(ProviderError::Unavailable { detail, .. }) => {
+                assert!(detail.contains("no public listings found"), "{detail}");
+                assert!(detail.contains("make the marker tabs public"), "{detail}");
+            }
+            other => panic!("expected actionable Unavailable, got {other:?}"),
+        }
+        assert_eq!(server.requests().len(), 1, "only the search request");
+    }
+
+    #[test]
+    fn public_snapshots_write_history_hourly_gains_and_no_screen_baseline() {
+        let dir = TempDir::new().expect("tempdir");
+        let path = dir.path().join("public.sqlite3");
+        let mut store = Store::open(&path).expect("store");
+        let mut prices = PriceData {
+            chaos_per_divine: 10.0,
+            prices: Default::default(),
+            history: Default::default(),
+            categories: Default::default(),
+        };
+        prices.prices.insert("divine-orb".to_owned(), 10.0);
+        prices.prices.insert("chaos-orb".to_owned(), 1.0);
+
+        let make_scan = |divine_quantity: u64, taken_at: i64| {
+            let divine =
+                FakeListing::new("divine", "Currency", "Divine Orb").quantity(divine_quantity);
+            let chaos = FakeListing::new("chaos", "Currency", "Chaos Orb").quantity(617);
+            let source = Arc::new(FakeSource::new(vec![divine, chaos]));
+            let provider = public_provider(source, 8);
+            let mut data = provider
+                .load_stash(&load_request(), &FakeClock::new(taken_at))
+                .expect("scan");
+            apply_prices(&mut data, &prices);
+            data
+        };
+
+        const T1: i64 = 1_800_000_000_000;
+        const T2: i64 = T1 + 3_600_000;
+        let first = make_scan(3, T1);
+        write_snapshot(
+            &mut store,
+            &first,
+            &prices,
+            T1,
+            Game::Poe2,
+            "Synthetic League",
+            false,
+        )
+        .expect("first snapshot");
+        let second = make_scan(5, T2);
+        let second_id = write_snapshot(
+            &mut store,
+            &second,
+            &prices,
+            T2,
+            Game::Poe2,
+            "Synthetic League",
+            false,
+        )
+        .expect("second snapshot");
+
+        let points = store.points(Game::Poe2, "Synthetic League").unwrap();
+        assert_eq!(points.len(), 2);
+        assert_eq!(points[0].total_chaos, 3.0 * 10.0 + 617.0);
+        assert_eq!(points[1].total_chaos, 5.0 * 10.0 + 617.0);
+        let gains = store.hourly_gains(Game::Poe2, "Synthetic League").unwrap();
+        assert_eq!(gains.get(None, T2), Some(20.0));
+        assert_eq!(gains.get(Some("Currency"), T2), Some(20.0));
+        let loaded = store
+            .load_snapshot(second_id)
+            .unwrap()
+            .expect("second snapshot loaded");
+        assert_eq!(loaded.items.len(), 2);
+
+        let connection = rusqlite::Connection::open(&path).expect("read connection");
+        let baseline_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM snapshot_baseline_tabs", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(
+            baseline_rows, 0,
+            "public scans never write screen baselines"
+        );
+        let snapshot_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM snapshots", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(snapshot_rows, 2);
     }
 }

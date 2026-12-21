@@ -92,9 +92,43 @@ pub struct Status {
     pub option: String,
 }
 
+/// Inclusive numeric filter range used by the split facets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IntRange {
+    pub min: u64,
+    pub max: u64,
+}
+
+impl IntRange {
+    pub fn contains(&self, value: u64) -> bool {
+        value >= self.min && value <= self.max
+    }
+
+    pub fn narrowed(&self) -> bool {
+        self.min < self.max
+    }
+}
+
+/// Extra trade2 filters used to partition a truncated search result. The shapes are the
+/// `type_filters` / `misc_filters` forms from the trade2 search query language; a synthetic probe
+/// on 2026-12-21 returned HTTP 200 (see `docs/api-notes.md` §15).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SearchFacets {
+    pub rarity: Option<String>,
+    pub category: Option<String>,
+    pub item_level: Option<IntRange>,
+    pub quality: Option<IntRange>,
+    pub stack_size: Option<IntRange>,
+    pub corrupted: Option<bool>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Filters {
     pub trade_filters: TradeFilters,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub type_filters: Option<TypeFilters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub misc_filters: Option<MiscFilters>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -123,6 +157,56 @@ pub struct PriceFilter {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TypeFilters {
+    pub filters: TypeFilterFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TypeFilterFields {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rarity: Option<OptionFilter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<OptionFilter>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MiscFilters {
+    pub filters: MiscFilterFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MiscFilterFields {
+    #[serde(rename = "ilvl", skip_serializing_if = "Option::is_none")]
+    pub item_level: Option<RangeFilter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<RangeFilter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack_size: Option<RangeFilter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrupted: Option<OptionFilter>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OptionFilter {
+    pub option: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RangeFilter {
+    pub min: u64,
+    pub max: u64,
+}
+
+impl From<IntRange> for RangeFilter {
+    fn from(range: IntRange) -> Self {
+        Self {
+            min: range.min,
+            max: range.max,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Sort {
     pub price: String,
 }
@@ -130,6 +214,47 @@ pub struct Sort {
 /// The body for `POST /api/trade2/search/poe2/<league>`: public listings of one account with
 /// exactly the marker price.
 pub fn search_body(account: &str, marker: &Marker) -> SearchBody {
+    search_body_with_facets(account, marker, &SearchFacets::default())
+}
+
+/// The account + marker search body with optional split facets added.
+pub fn search_body_with_facets(
+    account: &str,
+    marker: &Marker,
+    facets: &SearchFacets,
+) -> SearchBody {
+    let type_filters = if facets.rarity.is_some() || facets.category.is_some() {
+        Some(TypeFilters {
+            filters: TypeFilterFields {
+                rarity: facets.rarity.as_ref().map(|option| OptionFilter {
+                    option: option.clone(),
+                }),
+                category: facets.category.as_ref().map(|option| OptionFilter {
+                    option: option.clone(),
+                }),
+            },
+        })
+    } else {
+        None
+    };
+    let misc_filters = if facets.item_level.is_some()
+        || facets.quality.is_some()
+        || facets.stack_size.is_some()
+        || facets.corrupted.is_some()
+    {
+        Some(MiscFilters {
+            filters: MiscFilterFields {
+                item_level: facets.item_level.map(RangeFilter::from),
+                quality: facets.quality.map(RangeFilter::from),
+                stack_size: facets.stack_size.map(RangeFilter::from),
+                corrupted: facets.corrupted.map(|value| OptionFilter {
+                    option: value.to_string(),
+                }),
+            },
+        })
+    } else {
+        None
+    };
     SearchBody {
         query: Query {
             status: Status {
@@ -148,6 +273,8 @@ pub fn search_body(account: &str, marker: &Marker) -> SearchBody {
                         },
                     },
                 },
+                type_filters,
+                misc_filters,
             },
         },
         sort: Sort {
@@ -383,6 +510,36 @@ mod tests {
         assert!(
             json.contains(r#""price":{"option":"divine","min":0.5,"max":0.5}"#),
             "{json}"
+        );
+    }
+
+    #[test]
+    fn facet_filters_serialize_into_type_and_misc_filters() {
+        let facets = SearchFacets {
+            rarity: Some("rare".to_owned()),
+            category: Some("weapon".to_owned()),
+            item_level: Some(IntRange { min: 10, max: 50 }),
+            quality: Some(IntRange { min: 0, max: 100 }),
+            stack_size: Some(IntRange { min: 1, max: 10 }),
+            corrupted: Some(false),
+        };
+        let body = search_body_with_facets("Name#1234", &Marker::mirror(), &facets);
+        let value = serde_json::to_value(&body).unwrap();
+        assert_eq!(
+            value["query"]["filters"]["type_filters"]["filters"],
+            serde_json::json!({
+                "rarity": {"option": "rare"},
+                "category": {"option": "weapon"}
+            })
+        );
+        assert_eq!(
+            value["query"]["filters"]["misc_filters"]["filters"],
+            serde_json::json!({
+                "ilvl": {"min": 10, "max": 50},
+                "quality": {"min": 0, "max": 100},
+                "stack_size": {"min": 1, "max": 10},
+                "corrupted": {"option": "false"}
+            })
         );
     }
 
