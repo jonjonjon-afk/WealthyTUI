@@ -46,6 +46,7 @@ fn state_with(items: usize) -> AppState {
             chaos_per_divine: 394.0,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         },
         History {
             all: points,

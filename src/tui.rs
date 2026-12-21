@@ -187,6 +187,7 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
                 chaos_per_divine: 1.0,
                 prices: Default::default(),
                 history: Default::default(),
+                categories: Default::default(),
             },
             None,
             now,
@@ -913,6 +914,7 @@ mod tests {
                 chaos_per_divine: 1.0,
                 prices: Default::default(),
                 history: Default::default(),
+                categories: Default::default(),
             },
             History::default(),
             StateMeta {

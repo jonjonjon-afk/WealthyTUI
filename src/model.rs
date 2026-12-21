@@ -179,6 +179,9 @@ pub struct PriceData {
     /// Item name (normalised) -> where its poe.ninja price history lives.
     #[serde(default)]
     pub history: std::collections::BTreeMap<String, PriceHistoryRef>,
+    /// Item name (normalised) -> economy category derived from the poe.ninja overview type.
+    #[serde(default)]
+    pub categories: std::collections::BTreeMap<String, String>,
 }
 
 impl PriceData {
@@ -197,6 +200,19 @@ impl PriceData {
             let base = name.split(" - ").next().unwrap_or(name);
             self.history.get(&normalise_name(base))
         })
+    }
+
+    /// The poe.ninja economy category for a stash row, with the same base-name fallback.
+    pub fn category_for(&self, name: &str) -> Option<&str> {
+        self.categories
+            .get(&normalise_name(name))
+            .map(String::as_str)
+            .or_else(|| {
+                let base = name.split(" - ").next().unwrap_or(name);
+                self.categories
+                    .get(&normalise_name(base))
+                    .map(String::as_str)
+            })
     }
 }
 
@@ -264,6 +280,25 @@ mod tests {
             icon_url: None,
         };
         assert_eq!(item.total_chaos(), 617.0);
+    }
+
+    #[test]
+    fn price_data_categories_use_the_normalised_name_and_base_fallback() {
+        let mut categories = std::collections::BTreeMap::new();
+        categories.insert("divine-orb".to_owned(), "Currency".to_owned());
+        categories.insert("thunderstorm".to_owned(), "Skill Gems".to_owned());
+        let prices = PriceData {
+            chaos_per_divine: 10.0,
+            prices: Default::default(),
+            history: Default::default(),
+            categories,
+        };
+        assert_eq!(prices.category_for("Divine Orb"), Some("Currency"));
+        assert_eq!(
+            prices.category_for("Thunderstorm - 20/0"),
+            Some("Skill Gems")
+        );
+        assert_eq!(prices.category_for("Unknown Thing"), None);
     }
 
     #[test]

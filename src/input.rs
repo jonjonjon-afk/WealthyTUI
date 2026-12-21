@@ -555,6 +555,7 @@ mod tests {
                 chaos_per_divine: 394.0,
                 prices: Default::default(),
                 history: Default::default(),
+                categories: Default::default(),
             },
             crate::app::History::default(),
             StateMeta {

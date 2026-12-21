@@ -283,6 +283,14 @@ pub fn apply_prices(data: &mut StashData, prices: &PriceData) {
         {
             item.unit_price_chaos = *price;
         }
+        // Only rows without any category metadata are filled; source-supplied categories stay
+        // unchanged.
+        if item.category.trim().is_empty() {
+            item.category = prices
+                .category_for(&item.name)
+                .unwrap_or("Items")
+                .to_owned();
+        }
     }
 }
 
@@ -1061,6 +1069,7 @@ mod tests {
             chaos_per_divine: 400.0,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         };
         // Re-read the same lastSynced one hour later.
         clock.advance(3_600_000);
@@ -1149,6 +1158,7 @@ mod tests {
             chaos_per_divine: 399.0,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         };
         prices.prices.insert("divine-orb".to_owned(), 399.0);
         prices.prices.insert("thunderstorm".to_owned(), 5.0);
@@ -1162,6 +1172,61 @@ mod tests {
             data.items[2].unit_price_chaos, 2.0,
             "unknown item keeps its price"
         );
+    }
+
+    #[test]
+    fn apply_prices_fills_only_missing_categories_and_keeps_existing_ones() {
+        let mut data = StashData {
+            items: vec![
+                StashItem {
+                    name: "Divine Orb".to_owned(),
+                    tab: "Tab".to_owned(),
+                    category: String::new(),
+                    quantity: 1,
+                    unit_price_chaos: 0.0,
+                    icon_url: None,
+                },
+                StashItem {
+                    name: "Winter's Bite".to_owned(),
+                    tab: "Tab".to_owned(),
+                    category: "Deliberate Source Category".to_owned(),
+                    quantity: 1,
+                    unit_price_chaos: 0.0,
+                    icon_url: None,
+                },
+                StashItem {
+                    name: "No Market Match".to_owned(),
+                    tab: "Tab".to_owned(),
+                    category: String::new(),
+                    quantity: 1,
+                    unit_price_chaos: 0.0,
+                    icon_url: None,
+                },
+            ],
+            tabs: vec![],
+            synced_at: 0,
+            read_at: 0,
+            league: None,
+        };
+        let mut prices = PriceData {
+            chaos_per_divine: 10.0,
+            prices: Default::default(),
+            history: Default::default(),
+            categories: Default::default(),
+        };
+        prices
+            .categories
+            .insert("divine-orb".to_owned(), "Currency".to_owned());
+        prices
+            .categories
+            .insert("winter-s-bite".to_owned(), "Unique Weapons".to_owned());
+        apply_prices(&mut data, &prices);
+        assert_eq!(data.items[0].category, "Currency");
+        assert_eq!(
+            data.items[1].category, "Deliberate Source Category",
+            "existing source categories are never overwritten"
+        );
+        assert_eq!(data.items[2].category, "Items");
     }
 
     #[test]
@@ -1305,6 +1370,7 @@ mod tests {
             chaos_per_divine: 400.0,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         };
         prices.history.insert(
             "divine-orb".to_owned(),

@@ -210,6 +210,7 @@ impl PriceProvider for Poe1FixtureProvider {
             chaos_per_divine: FIXTURE_DIVINE_RATE,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         })
     }
 }

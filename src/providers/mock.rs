@@ -443,6 +443,7 @@ impl PriceProvider for MockProvider {
             chaos_per_divine: self.rate(request.game),
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         })
     }
 }

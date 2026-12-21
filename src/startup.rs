@@ -595,6 +595,7 @@ fn failed_view(
             chaos_per_divine: 1.0,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         },
         synced_at: now,
         read_at: now,

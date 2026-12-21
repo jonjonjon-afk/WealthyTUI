@@ -85,6 +85,7 @@ fn state_for(source: Source) -> AppState {
             chaos_per_divine: RATE,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         },
         history,
         StateMeta {

@@ -599,6 +599,7 @@ pub fn snapshot_state(snapshot: Snapshot) -> SnapshotState {
         chaos_per_divine: snapshot.divine_rate_chaos,
         prices: Default::default(),
         history: Default::default(),
+        categories: Default::default(),
     };
     SnapshotState {
         data,
@@ -2012,6 +2013,7 @@ mod tests {
                 chaos_per_divine: 394.0,
                 prices: Default::default(),
                 history: Default::default(),
+                categories: Default::default(),
             },
             History::default(),
             StateMeta {

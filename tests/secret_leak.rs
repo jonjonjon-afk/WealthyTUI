@@ -45,6 +45,7 @@ fn render_status(status: String) -> String {
             chaos_per_divine: 400.0,
             prices: Default::default(),
             history: Default::default(),
+            categories: Default::default(),
         },
         History::default(),
         StateMeta {

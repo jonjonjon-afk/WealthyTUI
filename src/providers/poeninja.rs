@@ -555,6 +555,7 @@ impl PriceProvider for PoeNinjaProvider {
         };
         let mut prices = BTreeMap::new();
         let mut history: BTreeMap<String, PriceHistoryRef> = BTreeMap::new();
+        let mut categories: BTreeMap<String, String> = BTreeMap::new();
         let mut rate = None;
         let mut item_primary: Option<String> = None;
         for (index, kind) in exchange.iter().enumerate() {
@@ -659,6 +660,9 @@ impl PriceProvider for PoeNinjaProvider {
                 let Some(name) = metadata.get(id) else {
                     continue;
                 };
+                categories
+                    .entry(normalise(name))
+                    .or_insert_with(|| category_label(kind));
                 if let Some((details_id, icon_url)) = item_details.get(id) {
                     history.entry(normalise(name)).or_insert(PriceHistoryRef {
                         market: PriceHistoryMarket::Exchange {
@@ -721,6 +725,9 @@ impl PriceProvider for PoeNinjaProvider {
                     let Some(name) = line.get("currencyTypeName").and_then(Value::as_str) else {
                         continue;
                     };
+                    categories
+                        .entry(normalise(name))
+                        .or_insert_with(|| category_label(kind));
                     if let Some(details_id) = line.get("detailsId").and_then(Value::as_str) {
                         history.entry(normalise(name)).or_insert(PriceHistoryRef {
                             market: PriceHistoryMarket::Exchange {
@@ -772,6 +779,9 @@ impl PriceProvider for PoeNinjaProvider {
                 let Some(name) = line.get("name").and_then(Value::as_str) else {
                     continue;
                 };
+                categories
+                    .entry(normalise(name))
+                    .or_insert_with(|| category_label(kind));
                 let icon_url = line
                     .get("icon")
                     .and_then(Value::as_str)
@@ -822,6 +832,7 @@ impl PriceProvider for PoeNinjaProvider {
             chaos_per_divine: rate,
             prices,
             history,
+            categories,
         })
     }
 }
@@ -1051,6 +1062,74 @@ pub fn normalise(name: &str) -> String {
     crate::model::normalise_name(name)
 }
 
+/// Human-readable economy category for a poe.ninja overview `type` key.
+pub fn category_label(kind: &str) -> String {
+    match kind {
+        "Currency" => "Currency",
+        "Fragment" | "Fragments" => "Fragments",
+        "Runegraft" | "Runegrafts" => "Runegrafts",
+        "AllflameEmber" => "Allflame Embers",
+        "Tattoo" | "Tattoos" => "Tattoos",
+        "Omen" | "Omens" => "Omens",
+        "DjinnCoin" => "Djinn Coins",
+        "Ducat" => "Ducats",
+        "EnshroudingCrystal" => "Enshrouding Crystals",
+        "DivinationCard" | "DivinationCards" => "Divination Cards",
+        "Artifact" | "Artifacts" => "Artifacts",
+        "Oil" | "Oils" => "Oils",
+        "DeliriumOrb" | "Delirium" => "Delirium Orbs",
+        "Scarab" | "Scarabs" => "Scarabs",
+        "Astrolabe" | "Astrolabes" => "Astrolabes",
+        "Fossil" | "Fossils" => "Fossils",
+        "Resonator" | "Resonators" => "Resonators",
+        "Essence" | "Essences" => "Essences",
+        "Abyss" => "Abyss",
+        "UncutGems" => "Uncut Gems",
+        "LineageSupportGems" => "Lineage Support Gems",
+        "SoulCores" => "Soul Cores",
+        "Idols" => "Idols",
+        "Runes" => "Runes",
+        "Ritual" => "Ritual",
+        "Expedition" => "Expedition",
+        "Breach" => "Breach",
+        "Verisium" => "Verisium",
+        "Wombgift" => "Wombgifts",
+        "Corpse" | "Corpses" => "Corpses",
+        "Incubator" | "Incubators" => "Incubators",
+        "UniqueWeapon" | "UniqueWeapons" => "Unique Weapons",
+        "UniqueArmour" | "UniqueArmours" => "Unique Armours",
+        "UniqueAccessory" | "UniqueAccessories" => "Unique Accessories",
+        "UniqueFlask" | "UniqueFlasks" => "Unique Flasks",
+        "UniqueJewel" | "UniqueJewels" => "Unique Jewels",
+        "UniqueCharm" | "UniqueCharms" => "Unique Charms",
+        "ForbiddenJewel" | "ForbiddenJewels" => "Forbidden Jewels",
+        "ShrineBelt" | "ShrineBelts" => "Shrine Belts",
+        "UniqueTincture" | "UniqueTinctures" => "Unique Tinctures",
+        "UniqueRelic" | "UniqueRelics" => "Unique Relics",
+        "SkillGem" | "SkillGems" => "Skill Gems",
+        "ImbuedGem" | "ImbuedGems" => "Imbued Gems",
+        "ClusterJewel" | "ClusterJewels" => "Cluster Jewels",
+        "Map" | "Maps" => "Maps",
+        "BlightedMap" | "BlightedMaps" => "Blighted Maps",
+        "BlightRavagedMap" => "Blight-Ravaged Maps",
+        "UniqueMap" | "UniqueMaps" => "Unique Maps",
+        "ValdoMap" => "Valdo's Maps",
+        "Invitation" | "Invitations" => "Invitations",
+        "Memory" | "Memories" => "Memories",
+        "IncursionTemple" | "IncursionTemples" => "Incursion Temples",
+        "ScryingOrb" | "ScryingOrbs" => "Scrying Orbs",
+        "BaseType" | "BaseTypes" => "Base Types",
+        "Flask" | "Flasks" => "Flasks",
+        "Beast" | "Beasts" => "Beasts",
+        "Vial" | "Vials" => "Vials",
+        "UniqueSanctumRelics" => "Unique Sanctum Relics",
+        "UniqueTablets" => "Unique Tablets",
+        "PrecursorTablets" => "Precursor Tablets",
+        other => other,
+    }
+    .to_owned()
+}
+
 /// poe.ninja returns item images as absolute URLs and exchange images as `/gen/image/...`.
 fn poecdn_url(value: &str) -> Option<String> {
     if value.starts_with("https://") {
@@ -1214,6 +1293,15 @@ mod tests {
         );
         assert_eq!(poe1.prices.get("doomsower"), Some(&5.0));
         assert_eq!(
+            poe1.categories.get("divine-orb").map(String::as_str),
+            Some("Currency")
+        );
+        assert_eq!(
+            poe1.categories.get("doomsower").map(String::as_str),
+            Some("Unique Weapons"),
+            "categories come from the overview type key"
+        );
+        assert_eq!(
             poe1.history.get("divine-orb").unwrap().market,
             PriceHistoryMarket::Exchange {
                 details_id: "divine-orb".to_owned(),
@@ -1246,6 +1334,10 @@ mod tests {
         assert_eq!(poe2.chaos_per_divine, 9.61);
         assert_eq!(poe2.prices.get("divine-orb"), Some(&9.61));
         assert!((poe2.prices.get("thunderstorm-20-0").copied().unwrap() - 4.805).abs() < 1e-9);
+        assert_eq!(
+            poe2.categories.get("thunderstorm-20-0").map(String::as_str),
+            Some("Unique Weapons")
+        );
         assert_eq!(
             poe2.history.get("thunderstorm-20-0").unwrap().market,
             PriceHistoryMarket::Poe2Item {
