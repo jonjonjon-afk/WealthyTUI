@@ -84,12 +84,12 @@ pub fn parse_markers(text: &str) -> Result<Vec<Marker>, String> {
         if part.is_empty() {
             continue;
         }
-        let Some(marker) = Marker::parse(part) else {
+        let Some(marker) = Marker::parse_entry(part) else {
             return Err(format!(
-                "Invalid marker `{part}` — use amount:currency, e.g. 1:mirror"
+                "Invalid marker `{part}` — use amount:currency or amount:currency=Tab name, e.g. 1:mirror=Currency"
             ));
         };
-        if !markers.iter().any(|existing| existing == &marker) {
+        if !markers.iter().any(|existing| existing.same_price(&marker)) {
             markers.push(marker);
         }
         if markers.len() > MAX_PUBLIC_MARKERS {
@@ -107,7 +107,7 @@ pub fn parse_markers(text: &str) -> Result<Vec<Marker>, String> {
 fn dedupe_markers(markers: &[Marker]) -> Vec<Marker> {
     let mut result: Vec<Marker> = Vec::new();
     for marker in markers {
-        if !result.iter().any(|existing| existing == marker) {
+        if !result.iter().any(|existing| existing.same_price(marker)) {
             result.push(marker.clone());
         }
         if result.len() >= MAX_PUBLIC_MARKERS {
@@ -141,7 +141,7 @@ impl PublicSettings {
             None => String::new(),
         };
         let markers = if let Some(value) = store.setting(MARKERS_SETTING)? {
-            let mut markers = Vec::new();
+            let mut markers: Vec<Marker> = Vec::new();
             let mut invalid = false;
             let mut too_many = false;
             for part in value.split(',') {
@@ -149,9 +149,9 @@ impl PublicSettings {
                 if part.is_empty() {
                     continue;
                 }
-                match Marker::parse(part) {
+                match Marker::parse_entry(part) {
                     Some(marker) => {
-                        if !markers.iter().any(|existing| existing == &marker) {
+                        if !markers.iter().any(|existing| existing.same_price(&marker)) {
                             if markers.len() < MAX_PUBLIC_MARKERS {
                                 markers.push(marker);
                             } else {
@@ -187,7 +187,7 @@ impl PublicSettings {
                     if trimmed.is_empty() {
                         vec![Marker::mirror()]
                     } else {
-                        match Marker::parse(trimmed) {
+                        match Marker::parse_entry(trimmed) {
                             Some(marker) => vec![marker],
                             None => {
                                 warnings.push(
@@ -217,7 +217,7 @@ impl PublicSettings {
         let markers = dedupe_markers(markers);
         let markers_text = format_markers(&markers);
         store.set_setting(MARKERS_SETTING, Some(markers_text.as_str()))?;
-        let first = markers[0].to_string();
+        let first = markers[0].price_text();
         store.set_setting(MARKER_SETTING, Some(first.as_str()))?;
         Ok(())
     }
@@ -824,7 +824,10 @@ impl StashProvider for PublicProvider {
                         detail: format!("listing {} has no item name", entry.id),
                     });
                 }
-                let tab = entry.tab_name().to_owned();
+                let tab = match marker.label.as_deref() {
+                    Some(label) if !label.trim().is_empty() => label.trim().to_owned(),
+                    _ => entry.tab_name().to_owned(),
+                };
                 marker_tabs.insert(tab.clone());
                 let category = category_for_item(&entry.item);
                 let quantity = entry.stack_size();
@@ -1281,12 +1284,19 @@ fn marker_matches(price: &trade2::Price, marker: &Marker) -> bool {
 }
 
 fn validate_marker(marker: &Marker) -> Result<(), ProviderError> {
-    if marker.amount.is_finite() && marker.amount > 0.0 && !marker.currency.trim().is_empty() {
+    let valid_label = marker.label.as_deref().is_none_or(|label| {
+        !label.trim().is_empty() && !label.chars().any(|character| character.is_control())
+    });
+    if marker.amount.is_finite()
+        && marker.amount > 0.0
+        && !marker.currency.trim().is_empty()
+        && valid_label
+    {
         Ok(())
     } else {
         Err(ProviderError::Unavailable {
             provider: PROVIDER_NAME,
-            detail: "the public marker price is invalid; use amount:currency such as 1:mirror"
+            detail: "the public marker is invalid; use amount:currency or amount:currency=Tab name, e.g. 1:mirror=Currency"
                 .to_owned(),
         })
     }
@@ -2333,17 +2343,17 @@ mod tests {
 
     #[test]
     fn multiple_markers_scan_in_priority_order_and_keep_marker_tab_order() {
-        let one = Marker::mirror();
-        let two = Marker::new(2.0, "mirror");
-        let three = Marker::new(3.0, "mirror");
-        let four = Marker::new(4.0, "mirror");
+        let one = Marker::mirror().with_label("Currency");
+        let two = Marker::new(2.0, "mirror").with_label("Essence");
+        let three = Marker::new(3.0, "mirror").with_label("Ritual");
+        let four = Marker::new(4.0, "mirror").with_label("Delirium");
         let mut source = FakeSource::new(vec![
-            marked_listing("c1", "Currency", "Divine Orb", &one),
-            marked_listing("c2", "Currency", "Chaos Orb", &one),
-            marked_listing("e1", "Essence", "Essence of X", &two),
-            marked_listing("e2", "Essence", "Essence of Y", &two),
-            marked_listing("r1", "Ritual", "Ritual Item", &three),
-            marked_listing("d1", "Delirium", "Delirium Item", &four),
+            marked_listing("c1", "Raw 1", "Divine Orb", &one),
+            marked_listing("c2", "Raw 1", "Chaos Orb", &one),
+            marked_listing("e1", "Raw 2", "Essence of X", &two),
+            marked_listing("e2", "Raw 2", "Essence of Y", &two),
+            marked_listing("r1", "Raw 3", "Ritual Item", &three),
+            marked_listing("d1", "Raw 4", "Delirium Item", &four),
         ]);
         source.honour_marker_filter = true;
         let source = Arc::new(source);
@@ -2364,6 +2374,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["Currency", "Essence", "Ritual", "Delirium"]
         );
+        assert!(data.items.iter().all(|item| {
+            matches!(
+                item.tab.as_str(),
+                "Currency" | "Essence" | "Ritual" | "Delirium"
+            )
+        }));
         assert_eq!(data.items.len(), 6);
         assert_eq!(
             *source.search_markers.lock().unwrap(),
@@ -3016,10 +3032,10 @@ mod tests {
         assert_eq!(loaded.warning, None);
 
         let markers = vec![
-            Marker::mirror(),
-            Marker::new(2.0, "mirror"),
-            Marker::new(3.0, "mirror"),
-            Marker::new(4.0, "mirror"),
+            Marker::mirror().with_label("Currency"),
+            Marker::new(2.0, "mirror").with_label("Essence"),
+            Marker::new(3.0, "mirror").with_label("Ritual"),
+            Marker::new(4.0, "mirror").with_label("Delirium"),
         ];
         PublicSettings::save(&store, "Example#1234", &markers).expect("save list");
         let loaded = PublicSettings::load(&store).expect("load list");
@@ -3027,7 +3043,11 @@ mod tests {
         assert_eq!(
             store.setting(MARKER_SETTING).unwrap().as_deref(),
             Some("1:mirror"),
-            "legacy key mirrors the first marker"
+            "legacy key stores the first marker price without label"
+        );
+        assert_eq!(
+            store.setting(MARKERS_SETTING).unwrap().as_deref(),
+            Some("1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual, 4:mirror=Delirium")
         );
 
         store
@@ -3070,18 +3090,27 @@ mod tests {
     #[test]
     fn marker_list_parsing_dedupes_and_rejects_invalid_entries() {
         let parsed =
-            parse_markers(" 1:mirror, 2:mirror, 1:mirror, 3:mirror ").expect("valid marker list");
+            parse_markers(" 1:mirror=Currency, 2:mirror=Essence, 1:mirror=Other, 3:mirror=Ritual ")
+                .expect("valid marker list");
         assert_eq!(
             parsed,
             vec![
-                Marker::mirror(),
-                Marker::new(2.0, "mirror"),
-                Marker::new(3.0, "mirror")
+                Marker::mirror().with_label("Currency"),
+                Marker::new(2.0, "mirror").with_label("Essence"),
+                Marker::new(3.0, "mirror").with_label("Ritual")
             ]
         );
-        assert_eq!(format_markers(&parsed), "1:mirror, 2:mirror, 3:mirror");
+        assert_eq!(
+            format_markers(&parsed),
+            "1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual"
+        );
+        assert_eq!(
+            parse_markers("1:mirror, 2:mirror").unwrap(),
+            vec![Marker::mirror(), Marker::new(2.0, "mirror")]
+        );
         assert!(parse_markers("").is_err());
         assert!(parse_markers("1:mirror, bad").is_err());
+        assert!(parse_markers("1:mirror=, 2:mirror").is_err());
         assert!(parse_markers("1:mirror, 0:mirror").is_err());
         let too_many = (1..=17)
             .map(|amount| format!("{amount}:mirror"))

@@ -24,11 +24,13 @@ pub const MAX_SEARCH_RESULTS: usize = 100;
 pub const UNNAMED_TAB: &str = "Unnamed Tab";
 
 /// A fixed marker price used to make selected public stash tabs visible. The amount is a trade2
-/// price filter value and the currency is a trade2 currency id (default `1:mirror`).
+/// price filter value and the currency is a trade2 currency id (default `1:mirror`). An optional
+/// label (`1:mirror=Currency`) overrides the tab/chip name for listings matching that marker.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Marker {
     pub amount: f64,
     pub currency: String,
+    pub label: Option<String>,
 }
 
 impl Marker {
@@ -36,7 +38,17 @@ impl Marker {
         Self {
             amount,
             currency: currency.into(),
+            label: None,
         }
+    }
+
+    /// Attach an optional display label (tab/chip name); blank/control labels are rejected.
+    pub fn with_label(mut self, label: impl AsRef<str>) -> Self {
+        let label = label.as_ref().trim();
+        if !label.is_empty() && !label.chars().any(|character| character.is_control()) {
+            self.label = Some(label.to_owned());
+        }
+        self
     }
 
     /// The default marker: `1:mirror`.
@@ -54,6 +66,34 @@ impl Marker {
         }
         Some(Self::new(amount, currency))
     }
+
+    /// Parse `amount:currency` with an optional `=Tab name` label.
+    pub fn parse_entry(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let (price, label) = match text.split_once('=') {
+            Some((price, label)) => (price, Some(label.trim())),
+            None => (text, None),
+        };
+        let mut marker = Self::parse(price)?;
+        if let Some(label) = label {
+            if label.is_empty() || label.chars().any(|character| character.is_control()) {
+                return None;
+            }
+            marker.label = Some(label.to_owned());
+        }
+        Some(marker)
+    }
+
+    /// True when both markers query the same price/currency (ignoring display label).
+    pub fn same_price(&self, other: &Self) -> bool {
+        self.currency == other.currency
+            && (self.amount - other.amount).abs() <= 1e-9 * self.amount.abs().max(1.0)
+    }
+
+    /// `amount:currency` without the optional tab label (legacy settings/error text).
+    pub fn price_text(&self) -> String {
+        format!("{}:{}", self.amount, self.currency)
+    }
 }
 
 impl Default for Marker {
@@ -64,7 +104,11 @@ impl Default for Marker {
 
 impl std::fmt::Display for Marker {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}:{}", self.amount, self.currency)
+        write!(formatter, "{}:{}", self.amount, self.currency)?;
+        if let Some(label) = &self.label {
+            write!(formatter, "={label}")?;
+        }
+        Ok(())
     }
 }
 

@@ -99,7 +99,7 @@ pub(super) fn render_public_config(
             field_style(account_focused),
         )),
         Line::from(Span::styled(
-            fit("Markers (comma-separated amount:currency)"),
+            fit("Markers (price[=Tab], comma-separated)"),
             Style::default().add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::styled(
@@ -107,7 +107,7 @@ pub(super) fn render_public_config(
             field_style(markers_focused),
         )),
         Line::from(Span::styled(
-            fit("Use public tabs priced at these markers; the first marker has priority."),
+            fit("Use public tabs at these markers; first wins; =Tab names chip."),
             Style::default().fg(crate::theme::MUTED),
         )),
         Line::from(Span::styled(

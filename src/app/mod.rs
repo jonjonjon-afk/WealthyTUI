@@ -2271,13 +2271,14 @@ mod tests {
                 .contains("amount:currency")
         );
 
-        state.public_markers_input = "1:mirror, 2:mirror, 3:mirror, 4:mirror".to_owned();
+        state.public_markers_input =
+            "1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual, 4:mirror=Delirium".to_owned();
         update(&mut state, Action::SavePublicConfig);
         assert!(!state.public_config_open);
         assert_eq!(state.public_account, "Example#1234");
         assert_eq!(
             state.public_markers,
-            "1:mirror, 2:mirror, 3:mirror, 4:mirror"
+            "1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual, 4:mirror=Delirium"
         );
         assert!(state.pending_public_settings);
         assert!(
@@ -2288,11 +2289,9 @@ mod tests {
                 .contains("Public settings saved")
         );
         assert!(state.public_context_label().contains("Example#1234"));
-        assert!(
-            state
-                .public_context_label()
-                .contains("markers 1:mirror, 2:mirror, 3:mirror, 4:mirror")
-        );
+        assert!(state.public_context_label().contains(
+            "markers 1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual, 4:mirror=Delirium"
+        ));
         assert!(
             state
                 .public_context_label()

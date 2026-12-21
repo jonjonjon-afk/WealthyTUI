@@ -6,7 +6,7 @@ expression: screen
 │[Total]  Hourly    Lifetime   1D  [7D]  30D               ││[Divines]  Percentage                                               │
 │56.4d  0.024d/h  ·  all tabs                              ││╭────╮       ╭────╮       ╭────╮       ╭────╮       ╭────╮          │
 │Stash synced 2 min ago · read 1 min ago                   │││ ◉  │ 17.1d │ ⬡  │ 15.5d │ ⚗  │ 8.1d  │ ◍  │ 5.5d  │ ◆  │ 5.3d     │
-│Public Example#1234 · markers 1:mirror, 2:mirror, 3:mirro…││╰────╯       ╰────╯       ╰────╯       ╰────╯       ╰────╯          │
+│Public Example#1234 · markers 1:mirror=Currency, 2:mirror…││╰────╯       ╰────╯       ╰────╯       ╰────╯       ╰────╯          │
 │public tabs only; private/unpriced tabs are not counted   ││╭────╮       ╭────╮       ╭────╮       ╭────╮       ╭────╮          │
 │57.5d                                                     │││ ❖  │ 1.4d  │ ⌗  │ 1.4d  │ ▦  │ 357c  │ ▭  │ 221c  │ ▣  │ 217c     │
 │                                                        ⢀⣀││╰────╯       ╰────╯       ╰────╯       ╰────╯       ╰────╯          │
@@ -43,9 +43,9 @@ expression: screen
 │[x]   Harvest Scarab of Do╭ Public source ───────────────────────────────────────────────────────────╮     4      142c      1.4d│
 │[x]   Waystone (Tier 15)  │ Account handle (Name#1234)                                               │    28       19c      1.4d│
 │[x]   Regal Orb           │ [ Example#1234 ]                                                         │   308      1.5c      1.2d│
-│[x]   Exalted Orb         │ Markers (comma-separated amount:currency)                                │   833      0.6c      1.2d│
-│[x]   Prismatic Catalyst  │ [ 1:mirror, 2:mirror, 3:mirror, 4:mirror ]                               │     5       81c        1d│
-│[x]   Precursor Tablet (Ir│ Use public tabs priced at these markers; the first marker has priority.  │     3      119c      357c│
+│[x]   Exalted Orb         │ Markers (price[=Tab], comma-separated)                                   │   833      0.6c      1.2d│
+│[x]   Prismatic Catalyst  │ [ 1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual, 4:mirror=Deliri… │     5       81c        1d│
+│[x]   Precursor Tablet (Ir│ Use public tabs at these markers; first wins; =Tab names chip.           │     3      119c      357c│
 │[x]   Expedition Logbook  │ Listings are visible to others; listing price is not item value.         │     4       60c      242c│
 │[x]   The Journalist      │ Private/unpriced tabs are not counted. Value comes from poe.ninja.       │     1      221c      221c│
 │[x]   Morior Invictus     │                                                                          │     1      201c      201c│
@@ -91,4 +91,4 @@ expression: screen
 │                                                                                                                                │
 │                                                                                                                                │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Public Example#1234 · markers 1:mirror, 2:mirror, 3:mirror, 4:mirror · public tabs only; private/unpriced tabs are not counted
+Public Example#1234 · markers 1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual, 4:mirror=Delirium · public tabs only; private…
