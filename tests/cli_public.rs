@@ -123,8 +123,13 @@ impl Env {
     }
 
     fn command(&self, args: &[&str], server_uri: &str) -> std::process::Output {
+        // `--db` keeps the test database in the temp dir on every OS: `directories` uses XDG on
+        // Linux but OS known folders on Windows/macOS, which environment variables do not
+        // redirect.
         Command::new(env!("CARGO_BIN_EXE_wealthytui"))
             .args(args)
+            .arg("--db")
+            .arg(self.public_db())
             .env("XDG_DATA_HOME", self.data.path())
             .env("XDG_CONFIG_HOME", self.config.path())
             .env("HOME", self.home.path())
