@@ -17,7 +17,8 @@ SQLite, so your progress stays on your machine.
 
 - **Official GGG API** — OAuth 2.0 with PKCE. No password sharing, no cookie scraping.
 - **Public PoE 2 trade-tab source** — temporary PoE 2 support through public premium/merchant tabs
-  priced at a fixed marker (`1:mirror` by default), configured in the app with `[Public]`.
+  priced at ordered markers (`1:mirror` default; e.g. 1–4 mirror for separate tabs), configured
+  in the app with `[Public]`.
 - **Manual sync only** — no background timer. Press `s` or click `[⟳ Sync]`.
 - **Tracked tabs** — sync up to 10 tabs per league.
 - **Wealth in Divine Orbs** — total, per hour, and Lifetime / 1D / 7D / 30D ranges.
@@ -83,15 +84,19 @@ While GGG has not exposed the official PoE 2 stash realm, selecting PoE 2 (or
 `--source public --game poe2`) uses the public trade2 listings of your account:
 
 1. In Path of Exile 2, make the tabs you want counted **public premium/merchant tabs** and give
-   every item in those tabs the **same fixed marker price**, e.g. the tab's price note `1 mirror`
-   (the app's default marker is `1:mirror`).
+   every item in each tab a **fixed marker price**. You can use the same marker for several tabs
+   or a different marker per tab (for example Currency `1 mirror`, Essence `2 mirror`, Ritual
+   `3 mirror`, Delirium `4 mirror`).
 2. In WealthyTUI, click `[Public]` in the toolbar.
-3. Enter your account handle (`Name#1234`) and the marker price (`1:mirror`, or
-   `amount:currency` such as `99:exalted`), then click `[Save]`. The values are stored locally in
-   SQLite (`public.sqlite3`) and apply on the next Sync. `[Clear]` clears the account and resets
-   the marker to `1:mirror`; `[Close]`, clicking outside, or `Esc` closes the popup.
+3. Enter your account handle (`Name#1234`) and an ordered, comma-separated markers list such as
+   `1:mirror, 2:mirror, 3:mirror, 4:mirror` (`amount:currency`, e.g. `99:exalted`), then click
+   `[Save]`. The values are stored locally in SQLite (`public.sqlite3`) and apply on the next
+   Sync. The **first marker has priority**: markers are searched and fetched in list order, and
+   tab chips appear in marker order (Currency, Essence, Ritual, Delirium for that example).
+   `[Clear]` clears the account and resets the markers list to `1:mirror`; `[Close]`, clicking
+   outside, or `Esc` closes the popup.
 4. Click `[⟳ Sync]` (or press `s`). Only public tabs/listings matching the configured account and
-   exact marker are counted.
+   exact configured markers are counted.
 
 Limitations and warnings:
 
@@ -99,10 +104,14 @@ Limitations and warnings:
   marker (default `1:mirror`). The app does not modify your stash or listing prices.
 - The listing/marker price is **not** item value. All values come from poe.ninja.
 - **Public tabs only:** private tabs, unpriced items and tabs at any other price are not counted.
+- A configured marker with no public listings is skipped with a warning; if a marker fails during
+  a sync (for example rate limited), the whole sync aborts and keeps the last good snapshot
+  (all-or-nothing, with the first marker tried first).
 - Trade search/fetch results are capped per request (100 search IDs / 10 fetch IDs). The scanner
-  splits queries to fetch all listings; if a scan cannot be made complete it shows an error and
-  writes no snapshot, keeping the last good data. Listings that vanish between search and fetch
-  are skipped with a warning.
+  splits queries to fetch all listings; stackable items are split by stack size first to avoid
+  wasted facet queries. If a scan cannot be made complete it shows an error and writes no
+  snapshot, keeping the last good data. Listings that vanish between search and fetch are skipped
+  with a warning.
 - No account configured, empty results, rate limits, timeouts, 403/500 and malformed responses show
   a readable status message while keeping the last good snapshot.
 - PoE 1 stays on the official GGG API and `ggg.sqlite3`; switching back to PoE 1 from the game
@@ -179,9 +188,9 @@ sockets, and text-only terminals keep the coloured glyph chain.
 - Prices come from **poe.ninja**, cached for at least 5 minutes. Price-history detail routes are
   cached for five minutes and only affect the popup if they fail.
 - Public PoE 2 mode makes unauthenticated requests to the official trade2 endpoints using your
-  configured account handle and marker; listing prices are never used for valuation. No GGG
-  credentials or browser cookies are sent. The account handle/marker are stored locally in the
-  `settings` table of `public.sqlite3`.
+  configured account handle and ordered markers; listing prices are never used for valuation. No
+  GGG credentials or browser cookies are sent. The account handle/markers are stored locally in
+  the `settings` table of `public.sqlite3`.
 - Snapshot history stays in a local SQLite database under your data directory.
 - Item icons come only from `web.poecdn.com` and `assets.poe.ninja` (PoE 2) and are fetched off
   the UI thread.
@@ -196,8 +205,8 @@ sockets, and text-only terminals keep the coloured glyph chain.
 | `n/a` for a range | You need at least two snapshots, at least 15 minutes apart. |
 | `No poe.ninja price history for …` | poe.ninja has no detail line for that item/league. The table and snapshot are unaffected. |
 | PoE 2 is unavailable | GGG has not exposed the `poe2` stash realm yet. The PoE 2 default path uses the public trade-tab source; see [Public PoE 2 tabs](#public-poe-2-tabs-temporary). |
-| `No public account configured` | Click `[Public]`, enter your `Name#1234` account handle and marker price, then click `[Save]`. |
-| `No public listings found` | Make sure the marker tabs are public premium/merchant tabs and every listed item has exactly the configured marker price. |
+| `No public account configured` | Click `[Public]`, enter your `Name#1234` account handle and comma-separated markers list, then click `[Save]`. |
+| `No public listings found` | Make sure the marker tabs are public premium/merchant tabs and every listed item has exactly one of the configured marker prices. |
 | `public scan incomplete` | Too many listings for the query budget/facets; split the marked tabs or retry. No partial snapshot is written. |
 | Public trade rate limited | Wait for the retry delay; the app honours trade2 search/fetch rate-limit headers. Fewer marked listings makes scans smaller. |
 | No item icons | Icons need terminal image support. Run outside `tmux` and make sure `--no-icons` is not set. |
