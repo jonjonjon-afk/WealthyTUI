@@ -8,7 +8,7 @@ use ratatui::crossterm::event::{self, Event};
 use crate::app::{Action, AppState, History, StateMeta};
 use crate::hit::HitRegistry;
 use crate::icons::IconRuntime;
-use crate::model::{Game, PriceData, StashData, Timestamp};
+use crate::model::{Game, PriceData, Source, StashData, Timestamp};
 use crate::store::Store;
 use crate::sync::{self, SyncConfig, SyncHandle, SyncOutcome, TICK};
 use crate::{Clock, input, ui};
@@ -140,9 +140,37 @@ fn sync_config_for_state(config: &SyncConfig, state: &AppState) -> SyncConfig {
     next
 }
 
-/// Build a fresh state for the other game from the same database. If no snapshot exists, the state
-/// starts empty and the caller triggers a sync with the new game.
-fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp) -> AppState {
+/// Resolve a game switch through the temporary PoE 2 routing:
+/// `(Ggg, Poe2) → Public` and `(Public, Poe1) → Ggg`. Mock/poe1/live keep their source.
+fn switch_route(current_source: &str, requested: Game) -> (Source, Game) {
+    let source = Source::parse(current_source).unwrap_or(Source::Ggg);
+    let routed = source.routed(requested);
+    let game = if routed == Source::Public {
+        Game::Poe2
+    } else {
+        requested
+    };
+    (routed, game)
+}
+
+fn database_for_source(
+    source: Source,
+    override_path: Option<&std::path::Path>,
+    fallback: &std::path::Path,
+) -> std::path::PathBuf {
+    crate::paths::database_path(source, override_path).unwrap_or_else(|_| fallback.to_path_buf())
+}
+
+/// Build a fresh state for the other game/source from the target database. If no snapshot exists,
+/// the state starts empty and the caller triggers a sync with the new game.
+fn state_for_game(
+    store: &Store,
+    previous: &AppState,
+    game: Game,
+    now: Timestamp,
+    source: Source,
+    database: std::path::PathBuf,
+) -> AppState {
     let mut load_error = None;
     let league = match store.latest_league(game) {
         Ok(Some(league)) => league,
@@ -204,7 +232,10 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
             }
             Default::default()
         });
-    if prices.history.is_empty() && previous.source == "ggg" && !data.items.is_empty() {
+    if prices.history.is_empty()
+        && matches!(source, Source::Ggg | Source::Public)
+        && !data.items.is_empty()
+    {
         let provider = crate::providers::poeninja::PoeNinjaProvider::new(game, None);
         prices.history = provider.cached_history_refs(&data.items);
     }
@@ -236,10 +267,10 @@ fn state_for_game(store: &Store, previous: &AppState, game: Game, now: Timestamp
         prices,
         history,
         StateMeta {
-            source: previous.source.clone(),
+            source: source.as_str().to_owned(),
             game,
             league,
-            database: previous.database.clone(),
+            database,
             snapshot_id,
             synced_at,
             read_at,
@@ -364,8 +395,16 @@ fn poll_tracker(workers: &mut Workers, state: &mut AppState, store: &Store) {
         state.tracker_refresh_requested = false;
         state.tracker_loading = true;
         let ggg = workers.config.ggg.clone();
+        let public = workers.config.public.clone();
+        let source = workers.config.source;
         let game = state.game;
         let leagues = state.leagues.clone();
+        let available_tabs: Vec<crate::tabs::AvailableTab> = state
+            .data
+            .tabs
+            .iter()
+            .map(crate::tabs::AvailableTab::from_stash_tab)
+            .collect();
         let league = match workers.pending_refresh_league.take() {
             Some(league) => {
                 workers.config.league = league.clone();
@@ -374,6 +413,12 @@ fn poll_tracker(workers: &mut Workers, state: &mut AppState, store: &Store) {
             }
             // An explicit --league (already in the sync config) wins over the stored league.
             None if !leagues.is_empty() => Some(state.league.clone()),
+            None if source == Source::Public => {
+                workers.config.request.league.clone().or_else(|| {
+                    (state.snapshot_id.is_some() || !state.data.items.is_empty())
+                        .then(|| state.league.clone())
+                })
+            }
             None => workers
                 .config
                 .request
@@ -384,15 +429,37 @@ fn poll_tracker(workers: &mut Workers, state: &mut AppState, store: &Store) {
         let tx = workers.tracker_tx.clone();
         std::thread::spawn(move || {
             let result = (|| {
-                let provider = crate::providers::GggProvider::new(ggg)?;
-                let now = crate::SystemClock.now();
-                let (leagues, current) = provider.leagues(game, now)?;
-                let list = provider.tab_list(game, league.as_deref(), now)?;
-                Ok(ProviderList {
-                    leagues,
-                    current,
-                    list,
-                })
+                if source == Source::Public {
+                    let provider = crate::providers::PublicProvider::new(public)?;
+                    let leagues = provider.leagues()?;
+                    let current =
+                        leagues
+                            .first()
+                            .map(|league| league.id.clone())
+                            .ok_or_else(|| crate::providers::ProviderError::Malformed {
+                                provider: "public-trade",
+                                detail: "trade2 returned no Path of Exile 2 leagues".to_owned(),
+                            })?;
+                    let league_id = league.unwrap_or_else(|| current.clone());
+                    Ok(ProviderList {
+                        leagues,
+                        current,
+                        list: crate::providers::ggg::TabList {
+                            league: league_id,
+                            tabs: available_tabs,
+                        },
+                    })
+                } else {
+                    let provider = crate::providers::GggProvider::new(ggg)?;
+                    let now = crate::SystemClock.now();
+                    let (leagues, current) = provider.leagues(game, now)?;
+                    let list = provider.tab_list(game, league.as_deref(), now)?;
+                    Ok(ProviderList {
+                        leagues,
+                        current,
+                        list,
+                    })
+                }
             })();
             let _ = tx.send(result);
         });
@@ -525,10 +592,28 @@ fn save_settings(state: &mut AppState, store: &Store, workers: &mut Workers) {
     }
 }
 
-fn switch_game(state: &mut AppState, store: &Store, workers: &mut Workers) {
-    if let Some(game) = state.pending_game.take() {
+fn switch_game(state: &mut AppState, store: &mut Store, workers: &mut Workers) {
+    if let Some(requested) = state.pending_game.take() {
         let now = crate::SystemClock.now();
-        let new_state = state_for_game(store, state, game, now);
+        let (source, game) = switch_route(&state.source, requested);
+        let database = database_for_source(
+            source,
+            workers.config.database_override.as_deref(),
+            &state.database,
+        );
+        if database != state.database {
+            match Store::open(&database) {
+                Ok(opened) => *store = opened,
+                Err(error) => {
+                    state.status_error = Some(format!(
+                        "Could not open the {} database: {error}",
+                        source.as_str()
+                    ));
+                    return;
+                }
+            }
+        }
+        let new_state = state_for_game(store, state, game, now, source, database.clone());
         let has_snapshot = new_state.snapshot_id.is_some() || !new_state.data.items.is_empty();
         let league = new_state.league.clone();
         let update_available = state.update_available.clone();
@@ -536,6 +621,8 @@ fn switch_game(state: &mut AppState, store: &Store, workers: &mut Workers) {
         *state = new_state;
         state.update_available = update_available;
         state.pending_update_check = pending_update_check;
+        workers.config.source = source;
+        workers.config.database = database;
         workers.config.request.game = game;
         workers.config.request.league = None;
         workers.config.league = league.clone();
@@ -826,7 +913,7 @@ pub fn run(
         save_tracked_tabs(state, store, &mut workers);
         sync_tracker_with_data(state, store);
         save_settings(state, store, &mut workers);
-        switch_game(state, store, &mut workers);
+        switch_game(state, &mut *store, &mut workers);
         poll_history(&mut workers, state);
         poll_tablets(&mut workers, state);
         poll_update(&mut workers, state);
@@ -951,6 +1038,7 @@ mod tests {
                 tabs: Some(vec!["old-tab".to_owned()]),
             },
             database: state.database.clone(),
+            database_override: None,
             league: "Covens".to_owned(),
             fault: None,
             delay: std::time::Duration::ZERO,
@@ -962,6 +1050,7 @@ mod tests {
             preloaded_stash: None,
             cancel: None,
             ggg: crate::providers::GggConfig::default(),
+            public: crate::providers::PublicConfig::default(),
             regex_data: None,
         };
         let next = sync_config_for_state(&config, &state);
@@ -1004,13 +1093,131 @@ mod tests {
                 })
                 .unwrap();
         }
-        let prior = previous(path);
-        let switched = state_for_game(&store, &prior, Game::Poe2, NOW + 2_000);
+        let prior = previous(path.clone());
+        let switched = state_for_game(&store, &prior, Game::Poe2, NOW + 2_000, Source::Live, path);
         assert_eq!(switched.game, Game::Poe2);
         assert_eq!(switched.league, "Forbidden Rites");
         assert!(switched.snapshot_id.is_some());
         assert_eq!(switched.data.items[0].name, "PoE2 Orb");
         assert_eq!(switched.source, "live");
+    }
+
+    #[test]
+    fn game_switch_routes_ggg_poe2_to_public_and_public_poe1_to_ggg() {
+        assert_eq!(
+            switch_route("ggg", Game::Poe2),
+            (Source::Public, Game::Poe2)
+        );
+        assert_eq!(
+            switch_route("public", Game::Poe1),
+            (Source::Ggg, Game::Poe1)
+        );
+        assert_eq!(
+            switch_route("public", Game::Poe2),
+            (Source::Public, Game::Poe2)
+        );
+        assert_eq!(switch_route("mock", Game::Poe2), (Source::Mock, Game::Poe2));
+        assert_eq!(switch_route("poe1", Game::Poe1), (Source::Poe1, Game::Poe1));
+        let dir = TempDir::new().unwrap();
+        let fallback = dir.path().join("fallback.sqlite3");
+        let public = database_for_source(Source::Public, None, &fallback);
+        assert_eq!(public.file_name().unwrap(), "public.sqlite3");
+        let ggg = database_for_source(Source::Ggg, None, &fallback);
+        assert_eq!(ggg.file_name().unwrap(), "ggg.sqlite3");
+        assert_eq!(
+            database_for_source(Source::Public, Some(&fallback), &ggg),
+            fallback,
+            "an explicit --db override is kept"
+        );
+    }
+
+    fn switch_config(database: std::path::PathBuf) -> SyncConfig {
+        SyncConfig {
+            source: Source::Ggg,
+            request: crate::providers::LoadRequest {
+                game: Game::Poe1,
+                league: Some("Standard".to_owned()),
+                seed: 0,
+                tabs: None,
+            },
+            database: database.clone(),
+            database_override: Some(database),
+            league: "Standard".to_owned(),
+            fault: None,
+            delay: std::time::Duration::ZERO,
+            mock_rate: None,
+            mock_items: 28,
+            confirm_total: None,
+            allow_sync_post: false,
+            price_threshold: None,
+            preloaded_stash: None,
+            cancel: None,
+            ggg: crate::providers::GggConfig::default(),
+            public: crate::providers::PublicConfig::default(),
+            regex_data: None,
+        }
+    }
+
+    #[test]
+    fn switching_to_poe2_loads_the_public_snapshot_and_does_not_start_a_sync() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("public.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        store
+            .save_snapshot(&Snapshot {
+                id: None,
+                taken_at: NOW,
+                game: Game::Poe2,
+                league: "Conquerors of Wraeclast".to_owned(),
+                divine_rate_chaos: 10.0,
+                items: vec![item("Divine Orb", "Currency")],
+                tabs: vec![tab("Currency")],
+                partial: false,
+            })
+            .unwrap();
+        let mut state = previous(dir.path().join("ggg.sqlite3"));
+        state.source = "ggg".to_owned();
+        state.game = Game::Poe1;
+        state.league = "Standard".to_owned();
+        state.pending_game = Some(Game::Poe2);
+        let mut workers = Workers::new(switch_config(path.clone()));
+        switch_game(&mut state, &mut store, &mut workers);
+        assert_eq!(state.source, "public");
+        assert_eq!(state.game, Game::Poe2);
+        assert_eq!(state.league, "Conquerors of Wraeclast");
+        assert_eq!(state.database, path);
+        assert!(state.snapshot_id.is_some());
+        assert!(
+            !state.pending_sync,
+            "an existing snapshot is shown immediately"
+        );
+        assert!(!state.syncing);
+        assert_eq!(workers.config.source, Source::Public);
+        assert_eq!(workers.config.request.game, Game::Poe2);
+        assert_eq!(workers.config.database, path);
+        assert_eq!(
+            workers.config.request.league, None,
+            "a game switch forgets the previous game's league pin"
+        );
+    }
+
+    #[test]
+    fn switching_to_an_empty_public_database_starts_a_sync() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("public.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        let mut state = previous(dir.path().join("ggg.sqlite3"));
+        state.source = "ggg".to_owned();
+        state.game = Game::Poe1;
+        state.pending_game = Some(Game::Poe2);
+        let mut workers = Workers::new(switch_config(path.clone()));
+        switch_game(&mut state, &mut store, &mut workers);
+        assert_eq!(state.source, "public");
+        assert_eq!(state.game, Game::Poe2);
+        assert_eq!(state.database, path);
+        assert!(state.pending_sync);
+        assert!(state.syncing);
+        assert_eq!(state.snapshot_id, None);
     }
 
     #[test]
@@ -1044,7 +1251,14 @@ mod tests {
         store
             .replace_price_history_refs(Game::Poe2, "Forbidden Rites", &refs)
             .unwrap();
-        let switched = state_for_game(&store, &previous(path), Game::Poe2, NOW);
+        let switched = state_for_game(
+            &store,
+            &previous(path.clone()),
+            Game::Poe2,
+            NOW,
+            Source::Public,
+            path,
+        );
         assert_eq!(
             switched.prices.history_for("PoE2 Orb").unwrap().market,
             crate::model::PriceHistoryMarket::Exchange {
@@ -1059,9 +1273,17 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("switch-empty.sqlite3");
         let store = Store::open(&path).unwrap();
-        let switched = state_for_game(&store, &previous(path), Game::Poe2, NOW);
+        let switched = state_for_game(
+            &store,
+            &previous(path.clone()),
+            Game::Poe2,
+            NOW,
+            Source::Public,
+            path,
+        );
         assert_eq!(switched.game, Game::Poe2);
         assert_eq!(switched.league, "Forbidden Rites");
+        assert_eq!(switched.source, "public");
         assert_eq!(switched.snapshot_id, None);
         assert!(switched.data.items.is_empty());
     }
@@ -1075,7 +1297,14 @@ mod tests {
             let connection = rusqlite::Connection::open(&path).unwrap();
             connection.execute_batch("DROP TABLE snapshots;").unwrap();
         }
-        let switched = state_for_game(&store, &previous(path), Game::Poe2, NOW);
+        let switched = state_for_game(
+            &store,
+            &previous(path.clone()),
+            Game::Poe2,
+            NOW,
+            Source::Ggg,
+            path,
+        );
         let error = switched
             .status_error
             .expect("a broken snapshot table must surface an error");

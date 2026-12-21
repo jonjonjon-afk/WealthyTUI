@@ -15,6 +15,7 @@ pub mod tablets;
 pub use fixture::Poe1FixtureProvider;
 pub use ggg::{GggConfig, GggProvider};
 pub use mock::MockProvider;
+pub use public::{PublicConfig, PublicProvider, PublicSettings};
 pub use tablets::{LiveRegexSource, RegexLoad, RegexSource, SyntheticRegexSource};
 
 use crate::clock::Clock;
@@ -173,14 +174,38 @@ impl PriceHistoryProvider for SyntheticHistoryProvider {
     }
 }
 
-/// Build the history provider for a source. Live poe.ninja history is used only by the official
-/// source; the mock and fixture sources stay offline and deterministic.
+/// Resolve the effective source and game for startup.
+///
+/// The temporary PoE 2 path routes `(Ggg, Poe2)` to `Public`, and switching `Public` back to
+/// PoE 1 routes to `Ggg`. `Public` is PoE 2 only: an explicit PoE 1 request with it is a typed
+/// unavailable error.
+pub fn resolve_source(
+    source: crate::model::Source,
+    requested_game: Option<Game>,
+) -> Result<(crate::model::Source, Game), ProviderError> {
+    let requested = requested_game.unwrap_or(Game::Poe1);
+    if source == crate::model::Source::Public
+        && requested_game.is_some_and(|game| source.resolve_game(game) != game)
+    {
+        return Err(ProviderError::Unavailable {
+            provider: public::PROVIDER_NAME,
+            detail: "Path of Exile 2 only: --source public cannot be used with --game poe1; use --source ggg for Path of Exile 1".to_owned(),
+        });
+    }
+    let game = source.resolve_game(requested);
+    Ok((source.routed(game), game))
+}
+
+/// Build the history provider for a source. Live poe.ninja history is used by the official and
+/// public sources; the mock and fixture sources stay offline and deterministic.
 pub fn history_for_source(
     source: crate::model::Source,
     game: Game,
 ) -> Box<dyn PriceHistoryProvider> {
-    match source {
-        crate::model::Source::Ggg => Box::new(poeninja::PoeNinjaProvider::new(game, None)),
+    match source.routed(game) {
+        crate::model::Source::Ggg | crate::model::Source::Public => {
+            Box::new(poeninja::PoeNinjaProvider::new(game, None))
+        }
         crate::model::Source::Mock | crate::model::Source::Poe1 | crate::model::Source::Live => {
             Box::new(SyntheticHistoryProvider)
         }
@@ -220,8 +245,9 @@ pub fn for_source(
     _price_threshold: Option<f64>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ggg: GggConfig,
+    public: public::PublicConfig,
 ) -> Result<ProviderSet, ProviderError> {
-    match source {
+    match source.routed(game) {
         crate::model::Source::Mock => {
             let provider = MockProvider::with_options(seed, mock_divine_rate, mock_items);
             Ok(ProviderSet {
@@ -250,6 +276,14 @@ pub fn for_source(
                 prices: Box::new(poeninja::PoeNinjaProvider::new(game, None)),
             })
         }
+        crate::model::Source::Public => {
+            let config = public.with_cancel(cancel);
+            let provider = public::PublicProvider::new(config)?;
+            Ok(ProviderSet {
+                stash: Box::new(provider),
+                prices: Box::new(poeninja::PoeNinjaProvider::new(Game::Poe2, None)),
+            })
+        }
     }
 }
 
@@ -271,12 +305,77 @@ mod tests {
                     false,
                     None,
                     None,
-                    GggConfig::default()
+                    GggConfig::default(),
+                    public::PublicConfig::default(),
                 )
                 .is_ok(),
                 "{source:?}"
             );
         }
+        assert!(
+            for_source(
+                Source::Public,
+                1,
+                None,
+                28,
+                Game::Poe2,
+                false,
+                None,
+                None,
+                GggConfig::default(),
+                public::PublicConfig::default(),
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn source_routing_handles_public_and_ggg_and_rejects_public_poe1() {
+        assert_eq!(
+            resolve_source(Source::Ggg, Some(Game::Poe2)).unwrap(),
+            (Source::Public, Game::Poe2)
+        );
+        assert_eq!(
+            resolve_source(Source::Public, None).unwrap(),
+            (Source::Public, Game::Poe2)
+        );
+        assert_eq!(
+            resolve_source(Source::Public, Some(Game::Poe2)).unwrap(),
+            (Source::Public, Game::Poe2)
+        );
+        assert_eq!(
+            Source::Public.routed(Game::Poe1),
+            Source::Ggg,
+            "the game toggle returns Public to GGG on PoE 1"
+        );
+        let error = resolve_source(Source::Public, Some(Game::Poe1)).unwrap_err();
+        assert!(
+            matches!(error, ProviderError::Unavailable { .. }),
+            "{error:?}"
+        );
+        assert_eq!(
+            resolve_source(Source::Mock, Some(Game::Poe2)).unwrap(),
+            (Source::Mock, Game::Poe2)
+        );
+        assert_eq!(
+            resolve_source(Source::Poe1, Some(Game::Poe1)).unwrap(),
+            (Source::Poe1, Game::Poe1)
+        );
+        // Ggg + PoE 2 routes to Public at the provider builder too.
+        let set = for_source(
+            Source::Ggg,
+            1,
+            None,
+            28,
+            Game::Poe2,
+            false,
+            None,
+            None,
+            GggConfig::default(),
+            public::PublicConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(set.stash.name(), "public");
     }
 
     #[test]
@@ -292,6 +391,15 @@ mod tests {
         assert_eq!(
             history_for_source(Source::Ggg, Game::Poe1).name(),
             "poe.ninja"
+        );
+        assert_eq!(
+            history_for_source(Source::Public, Game::Poe2).name(),
+            "poe.ninja"
+        );
+        assert_eq!(
+            history_for_source(Source::Ggg, Game::Poe2).name(),
+            "poe.ninja",
+            "routed PoE 2 uses live poe.ninja history"
         );
         let request = crate::history::HistoryRequest {
             game: Game::Poe1,
@@ -319,6 +427,7 @@ mod tests {
             None,
             None,
             GggConfig::default(),
+            public::PublicConfig::default(),
         )
         .unwrap_err();
         assert!(error.to_string().contains("archived"), "{error}");

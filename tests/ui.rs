@@ -58,6 +58,7 @@ fn state_for(source: Source) -> AppState {
         }
         Source::Live => unreachable!("live has no offline UI fixture"),
         Source::Ggg => unreachable!("the official source has no offline UI fixture"),
+        Source::Public => unreachable!("the public source has no offline UI fixture"),
     };
 
     let current: f64 = data.items.iter().map(|item| item.total_chaos()).sum();
@@ -1035,6 +1036,7 @@ fn input_is_processed_while_a_slow_sync_runs() {
             tabs: None,
         },
         database: dir.path().join("slow.sqlite3"),
+        database_override: None,
         league: "Forbidden Rites".to_owned(),
         fault: None,
         delay: Duration::from_secs(3),
@@ -1044,8 +1046,9 @@ fn input_is_processed_while_a_slow_sync_runs() {
         allow_sync_post: false,
         price_threshold: None,
         preloaded_stash: None,
-        ggg: GggConfig::default(),
         cancel: None,
+        ggg: GggConfig::default(),
+        public: wealthytui::providers::PublicConfig::default(),
         regex_data: None,
     };
     let mut handle = sync::start(config, NOW);

@@ -14,9 +14,9 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
 
-    /// Game whose stash and prices to use.
-    #[arg(long, global = true, value_enum, default_value = "poe1")]
-    pub game: GameArg,
+    /// Game whose stash and prices to use (default: poe1, or poe2 with --source public).
+    #[arg(long, global = true, value_enum)]
+    pub game: Option<GameArg>,
 
     /// Where the data comes from.
     #[arg(long, value_enum, default_value = "ggg")]
@@ -188,6 +188,8 @@ pub enum SourceArg {
     Live,
     #[value(name = "ggg")]
     Ggg,
+    #[value(name = "public")]
+    Public,
 }
 
 impl From<SourceArg> for Source {
@@ -197,7 +199,23 @@ impl From<SourceArg> for Source {
             SourceArg::Poe1 => Source::Poe1,
             SourceArg::Live => Source::Live,
             SourceArg::Ggg => Source::Ggg,
+            SourceArg::Public => Source::Public,
         }
+    }
+}
+
+impl Cli {
+    /// Resolve the effective source and game for startup (`Ggg+Poe2 → Public`,
+    /// `Public` defaults to PoE 2, and `--source public --game poe1` is a typed error).
+    pub fn resolved_source_and_game(
+        &self,
+    ) -> Result<(Source, Game), crate::providers::ProviderError> {
+        crate::providers::resolve_source(Source::from(self.source), self.game.map(Game::from))
+    }
+
+    /// The explicit game flag, or the ordinary PoE 1 default for commands that need a game.
+    pub fn requested_game(&self) -> Game {
+        self.game.map(Game::from).unwrap_or(Game::Poe1)
     }
 }
 
@@ -293,7 +311,8 @@ mod tests {
     #[test]
     fn defaults_are_official_poe1_with_a_seed() {
         let cli = Cli::try_parse_from(["wealthytui"]).unwrap();
-        assert_eq!(cli.game, GameArg::Poe1);
+        assert_eq!(cli.game, None);
+        assert_eq!(cli.requested_game(), Game::Poe1);
         assert_eq!(cli.source, SourceArg::Ggg);
         assert_eq!(cli.seed, 1337);
         assert_eq!(cli.mock_items, 28);
@@ -303,7 +322,6 @@ mod tests {
         assert_eq!(cli.oauth_client_id, crate::oauth::DEFAULT_CLIENT_ID);
         assert_eq!(cli.oauth_redirect, crate::oauth::DEFAULT_REDIRECT_URI);
         assert_eq!(cli.oauth_contact, None);
-        assert_eq!(Game::from(cli.game), Game::Poe1);
         assert!(
             Cli::try_parse_from(["wealthytui", "--no-site-sync"])
                 .unwrap()
@@ -325,7 +343,7 @@ mod tests {
                 action: AuthCommand::Check
             })
         );
-        assert_eq!(cli.game, GameArg::Poe1, "global defaults still apply");
+        assert_eq!(cli.requested_game(), Game::Poe1, "global default applies");
         assert_eq!(cli.login_timeout, 300);
         assert_eq!(cli.zen_profile, None);
         assert!(!cli.no_site_sync, "site sync is on by default");
@@ -425,7 +443,7 @@ mod tests {
         // `auth oauth check --game poe2`.
         let cli = Cli::try_parse_from(["wealthytui", "auth", "oauth", "check", "--game", "poe2"])
             .unwrap();
-        assert_eq!(cli.game, GameArg::Poe2);
+        assert_eq!(cli.game, Some(GameArg::Poe2));
 
         assert!(
             Cli::try_parse_from(["wealthytui", "--login-timeout", "1", "auth", "login"]).is_err()
@@ -479,7 +497,7 @@ mod tests {
         .unwrap();
         assert!(cli.dump);
         assert_eq!(cli.source, SourceArg::Mock);
-        assert_eq!(cli.game, GameArg::Poe1);
+        assert_eq!(cli.game, Some(GameArg::Poe1));
         assert_eq!(cli.league.as_deref(), Some("Standard"));
         assert_eq!(cli.seed, 7);
     }
@@ -545,6 +563,70 @@ mod tests {
     fn a_custom_database_path_parses() {
         let cli = Cli::try_parse_from(["wealthytui", "--db", "/tmp/x.sqlite3"]).unwrap();
         assert_eq!(cli.db, Some(PathBuf::from("/tmp/x.sqlite3")));
+    }
+
+    #[test]
+    fn public_source_parses_and_has_no_account_or_marker_flags() {
+        let cli = Cli::try_parse_from(["wealthytui", "--source", "public"]).unwrap();
+        assert_eq!(cli.source, SourceArg::Public);
+        assert_eq!(Source::from(cli.source), Source::Public);
+        assert_eq!(
+            cli.resolved_source_and_game().unwrap(),
+            (Source::Public, Game::Poe2),
+            "public resolves to PoE 2 when --game is omitted"
+        );
+        let cli = Cli::try_parse_from([
+            "wealthytui",
+            "--source",
+            "public",
+            "--game",
+            "poe2",
+            "--dump",
+        ])
+        .unwrap();
+        assert_eq!(
+            cli.resolved_source_and_game().unwrap(),
+            (Source::Public, Game::Poe2)
+        );
+        let error = Cli::try_parse_from([
+            "wealthytui",
+            "--source",
+            "public",
+            "--game",
+            "poe1",
+            "--dump",
+        ])
+        .unwrap()
+        .resolved_source_and_game()
+        .expect_err("public is PoE 2 only");
+        assert!(
+            matches!(error, crate::providers::ProviderError::Unavailable { .. }),
+            "{error:?}"
+        );
+        assert!(
+            error.to_string().contains("Path of Exile 2 only"),
+            "{error}"
+        );
+
+        for flag in [
+            "--account",
+            "--marker",
+            "--public-account",
+            "--public-marker",
+        ] {
+            assert!(
+                Cli::try_parse_from(["wealthytui", "--source", "public", flag, "x"]).is_err(),
+                "no {flag} CLI flag"
+            );
+        }
+        let ggg_poe2 =
+            Cli::try_parse_from(["wealthytui", "--source", "ggg", "--game", "poe2", "--dump"])
+                .unwrap();
+        assert_eq!(
+            ggg_poe2.resolved_source_and_game().unwrap(),
+            (Source::Public, Game::Poe2),
+            "the default PoE 2 path routes to Public while GGG has no PoE 2 stash realm"
+        );
     }
 
     #[test]

@@ -526,11 +526,12 @@ fn read_local_file(dir: &std::path::Path, names: &[&str]) -> Result<String, Prov
     })
 }
 
-/// Pick the source for a `--source` and game.
+/// Pick the source for a `--source` and game. The public PoE 2 source uses the same live regex
+/// catalog as the official source.
 pub fn for_source(source: Source, game: Game) -> Result<Box<dyn RegexSource>, ProviderError> {
-    match source {
+    match source.routed(game) {
         Source::Mock | Source::Poe1 => Ok(Box::new(SyntheticRegexSource::new(game))),
-        Source::Ggg | Source::Live => Ok(Box::new(LiveRegexSource::new(game)?)),
+        Source::Ggg | Source::Live | Source::Public => Ok(Box::new(LiveRegexSource::new(game)?)),
     }
 }
 

@@ -38,7 +38,7 @@ fn main() -> ExitCode {
 
 /// `wealthytui tabs [--league <L>]`: list the league's tabs and the tracked ones.
 fn run_tabs(cli: &Cli, ggg: &GggConfig, database: &std::path::Path) -> Result<ExitCode> {
-    let game = Game::from(cli.game);
+    let game = cli.requested_game();
     let config = ggg.clone();
     let provider = GggProvider::new(config)?;
     let visible = provider
@@ -394,7 +394,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 OauthCommand::Check => run_auth_oauth_check(
                     contact,
                     &cli.oauth_client_id,
-                    Game::from(cli.game),
+                    cli.requested_game(),
                     cli.league.as_deref(),
                 ),
                 OauthCommand::Logout => run_auth_oauth_logout(),
@@ -404,6 +404,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
             action: DbCommand::Compact { apply },
         }) => return run_db_compact(cli.db.as_deref(), apply),
         Some(Command::Tabs) => {
+            let (source, _) = cli.resolved_source_and_game()?;
+            if source == Source::Public {
+                bail!(
+                    "the public source discovers tabs from the marker listings; run a sync or --dump instead"
+                );
+            }
             let mut oauth_config = wealthytui::oauth::OAuthConfig::new(
                 oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
             );
@@ -478,18 +484,20 @@ mod tests {
 
     #[test]
     fn non_official_sources_do_not_touch_the_token() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let path = dir.path().join("ggg-oauth.json");
-        ensure_tui_login(
-            Source::Mock,
-            &mut config(),
-            None,
-            &path,
-            &dir.path().join("oauth-contact"),
-            "",
-            1,
-        )
-        .expect("mock does not need a login");
-        assert!(!path.exists());
+        for source in [Source::Mock, Source::Public] {
+            let dir = tempfile::TempDir::new().unwrap();
+            let path = dir.path().join("ggg-oauth.json");
+            ensure_tui_login(
+                source,
+                &mut config(),
+                None,
+                &path,
+                &dir.path().join("oauth-contact"),
+                "",
+                1,
+            )
+            .expect("mock/public do not need a login");
+            assert!(!path.exists());
+        }
     }
 }

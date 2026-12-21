@@ -301,11 +301,16 @@ impl PoeNinjaProvider {
             .unwrap_or_else(|| PathBuf::from("."))
             .join("cache")
             .join("poe-ninja");
+        let base_url = std::env::var("WEALTHYTUI_POENINJA_BASE_URL")
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "https://poe.ninja".to_owned());
         Self {
             game,
             league,
             cache_dir,
-            base_url: "https://poe.ninja".to_owned(),
+            base_url,
         }
     }
 

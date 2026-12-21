@@ -43,6 +43,8 @@ pub struct SyncConfig {
     pub source: Source,
     pub request: LoadRequest,
     pub database: PathBuf,
+    /// Explicit `--db` override; `None` means the per-source database under the data dir.
+    pub database_override: Option<PathBuf>,
     pub league: String,
     pub fault: Option<Fault>,
     pub delay: Duration,
@@ -60,7 +62,9 @@ pub struct SyncConfig {
     pub cancel: Option<Arc<AtomicBool>>,
     /// Official GGG OAuth source configuration. Ignored by the other sources.
     pub ggg: crate::providers::GggConfig,
-    /// Optional folder with tablet.json/waystone.json for a fully offline regex builder.
+    /// Public trade2 source configuration (account, marker, base URL, query budget).
+    pub public: crate::providers::PublicConfig,
+    /// Folder with tablet.json/waystone.json for a fully offline regex builder.
     pub regex_data: Option<std::path::PathBuf>,
 }
 
@@ -451,6 +455,7 @@ pub fn run_sync(
         config.price_threshold,
         config.cancel.clone(),
         config.ggg.clone(),
+        config.public.clone(),
     ) {
         Ok(providers) => providers,
         Err(error) => return SyncOutcome::Failed(error_to_sync_error(error)),
@@ -747,6 +752,7 @@ mod tests {
                 tabs: None,
             },
             database,
+            database_override: None,
             league: "Forbidden Rites".to_owned(),
             fault,
             delay: Duration::ZERO,
@@ -758,6 +764,7 @@ mod tests {
             preloaded_stash: None,
             cancel: None,
             ggg: crate::providers::GggConfig::default(),
+            public: crate::providers::PublicConfig::default(),
             regex_data: None,
         }
     }
@@ -1405,6 +1412,105 @@ mod tests {
                 .unwrap(),
             prices.history
         );
+    }
+
+    #[test]
+    fn a_failed_public_scan_leaves_the_last_good_snapshot() {
+        use crate::providers::PublicConfig;
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let server = runtime.block_on(MockServer::start());
+        runtime.block_on(async {
+            Mock::given(method("POST"))
+                .and(path_regex(r"^/api/trade2/search/poe2/"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    r#"{"id":"empty","complexity":0,"result":[],"total":0}"#,
+                    "application/json",
+                ))
+                .mount(&server)
+                .await;
+        });
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("public-failed.sqlite3");
+        {
+            let mut store = Store::open(&path).unwrap();
+            store
+                .save_snapshot(&snapshot(
+                    NOW - 60_000,
+                    vec![item("Old Orb", "Currency", 5, 10.0)],
+                    10.0,
+                ))
+                .unwrap();
+        }
+        let mut config = config(path.clone(), None);
+        config.source = Source::Public;
+        config.request = LoadRequest {
+            game: Game::Poe2,
+            league: Some("Forbidden Rites".to_owned()),
+            seed: 1,
+            tabs: None,
+        };
+        config.public = PublicConfig::default()
+            .with_account("Example#1234")
+            .with_marker(crate::trade2::Marker::mirror())
+            .with_base_url(server.uri());
+        let outcome = run_sync(&config, NOW, &FakeClock::new(NOW), None);
+        match outcome {
+            SyncOutcome::Failed(error) => {
+                assert_eq!(error.variant_name(), "UnavailableDetail");
+                assert!(error.status_text().contains("no public listings found"));
+            }
+            other => panic!("expected a typed failure, got {other:?}"),
+        }
+        drop(runtime);
+        let store = Store::open(&path).unwrap();
+        let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(points.len(), 1, "the last good snapshot is kept");
+        assert_eq!(points[0].total_chaos, 50.0);
+    }
+
+    #[test]
+    fn an_incomplete_public_scan_budget_exhaustion_writes_nothing() {
+        use crate::providers::PublicConfig;
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("public-budget.sqlite3");
+        {
+            let mut store = Store::open(&path).unwrap();
+            store
+                .save_snapshot(&snapshot(
+                    NOW - 60_000,
+                    vec![item("Old Orb", "Currency", 5, 10.0)],
+                    10.0,
+                ))
+                .unwrap();
+        }
+        let mut config = config(path.clone(), None);
+        config.source = Source::Public;
+        config.request = LoadRequest {
+            game: Game::Poe2,
+            league: Some("Forbidden Rites".to_owned()),
+            seed: 1,
+            tabs: None,
+        };
+        config.public = PublicConfig::default()
+            .with_account("Example#1234")
+            .with_marker(crate::trade2::Marker::mirror())
+            .with_max_searches(0)
+            .with_base_url("http://127.0.0.1:9");
+        let outcome = run_sync(&config, NOW, &FakeClock::new(NOW), None);
+        match outcome {
+            SyncOutcome::Failed(error) => {
+                let text = error.status_text();
+                assert!(text.contains("public scan incomplete"), "{text}");
+                assert!(text.contains("search budget of 0"), "{text}");
+            }
+            other => panic!("expected incomplete scan failure, got {other:?}"),
+        }
+        let store = Store::open(&path).unwrap();
+        let points = store.points(Game::Poe2, "Forbidden Rites").unwrap();
+        assert_eq!(points.len(), 1);
+        assert_eq!(points[0].total_chaos, 50.0);
     }
 
     #[test]

@@ -19,7 +19,10 @@ use wealthytui::hit::HitRegistry;
 use wealthytui::icons::IconRuntime;
 use wealthytui::model::{Game, PriceData, Snapshot, Source, StashData, Timestamp};
 use wealthytui::providers::ggg::{GggConfig, GggProvider};
-use wealthytui::providers::{LoadRequest, MockProvider, ProviderError, for_source};
+use wealthytui::providers::{
+    LoadRequest, MockProvider, ProviderError, PublicConfig, PublicSettings, for_source,
+    resolve_source,
+};
 use wealthytui::store::Store;
 use wealthytui::sync::{self, SyncConfig, SyncOutcome};
 use wealthytui::{Clock, FakeClock, SystemClock, demo, paths, terminal, tui};
@@ -32,6 +35,8 @@ pub(crate) struct Launch {
     game: Game,
     source: Source,
     ggg: GggConfig,
+    public: PublicConfig,
+    public_warning: Option<String>,
     request: LoadRequest,
     database: PathBuf,
     league: String,
@@ -54,8 +59,7 @@ struct InitialView {
 impl Launch {
     /// Validate the flags and build the provider, database and sync configuration.
     pub(crate) fn prepare(cli: Cli) -> Result<Self> {
-        let game = Game::from(cli.game);
-        let source = Source::from(cli.source);
+        let (source, game) = resolve_source(Source::from(cli.source), cli.game.map(Game::from))?;
         let mut oauth_config = wealthytui::oauth::OAuthConfig::new(
             oauth_contact(cli.oauth_contact.clone()).unwrap_or_default(),
         );
@@ -120,8 +124,27 @@ impl Launch {
             wall_now
         };
         let database = paths::database_path(source, cli.db.as_deref())?;
-        let league = request.league().to_owned();
-        let site_sync = !cli.no_site_sync;
+        let (public_settings, public_warning) = if source == Source::Public && database.exists() {
+            let store = Store::open(&database)?;
+            let loaded = PublicSettings::load(&store)?;
+            (loaded.settings, loaded.warning)
+        } else {
+            (PublicSettings::default(), None)
+        };
+        let public = if source == Source::Public {
+            PublicConfig::from_settings(&public_settings).with_env_base_url()
+        } else {
+            PublicConfig::default()
+        };
+        let league = if source == Source::Public {
+            cli.league
+                .clone()
+                .unwrap_or_else(|| "Forbidden Rites".to_owned())
+        } else {
+            request.league().to_owned()
+        };
+        // The archived Wealthy Exile source was the only one with a separate upstream site sync.
+        let site_sync = source == Source::Live && !cli.no_site_sync;
 
         // Tracked tabs are per game and league. The saved league is only known after the database
         // exists for the TUI path; the dump path resolves it from the provider below.
@@ -139,6 +162,7 @@ impl Launch {
             source,
             request: request.clone(),
             database: database.clone(),
+            database_override: cli.db.clone(),
             league: league.clone(),
             fault: cli.inject_fault.map(|fault| fault.fault()),
             delay: Duration::from_secs_f64(cli.mock_sync_delay),
@@ -150,6 +174,7 @@ impl Launch {
             preloaded_stash: None,
             cancel: None,
             ggg: ggg.clone(),
+            public: public.clone(),
             regex_data: cli.regex_data.clone(),
         };
 
@@ -158,6 +183,8 @@ impl Launch {
             game,
             source,
             ggg,
+            public,
+            public_warning,
             request,
             database,
             league,
@@ -252,6 +279,7 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
         None,
         None,
         setup.ggg.clone(),
+        setup.public.clone(),
     )?;
     let clock: Box<dyn Clock> = if setup.cli.demo_history.is_some() {
         Box::new(FakeClock::new(setup.now))
@@ -279,6 +307,8 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
         ..setup.request.clone()
     };
     let prices = providers.prices.load_prices(&price_request)?;
+    let mut stash = stash;
+    sync::apply_prices(&mut stash, &prices);
     let mut store = Store::open(&setup.database)?;
     if let Some(days) = setup.cli.demo_history {
         let mock = MockProvider::with_options(
@@ -291,7 +321,7 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
     // Wealthy Exile observations are stamped with its own lastSynced.
     let live = providers.stash.name() == "wealthy-exile";
     let snapshot_at = if live { stash.synced_at } else { stash.read_at };
-    let (snapshot_id, note) = record_snapshot(
+    let (snapshot_id, mut note) = record_snapshot(
         &mut store,
         &stash,
         &prices,
@@ -300,6 +330,12 @@ fn run_dump(setup: &Launch) -> Result<ExitCode> {
         &league,
         snapshot_at,
     )?;
+    if let Some(warning) = &setup.public_warning {
+        note = Some(match note {
+            Some(existing) => format!("{existing}; {warning}"),
+            None => warning.clone(),
+        });
+    }
     let points = store.points(setup.game, &league)?;
     let observed_at = stash.read_at;
     let summaries: Vec<RangeSummary> = Range::ALL
@@ -459,6 +495,12 @@ fn run_tui(mut setup: Launch) -> Result<ExitCode> {
     let (tracker, stored_tracks) = seed_tracker(&store, &view.data, setup.game, &view.league)?;
     let had_initial_error = view.error.is_some();
     let mut state = build_state(&store, &setup, view, tracker, price_threshold)?;
+    if let Some(warning) = &setup.public_warning {
+        state.status_error = Some(match state.status_error.take() {
+            Some(existing) => format!("{existing}; {warning}"),
+            None => warning.clone(),
+        });
+    }
 
     if setup.sync_config.fault.is_some() {
         // Fault demos load the last good snapshot first, then trigger the failing sync.
@@ -616,7 +658,10 @@ fn restore_price_history(
     data: &StashData,
 ) -> Result<()> {
     prices.history = store.price_history_refs(game, league).unwrap_or_default();
-    if prices.history.is_empty() && source == Source::Ggg && !data.items.is_empty() {
+    if prices.history.is_empty()
+        && matches!(source, Source::Ggg | Source::Public)
+        && !data.items.is_empty()
+    {
         // Upgrade bridge: a snapshot written before history metadata existed can still use the
         // overview responses already cached on disk. This is local-only and one-time; the next
         // sync writes fresh refs.

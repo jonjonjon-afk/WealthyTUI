@@ -1493,7 +1493,7 @@ impl AppState {
     /// True for a live source that reads a real account (the official API). The archived Wealthy
     /// Exile source also counted; it is no longer reachable.
     pub fn is_live(&self) -> bool {
-        self.source == "live" || self.source == "ggg"
+        self.source == "live" || self.source == "ggg" || self.source == "public"
     }
 
     pub fn apply_sync_suspicious(&mut self, pending: PendingSuspicion, now: Timestamp) {

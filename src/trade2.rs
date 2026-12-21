@@ -62,6 +62,12 @@ impl Default for Marker {
     }
 }
 
+impl std::fmt::Display for Marker {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}:{}", self.amount, self.currency)
+    }
+}
+
 /// Serialize an amount as an integer when it is whole (`1`, not `1.0`) and as a decimal otherwise.
 fn serialize_marker_amount<S>(value: &f64, serializer: S) -> Result<S::Ok, S::Error>
 where

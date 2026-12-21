@@ -21,15 +21,120 @@ use reqwest::redirect::Policy;
 use crate::clock::Clock;
 use crate::errors::{CONNECT_TIMEOUT, TOTAL_TIMEOUT};
 use crate::model::{StashData, StashItem, StashTab};
+use crate::store::{Store, StoreError};
+pub use crate::trade2::PROVIDER_NAME;
 use crate::trade2::{
-    self, FetchEntry, IntRange, LeagueEntry, Marker, PROVIDER_NAME, ParsedFetch, SearchBody,
-    SearchFacets, SearchResult,
+    self, FetchEntry, IntRange, LeagueEntry, Marker, ParsedFetch, SearchBody, SearchFacets,
+    SearchResult,
 };
 
+use super::ggg::LeagueOption;
 use super::ratelimit::{self, RateLimiter, RateRule};
 use super::{LoadRequest, ProviderError, StashProvider};
 
 pub const DEFAULT_BASE_URL: &str = "https://www.pathofexile.com";
+/// SQLite `settings` keys for the public source.
+pub const ACCOUNT_SETTING: &str = "public-account";
+pub const MARKER_SETTING: &str = "public-marker";
+
+/// Account handle and marker price persisted in the local SQLite settings table.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PublicSettings {
+    pub account: String,
+    pub marker: Marker,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedPublicSettings {
+    pub settings: PublicSettings,
+    /// Readable warning when an invalid persisted setting was ignored.
+    pub warning: Option<String>,
+}
+
+impl PublicSettings {
+    /// Load the persisted account and marker. Missing values stay empty/default; invalid values
+    /// are ignored with a readable warning instead of crashing startup.
+    pub fn load(store: &Store) -> Result<LoadedPublicSettings, StoreError> {
+        let mut warnings = Vec::new();
+        let account = match store.setting(ACCOUNT_SETTING)? {
+            Some(value) => {
+                let trimmed = value.trim();
+                if is_valid_account(trimmed) {
+                    trimmed.to_owned()
+                } else if trimmed.is_empty() {
+                    String::new()
+                } else {
+                    warnings.push("saved public account is invalid and was ignored".to_owned());
+                    String::new()
+                }
+            }
+            None => String::new(),
+        };
+        let marker = match store.setting(MARKER_SETTING)? {
+            Some(value) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    Marker::mirror()
+                } else {
+                    match Marker::parse(trimmed) {
+                        Some(marker) => marker,
+                        None => {
+                            warnings.push(
+                                "saved public marker is invalid and was ignored; using 1:mirror"
+                                    .to_owned(),
+                            );
+                            Marker::mirror()
+                        }
+                    }
+                }
+            }
+            None => Marker::mirror(),
+        };
+        Ok(LoadedPublicSettings {
+            settings: Self { account, marker },
+            warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+        })
+    }
+
+    /// Persist the account and marker in SQLite `settings`; an empty account clears the key.
+    pub fn save(store: &Store, account: &str, marker: &Marker) -> Result<(), StoreError> {
+        let account = account.trim();
+        let account_value = (!account.is_empty()).then_some(account);
+        store.set_setting(ACCOUNT_SETTING, account_value)?;
+        let marker_text = marker.to_string();
+        store.set_setting(MARKER_SETTING, Some(marker_text.as_str()))?;
+        Ok(())
+    }
+}
+
+fn is_valid_account(account: &str) -> bool {
+    let Some((name, tag)) = account.split_once('#') else {
+        return false;
+    };
+    !name.trim().is_empty()
+        && !tag.trim().is_empty()
+        && !account
+            .chars()
+            .any(|character| character.is_control() || character.is_whitespace())
+}
+
+impl PublicConfig {
+    /// Build the public provider config from persisted SQLite settings.
+    pub fn from_settings(settings: &PublicSettings) -> Self {
+        Self::default()
+            .with_account(settings.account.clone())
+            .with_marker(settings.marker.clone())
+    }
+
+    pub fn with_env_base_url(mut self) -> Self {
+        if let Ok(value) = std::env::var("WEALTHYTUI_PUBLIC_BASE_URL")
+            && !value.trim().is_empty()
+        {
+            self.base_url = value.trim().to_owned();
+        }
+        self
+    }
+}
 pub const USER_AGENT: &str = concat!(
     "wealthytui/",
     env!("CARGO_PKG_VERSION"),
@@ -381,6 +486,14 @@ pub trait PublicListingSource: Send + Sync {
     ) -> Result<SearchResult, ProviderError>;
 
     fn fetch(&self, query_id: &str, ids: &[String]) -> Result<ParsedFetch, ProviderError>;
+
+    /// Trade2 league list. Fakes that do not model leagues keep the default error.
+    fn leagues(&self) -> Result<Vec<LeagueEntry>, ProviderError> {
+        Err(ProviderError::Unavailable {
+            provider: PROVIDER_NAME,
+            detail: "trade2 leagues are not available from this test source".to_owned(),
+        })
+    }
 }
 
 impl PublicListingSource for PublicClient {
@@ -396,6 +509,10 @@ impl PublicListingSource for PublicClient {
 
     fn fetch(&self, query_id: &str, ids: &[String]) -> Result<ParsedFetch, ProviderError> {
         PublicClient::fetch(self, query_id, ids)
+    }
+
+    fn leagues(&self) -> Result<Vec<LeagueEntry>, ProviderError> {
+        PublicClient::leagues(self)
     }
 }
 
@@ -457,9 +574,51 @@ impl PublicProvider {
     }
 }
 
+impl PublicProvider {
+    /// The Path of Exile 2 leagues reported by trade2, with the first current trade league first.
+    pub fn leagues(&self) -> Result<Vec<LeagueOption>, ProviderError> {
+        let entries = self.source.leagues()?;
+        let poe2: Vec<&LeagueEntry> = entries
+            .iter()
+            .filter(|entry| entry.realm == "poe2")
+            .collect();
+        if poe2.is_empty() {
+            return Err(ProviderError::Malformed {
+                provider: PROVIDER_NAME,
+                detail: "trade2 returned no Path of Exile 2 leagues".to_owned(),
+            });
+        }
+        Ok(poe2
+            .into_iter()
+            .enumerate()
+            .map(|(index, entry)| LeagueOption {
+                id: entry.id.clone(),
+                name: if entry.text.trim().is_empty() {
+                    entry.id.clone()
+                } else {
+                    entry.text.clone()
+                },
+                current: index == 0,
+            })
+            .collect())
+    }
+
+    /// The default current league: the first `realm=poe2` entry from trade2 `/data/leagues`.
+    pub fn default_league(&self) -> Result<String, ProviderError> {
+        self.leagues()?
+            .into_iter()
+            .next()
+            .map(|league| league.id)
+            .ok_or_else(|| ProviderError::Malformed {
+                provider: PROVIDER_NAME,
+                detail: "trade2 returned no Path of Exile 2 leagues".to_owned(),
+            })
+    }
+}
+
 impl StashProvider for PublicProvider {
     fn name(&self) -> &'static str {
-        PROVIDER_NAME
+        "public"
     }
 
     fn load_stash(
@@ -475,7 +634,10 @@ impl StashProvider for PublicProvider {
                 detail: "no public trade account is configured; configure an account handle such as Name#1234 in the app settings".to_owned(),
             });
         }
-        let league = request.league().to_owned();
+        let league = match request.league.as_deref().map(str::trim) {
+            Some(league) if !league.is_empty() => league.to_owned(),
+            _ => self.default_league()?,
+        };
         let scan = self.load_complete(&league, account)?;
 
         let mut entries: Vec<FetchEntry> = Vec::new();
@@ -1672,7 +1834,10 @@ mod tests {
 
     struct FakeSource {
         listings: Vec<FakeListing>,
+        leagues: Vec<LeagueEntry>,
         searches: Mutex<Vec<SearchFacets>>,
+        searched_leagues: Mutex<Vec<String>>,
+        league_calls: AtomicUsize,
         fetches: Mutex<Vec<(String, Vec<String>)>>,
         counter: AtomicUsize,
         cancel_after: Option<(usize, Arc<AtomicBool>)>,
@@ -1685,7 +1850,10 @@ mod tests {
         fn new(listings: Vec<FakeListing>) -> Self {
             Self {
                 listings,
+                leagues: Vec::new(),
                 searches: Mutex::new(Vec::new()),
+                searched_leagues: Mutex::new(Vec::new()),
+                league_calls: AtomicUsize::new(0),
                 fetches: Mutex::new(Vec::new()),
                 counter: AtomicUsize::new(0),
                 cancel_after: None,
@@ -1699,11 +1867,15 @@ mod tests {
     impl PublicListingSource for FakeSource {
         fn search(
             &self,
-            _league: &str,
+            league: &str,
             _account: &str,
             _marker: &Marker,
             facets: &SearchFacets,
         ) -> Result<SearchResult, ProviderError> {
+            self.searched_leagues
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(league.to_owned());
             let number = self.counter.fetch_add(1, Ordering::SeqCst) + 1;
             if let Some((at, flag)) = &self.cancel_after
                 && number >= *at
@@ -1761,6 +1933,18 @@ mod tests {
                 entries,
                 vanished: self.vanished_per_fetch,
             })
+        }
+
+        fn leagues(&self) -> Result<Vec<LeagueEntry>, ProviderError> {
+            self.league_calls.fetch_add(1, Ordering::SeqCst);
+            if self.leagues.is_empty() {
+                Err(ProviderError::Unavailable {
+                    provider: PROVIDER_NAME,
+                    detail: "no fake leagues".to_owned(),
+                })
+            } else {
+                Ok(self.leagues.clone())
+            }
         }
     }
 
@@ -2282,6 +2466,117 @@ mod tests {
             other => panic!("expected actionable Unavailable, got {other:?}"),
         }
         assert_eq!(server.requests().len(), 1, "only the search request");
+    }
+
+    #[test]
+    fn public_leagues_use_trade2_poe2_entries_and_explicit_league_wins() {
+        let mut source = FakeSource::new(vec![FakeListing::new(
+            "listing-1",
+            "Currency",
+            "Divine Orb",
+        )]);
+        source.leagues = vec![
+            LeagueEntry {
+                id: "PC Ignored".to_owned(),
+                realm: "pc".to_owned(),
+                text: "PC Ignored".to_owned(),
+            },
+            LeagueEntry {
+                id: "Conquerors of Wraeclast".to_owned(),
+                realm: "poe2".to_owned(),
+                text: "Conquerors of Wraeclast".to_owned(),
+            },
+            LeagueEntry {
+                id: "HC Conquerors of Wraeclast".to_owned(),
+                realm: "poe2".to_owned(),
+                text: "HC Conquerors of Wraeclast".to_owned(),
+            },
+        ];
+        let source = Arc::new(source);
+        let provider = public_provider(source.clone(), 8);
+        let leagues = provider.leagues().expect("leagues");
+        assert_eq!(leagues.len(), 2);
+        assert_eq!(leagues[0].id, "Conquerors of Wraeclast");
+        assert!(leagues[0].current);
+        assert!(!leagues[1].current);
+        assert_eq!(
+            provider.default_league().unwrap(),
+            "Conquerors of Wraeclast"
+        );
+        let league_calls = source.league_calls.load(Ordering::SeqCst);
+        assert_eq!(league_calls, 2, "leagues() + default_league()");
+
+        provider
+            .load_stash(
+                &LoadRequest {
+                    game: Game::Poe2,
+                    league: None,
+                    seed: 1,
+                    tabs: None,
+                },
+                &FakeClock::new(NOW),
+            )
+            .expect("default league scan");
+        assert_eq!(
+            source.searched_leagues.lock().unwrap().last().unwrap(),
+            "Conquerors of Wraeclast"
+        );
+
+        let source = Arc::new(FakeSource::new(vec![FakeListing::new(
+            "listing-1",
+            "Currency",
+            "Divine Orb",
+        )]));
+        let provider = public_provider(source.clone(), 8);
+        provider
+            .load_stash(
+                &LoadRequest {
+                    game: Game::Poe2,
+                    league: Some("Explicit League".to_owned()),
+                    seed: 1,
+                    tabs: None,
+                },
+                &FakeClock::new(NOW),
+            )
+            .expect("explicit league scan");
+        assert_eq!(
+            source.searched_leagues.lock().unwrap()[0],
+            "Explicit League"
+        );
+        assert_eq!(
+            source.league_calls.load(Ordering::SeqCst),
+            0,
+            "--league wins without calling /data/leagues"
+        );
+    }
+
+    #[test]
+    fn public_settings_round_trip_and_invalid_persisted_values_are_ignored() {
+        let dir = TempDir::new().expect("tempdir");
+        let store = Store::open(&dir.path().join("settings.sqlite3")).expect("store");
+        let loaded = PublicSettings::load(&store).expect("load defaults");
+        assert_eq!(loaded.settings, PublicSettings::default());
+        assert_eq!(loaded.warning, None);
+
+        let marker = Marker::new(99.0, "exalted");
+        PublicSettings::save(&store, "  Example#1234  ", &marker).expect("save");
+        let loaded = PublicSettings::load(&store).expect("load saved");
+        assert_eq!(loaded.settings.account, "Example#1234");
+        assert_eq!(loaded.settings.marker, marker);
+        assert_eq!(loaded.warning, None);
+
+        store
+            .set_setting(ACCOUNT_SETTING, Some("not-a-handle"))
+            .unwrap();
+        store
+            .set_setting(MARKER_SETTING, Some("not-a-marker"))
+            .unwrap();
+        let loaded = PublicSettings::load(&store).expect("invalid is ignored");
+        assert_eq!(loaded.settings.account, "");
+        assert_eq!(loaded.settings.marker, Marker::mirror());
+        let warning = loaded.warning.expect("readable warning");
+        assert!(warning.contains("account is invalid"), "{warning}");
+        assert!(warning.contains("marker is invalid"), "{warning}");
     }
 
     #[test]

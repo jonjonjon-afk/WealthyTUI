@@ -62,6 +62,8 @@ pub enum Source {
     Live,
     /// Live Path of Exile 1 stashes from GGG's official OAuth API plus poe.ninja prices.
     Ggg,
+    /// Public Path of Exile 2 trade listings (temporary PoE 2 source).
+    Public,
 }
 
 impl Source {
@@ -71,6 +73,41 @@ impl Source {
             Self::Poe1 => "poe1",
             Self::Live => "live",
             Self::Ggg => "ggg",
+            Self::Public => "public",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mock" => Some(Self::Mock),
+            "poe1" => Some(Self::Poe1),
+            "live" => Some(Self::Live),
+            "ggg" => Some(Self::Ggg),
+            "public" => Some(Self::Public),
+            _ => None,
+        }
+    }
+
+    /// The game this source is forced to, if any: public trade listings are PoE 2 only.
+    pub fn forced_game(self) -> Option<Game> {
+        match self {
+            Self::Public => Some(Game::Poe2),
+            _ => None,
+        }
+    }
+
+    /// Resolve the effective game for a source. A PoE 2-only source overrides the requested game.
+    pub fn resolve_game(self, requested: Game) -> Game {
+        self.forced_game().unwrap_or(requested)
+    }
+
+    /// Route the temporary PoE 2 path through the public source while the official GGG PoE 2 stash
+    /// realm is unavailable. Switching Public back to PoE 1 returns to the official GGG source.
+    pub fn routed(self, game: Game) -> Self {
+        match (self, game) {
+            (Self::Ggg, Game::Poe2) => Self::Public,
+            (Self::Public, Game::Poe1) => Self::Ggg,
+            _ => self,
         }
     }
 }
@@ -308,6 +345,22 @@ mod tests {
         assert_eq!(Source::Mock.as_str(), "mock");
         assert_eq!(Source::Live.as_str(), "live");
         assert_eq!(Source::Ggg.as_str(), "ggg");
+        assert_eq!(Source::Public.as_str(), "public");
+        assert_eq!(Source::parse("public"), Some(Source::Public));
+        assert_eq!(Source::parse("nope"), None);
         assert_eq!(Game::Poe2.default_league(), "Forbidden Rites");
+    }
+
+    #[test]
+    fn public_and_official_poe2_routes_follow_the_plan() {
+        assert_eq!(Source::Public.forced_game(), Some(Game::Poe2));
+        assert_eq!(Source::Public.resolve_game(Game::Poe1), Game::Poe2);
+        assert_eq!(Source::Ggg.resolve_game(Game::Poe2), Game::Poe2);
+        assert_eq!(Source::Ggg.routed(Game::Poe2), Source::Public);
+        assert_eq!(Source::Public.routed(Game::Poe1), Source::Ggg);
+        assert_eq!(Source::Public.routed(Game::Poe2), Source::Public);
+        assert_eq!(Source::Ggg.routed(Game::Poe1), Source::Ggg);
+        assert_eq!(Source::Mock.routed(Game::Poe2), Source::Mock);
+        assert_eq!(Source::Poe1.routed(Game::Poe1), Source::Poe1);
     }
 }
