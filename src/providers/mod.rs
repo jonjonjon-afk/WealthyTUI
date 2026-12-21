@@ -15,7 +15,7 @@ pub mod tablets;
 pub use fixture::Poe1FixtureProvider;
 pub use ggg::{GggConfig, GggProvider};
 pub use mock::MockProvider;
-pub use public::{PublicConfig, PublicProvider, PublicSettings};
+pub use public::{PublicClient, PublicConfig, PublicListingSource, PublicProvider, PublicSettings};
 pub use tablets::{LiveRegexSource, RegexLoad, RegexSource, SyntheticRegexSource};
 
 use crate::clock::Clock;
