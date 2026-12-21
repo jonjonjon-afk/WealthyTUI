@@ -162,14 +162,6 @@ impl PublicSettings {
                     None => invalid = true,
                 }
             }
-            if invalid {
-                warnings.push("saved public marker is invalid and was ignored".to_owned());
-            }
-            if too_many {
-                warnings.push(format!(
-                    "saved public marker list is longer than {MAX_PUBLIC_MARKERS}; extra markers were ignored"
-                ));
-            }
             if markers.is_empty() {
                 if invalid || !value.trim().is_empty() {
                     warnings.push(
@@ -178,6 +170,14 @@ impl PublicSettings {
                 }
                 vec![Marker::mirror()]
             } else {
+                if invalid {
+                    warnings.push("saved public marker is invalid and was ignored".to_owned());
+                }
+                if too_many {
+                    warnings.push(format!(
+                        "saved public marker list is longer than {MAX_PUBLIC_MARKERS}; extra markers were ignored"
+                    ));
+                }
                 markers
             }
         } else {
@@ -297,11 +297,7 @@ impl PublicConfig {
 
     pub fn with_markers(mut self, markers: impl IntoIterator<Item = Marker>) -> Self {
         let markers: Vec<Marker> = markers.into_iter().collect();
-        self.markers = if markers.is_empty() {
-            vec![Marker::mirror()]
-        } else {
-            markers
-        };
+        self.markers = dedupe_markers(&markers);
         self
     }
 
@@ -3051,7 +3047,17 @@ mod tests {
         assert!(warning.contains("marker is invalid"), "{warning}");
 
         // Legacy `public-marker` is still read when `public-markers` is absent.
+        store
+            .set_setting(ACCOUNT_SETTING, Some("Example#1234"))
+            .unwrap();
         store.set_setting(MARKERS_SETTING, None).unwrap();
+        store
+            .set_setting(MARKER_SETTING, Some("7:exalted"))
+            .unwrap();
+        let loaded = PublicSettings::load(&store).expect("legacy valid is read");
+        assert_eq!(loaded.settings.markers, vec![Marker::new(7.0, "exalted")]);
+        assert_eq!(loaded.warning, None);
+
         store
             .set_setting(MARKER_SETTING, Some("not-a-marker"))
             .unwrap();
