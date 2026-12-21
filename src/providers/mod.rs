@@ -8,6 +8,7 @@ pub mod fixture;
 pub mod ggg;
 pub mod mock;
 pub mod poeninja;
+pub mod public;
 pub mod ratelimit;
 pub mod tablets;
 

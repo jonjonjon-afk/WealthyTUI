@@ -282,6 +282,15 @@ mod tests {
         parse_rate_limits(&headers)
     }
 
+    fn trade2_headers(policy: &'static str, limit: &'static str, state: &'static str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-rate-limit-policy", HeaderValue::from_static(policy));
+        headers.insert("x-rate-limit-rules", HeaderValue::from_static("Ip"));
+        headers.insert("x-rate-limit-ip", HeaderValue::from_static(limit));
+        headers.insert("x-rate-limit-ip-state", HeaderValue::from_static(state));
+        headers
+    }
+
     #[test]
     fn the_live_header_shape_parses_into_two_windows() {
         let rules = rules();
@@ -390,5 +399,169 @@ mod tests {
         assert_eq!(limiter.windows()[0].period, Duration::from_secs(15));
         assert_eq!(limiter.windows()[1].max_hits, 30);
         assert_eq!(limiter.windows()[1].period, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn the_live_trade2_search_policy_is_four_windows() {
+        // docs/api-notes.md §15.2 `[LIVE 2026-12-21]`
+        let headers = trade2_headers(
+            "trade-search-request-limit",
+            "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+            "1:10:0,2:60:0,5:300:0,15:21600:0",
+        );
+        let parsed = parse_rate_limits(&headers);
+        assert_eq!(parsed.len(), 4);
+        assert_eq!(parsed[0].name, "ip");
+        assert_eq!(
+            (
+                parsed[0].max_hits,
+                parsed[0].period_secs,
+                parsed[0].restricted_secs
+            ),
+            (5, 10, 60)
+        );
+        assert_eq!(
+            (
+                parsed[1].max_hits,
+                parsed[1].period_secs,
+                parsed[1].restricted_secs
+            ),
+            (15, 60, 300)
+        );
+        assert_eq!(
+            (
+                parsed[2].max_hits,
+                parsed[2].period_secs,
+                parsed[2].restricted_secs
+            ),
+            (30, 300, 1800)
+        );
+        assert_eq!(
+            (
+                parsed[3].max_hits,
+                parsed[3].period_secs,
+                parsed[3].restricted_secs
+            ),
+            (600, 21600, 3600)
+        );
+        assert_eq!(
+            (
+                parsed[0].current_hits,
+                parsed[0].state_period_secs,
+                parsed[0].active_restriction_secs
+            ),
+            (1, 10, 0)
+        );
+
+        let start = Instant::now();
+        let mut limiter = RateLimiter::default();
+        limiter.observe(&parsed, start);
+        let windows = limiter.windows();
+        assert_eq!(windows.len(), 4);
+        let shapes: Vec<(usize, u64)> = windows
+            .iter()
+            .map(|window| (window.max_hits, window.period.as_secs()))
+            .collect();
+        assert_eq!(shapes, vec![(5, 10), (15, 60), (30, 300), (600, 21600)]);
+    }
+
+    #[test]
+    fn the_live_trade2_fetch_policy_is_four_windows() {
+        // docs/api-notes.md §15.2 `[LIVE 2026-12-21]`
+        let headers = trade2_headers(
+            "trade-fetch-request-limit",
+            "12:4:10,16:12:300,50:300:300,1000:21600:1800",
+            "1:4:0,1:12:0,2:300:0,20:21600:0",
+        );
+        let parsed = parse_rate_limits(&headers);
+        assert_eq!(parsed.len(), 4);
+        assert_eq!(
+            (
+                parsed[0].max_hits,
+                parsed[0].period_secs,
+                parsed[0].restricted_secs
+            ),
+            (12, 4, 10)
+        );
+        assert_eq!(
+            (
+                parsed[1].max_hits,
+                parsed[1].period_secs,
+                parsed[1].restricted_secs
+            ),
+            (16, 12, 300)
+        );
+        assert_eq!(
+            (
+                parsed[2].max_hits,
+                parsed[2].period_secs,
+                parsed[2].restricted_secs
+            ),
+            (50, 300, 300)
+        );
+        assert_eq!(
+            (
+                parsed[3].max_hits,
+                parsed[3].period_secs,
+                parsed[3].restricted_secs
+            ),
+            (1000, 21600, 1800)
+        );
+
+        let start = Instant::now();
+        let mut limiter = RateLimiter::default();
+        limiter.observe(&parsed, start);
+        let windows = limiter.windows();
+        assert_eq!(windows.len(), 4);
+        let shapes: Vec<(usize, u64)> = windows
+            .iter()
+            .map(|window| (window.max_hits, window.period.as_secs()))
+            .collect();
+        assert_eq!(shapes, vec![(12, 4), (16, 12), (50, 300), (1000, 21600)]);
+    }
+
+    #[test]
+    fn the_live_trade2_policies_pace_requests_at_their_window_limits() {
+        // Search: the 6th request in 10 s waits for the oldest of 5 hits to leave the 10 s window.
+        let headers = trade2_headers(
+            "trade-search-request-limit",
+            "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+            "1:10:0,2:60:0,5:300:0,15:21600:0",
+        );
+        let parsed = parse_rate_limits(&headers);
+        let start = Instant::now();
+        let mut search = RateLimiter::default();
+        search.observe(&parsed, start);
+        for index in 0..5 {
+            let now = start + Duration::from_secs(index);
+            assert!(search.wait(now).is_zero(), "search hit {index}");
+            search.record(now);
+        }
+        let wait = search.wait(start + Duration::from_secs(5));
+        assert!(
+            wait >= Duration::from_secs(4) && wait <= Duration::from_secs(5),
+            "unexpected 6th-search wait {wait:?}"
+        );
+
+        // Fetch: the 13th request in 4 s waits for the first hit to leave the 4 s window.
+        let headers = trade2_headers(
+            "trade-fetch-request-limit",
+            "12:4:10,16:12:300,50:300:300,1000:21600:1800",
+            "1:4:0,1:12:0,2:300:0,20:21600:0",
+        );
+        let parsed = parse_rate_limits(&headers);
+        let start = Instant::now();
+        let mut fetch = RateLimiter::default();
+        fetch.observe(&parsed, start);
+        for index in 0..12 {
+            let now = start + Duration::from_millis(index);
+            assert!(fetch.wait(now).is_zero(), "fetch hit {index}");
+            fetch.record(now);
+        }
+        let wait = fetch.wait(start + Duration::from_secs(1));
+        assert!(
+            wait >= Duration::from_secs(2) && wait <= Duration::from_secs(3),
+            "unexpected 13th-fetch wait {wait:?}"
+        );
     }
 }
