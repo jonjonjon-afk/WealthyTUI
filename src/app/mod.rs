@@ -568,11 +568,11 @@ pub enum Action {
     PublicConfigClose,
     PublicConfigNoop,
     PublicFocusAccount,
-    PublicFocusMarker,
+    PublicFocusMarkers,
     PublicAccountInput(char),
     PublicAccountBackspace,
-    PublicMarkerInput(char),
-    PublicMarkerBackspace,
+    PublicMarkersInput(char),
+    PublicMarkersBackspace,
     SavePublicConfig,
     ClearPublicConfig,
     FilterMinInput(char),
@@ -669,7 +669,7 @@ pub const TRACKER_FULL_MESSAGE: &str = "At most 10 tabs can be tracked — untic
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublicConfigField {
     Account,
-    Marker,
+    Markers,
 }
 
 /// Default marker shown when the Public settings have never been configured.
@@ -824,11 +824,11 @@ pub struct AppState {
     pub settings_error: Option<String>,
     /// Saved Public-source configuration shown in status/wealth and edited in the modal.
     pub public_account: String,
-    pub public_marker: String,
+    pub public_markers: String,
     pub public_config_open: bool,
     pub public_config_focus: Option<PublicConfigField>,
     pub public_account_input: String,
-    pub public_marker_input: String,
+    pub public_markers_input: String,
     pub public_config_error: Option<String>,
     /// Set after Save/Clear so the I/O loop persists the settings in SQLite.
     pub pending_public_settings: bool,
@@ -998,11 +998,11 @@ impl AppState {
             settings_input: String::new(),
             settings_error: None,
             public_account: String::new(),
-            public_marker: DEFAULT_PUBLIC_MARKER.to_owned(),
+            public_markers: DEFAULT_PUBLIC_MARKER.to_owned(),
             public_config_open: false,
             public_config_focus: None,
             public_account_input: String::new(),
-            public_marker_input: DEFAULT_PUBLIC_MARKER.to_owned(),
+            public_markers_input: DEFAULT_PUBLIC_MARKER.to_owned(),
             public_config_error: None,
             pending_public_settings: false,
             pending_clipboard: None,
@@ -1536,8 +1536,8 @@ impl AppState {
         self.source == "live" || self.source == "ggg" || self.source == "public"
     }
 
-    /// Persistent one-line context for the temporary Public source: account, marker, and the
-    /// public-tabs-only limitation.
+    /// Persistent one-line context for the temporary Public source: account, ordered markers,
+    /// and the public-tabs-only limitation.
     pub fn public_context_label(&self) -> String {
         let account = self.public_account.trim();
         let account = if account.is_empty() {
@@ -1545,14 +1545,19 @@ impl AppState {
         } else {
             account
         };
-        let marker = self.public_marker.trim();
-        let marker = if marker.is_empty() {
+        let markers = self.public_markers.trim();
+        let markers = if markers.is_empty() {
             DEFAULT_PUBLIC_MARKER
         } else {
-            marker
+            markers
+        };
+        let label = if markers.contains(',') {
+            "markers"
+        } else {
+            "marker"
         };
         format!(
-            "Public {account} · marker {marker} · public tabs only; private/unpriced tabs are not counted"
+            "Public {account} · {label} {markers} · public tabs only; private/unpriced tabs are not counted"
         )
     }
 
@@ -2239,7 +2244,7 @@ mod tests {
         update(&mut state, Action::TogglePublicConfig);
         assert!(state.public_config_open);
         assert_eq!(state.public_config_focus, Some(PublicConfigField::Account));
-        assert_eq!(state.public_marker_input, "1:mirror");
+        assert_eq!(state.public_markers_input, "1:mirror");
 
         state.public_account_input = "not-a-handle".to_owned();
         update(&mut state, Action::SavePublicConfig);
@@ -2254,8 +2259,8 @@ mod tests {
         assert!(!state.pending_public_settings);
 
         state.public_account_input = "Example#1234".to_owned();
-        update(&mut state, Action::PublicFocusMarker);
-        state.public_marker_input = "bad".to_owned();
+        update(&mut state, Action::PublicFocusMarkers);
+        state.public_markers_input = "1:mirror, bad".to_owned();
         update(&mut state, Action::SavePublicConfig);
         assert!(state.public_config_open);
         assert!(
@@ -2266,11 +2271,14 @@ mod tests {
                 .contains("amount:currency")
         );
 
-        state.public_marker_input = "99:exalted".to_owned();
+        state.public_markers_input = "1:mirror, 2:mirror, 3:mirror, 4:mirror".to_owned();
         update(&mut state, Action::SavePublicConfig);
         assert!(!state.public_config_open);
         assert_eq!(state.public_account, "Example#1234");
-        assert_eq!(state.public_marker, "99:exalted");
+        assert_eq!(
+            state.public_markers,
+            "1:mirror, 2:mirror, 3:mirror, 4:mirror"
+        );
         assert!(state.pending_public_settings);
         assert!(
             state
@@ -2280,7 +2288,11 @@ mod tests {
                 .contains("Public settings saved")
         );
         assert!(state.public_context_label().contains("Example#1234"));
-        assert!(state.public_context_label().contains("marker 99:exalted"));
+        assert!(
+            state
+                .public_context_label()
+                .contains("markers 1:mirror, 2:mirror, 3:mirror, 4:mirror")
+        );
         assert!(
             state
                 .public_context_label()
@@ -2290,9 +2302,9 @@ mod tests {
         update(&mut state, Action::TogglePublicConfig);
         update(&mut state, Action::ClearPublicConfig);
         assert_eq!(state.public_account, "");
-        assert_eq!(state.public_marker, "1:mirror");
+        assert_eq!(state.public_markers, "1:mirror");
         assert_eq!(state.public_account_input, "");
-        assert_eq!(state.public_marker_input, "1:mirror");
+        assert_eq!(state.public_markers_input, "1:mirror");
         assert!(state.pending_public_settings);
     }
 

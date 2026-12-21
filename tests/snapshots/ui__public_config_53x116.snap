@@ -6,7 +6,7 @@ expression: screen
 │[Total]  Hourly    Lifetime   1D  [7D]  30D        │
 │56.4d  0.024d/h  ·  all tabs                       │
 │Stash synced 2 min ago · read 1 min ago            │
-│Public Example#1234 · marker 1:mirror              │
+│Public Example#1234 · markers 1:mirror, 2:mirror, …│
 │public tabs only                                   │
 │private/unpriced tabs are not counted              │
 │57.5d                                    ⣀⣀⣀⣀⣀⣀⣠⣤⣤⣤│
@@ -56,9 +56,9 @@ expression: screen
 │[╭ Public source ────────────────────────────────╮d│
 │[│ Account handle (Name#1234)                    │d│
 │[│ [ Example#1234 ]                              │c│
-│[│ Marker price (amount:currency)                │c│
-│[│ [ 1:mirror ]                                  │c│
-│[│ Use public premium/merchant tabs priced at e… │c│
+│[│ Markers (comma-separated amount:currency)     │c│
+│[│ [ 1:mirror, 2:mirror, 3:mirror, 4:mirror ]    │c│
+│[│ Use public tabs priced at these markers; the… │c│
 │[│ Listings are visible to others; listing pric… │c│
 │[│ Private/unpriced tabs are not counted. Value… │c│
 │[│                                               │c│
@@ -117,4 +117,4 @@ expression: screen
 │                                                   │
 │                                                   │
 └───────────────────────────────────────────────────┘
-Public Example#1234 · marker 1:mirror · public tabs …
+Public Example#1234 · markers 1:mirror, 2:mirror, 3:…

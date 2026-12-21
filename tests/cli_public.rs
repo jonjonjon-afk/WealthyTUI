@@ -151,7 +151,7 @@ fn seed_public_settings(env: &Env, account: &str, marker: &Marker) {
     let db = env.public_db();
     std::fs::create_dir_all(db.parent().unwrap()).unwrap();
     let store = Store::open(&db).expect("open public db");
-    PublicSettings::save(&store, account, marker).expect("save settings");
+    PublicSettings::save(&store, account, std::slice::from_ref(marker)).expect("save settings");
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn invalid_persisted_public_settings_are_ignored_with_a_readable_note() {
         let store = Store::open(&env.public_db()).expect("open public db");
         store
             .set_setting(
-                wealthytui::providers::public::MARKER_SETTING,
+                wealthytui::providers::public::MARKERS_SETTING,
                 Some("broken"),
             )
             .unwrap();

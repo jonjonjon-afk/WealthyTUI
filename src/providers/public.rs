@@ -35,13 +35,26 @@ use super::{LoadRequest, ProviderError, StashProvider};
 pub const DEFAULT_BASE_URL: &str = "https://www.pathofexile.com";
 /// SQLite `settings` keys for the public source.
 pub const ACCOUNT_SETTING: &str = "public-account";
+/// Ordered comma-separated marker list; the first marker has priority.
+pub const MARKERS_SETTING: &str = "public-markers";
+/// Legacy single-marker key, kept readable/writable for older builds.
 pub const MARKER_SETTING: &str = "public-marker";
+pub const MAX_PUBLIC_MARKERS: usize = 16;
 
-/// Account handle and marker price persisted in the local SQLite settings table.
-#[derive(Debug, Clone, PartialEq, Default)]
+/// Account handle and ordered marker prices persisted in the local SQLite settings table.
+#[derive(Debug, Clone, PartialEq)]
 pub struct PublicSettings {
     pub account: String,
-    pub marker: Marker,
+    pub markers: Vec<Marker>,
+}
+
+impl Default for PublicSettings {
+    fn default() -> Self {
+        Self {
+            account: String::new(),
+            markers: vec![Marker::mirror()],
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,9 +64,66 @@ pub struct LoadedPublicSettings {
     pub warning: Option<String>,
 }
 
+/// Format markers for the UI/settings as a comma-separated ordered list.
+pub fn format_markers(markers: &[Marker]) -> String {
+    markers
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Parse an ordered comma-separated marker list, rejecting invalid entries and deduping.
+pub fn parse_markers(text: &str) -> Result<Vec<Marker>, String> {
+    if text.trim().is_empty() {
+        return Err("Enter a marker price as amount:currency, e.g. 1:mirror".to_owned());
+    }
+    let mut markers: Vec<Marker> = Vec::new();
+    for part in text.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let Some(marker) = Marker::parse(part) else {
+            return Err(format!(
+                "Invalid marker `{part}` — use amount:currency, e.g. 1:mirror"
+            ));
+        };
+        if !markers.iter().any(|existing| existing == &marker) {
+            markers.push(marker);
+        }
+        if markers.len() > MAX_PUBLIC_MARKERS {
+            return Err(format!(
+                "Use at most {MAX_PUBLIC_MARKERS} marker prices in one sync"
+            ));
+        }
+    }
+    if markers.is_empty() {
+        return Err("Enter a marker price as amount:currency, e.g. 1:mirror".to_owned());
+    }
+    Ok(markers)
+}
+
+fn dedupe_markers(markers: &[Marker]) -> Vec<Marker> {
+    let mut result: Vec<Marker> = Vec::new();
+    for marker in markers {
+        if !result.iter().any(|existing| existing == marker) {
+            result.push(marker.clone());
+        }
+        if result.len() >= MAX_PUBLIC_MARKERS {
+            break;
+        }
+    }
+    if result.is_empty() {
+        result.push(Marker::mirror());
+    }
+    result
+}
+
 impl PublicSettings {
-    /// Load the persisted account and marker. Missing values stay empty/default; invalid values
-    /// are ignored with a readable warning instead of crashing startup.
+    /// Load the persisted account and ordered markers. Missing values stay empty/default;
+    /// invalid values are ignored with a readable warning instead of crashing startup.
+    /// Reads `public-markers` first and falls back to the legacy `public-marker` key.
     pub fn load(store: &Store) -> Result<LoadedPublicSettings, StoreError> {
         let mut warnings = Vec::new();
         let account = match store.setting(ACCOUNT_SETTING)? {
@@ -70,39 +140,85 @@ impl PublicSettings {
             }
             None => String::new(),
         };
-        let marker = match store.setting(MARKER_SETTING)? {
-            Some(value) => {
-                let trimmed = value.trim();
-                if trimmed.is_empty() {
-                    Marker::mirror()
-                } else {
-                    match Marker::parse(trimmed) {
-                        Some(marker) => marker,
-                        None => {
-                            warnings.push(
-                                "saved public marker is invalid and was ignored; using 1:mirror"
-                                    .to_owned(),
-                            );
-                            Marker::mirror()
+        let markers = if let Some(value) = store.setting(MARKERS_SETTING)? {
+            let mut markers = Vec::new();
+            let mut invalid = false;
+            let mut too_many = false;
+            for part in value.split(',') {
+                let part = part.trim();
+                if part.is_empty() {
+                    continue;
+                }
+                match Marker::parse(part) {
+                    Some(marker) => {
+                        if !markers.iter().any(|existing| existing == &marker) {
+                            if markers.len() < MAX_PUBLIC_MARKERS {
+                                markers.push(marker);
+                            } else {
+                                too_many = true;
+                            }
+                        }
+                    }
+                    None => invalid = true,
+                }
+            }
+            if invalid {
+                warnings.push("saved public marker is invalid and was ignored".to_owned());
+            }
+            if too_many {
+                warnings.push(format!(
+                    "saved public marker list is longer than {MAX_PUBLIC_MARKERS}; extra markers were ignored"
+                ));
+            }
+            if markers.is_empty() {
+                if invalid || !value.trim().is_empty() {
+                    warnings.push(
+                        "saved public marker is invalid and was ignored; using 1:mirror".to_owned(),
+                    );
+                }
+                vec![Marker::mirror()]
+            } else {
+                markers
+            }
+        } else {
+            match store.setting(MARKER_SETTING)? {
+                Some(value) => {
+                    let trimmed = value.trim();
+                    if trimmed.is_empty() {
+                        vec![Marker::mirror()]
+                    } else {
+                        match Marker::parse(trimmed) {
+                            Some(marker) => vec![marker],
+                            None => {
+                                warnings.push(
+                                    "saved public marker is invalid and was ignored; using 1:mirror"
+                                        .to_owned(),
+                                );
+                                vec![Marker::mirror()]
+                            }
                         }
                     }
                 }
+                None => vec![Marker::mirror()],
             }
-            None => Marker::mirror(),
         };
         Ok(LoadedPublicSettings {
-            settings: Self { account, marker },
+            settings: Self { account, markers },
             warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
         })
     }
 
-    /// Persist the account and marker in SQLite `settings`; an empty account clears the key.
-    pub fn save(store: &Store, account: &str, marker: &Marker) -> Result<(), StoreError> {
+    /// Persist the account and ordered markers in SQLite `settings`; an empty account clears
+    /// the account key. The legacy single-marker key mirrors the first (highest-priority) marker.
+    pub fn save(store: &Store, account: &str, markers: &[Marker]) -> Result<(), StoreError> {
         let account = account.trim();
         let account_value = (!account.is_empty()).then_some(account);
         store.set_setting(ACCOUNT_SETTING, account_value)?;
-        let marker_text = marker.to_string();
-        store.set_setting(MARKER_SETTING, Some(marker_text.as_str()))?;
+        let markers = dedupe_markers(markers);
+        let markers_text = format_markers(&markers);
+        store.set_setting(MARKERS_SETTING, Some(markers_text.as_str()))?;
+        let first = markers[0].to_string();
+        store.set_setting(MARKER_SETTING, Some(first.as_str()))?;
         Ok(())
     }
 }
@@ -124,7 +240,7 @@ impl PublicConfig {
     pub fn from_settings(settings: &PublicSettings) -> Self {
         Self::default()
             .with_account(settings.account.clone())
-            .with_marker(settings.marker.clone())
+            .with_markers(settings.markers.clone())
     }
 
     pub fn with_env_base_url(mut self) -> Self {
@@ -148,11 +264,12 @@ const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone)]
 pub struct PublicConfig {
     pub account: String,
-    pub marker: Marker,
+    /// Ordered marker prices; the first marker is scanned/fetched first.
+    pub markers: Vec<Marker>,
     pub base_url: String,
     pub timeout: Duration,
     pub cancel: Option<Arc<AtomicBool>>,
-    /// Maximum search requests (including recursive split queries) for one scan.
+    /// Maximum search requests (including recursive split queries) for one sync.
     pub max_searches: usize,
 }
 
@@ -160,7 +277,7 @@ impl PublicConfig {
     pub fn new() -> Self {
         Self {
             account: String::new(),
-            marker: Marker::mirror(),
+            markers: vec![Marker::mirror()],
             base_url: DEFAULT_BASE_URL.to_owned(),
             timeout: TOTAL_TIMEOUT,
             cancel: None,
@@ -173,8 +290,18 @@ impl PublicConfig {
         self
     }
 
-    pub fn with_marker(mut self, marker: Marker) -> Self {
-        self.marker = marker;
+    /// Single-marker convenience; see [`Self::with_markers`] for an ordered list.
+    pub fn with_marker(self, marker: Marker) -> Self {
+        self.with_markers(vec![marker])
+    }
+
+    pub fn with_markers(mut self, markers: impl IntoIterator<Item = Marker>) -> Self {
+        let markers: Vec<Marker> = markers.into_iter().collect();
+        self.markers = if markers.is_empty() {
+            vec![Marker::mirror()]
+        } else {
+            markers
+        };
         self
     }
 
@@ -551,27 +678,33 @@ impl PublicProvider {
         }
     }
 
-    fn load_complete(&self, league: &str, account: &str) -> Result<ScanResult, ProviderError> {
-        let marker = self.config.marker.clone();
-        if !marker.amount.is_finite() || marker.amount <= 0.0 || marker.currency.trim().is_empty() {
-            return Err(ProviderError::Unavailable {
-                provider: PROVIDER_NAME,
-                detail: "the public marker price is invalid; use amount:currency such as 1:mirror"
-                    .to_owned(),
-            });
-        }
+    fn load_complete(
+        &self,
+        league: &str,
+        account: &str,
+        marker: &Marker,
+        searches_used: &mut usize,
+    ) -> Result<Option<ScanResult>, ProviderError> {
+        validate_marker(marker)?;
         let scan = Scan {
             provider: self,
             league,
             account,
-            marker: &marker,
-            searches: 0,
+            marker,
+            searches: *searches_used,
             max_searches: self.config.max_searches,
             root_total: 0,
+            root_scanned: false,
             seen_ids: HashSet::new(),
             groups: Vec::new(),
         };
-        scan.run()
+        match scan.run()? {
+            None => Ok(None),
+            Some((result, used)) => {
+                *searches_used = used;
+                Ok(Some(result))
+            }
+        }
     }
 }
 
@@ -639,63 +772,91 @@ impl StashProvider for PublicProvider {
             Some(league) if !league.is_empty() => league.to_owned(),
             _ => self.default_league()?,
         };
-        let scan = self.load_complete(&league, account)?;
-
-        let mut entries: Vec<FetchEntry> = Vec::new();
-        let mut vanished = 0usize;
-        let mut seen_fetched = HashSet::new();
-        for (query_id, ids) in &scan.groups {
-            if self.cancelled() {
-                return Err(ProviderError::Cancelled {
-                    provider: PROVIDER_NAME,
-                });
-            }
-            let fetched = self.source.fetch(query_id, ids)?;
-            vanished += fetched.vanished;
-            for entry in fetched.entries {
-                if seen_fetched.insert(entry.id.clone()) {
-                    entries.push(entry);
-                }
-            }
+        let markers = self.config.markers.clone();
+        if markers.is_empty() {
+            return Err(ProviderError::Unavailable {
+                provider: PROVIDER_NAME,
+                detail: "the public marker price is invalid; use amount:currency such as 1:mirror"
+                    .to_owned(),
+            });
+        }
+        for marker in &markers {
+            validate_marker(marker)?;
         }
 
-        let marker = &self.config.marker;
+        let mut searches_used = 0usize;
+        let mut vanished = 0usize;
+        let mut seen_fetched = HashSet::new();
         let mut filtered = 0usize;
         let mut aggregated: BTreeMap<(String, String), Aggregated> = BTreeMap::new();
-        for entry in entries {
-            if entry.listing.account.name != account
-                || !marker_matches(&entry.listing.price, marker)
-            {
-                filtered += 1;
+        let mut tab_order: Vec<String> = Vec::new();
+        let mut empty_markers: Vec<String> = Vec::new();
+
+        for marker in &markers {
+            let Some(scan) = self.load_complete(&league, account, marker, &mut searches_used)?
+            else {
+                empty_markers.push(marker.to_string());
                 continue;
+            };
+            let mut entries: Vec<FetchEntry> = Vec::new();
+            for (query_id, ids) in &scan.groups {
+                if self.cancelled() {
+                    return Err(ProviderError::Cancelled {
+                        provider: PROVIDER_NAME,
+                    });
+                }
+                let fetched = self.source.fetch(query_id, ids)?;
+                vanished += fetched.vanished;
+                for entry in fetched.entries {
+                    if seen_fetched.insert(entry.id.clone()) {
+                        entries.push(entry);
+                    }
+                }
             }
-            let name = entry.display_name().trim().to_owned();
-            if name.is_empty() {
-                return Err(ProviderError::Malformed {
-                    provider: PROVIDER_NAME,
-                    detail: format!("listing {} has no item name", entry.id),
-                });
+            let mut marker_tabs: BTreeSet<String> = BTreeSet::new();
+            for entry in entries {
+                if entry.listing.account.name != account
+                    || !marker_matches(&entry.listing.price, marker)
+                {
+                    filtered += 1;
+                    continue;
+                }
+                let name = entry.display_name().trim().to_owned();
+                if name.is_empty() {
+                    return Err(ProviderError::Malformed {
+                        provider: PROVIDER_NAME,
+                        detail: format!("listing {} has no item name", entry.id),
+                    });
+                }
+                let tab = entry.tab_name().to_owned();
+                marker_tabs.insert(tab.clone());
+                let category = category_for_item(&entry.item);
+                let quantity = entry.stack_size();
+                let icon = entry
+                    .item
+                    .icon
+                    .clone()
+                    .filter(|value| !value.trim().is_empty());
+                let slot = aggregated.entry((tab, name)).or_default();
+                slot.quantity = slot.quantity.saturating_add(quantity);
+                if slot.icon_url.is_none() {
+                    slot.icon_url = icon;
+                }
+                if slot
+                    .category
+                    .as_deref()
+                    .is_none_or(|value| value.trim().is_empty())
+                    && !category.is_empty()
+                {
+                    slot.category = Some(category.to_owned());
+                }
             }
-            let tab = entry.tab_name().to_owned();
-            let category = category_for_item(&entry.item);
-            let quantity = entry.stack_size();
-            let icon = entry
-                .item
-                .icon
-                .clone()
-                .filter(|value| !value.trim().is_empty());
-            let slot = aggregated.entry((tab, name)).or_default();
-            slot.quantity = slot.quantity.saturating_add(quantity);
-            if slot.icon_url.is_none() {
-                slot.icon_url = icon;
-            }
-            if slot
-                .category
-                .as_deref()
-                .is_none_or(|value| value.trim().is_empty())
-                && !category.is_empty()
-            {
-                slot.category = Some(category.to_owned());
+            // Keep tab-chip order deterministic: marker priority first, then tab name within
+            // a marker. A single-marker sync stays alphabetical as before.
+            for tab in marker_tabs {
+                if !tab_order.contains(&tab) {
+                    tab_order.push(tab);
+                }
             }
         }
 
@@ -708,10 +869,15 @@ impl StashProvider for PublicProvider {
                     ),
                 });
             }
+            let marker_label = if markers.len() == 1 {
+                format!("marker {}", format_markers(&markers))
+            } else {
+                format!("markers {}", format_markers(&markers))
+            };
             return Err(ProviderError::Unavailable {
                 provider: PROVIDER_NAME,
                 detail: format!(
-                    "no public listings matched the configured account and marker in {league}; make the marker tabs public and priced at the marker"
+                    "no public listings found for the configured account and {marker_label} in {league}; make the marker tabs public and priced at the marker"
                 ),
             });
         }
@@ -736,8 +902,7 @@ impl StashProvider for PublicProvider {
             });
         }
 
-        let tab_names: BTreeSet<String> = items.iter().map(|item| item.tab.clone()).collect();
-        let tabs = tab_names
+        let tabs = tab_order
             .into_iter()
             .enumerate()
             .map(|(position, name)| {
@@ -756,6 +921,12 @@ impl StashProvider for PublicProvider {
             .collect();
 
         let mut notes = Vec::new();
+        if !empty_markers.is_empty() {
+            notes.push(format!(
+                "no public listings for marker {}",
+                empty_markers.join(", ")
+            ));
+        }
         if vanished > 0 {
             notes.push(format!(
                 "{vanished} vanished listing(s) were skipped between search and fetch"
@@ -811,17 +982,18 @@ struct Scan<'a> {
     searches: usize,
     max_searches: usize,
     root_total: u64,
+    root_scanned: bool,
     seen_ids: HashSet<String>,
     groups: Vec<(String, Vec<String>)>,
 }
 
 impl Scan<'_> {
-    fn run(mut self) -> Result<ScanResult, ProviderError> {
+    fn run(mut self) -> Result<Option<(ScanResult, usize)>, ProviderError> {
         let base = self.search_once(&SearchFacets::default())?;
-        self.visit(SearchFacets::default(), base)?;
-        if self.root_total == 0 {
-            return Err(self.empty_error());
+        if base.total == 0 {
+            return Ok(None);
         }
+        self.visit(SearchFacets::default(), base)?;
         if self.seen_ids.len() as u64 != self.root_total {
             return Err(ProviderError::Unavailable {
                 provider: PROVIDER_NAME,
@@ -833,11 +1005,14 @@ impl Scan<'_> {
             });
         }
         if self.seen_ids.is_empty() {
-            return Err(self.empty_error());
+            return Ok(None);
         }
-        Ok(ScanResult {
-            groups: std::mem::take(&mut self.groups),
-        })
+        Ok(Some((
+            ScanResult {
+                groups: std::mem::take(&mut self.groups),
+            },
+            self.searches,
+        )))
     }
 
     fn check_cancel(&self) -> Result<(), ProviderError> {
@@ -862,16 +1037,6 @@ impl Scan<'_> {
         }
     }
 
-    fn empty_error(&self) -> ProviderError {
-        ProviderError::Unavailable {
-            provider: PROVIDER_NAME,
-            detail: format!(
-                "no public listings found for the configured account and marker {}:{} in {}; make the marker tabs public and priced at the marker",
-                self.marker.amount, self.marker.currency, self.league
-            ),
-        }
-    }
-
     fn search_once(&mut self, facets: &SearchFacets) -> Result<SearchResult, ProviderError> {
         self.check_cancel()?;
         if self.searches >= self.max_searches {
@@ -883,8 +1048,9 @@ impl Scan<'_> {
             self.provider
                 .source
                 .search(self.league, self.account, self.marker, facets)?;
-        if self.searches == 1 {
+        if !self.root_scanned {
             self.root_total = response.total;
+            self.root_scanned = true;
         }
         Ok(response)
     }
@@ -1116,6 +1282,18 @@ pub fn default_tab_colour(name: &str) -> String {
 fn marker_matches(price: &trade2::Price, marker: &Marker) -> bool {
     price.currency == marker.currency
         && (price.amount - marker.amount).abs() <= 1e-9 * marker.amount.abs().max(1.0)
+}
+
+fn validate_marker(marker: &Marker) -> Result<(), ProviderError> {
+    if marker.amount.is_finite() && marker.amount > 0.0 && !marker.currency.trim().is_empty() {
+        Ok(())
+    } else {
+        Err(ProviderError::Unavailable {
+            provider: PROVIDER_NAME,
+            detail: "the public marker price is invalid; use amount:currency such as 1:mirror"
+                .to_owned(),
+        })
+    }
 }
 
 fn category_for_item(item: &trade2::Item) -> &'static str {
@@ -1857,12 +2035,18 @@ mod tests {
             }
             true
         }
+
+        fn matches_marker(&self, marker: &Marker) -> bool {
+            self.marker_currency == marker.currency
+                && (self.marker_amount - marker.amount).abs() <= 1e-9 * marker.amount.abs().max(1.0)
+        }
     }
 
     struct FakeSource {
         listings: Vec<FakeListing>,
         leagues: Vec<LeagueEntry>,
         searches: Mutex<Vec<SearchFacets>>,
+        search_markers: Mutex<Vec<Marker>>,
         searched_leagues: Mutex<Vec<String>>,
         league_calls: AtomicUsize,
         fetches: Mutex<Vec<(String, Vec<String>)>>,
@@ -1871,6 +2055,8 @@ mod tests {
         duplicate_fetch: bool,
         duplicate_search_result: bool,
         vanished_per_fetch: usize,
+        honour_marker_filter: bool,
+        fail_search_marker: Option<Marker>,
     }
 
     impl FakeSource {
@@ -1879,6 +2065,7 @@ mod tests {
                 listings,
                 leagues: Vec::new(),
                 searches: Mutex::new(Vec::new()),
+                search_markers: Mutex::new(Vec::new()),
                 searched_leagues: Mutex::new(Vec::new()),
                 league_calls: AtomicUsize::new(0),
                 fetches: Mutex::new(Vec::new()),
@@ -1887,6 +2074,8 @@ mod tests {
                 duplicate_fetch: false,
                 duplicate_search_result: false,
                 vanished_per_fetch: 0,
+                honour_marker_filter: false,
+                fail_search_marker: None,
             }
         }
     }
@@ -1896,13 +2085,23 @@ mod tests {
             &self,
             league: &str,
             _account: &str,
-            _marker: &Marker,
+            marker: &Marker,
             facets: &SearchFacets,
         ) -> Result<SearchResult, ProviderError> {
             self.searched_leagues
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .push(league.to_owned());
+            self.search_markers
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(marker.clone());
+            if self.fail_search_marker.as_ref() == Some(marker) {
+                return Err(ProviderError::RateLimited {
+                    provider: PROVIDER_NAME,
+                    retry_after_secs: 60,
+                });
+            }
             let number = self.counter.fetch_add(1, Ordering::SeqCst) + 1;
             if let Some((at, flag)) = &self.cancel_after
                 && number >= *at
@@ -1916,7 +2115,10 @@ mod tests {
             let matching: Vec<&FakeListing> = self
                 .listings
                 .iter()
-                .filter(|listing| listing.matches(facets))
+                .filter(|listing| {
+                    listing.matches(facets)
+                        && (!self.honour_marker_filter || listing.matches_marker(marker))
+                })
                 .collect();
             let total = matching.len() as u64;
             let mut result: Vec<String> = matching
@@ -2118,6 +2320,166 @@ mod tests {
         let fetches = source.fetches.lock().unwrap();
         assert_eq!(fetches.len(), 1);
         assert_eq!(fetches[0].1.len(), 6, "each unique search id fetched once");
+    }
+
+    fn marked_listing(
+        id: impl Into<String>,
+        tab: &str,
+        name: &str,
+        marker: &Marker,
+    ) -> FakeListing {
+        let mut listing = FakeListing::new(id, tab, name).quantity(2);
+        listing.marker_amount = marker.amount;
+        listing.marker_currency = marker.currency.clone();
+        listing.rarity = None;
+        listing
+    }
+
+    #[test]
+    fn multiple_markers_scan_in_priority_order_and_keep_marker_tab_order() {
+        let one = Marker::mirror();
+        let two = Marker::new(2.0, "mirror");
+        let three = Marker::new(3.0, "mirror");
+        let four = Marker::new(4.0, "mirror");
+        let mut source = FakeSource::new(vec![
+            marked_listing("c1", "Currency", "Divine Orb", &one),
+            marked_listing("c2", "Currency", "Chaos Orb", &one),
+            marked_listing("e1", "Essence", "Essence of X", &two),
+            marked_listing("e2", "Essence", "Essence of Y", &two),
+            marked_listing("r1", "Ritual", "Ritual Item", &three),
+            marked_listing("d1", "Delirium", "Delirium Item", &four),
+        ]);
+        source.honour_marker_filter = true;
+        let source = Arc::new(source);
+        let provider = PublicProvider::with_source(
+            PublicConfig::default()
+                .with_account("Tester#0001")
+                .with_markers(vec![one.clone(), two.clone(), three.clone(), four.clone()])
+                .with_max_searches(20),
+            source.clone(),
+        );
+        let data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("multi-marker scan");
+        assert_eq!(
+            data.tabs
+                .iter()
+                .map(|tab| tab.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Currency", "Essence", "Ritual", "Delirium"]
+        );
+        assert_eq!(data.items.len(), 6);
+        assert_eq!(
+            *source.search_markers.lock().unwrap(),
+            vec![one, two, three, four]
+        );
+        assert_eq!(
+            source.searches.lock().unwrap().len(),
+            4,
+            "one root search each"
+        );
+        let fetches = source.fetches.lock().unwrap();
+        let fetched: HashSet<String> = fetches
+            .iter()
+            .flat_map(|(_, ids)| ids.iter().cloned())
+            .collect();
+        assert_eq!(fetched.len(), 6);
+    }
+
+    #[test]
+    fn empty_marker_is_skipped_with_a_warning_while_other_markers_load() {
+        let one = Marker::mirror();
+        let two = Marker::new(2.0, "mirror");
+        let three = Marker::new(3.0, "mirror");
+        let mut source = FakeSource::new(vec![
+            marked_listing("c1", "Currency", "Divine Orb", &one),
+            marked_listing("d1", "Delirium", "Delirium Item", &three),
+        ]);
+        source.honour_marker_filter = true;
+        let source = Arc::new(source);
+        let provider = PublicProvider::with_source(
+            PublicConfig::default()
+                .with_account("Tester#0001")
+                .with_markers(vec![one.clone(), two, three.clone()])
+                .with_max_searches(20),
+            source.clone(),
+        );
+        let data = provider
+            .load_stash(&load_request(), &FakeClock::new(NOW))
+            .expect("partial empty marker scan");
+        assert_eq!(
+            data.tabs
+                .iter()
+                .map(|tab| tab.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Currency", "Delirium"]
+        );
+        let warning = provider.warning().expect("warning");
+        assert!(
+            warning.contains("no public listings for marker 2:mirror"),
+            "{warning}"
+        );
+        assert_eq!(
+            *source.search_markers.lock().unwrap(),
+            vec![one, Marker::new(2.0, "mirror"), three]
+        );
+    }
+
+    #[test]
+    fn later_marker_failure_aborts_the_whole_scan() {
+        let one = Marker::mirror();
+        let two = Marker::new(2.0, "mirror");
+        let mut source = FakeSource::new(vec![
+            marked_listing("c1", "Currency", "Divine Orb", &one),
+            marked_listing("e1", "Essence", "Essence of X", &two),
+        ]);
+        source.honour_marker_filter = true;
+        source.fail_search_marker = Some(two.clone());
+        let source = Arc::new(source);
+        let provider = PublicProvider::with_source(
+            PublicConfig::default()
+                .with_account("Tester#0001")
+                .with_markers(vec![one, two])
+                .with_max_searches(20),
+            source.clone(),
+        );
+        assert_eq!(
+            provider
+                .load_stash(&load_request(), &FakeClock::new(NOW))
+                .expect_err("later marker fails"),
+            ProviderError::RateLimited {
+                provider: PROVIDER_NAME,
+                retry_after_secs: 60
+            }
+        );
+        assert_eq!(
+            source.fetches.lock().unwrap().len(),
+            1,
+            "the first marker was fetched before the second failed"
+        );
+    }
+
+    #[test]
+    fn all_empty_markers_are_an_actionable_error_naming_the_list() {
+        let source = Arc::new(FakeSource::new(Vec::new()));
+        let provider = PublicProvider::with_source(
+            PublicConfig::default()
+                .with_account("Tester#0001")
+                .with_markers(vec![Marker::mirror(), Marker::new(2.0, "mirror")])
+                .with_max_searches(8),
+            source.clone(),
+        );
+        match provider.load_stash(&load_request(), &FakeClock::new(NOW)) {
+            Err(ProviderError::Unavailable { detail, .. }) => {
+                assert!(detail.contains("no public listings found"), "{detail}");
+                assert!(detail.contains("markers 1:mirror, 2:mirror"), "{detail}");
+                assert!(detail.contains("Synthetic League"), "{detail}");
+                assert!(detail.contains("make the marker tabs public"), "{detail}");
+            }
+            other => panic!("expected actionable Unavailable, got {other:?}"),
+        }
+        assert_eq!(source.searches.lock().unwrap().len(), 2);
+        assert!(source.fetches.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -2650,24 +3012,76 @@ mod tests {
         assert_eq!(loaded.warning, None);
 
         let marker = Marker::new(99.0, "exalted");
-        PublicSettings::save(&store, "  Example#1234  ", &marker).expect("save");
+        PublicSettings::save(&store, "  Example#1234  ", std::slice::from_ref(&marker))
+            .expect("save");
         let loaded = PublicSettings::load(&store).expect("load saved");
         assert_eq!(loaded.settings.account, "Example#1234");
-        assert_eq!(loaded.settings.marker, marker);
+        assert_eq!(loaded.settings.markers, vec![marker]);
         assert_eq!(loaded.warning, None);
+
+        let markers = vec![
+            Marker::mirror(),
+            Marker::new(2.0, "mirror"),
+            Marker::new(3.0, "mirror"),
+            Marker::new(4.0, "mirror"),
+        ];
+        PublicSettings::save(&store, "Example#1234", &markers).expect("save list");
+        let loaded = PublicSettings::load(&store).expect("load list");
+        assert_eq!(loaded.settings.markers, markers);
+        assert_eq!(
+            store.setting(MARKER_SETTING).unwrap().as_deref(),
+            Some("1:mirror"),
+            "legacy key mirrors the first marker"
+        );
 
         store
             .set_setting(ACCOUNT_SETTING, Some("not-a-handle"))
             .unwrap();
         store
-            .set_setting(MARKER_SETTING, Some("not-a-marker"))
+            .set_setting(MARKERS_SETTING, Some("1:mirror, broken, 2:mirror"))
             .unwrap();
-        let loaded = PublicSettings::load(&store).expect("invalid is ignored");
+        let loaded = PublicSettings::load(&store).expect("invalid entry is ignored");
         assert_eq!(loaded.settings.account, "");
-        assert_eq!(loaded.settings.marker, Marker::mirror());
+        assert_eq!(
+            loaded.settings.markers,
+            vec![Marker::mirror(), Marker::new(2.0, "mirror")]
+        );
         let warning = loaded.warning.expect("readable warning");
         assert!(warning.contains("account is invalid"), "{warning}");
         assert!(warning.contains("marker is invalid"), "{warning}");
+
+        // Legacy `public-marker` is still read when `public-markers` is absent.
+        store.set_setting(MARKERS_SETTING, None).unwrap();
+        store
+            .set_setting(MARKER_SETTING, Some("not-a-marker"))
+            .unwrap();
+        let loaded = PublicSettings::load(&store).expect("legacy invalid is ignored");
+        assert_eq!(loaded.settings.markers, vec![Marker::mirror()]);
+        let warning = loaded.warning.expect("readable warning");
+        assert!(warning.contains("marker is invalid"), "{warning}");
+    }
+
+    #[test]
+    fn marker_list_parsing_dedupes_and_rejects_invalid_entries() {
+        let parsed =
+            parse_markers(" 1:mirror, 2:mirror, 1:mirror, 3:mirror ").expect("valid marker list");
+        assert_eq!(
+            parsed,
+            vec![
+                Marker::mirror(),
+                Marker::new(2.0, "mirror"),
+                Marker::new(3.0, "mirror")
+            ]
+        );
+        assert_eq!(format_markers(&parsed), "1:mirror, 2:mirror, 3:mirror");
+        assert!(parse_markers("").is_err());
+        assert!(parse_markers("1:mirror, bad").is_err());
+        assert!(parse_markers("1:mirror, 0:mirror").is_err());
+        let too_many = (1..=17)
+            .map(|amount| format!("{amount}:mirror"))
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(parse_markers(&too_many).is_err());
     }
 
     #[test]

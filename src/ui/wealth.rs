@@ -150,14 +150,19 @@ pub(super) fn render_wealth(
         } else {
             account
         };
-        let marker = state.public_marker.trim();
-        let marker = if marker.is_empty() {
+        let markers = state.public_markers.trim();
+        let markers = if markers.is_empty() {
             crate::app::DEFAULT_PUBLIC_MARKER
         } else {
-            marker
+            markers
+        };
+        let label = if markers.contains(',') {
+            "markers"
+        } else {
+            "marker"
         };
         let style = Style::default().fg(Color::Gray).add_modifier(Modifier::DIM);
-        let mut lines = vec![format!("Public {account} · marker {marker}")];
+        let mut lines = vec![format!("Public {account} · {label} {markers}")];
         let limitation = "public tabs only; private/unpriced tabs are not counted";
         if display_width(limitation) <= inner.width as usize {
             lines.push(limitation.to_owned());

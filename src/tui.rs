@@ -280,7 +280,7 @@ fn state_for_game(
     state.site_sync = previous.site_sync;
     state.price_threshold = previous.price_threshold;
     state.public_account = previous.public_account.clone();
-    state.public_marker = previous.public_marker.clone();
+    state.public_markers = previous.public_markers.clone();
     let available: Vec<crate::tabs::AvailableTab> = state
         .data
         .tabs
@@ -597,15 +597,20 @@ fn save_settings(state: &mut AppState, store: &Store, workers: &mut Workers) {
 fn save_public_settings(state: &mut AppState, store: &Store, workers: &mut Workers) {
     if state.pending_public_settings {
         state.pending_public_settings = false;
-        let Some(marker) = crate::trade2::Marker::parse(state.public_marker.trim()) else {
-            state.status_error =
-                Some("Public marker is invalid; open [Public] and Save again".to_owned());
-            return;
+        let markers = match crate::providers::public::parse_markers(state.public_markers.trim()) {
+            Ok(markers) => markers,
+            Err(error) => {
+                state.status_error = Some(format!(
+                    "Public markers are invalid ({error}); open [Public] and Save again"
+                ));
+                return;
+            }
         };
-        match crate::providers::PublicSettings::save(store, &state.public_account, &marker) {
+        match crate::providers::PublicSettings::save(store, &state.public_account, &markers) {
             Ok(()) => {
+                state.public_markers = crate::providers::public::format_markers(&markers);
                 workers.config.public.account = state.public_account.trim().to_owned();
-                workers.config.public.marker = marker;
+                workers.config.public.markers = markers;
             }
             Err(error) => {
                 state.status_error = Some(format!("Could not save Public settings: {error}"));
@@ -640,9 +645,10 @@ fn switch_game(state: &mut AppState, store: &mut Store, workers: &mut Workers) {
             match crate::providers::PublicSettings::load(store) {
                 Ok(loaded) => {
                     new_state.public_account = loaded.settings.account.clone();
-                    new_state.public_marker = loaded.settings.marker.to_string();
+                    new_state.public_markers =
+                        crate::providers::public::format_markers(&loaded.settings.markers);
                     workers.config.public.account = loaded.settings.account;
-                    workers.config.public.marker = loaded.settings.marker;
+                    workers.config.public.markers = loaded.settings.markers;
                     if let Some(warning) = loaded.warning {
                         new_state.status_error = Some(warning);
                     }
@@ -1150,23 +1156,29 @@ mod tests {
         let mut state = previous(path.clone());
         state.source = "public".to_owned();
         state.public_account = "Example#1234".to_owned();
-        state.public_marker = "99:exalted".to_owned();
+        state.public_markers = "99:exalted, 2:mirror".to_owned();
         state.pending_public_settings = true;
         let mut workers = Workers::new(switch_config(path.clone()));
         save_public_settings(&mut state, &store, &mut workers);
         assert!(!state.pending_public_settings);
         assert_eq!(workers.config.public.account, "Example#1234");
         assert_eq!(
-            workers.config.public.marker,
-            crate::trade2::Marker::new(99.0, "exalted")
+            workers.config.public.markers,
+            vec![
+                crate::trade2::Marker::new(99.0, "exalted"),
+                crate::trade2::Marker::new(2.0, "mirror")
+            ]
         );
         drop(store);
         let reopened = Store::open(&path).unwrap();
         let loaded = crate::providers::PublicSettings::load(&reopened).unwrap();
         assert_eq!(loaded.settings.account, "Example#1234");
         assert_eq!(
-            loaded.settings.marker,
-            crate::trade2::Marker::new(99.0, "exalted")
+            loaded.settings.markers,
+            vec![
+                crate::trade2::Marker::new(99.0, "exalted"),
+                crate::trade2::Marker::new(2.0, "mirror")
+            ]
         );
         assert_eq!(loaded.warning, None);
     }

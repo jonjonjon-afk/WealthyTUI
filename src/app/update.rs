@@ -208,13 +208,13 @@ pub fn update(state: &mut AppState, action: Action) {
         Action::PublicFocusAccount => {
             state.public_config_focus = Some(PublicConfigField::Account);
         }
-        Action::PublicFocusMarker => {
-            state.public_config_focus = Some(PublicConfigField::Marker);
+        Action::PublicFocusMarkers => {
+            state.public_config_focus = Some(PublicConfigField::Markers);
         }
         Action::PublicAccountInput(character) => state.handle_public_account_input(character),
         Action::PublicAccountBackspace => state.handle_public_account_backspace(),
-        Action::PublicMarkerInput(character) => state.handle_public_marker_input(character),
-        Action::PublicMarkerBackspace => state.handle_public_marker_backspace(),
+        Action::PublicMarkersInput(character) => state.handle_public_markers_input(character),
+        Action::PublicMarkersBackspace => state.handle_public_markers_backspace(),
         Action::SavePublicConfig => state.handle_save_public_config(),
         Action::ClearPublicConfig => state.handle_clear_public_config(),
         Action::FilterMinInput(character) => state.handle_filter_min_input(character),

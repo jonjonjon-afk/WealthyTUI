@@ -264,9 +264,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> bool {
                 KeyCode::Char(character) if !control => Some(Action::PublicAccountInput(character)),
                 _ => None,
             },
-            Some(crate::app::PublicConfigField::Marker) => match key.code {
-                KeyCode::Backspace => Some(Action::PublicMarkerBackspace),
-                KeyCode::Char(character) if !control => Some(Action::PublicMarkerInput(character)),
+            Some(crate::app::PublicConfigField::Markers) => match key.code {
+                KeyCode::Backspace => Some(Action::PublicMarkersBackspace),
+                KeyCode::Char(character) if !control => Some(Action::PublicMarkersInput(character)),
                 _ => None,
             },
             None => None,
@@ -727,14 +727,14 @@ mod tests {
         assert!(!handle_key(&mut state, key(KeyCode::Char('q'))));
         assert!(!state.pending_sync);
 
-        state.public_config_focus = Some(crate::app::PublicConfigField::Marker);
-        state.public_marker_input.clear();
-        for character in "2:divine".chars() {
+        state.public_config_focus = Some(crate::app::PublicConfigField::Markers);
+        state.public_markers_input.clear();
+        for character in "2:divine, 3:mirror".chars() {
             handle_key(&mut state, key(KeyCode::Char(character)));
         }
         handle_key(&mut state, key(KeyCode::Backspace));
-        handle_key(&mut state, key(KeyCode::Char('e')));
-        assert_eq!(state.public_marker_input, "2:divine");
+        handle_key(&mut state, key(KeyCode::Char('r')));
+        assert_eq!(state.public_markers_input, "2:divine, 3:mirror");
         assert!(state.public_config_open);
 
         handle_key(&mut state, key(KeyCode::Esc));

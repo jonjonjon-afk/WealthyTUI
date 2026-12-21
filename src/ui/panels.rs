@@ -60,13 +60,13 @@ pub(super) fn render_public_config(
     } else {
         state.public_account_input.clone()
     };
-    let marker_text = if state.public_marker_input.is_empty() {
+    let markers_text = if state.public_markers_input.is_empty() {
         "(empty)".to_owned()
     } else {
-        state.public_marker_input.clone()
+        state.public_markers_input.clone()
     };
     let account_focused = state.public_config_focus == Some(PublicConfigField::Account);
-    let marker_focused = state.public_config_focus == Some(PublicConfigField::Marker);
+    let markers_focused = state.public_config_focus == Some(PublicConfigField::Markers);
     let field_style = |focused: bool| {
         if focused {
             Style::default()
@@ -99,15 +99,15 @@ pub(super) fn render_public_config(
             field_style(account_focused),
         )),
         Line::from(Span::styled(
-            fit("Marker price (amount:currency)"),
+            fit("Markers (comma-separated amount:currency)"),
             Style::default().add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::styled(
-            fit(&format!("[ {marker_text} ]")),
-            field_style(marker_focused),
+            fit(&format!("[ {markers_text} ]")),
+            field_style(markers_focused),
         )),
         Line::from(Span::styled(
-            fit("Use public premium/merchant tabs priced at exactly this marker."),
+            fit("Use public tabs priced at these markers; the first marker has priority."),
             Style::default().fg(crate::theme::MUTED),
         )),
         Line::from(Span::styled(
@@ -124,7 +124,7 @@ pub(super) fn render_public_config(
     );
     hits.push(
         Rect::new(inner.x, inner.y + 3, inner.width, 1),
-        Action::PublicFocusMarker,
+        Action::PublicFocusMarkers,
     );
 
     let y = inner.y + inner.height.saturating_sub(2);

@@ -842,7 +842,7 @@ fn public_state() -> AppState {
     state.league = "Conquerors of Wraeclast".to_owned();
     state.database = "/tmp/wealthytui-evidence/public.sqlite3".into();
     state.public_account = "Example#1234".to_owned();
-    state.public_marker = "1:mirror".to_owned();
+    state.public_markers = "1:mirror".to_owned();
     state
 }
 
@@ -863,7 +863,7 @@ fn public_config_popup_edits_saves_clears_closes_and_escapes() {
     assert!(screen.contains("Public source"), "{screen}");
     assert!(screen.contains("Account handle (Name#1234)"), "{screen}");
     assert!(
-        screen.contains("Marker price (amount:currency)"),
+        screen.contains("Markers (comma-separated amount:currency)"),
         "{screen}"
     );
     assert!(screen.contains("[Save]"), "{screen}");
@@ -880,38 +880,38 @@ fn public_config_popup_edits_saves_clears_closes_and_escapes() {
     assert_eq!(state.public_account_input, "Example#1234");
 
     let (_, hits) = render(&state, 110, 100);
-    click_action(&mut state, &hits, &Action::PublicFocusMarker);
-    for _ in 0..state.public_marker_input.len() {
+    click_action(&mut state, &hits, &Action::PublicFocusMarkers);
+    for _ in 0..state.public_markers_input.len() {
         wealthytui::input::handle_key(
             &mut state,
             KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
         );
     }
-    for character in "99:exalted".chars() {
+    for character in "99:exalted, 2:mirror".chars() {
         wealthytui::input::handle_key(
             &mut state,
             KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
         );
     }
-    assert_eq!(state.public_marker_input, "99:exalted");
+    assert_eq!(state.public_markers_input, "99:exalted, 2:mirror");
 
     let (_, hits) = render(&state, 110, 100);
     click_action(&mut state, &hits, &Action::SavePublicConfig);
     assert!(!state.public_config_open);
     assert_eq!(state.public_account, "Example#1234");
-    assert_eq!(state.public_marker, "99:exalted");
+    assert_eq!(state.public_markers, "99:exalted, 2:mirror");
     assert!(state.pending_public_settings);
 
     let (_, hits) = render(&state, 110, 100);
     click_action(&mut state, &hits, &Action::TogglePublicConfig);
     let (screen, hits) = render(&state, 110, 100);
     assert!(screen.contains("[ Example#1234 ]"), "{screen}");
-    assert!(screen.contains("[ 99:exalted ]"), "{screen}");
+    assert!(screen.contains("[ 99:exalted, 2:mirror ]"), "{screen}");
     click_action(&mut state, &hits, &Action::ClearPublicConfig);
     assert_eq!(state.public_account, "");
-    assert_eq!(state.public_marker, "1:mirror");
+    assert_eq!(state.public_markers, "1:mirror");
     assert_eq!(state.public_account_input, "");
-    assert_eq!(state.public_marker_input, "1:mirror");
+    assert_eq!(state.public_markers_input, "1:mirror");
 
     let (_, hits) = render(&state, 110, 100);
     click_action(&mut state, &hits, &Action::PublicFocusAccount);
@@ -997,6 +997,40 @@ fn public_state_shows_context_guidance_and_keeps_last_good_data() {
 }
 
 #[test]
+fn public_tab_chips_show_marker_ordered_tabs() {
+    let mut state = public_state();
+    state.public_markers = "1:mirror, 2:mirror, 3:mirror, 4:mirror".to_owned();
+    state.data.items.clear();
+    state.data.tabs = ["Currency", "Essence", "Ritual", "Delirium"]
+        .into_iter()
+        .enumerate()
+        .map(|(position, name)| wealthytui::model::StashTab {
+            id: name.to_ascii_lowercase(),
+            name: name.to_owned(),
+            colour: Some("#6b7280".to_owned()),
+            position: position as u32,
+            item_count: 0,
+            total_chaos: 0.0,
+            stale: false,
+            kind: None,
+        })
+        .collect();
+    let (screen, _) = render(&state, 110, 100);
+    assert!(
+        screen.contains("markers 1:mirror, 2:mirror, 3:mirror, 4:mirror"),
+        "{screen}"
+    );
+    let mut last = 0;
+    for chip in ["Currency", "Essence", "Ritual", "Delirium"] {
+        let at = screen
+            .find(chip)
+            .unwrap_or_else(|| panic!("missing {chip} in:\n{screen}"));
+        assert!(at >= last, "{chip} is out of order in:\n{screen}");
+        last = at;
+    }
+}
+
+#[test]
 fn public_state_snapshots() {
     let sizes = [(110u16, 100u16), (100, 60), (130, 90), (53, 116)];
     let loaded = public_state();
@@ -1017,10 +1051,11 @@ fn public_state_snapshots() {
     );
 
     let mut config = public_state();
+    config.public_markers = "1:mirror, 2:mirror, 3:mirror, 4:mirror".to_owned();
     config.public_config_open = true;
     config.public_config_focus = Some(wealthytui::app::PublicConfigField::Account);
     config.public_account_input = config.public_account.clone();
-    config.public_marker_input = config.public_marker.clone();
+    config.public_markers_input = config.public_markers.clone();
 
     for (name, state) in [
         ("loaded", loaded),

@@ -77,7 +77,7 @@ impl AppState {
             self.league_picker_open = false;
             self.regex_open = false;
             self.public_account_input = self.public_account.clone();
-            self.public_marker_input = self.public_marker.clone();
+            self.public_markers_input = self.public_markers.clone();
             self.public_config_error = None;
             self.public_config_focus = Some(PublicConfigField::Account);
         } else {
@@ -103,19 +103,19 @@ impl AppState {
         }
     }
 
-    pub(super) fn handle_public_marker_input(&mut self, character: char) {
-        if self.public_config_focus == Some(PublicConfigField::Marker)
-            && self.public_marker_input.len() < 32
+    pub(super) fn handle_public_markers_input(&mut self, character: char) {
+        if self.public_config_focus == Some(PublicConfigField::Markers)
+            && self.public_markers_input.len() < 200
             && !character.is_control()
         {
-            self.public_marker_input.push(character);
+            self.public_markers_input.push(character);
             self.public_config_error = None;
         }
     }
 
-    pub(super) fn handle_public_marker_backspace(&mut self) {
-        if self.public_config_focus == Some(PublicConfigField::Marker) {
-            self.public_marker_input.pop();
+    pub(super) fn handle_public_markers_backspace(&mut self) {
+        if self.public_config_focus == Some(PublicConfigField::Markers) {
+            self.public_markers_input.pop();
             self.public_config_error = None;
         }
     }
@@ -127,21 +127,23 @@ impl AppState {
                 Some("Enter an account handle like Name#1234 (or use Clear)".to_owned());
             return;
         }
-        let Some(marker) = crate::trade2::Marker::parse(self.public_marker_input.trim()) else {
-            self.public_config_error =
-                Some("Enter the marker price as amount:currency, e.g. 1:mirror".to_owned());
-            return;
+        let markers = match crate::providers::public::parse_markers(&self.public_markers_input) {
+            Ok(markers) => markers,
+            Err(error) => {
+                self.public_config_error = Some(error);
+                return;
+            }
         };
         self.public_account = account;
-        self.public_marker = marker.to_string();
+        self.public_markers = crate::providers::public::format_markers(&markers);
         self.pending_public_settings = true;
         self.public_config_open = false;
         self.public_config_focus = None;
         self.public_config_error = None;
         self.set_message(
             format!(
-                "Public settings saved ({}, marker {}) — applies on next Sync",
-                self.public_account, self.public_marker
+                "Public settings saved ({}, markers {}) — applies on next Sync",
+                self.public_account, self.public_markers
             ),
             self.now,
         );
@@ -149,9 +151,9 @@ impl AppState {
 
     pub(super) fn handle_clear_public_config(&mut self) {
         self.public_account.clear();
-        self.public_marker = DEFAULT_PUBLIC_MARKER.to_owned();
+        self.public_markers = DEFAULT_PUBLIC_MARKER.to_owned();
         self.public_account_input.clear();
-        self.public_marker_input = DEFAULT_PUBLIC_MARKER.to_owned();
+        self.public_markers_input = DEFAULT_PUBLIC_MARKER.to_owned();
         self.public_config_error = None;
         self.pending_public_settings = true;
         self.set_message(

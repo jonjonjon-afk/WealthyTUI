@@ -730,7 +730,7 @@ fn build_state(
     state.site_sync = setup.site_sync;
     state.price_threshold = price_threshold;
     state.public_account = setup.public.account.clone();
-    state.public_marker = setup.public.marker.to_string();
+    state.public_markers = wealthytui::providers::public::format_markers(&setup.public.markers);
     state.tracker = tracker;
     if let Some(error) = view.error {
         state.status_error = Some(error.status_text());
