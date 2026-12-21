@@ -16,6 +16,8 @@ SQLite, so your progress stays on your machine.
 ## What you get
 
 - **Official GGG API** — OAuth 2.0 with PKCE. No password sharing, no cookie scraping.
+- **Public PoE 2 trade-tab source** — temporary PoE 2 support through public premium/merchant tabs
+  priced at a fixed marker (`1:mirror` by default), configured in the app with `[Public]`.
 - **Manual sync only** — no background timer. Press `s` or click `[⟳ Sync]`.
 - **Tracked tabs** — sync up to 10 tabs per league.
 - **Wealth in Divine Orbs** — total, per hour, and Lifetime / 1D / 7D / 30D ranges.
@@ -33,8 +35,9 @@ SQLite, so your progress stays on your machine.
 - Optional: a terminal with Kitty, iTerm2 or Sixel image support for item and gem icons.
   Without it the app shows coloured glyphs instead; see
   [Terminal images and icons](#terminal-images-and-icons).
-- PoE 2 stash sync will work once GGG exposes the official API. The PoE 2 regex builder and the
-  offline demo (`--source mock --game poe2`) work now.
+- PoE 2 currently uses the temporary **public trade-tab source** (public premium/merchant tabs
+  with a fixed marker price); GGG has not exposed the official PoE 2 stash realm yet. The PoE 2
+  regex builder and the offline demo (`--source mock --game poe2`) also work.
 
 ## Quick start
 
@@ -73,6 +76,37 @@ The first launch opens GGG's consent page in your browser. Later launches reuse 
 3. Click `[Save]` to save the selection and sync those tabs.
 
 Click `[League: … ▾]` in the tracker to switch leagues.
+
+### Public PoE 2 tabs (temporary)
+
+While GGG has not exposed the official PoE 2 stash realm, selecting PoE 2 (or
+`--source public --game poe2`) uses the public trade2 listings of your account:
+
+1. In Path of Exile 2, make the tabs you want counted **public premium/merchant tabs** and give
+   every item in those tabs the **same fixed marker price**, e.g. the tab's price note `1 mirror`
+   (the app's default marker is `1:mirror`).
+2. In WealthyTUI, click `[Public]` in the toolbar.
+3. Enter your account handle (`Name#1234`) and the marker price (`1:mirror`, or
+   `amount:currency` such as `99:exalted`), then click `[Save]`. The values are stored locally in
+   SQLite (`public.sqlite3`) and apply on the next Sync. `[Clear]` clears the account and resets
+   the marker to `1:mirror`; `[Close]`, clicking outside, or `Esc` closes the popup.
+4. Click `[⟳ Sync]` (or press `s`). Only public tabs/listings matching the configured account and
+   exact marker are counted.
+
+Limitations and warnings:
+
+- Public listings are visible to other players and could receive whispers. Use a deliberately high
+  marker (default `1:mirror`). The app does not modify your stash or listing prices.
+- The listing/marker price is **not** item value. All values come from poe.ninja.
+- **Public tabs only:** private tabs, unpriced items and tabs at any other price are not counted.
+- Trade search/fetch results are capped per request (100 search IDs / 10 fetch IDs). The scanner
+  splits queries to fetch all listings; if a scan cannot be made complete it shows an error and
+  writes no snapshot, keeping the last good data. Listings that vanish between search and fetch
+  are skipped with a warning.
+- No account configured, empty results, rate limits, timeouts, 403/500 and malformed responses show
+  a readable status message while keeping the last good snapshot.
+- PoE 1 stays on the official GGG API and `ggg.sqlite3`; switching back to PoE 1 from the game
+  toggle returns to GGG. `--source public --game poe1` is a typed error.
 
 ### Sync
 
@@ -123,7 +157,8 @@ chart and volume bars. Hover the chart for a value readout. Close it by clicking
 
 The UI is mouse-first. Click chips to filter, headers to sort, checkboxes to include/exclude rows,
 and rows to copy an item name. Right-click a row for price history. Wheel over the item table,
-tracker, league picker or chart. `Ctrl+C` also quits.
+tracker, league picker or chart. `[Public]` opens the account/marker configuration modal for the
+public PoE 2 source. `Ctrl+C` also quits.
 
 ## Terminal images and icons
 
@@ -143,6 +178,10 @@ sockets, and text-only terminals keep the coloured glyph chain.
 
 - Prices come from **poe.ninja**, cached for at least 5 minutes. Price-history detail routes are
   cached for five minutes and only affect the popup if they fail.
+- Public PoE 2 mode makes unauthenticated requests to the official trade2 endpoints using your
+  configured account handle and marker; listing prices are never used for valuation. No GGG
+  credentials or browser cookies are sent. The account handle/marker are stored locally in the
+  `settings` table of `public.sqlite3`.
 - Snapshot history stays in a local SQLite database under your data directory.
 - Item icons come only from `web.poecdn.com` and `assets.poe.ninja` (PoE 2) and are fetched off
   the UI thread.
@@ -156,7 +195,11 @@ sockets, and text-only terminals keep the coloured glyph chain.
 | `429` / rate limited | Wait; the app honours GGG's rate-limit windows. Fewer tracked tabs keep syncs small. |
 | `n/a` for a range | You need at least two snapshots, at least 15 minutes apart. |
 | `No poe.ninja price history for …` | poe.ninja has no detail line for that item/league. The table and snapshot are unaffected. |
-| PoE 2 is unavailable | GGG has not exposed the `poe2` stash realm yet. Use the PoE 2 regex builder or `--source mock --game poe2` meanwhile. |
+| PoE 2 is unavailable | GGG has not exposed the `poe2` stash realm yet. The PoE 2 default path uses the public trade-tab source; see [Public PoE 2 tabs](#public-poe-2-tabs-temporary). |
+| `No public account configured` | Click `[Public]`, enter your `Name#1234` account handle and marker price, then click `[Save]`. |
+| `No public listings found` | Make sure the marker tabs are public premium/merchant tabs and every listed item has exactly the configured marker price. |
+| `public scan incomplete` | Too many listings for the query budget/facets; split the marked tabs or retry. No partial snapshot is written. |
+| Public trade rate limited | Wait for the retry delay; the app honours trade2 search/fetch rate-limit headers. Fewer marked listings makes scans smaller. |
 | No item icons | Icons need terminal image support. Run outside `tmux` and make sure `--no-icons` is not set. |
 | "Terminal too small" | Make the window bigger. 116×50 is the recommended size; the minimum is 50×30. |
 
