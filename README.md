@@ -89,10 +89,12 @@ While GGG has not exposed the official PoE 2 stash realm, selecting PoE 2 (or
    `3 mirror`, Delirium `4 mirror`).
 2. In WealthyTUI, click `[Public]` in the toolbar.
 3. Enter your account handle (`Name#1234`) and an ordered, comma-separated markers list such as
-   `1:mirror, 2:mirror, 3:mirror, 4:mirror` (`amount:currency`, e.g. `99:exalted`), then click
-   `[Save]`. The values are stored locally in SQLite (`public.sqlite3`) and apply on the next
-   Sync. The **first marker has priority**: markers are searched and fetched in list order, and
-   tab chips appear in marker order (Currency, Essence, Ritual, Delirium for that example).
+   `1:mirror=Currency, 2:mirror=Essence, 3:mirror=Ritual, 4:mirror=Delirium` (`amount:currency`
+   or `amount:currency=Tab name`), then click `[Save]`. The optional `=Tab name` labels the tab
+   and chip for listings matching that marker (without it the stash tab name from the API is
+   used). The values are stored locally in SQLite (`public.sqlite3`) and apply on the next Sync.
+   The **first marker has priority**: markers are searched and fetched in list order, and tab
+   chips appear in marker order (Currency, Essence, Ritual, Delirium for that example).
    `[Clear]` clears the account and resets the markers list to `1:mirror`; `[Close]`, clicking
    outside, or `Esc` closes the popup.
 4. Click `[⟳ Sync]` (or press `s`). Only public tabs/listings matching the configured account and
@@ -104,6 +106,8 @@ Limitations and warnings:
   marker (default `1:mirror`). The app does not modify your stash or listing prices.
 - The listing/marker price is **not** item value. All values come from poe.ninja.
 - **Public tabs only:** private tabs, unpriced items and tabs at any other price are not counted.
+- An `=Tab name` label applies to every listing at that marker; use one marker per tab if you want
+  a distinct chip name for each tab. Without a label the API's stash tab name is shown.
 - A configured marker with no public listings is skipped with a warning; if a marker fails during
   a sync (for example rate limited), the whole sync aborts and keeps the last good snapshot
   (all-or-nothing, with the first marker tried first).
