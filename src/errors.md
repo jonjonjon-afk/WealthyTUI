@@ -69,3 +69,20 @@ good snapshot.
 
 Mock and PoE 1 fixture sources never show these: they generate deterministic synthetic history
 locally.
+
+## Public PoE 2 source status text
+
+The temporary public source adds readable context/error lines while keeping the last good snapshot
+in the table. These are not new `SyncError` variants:
+
+| Situation | Status-bar text | What the user should do |
+|---|---|---|
+| Missing account | `No public account configured — click [Public] to enter Name#1234 and Save` | Click `[Public]`, enter the account handle and marker, Save. |
+| No public listings | `No public listings found — make the marker tabs public and priced at the marker` | Make the marker tabs public premium/merchant tabs and price every item at the marker. |
+| All listings vanished | `No public listings remained after fetching — retry the sync` | Retry the sync. |
+| Incomplete scan | `public scan incomplete: ...` | Split the marked tabs or retry; no snapshot was written. |
+| Public trade 5xx | `Path of Exile API server error (HTTP 500)` | Wait and retry; last good data stays visible. |
+| Public warning | `N vanished listing(s) were skipped...` / category fallback | Read the warning; data may be slightly incomplete or use fallback categories. |
+
+The wealth panel always shows the configured account, marker and the limitation "public tabs only;
+private/unpriced tabs are not counted" while the public source is active.
