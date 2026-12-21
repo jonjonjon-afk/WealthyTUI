@@ -186,6 +186,11 @@ impl RateLimiter {
     }
 
     /// Apply the rules and state from one response. Called after every request.
+    ///
+    /// The server's `-State` hits can include requests from other processes or devices on the
+    /// same IP. The state count includes the response's own request (which [`Self::record`]
+    /// adds next), so any excess over our local history is seeded as extra hits at `now`. This
+    /// is deliberately conservative: the server does not give the timestamps of those hits.
     pub fn observe(&mut self, rules: &[RateRule], now: Instant) {
         for rule in rules {
             let period = Duration::from_secs(rule.period_secs.max(1));
@@ -193,17 +198,30 @@ impl RateLimiter {
             // One window per policy triple: the same rule name can carry several limits
             // (`account 10:15:60,30:60:300`).
             let key = format!("{}:{}", rule.key(), rule.period_secs);
-            match self.windows.iter_mut().find(|window| window.key == key) {
-                Some(window) => {
-                    window.max_hits = max_hits;
-                    window.period = period;
+            let index = match self.windows.iter().position(|window| window.key == key) {
+                Some(index) => {
+                    self.windows[index].max_hits = max_hits;
+                    self.windows[index].period = period;
+                    index
                 }
-                None => self.windows.push(Window {
-                    key,
-                    max_hits,
-                    period,
-                    hits: VecDeque::new(),
-                }),
+                None => {
+                    let index = self.windows.len();
+                    self.windows.push(Window {
+                        key,
+                        max_hits,
+                        period,
+                        hits: VecDeque::new(),
+                    });
+                    index
+                }
+            };
+            let window = &mut self.windows[index];
+            if rule.active_restriction_secs == 0 {
+                let state_hits = usize::try_from(rule.current_hits).unwrap_or(usize::MAX);
+                let other_hits = state_hits.saturating_sub(1);
+                for _ in window.hits.len()..other_hits {
+                    window.hits.push_back(now);
+                }
             }
             if rule.active_restriction_secs > 0 {
                 let penalty = Duration::from_secs(rule.active_restriction_secs);
@@ -518,6 +536,35 @@ mod tests {
             .map(|window| (window.max_hits, window.period.as_secs()))
             .collect();
         assert_eq!(shapes, vec![(12, 4), (16, 12), (50, 300), (1000, 21600)]);
+    }
+
+    #[test]
+    fn server_state_hits_from_other_requests_are_counted() {
+        // Live >100-listing scan: the server's state already had one other hit in the 10 s
+        // window, so the fifth request was refused. The response state includes the current
+        // request; excess over our local history must be carried into the limiter.
+        let headers = trade2_headers(
+            "trade-search-request-limit",
+            "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+            "4:10:0,4:60:0,4:300:0,40:21600:0",
+        );
+        let parsed = parse_rate_limits(&headers);
+        let start = Instant::now();
+        let mut limiter = RateLimiter::default();
+        limiter.observe(&parsed, start);
+        limiter.record(start);
+        assert_eq!(
+            limiter.windows()[0].hits.len(),
+            4,
+            "three server-side hits plus this request"
+        );
+        assert!(limiter.wait(start).is_zero(), "one hit still fits");
+        limiter.record(start);
+        let wait = limiter.wait(start);
+        assert!(
+            wait >= Duration::from_secs(9) && wait <= Duration::from_secs(10),
+            "the sixth hit waits for the 10 s window: {wait:?}"
+        );
     }
 
     #[test]
