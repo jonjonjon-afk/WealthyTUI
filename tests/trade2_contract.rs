@@ -133,6 +133,17 @@ fn trade2_parser_tolerates_unknown_fields_and_optional_fields() {
 }
 
 #[test]
+fn trade2_parser_accepts_live_object_shapes_for_online_and_corrupted() {
+    let fetch = trade2::parse_fetch(
+        br#"{"result":[{"id":"l","listing":{"stash":{"name":"Currency","x":0,"y":0},"price":{"type":"~price","amount":1,"currency":"mirror"},"account":{"name":"Example#1234","online":{"league":true},"realm":"poe2"}},"item":{"typeLine":"Divine Orb","baseType":"Divine Orb","corrupted":{"value":false},"frameType":5}}]}"#,
+    )
+    .expect("live object shapes parse");
+    assert_eq!(fetch.entries.len(), 1);
+    assert!(fetch.entries[0].listing.account.online.is_some());
+    assert!(fetch.entries[0].item.corrupted.is_some());
+}
+
+#[test]
 fn trade2_parser_returns_typed_malformed_errors_for_bad_input() {
     let cases: [(&str, Result<(), ProviderError>); 7] = [
         (

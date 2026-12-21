@@ -418,11 +418,13 @@ pub struct StashLocation {
     pub y: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Account {
     pub name: String,
+    /// The live API returned an object here (the documented fixture uses a boolean); the field is
+    /// informational only, so keep the raw JSON shape.
     #[serde(default)]
-    pub online: bool,
+    pub online: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -445,8 +447,9 @@ pub struct Item {
     pub icon: Option<String>,
     #[serde(rename = "frameType", default)]
     pub frame_type: Option<u32>,
+    /// Corrupted is informational and its shape varies across trade2 items; keep it flexible.
     #[serde(default)]
-    pub corrupted: Option<bool>,
+    pub corrupted: Option<serde_json::Value>,
     /// Trade2 uses `[]` for currencies and may use an object for other items; keep it flexible.
     #[serde(default)]
     pub extended: Option<serde_json::Value>,

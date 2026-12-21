@@ -1800,7 +1800,7 @@ mod tests {
                     },
                     account: trade2::Account {
                         name: self.account.clone(),
-                        online: false,
+                        online: Some(serde_json::Value::Bool(false)),
                     },
                 },
                 item: trade2::Item {
