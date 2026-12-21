@@ -40,6 +40,7 @@ pub mod terminal;
 pub mod text;
 pub mod theme;
 pub mod timefmt;
+pub mod trade2;
 pub mod tui;
 pub mod ui;
 pub mod update;
